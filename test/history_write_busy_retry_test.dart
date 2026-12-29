@@ -150,6 +150,92 @@ void main() {
     },
   );
 
+  test(
+    'cleanup keeps replacement rows and their path keys across batches',
+    () async {
+      final history = HistoryDatabase.instance;
+      await history.upsertBatch([
+        for (var i = 0; i < 520; i++) historyJson('id-$i'),
+      ]);
+      final entries = await history.getEntriesWithPathsPage(limit: 520);
+      await native.execute(
+        "UPDATE history SET storage_mode = 'saf' WHERE id = 'id-0'",
+      );
+      await native.execute(
+        "UPDATE history SET download_tree_uri = 'content://example/folder' WHERE id = 'id-250'",
+      );
+      await native.execute(
+        "UPDATE history SET downloaded_at = '2026-12-01' WHERE id = 'id-519'",
+      );
+      await native.execute(
+        "UPDATE history SET saf_relative_dir = 'Updated' WHERE id = 'id-251'",
+      );
+      await native.execute(
+        "UPDATE history SET saf_file_name = 'Moved.flac' WHERE id = 'id-499'",
+      );
+
+      final originals = {
+        for (final entry in entries) entry['id'] as String: entry,
+      };
+      final repairs = {
+        for (final id in ['id-2', 'id-250', 'id-251', 'id-502'])
+          id: HistoryPathRepair(
+            '${root.path}/new-$id.flac',
+            name: 'new-$id.flac',
+            directory: 'New',
+            storageMode: 'saf',
+            treeUri: 'content://example.documents/tree/new',
+          ),
+      };
+      Future<Set<String>> apply() => history.applyInspectedEntries(
+        originals,
+        remove: originals.keys.where((id) => !repairs.containsKey(id)),
+        repairs: repairs,
+      );
+      // Failing the final repair must also undo earlier deletes and key changes.
+      await app.execute('''
+        CREATE TEMP TRIGGER fail_repair BEFORE INSERT ON history_path_keys
+        WHEN NEW.item_id = 'id-502' BEGIN SELECT RAISE(ABORT, 'test rollback'); END
+      ''');
+      await expectLater(apply(), throwsA(isA<DatabaseException>()));
+      expect(await history.getCount(), 520);
+      expect(await history.findByFilePath('${root.path}/id-2.flac'), isNotNull);
+      await app.execute('DROP TRIGGER fail_repair');
+
+      final changed = await apply();
+      const replaced = {'id-0', 'id-250', 'id-251', 'id-499', 'id-519'};
+      expect(changed, originals.keys.toSet().difference(replaced));
+      final kept = {...replaced, 'id-2', 'id-502'};
+      expect(
+        (await app.query('history')).map((row) => row['id']).toSet(),
+        kept,
+      );
+      final keys = await app.query(
+        'history_path_keys',
+        columns: ['item_id'],
+        distinct: true,
+      );
+      expect(keys.map((row) => row['item_id']).toSet(), kept);
+      for (final id in repairs.keys) {
+        final oldPath = originals[id]!['file_path'] as String;
+        final newPath = repairs[id]!.path;
+        final moved = !replaced.contains(id);
+        final current = await history.findByFilePath(moved ? newPath : oldPath);
+        if (moved) {
+          expect(current?['storageMode'], 'saf');
+          expect(
+            current?['downloadTreeUri'],
+            'content://example.documents/tree/new',
+          );
+        }
+        expect(current?['id'], id);
+        expect(current?['safFileName'], moved ? 'new-$id.flac' : null);
+        expect(await history.findByFilePath(moved ? oldPath : newPath), isNull);
+      }
+      expect(await apply(), isEmpty);
+    },
+  );
+
   test('a body failure mid-transaction leaves no partial writes', () async {
     await app.execute(
       'CREATE TABLE IF NOT EXISTS retry_probe (v TEXT PRIMARY KEY)',

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show max;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
@@ -16,6 +17,7 @@ import 'package:mornye/theme/app_scroll_physics.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/page_choices.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_refresh_indicator.dart';
 import 'package:mornye/widgets/app_search_field.dart';
@@ -33,9 +35,11 @@ import 'package:mornye/widgets/radio/radio_station_logo.dart';
 import 'package:mornye/widgets/radio/radio_tab_toolbar.dart';
 import 'package:mornye/widgets/radio/radio_tuner.dart';
 import 'package:mornye/widgets/radio/radio_view.dart';
+import 'package:mornye/widgets/song_menu/lifted_cover.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/menu_flow.dart' show backButton, openSurfaces;
 import 'support/painted_objects.dart';
 import 'support/tooltip_finder.dart';
 
@@ -56,18 +60,29 @@ final _c = _station('C');
 
 /// Saved stations in memory; records what the screen asked for.
 class _Radio extends RadioNotifier {
-  _Radio({this.favorites = const [], this.recents = const []});
+  _Radio({
+    this.favorites = const [],
+    this.recents = const [],
+    this.loaded = true,
+  });
 
   final List<RadioStation> favorites;
   final List<RadioStation> recents;
+
+  /// False waits for [load].
+  final bool loaded;
   final played = <(RadioStation, List<RadioStation>?)>[];
   final added = <(String, String?)>[];
   final moves = <(int, int)>[];
   final imports = <List<RadioStation>>[];
 
   @override
-  RadioState build() =>
+  RadioState build() => loaded ? _saved : RadioState();
+
+  RadioState get _saved =>
       RadioState(favorites: favorites, recents: recents, isLoaded: true);
+
+  void load() => state = _saved;
 
   @override
   Future<bool> toggleFavorite(RadioStation station) async {
@@ -327,6 +342,30 @@ Finder _inColumn(String label) =>
     find.descendant(of: _column, matching: find.text(label));
 
 void main() {
+  testWidgets('a Material phone builds unchanged Radio filters once', (
+    tester,
+  ) async {
+    var builds = 0;
+    final previous = debugOnRebuildDirtyWidget;
+    addTearDown(() => debugOnRebuildDirtyWidget = previous);
+    debugOnRebuildDirtyWidget = (element, _) {
+      if (element.widget is ChoiceChipRow) builds++;
+    };
+    // Two stations leave the default genre list intact. The country
+    // changes from its code to its name while the stations load.
+    await _pump(
+      tester,
+      mornye: false,
+      radio: _Radio(),
+      directory: _Directory(stations: [_a, _b]),
+      showHeader: false,
+      motion: true,
+    );
+    expect(find.text('Germany'), findsWidgets);
+    expect(find.byType(RadioTuner), findsOneWidget);
+    expect(builds, 1);
+  });
+
   for (final mornye in [false, true]) {
     group(mornye ? 'Mornye' : 'Material', () {
       testWidgets('starts with the popular stations until one is saved', (
@@ -619,6 +658,15 @@ void main() {
           ),
         );
         await _openAdd(tester, mornye: mornye);
+        if (!mornye) {
+          // The form is the next page of More.
+          expect(openSurfaces(), 1);
+          await tester.tap(backButton());
+          await tester.pumpAndSettle();
+          expect(find.text('Import stations').hitTestable(), findsOne);
+          await tester.tap(find.text('Add a station'));
+          await tester.pumpAndSettle();
+        }
         await tester.enterText(_linkField(mornye: mornye), link);
         await tester.pump();
         await tester.tap(find.text('Check link'));
@@ -796,9 +844,21 @@ void main() {
         );
         await tester.longPress(_logo(_a));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Remove from your stations'));
+        // The menu shows the station as its tile does, name mark included.
+        expect(
+          find.descendant(
+            of: find.byType(CoverFlight),
+            matching: find.byType(RadioStationArtwork),
+          ),
+          mornye ? findsNothing : findsWidgets,
+        );
+        await tester.tap(
+          find.text(mornye ? 'Remove from your stations' : 'Loved'),
+        );
         await tester.pumpAndSettle();
         expect(radio.state.favorites, isEmpty);
+        // A Material phone says so in place; the menu stays.
+        if (!mornye) expect(find.text('Love'), findsOneWidget);
       });
 
       testWidgets('a saved station takes another name from its menu', (
@@ -815,6 +875,16 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Rename station'));
         await tester.pumpAndSettle();
+        if (!mornye) {
+          // The name is asked on a page of the menu, with Back to it.
+          expect(openSurfaces(), 1);
+          await tester.tap(backButton());
+          await tester.pumpAndSettle();
+          expect(radio.renames, isEmpty);
+          await tester.tap(find.text('Rename station').hitTestable());
+          await tester.pumpAndSettle();
+          expect(openSurfaces(), 1);
+        }
         final field = find.byType(EditableText).last;
         expect(tester.widget<EditableText>(field).controller.text, _a.name);
         await tester.enterText(field, 'Morning station');
@@ -1016,6 +1086,51 @@ void main() {
     expect(findByTooltip('Search stations'), findsOneWidget);
     await _openMore(tester);
     expect(find.text('Add a station'), findsOneWidget);
+  });
+
+  testWidgets('what a link leads to opens its room in the sheet', (
+    tester,
+  ) async {
+    final link = 'https://example.com/station';
+    await _pump(
+      tester,
+      mornye: false,
+      motion: true,
+      radio: _Radio(),
+      directory: _Directory(),
+      probe: FailedStreamProbe(
+        StreamOpenException(
+          StreamOpenFailure.unavailable,
+          url: Uri.parse(link),
+          statusCode: 404,
+        ),
+      ),
+    );
+    await _openAdd(tester, mornye: false);
+    final field = _linkField(mornye: false);
+    await tester.enterText(field, link);
+    await tester.pumpAndSettle();
+    // The button stands under the result, the sheet on the bottom edge.
+    double room() =>
+        tester.getTopLeft(find.text('Check link')).dy -
+        tester.getTopLeft(field).dy;
+    final from = room();
+    await tester.tap(find.text('Check link'));
+    var last = from;
+    var step = 0.0;
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      step = max(step, (room() - last).abs());
+      last = room();
+    }
+    expect(last - from, greaterThan(20));
+    expect(step, lessThan((last - from) * .5));
+
+    // Another link folds the result away again.
+    await tester.enterText(field, '$link/live');
+    await tester.pumpAndSettle();
+    expect(room(), moreOrLessEquals(from));
+    expect(find.text('Add anyway').hitTestable(), findsNothing);
   });
 
   group('Material phone press', () {
@@ -1341,5 +1456,115 @@ void main() {
     expect(find.widgetWithText(ActionChip, 'Germany'), findsOneWidget);
     expect(tester.getSize(find.byType(RadioStationCard).first).width, 148);
     expect(tester.takeException(), isNull);
+  });
+
+  /// How much of [at] shows, as the fades around it have it.
+  double shown(WidgetTester tester, Finder at) {
+    var opacity = 1.0;
+    tester.element(at).visitAncestorElements((element) {
+      opacity *= switch (element.widget) {
+        Opacity(:final opacity) => opacity,
+        FadeTransition(:final opacity) => opacity.value,
+        SliverFadeTransition(:final opacity) => opacity.value,
+        _ => 1,
+      };
+      return true;
+    });
+    return opacity;
+  }
+
+  final popular = find.text('Popular near you');
+
+  testWidgets('a Material phone brings the saved stations in with the '
+      'rest of the page', (tester) async {
+    final radio = _Radio(favorites: [_a], recents: [_b], loaded: false);
+    await _pump(tester, mornye: false, radio: radio, motion: true);
+    radio.load();
+    await tester.pump();
+    expect(shown(tester, popular.last), lessThan(0.5));
+    expect(shown(tester, find.text('Your stations')), lessThan(0.5));
+    final top = tester.getTopLeft(popular.last).dy;
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(popular).dy, top);
+    expect(shown(tester, popular), 1);
+  });
+
+  testWidgets('the first saved station opens its row, the last one closes '
+      'it', (tester) async {
+    final radio = _Radio();
+    await _pump(tester, mornye: false, radio: radio, motion: true);
+    final without = tester.getTopLeft(popular).dy;
+    await radio.toggleFavorite(_a);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(tester.getTopLeft(popular).dy, closeTo(without, 20));
+    await tester.pumpAndSettle();
+    final withRow = tester.getTopLeft(popular).dy;
+    expect(withRow, greaterThan(without + 80));
+    await radio.toggleFavorite(_a);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(tester.getTopLeft(popular).dy, closeTo(withRow, 20));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(popular).dy, without);
+    expect(find.text('Your stations'), findsNothing);
+  });
+
+  testWidgets('a station that takes a place beside the dial\'s needle fades '
+      'in', (tester) async {
+    // As many as make the dial turn round.
+    final radio = _Radio(
+      favorites: [for (final key in 'ABCEFGH'.split('')) _station(key)],
+    );
+    await _pump(
+      tester,
+      mornye: false,
+      radio: radio,
+      directory: _Directory(),
+      motion: true,
+    );
+    await radio.importStations([_station('D')]);
+    await tester.pump();
+    // The new last one stands before the first, the others stay.
+    expect(shown(tester, _dialLogo(_station('D')).first), 0);
+    expect(shown(tester, _dialLogo(_b).first), 1);
+    await tester.pumpAndSettle();
+    expect(shown(tester, _dialLogo(_station('D')).first), 1);
+  });
+
+  testWidgets('a computer\'s column waits for what the listener played', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    final radio = _Radio(recents: [_a], loaded: false);
+    await _pump(
+      tester,
+      mornye: false,
+      radio: radio,
+      showHeader: false,
+      width: 1200,
+      motion: true,
+    );
+    expect(_inColumn('Your stations'), findsNothing);
+    radio.load();
+    await tester.pumpAndSettle();
+    expect(_inColumn('Your stations'), findsOneWidget);
+    expect(_inColumn('Recently played'), findsOneWidget);
+    debugDesktopPlatformOverride = null;
+  });
+
+  testWidgets('the country opens under the name it had last time', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    PageChoices.restore(await SharedPreferences.getInstance());
+    addTearDown(PageChoices.debugReset);
+    PageChoices.setRadioCountryName('DE', 'Germany');
+    final directory = _Directory(stations: [_a, _b])..countriesFail = true;
+    await _pump(tester, mornye: false, radio: _Radio(), directory: directory);
+    expect(find.widgetWithText(ActionChip, 'Germany'), findsOneWidget);
+    // Another country's name is not taken for it.
+    expect(PageChoices.radioCountryName('JP'), isNull);
   });
 }

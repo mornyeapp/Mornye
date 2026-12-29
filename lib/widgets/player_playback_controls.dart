@@ -37,8 +37,14 @@ import 'package:mornye/widgets/playback_tempo_sheet.dart';
 import 'package:mornye/widgets/playback_time_builder.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
+import 'package:mornye/widgets/player_length_clock.dart';
 import 'package:mornye/widgets/player_timeline_pill.dart';
+import 'package:mornye/widgets/sleep_timer/sleep_flower.dart'
+    show sleepFlowerLayout;
+import 'package:mornye/widgets/sleep_timer/sleep_timer_pill.dart'
+    show SleepPausedBadge;
 import 'package:mornye/widgets/slider_hold.dart' show ScrubTime;
+import 'package:mornye/widgets/up_next/up_next_stage.dart';
 
 const _mornyeTimelinePadding = 28.0;
 
@@ -50,6 +56,99 @@ const _desktopModeIconSize = 24.0;
 /// desktop's plain label.
 Widget _mornyeClock(Widget time, {required bool plain}) =>
     plain ? time : MornyeTimelineText(child: time);
+
+/// The full player and the immersive cover share a pair of clocks. Keep
+/// their current row until the second or the scrub state changes.
+Widget playerTimelineClocks({
+  required String mediaId,
+  required Duration duration,
+  required PlaybackSeekPreview seekPreview,
+  required TextStyle? style,
+  required bool mornye,
+  bool plain = false,
+  bool spoken = false,
+  Widget? center,
+}) {
+  final format = spoken ? formatPlayerClock : formatClock;
+  int? shownSecond;
+  bool? held;
+  Widget? labels;
+  Widget times(int seconds, bool scrubbing) {
+    if (shownSecond == seconds && held == scrubbing) return labels!;
+    held = scrubbing;
+    shownSecond = seconds;
+    Widget clock(bool remaining) => _mornyeClock(
+      plain: plain,
+      MornyePlaybackTime(
+        key: ValueKey('${remaining ? 'remaining' : 'elapsed'}:$mediaId'),
+        // Subtract whole seconds so both labels roll together.
+        seconds: remaining
+            ? (duration.inSeconds - seconds).clamp(0, duration.inSeconds)
+            : seconds,
+        remaining: remaining,
+        style: style,
+        hours: spoken,
+      ),
+    );
+    return labels = Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: mornye && center != null
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.center,
+      children: [
+        if (mornye)
+          clock(false)
+        else
+          ScrubTime(
+            format(seconds),
+            style: style,
+            scrubbing: scrubbing,
+            alignment: Alignment.centerLeft,
+          ),
+        if (center != null) Expanded(child: Center(child: center)),
+        if (mornye)
+          clock(true)
+        else
+          PlayerLengthClock(
+            seconds: seconds,
+            length: duration.inSeconds,
+            format: format,
+            style: style,
+            scrubbing: scrubbing,
+          ),
+      ],
+    );
+  }
+
+  Widget clocks(Duration? preview) => Consumer(
+    builder: (context, ref, _) {
+      final visible = preview == null && TickerMode.valuesOf(context).enabled;
+      final follow = visible ? ref.watch : ref.read;
+      // No key for the song: [center] stays, and the pill of the song
+      // before fades out of it.
+      return PlaybackTimeBuilder(
+        position: follow(playbackPositionProvider),
+        duration: duration,
+        playback: follow(playbackStateProvider).value,
+        preview: preview,
+        builder: (context, seconds) => times(seconds, preview != null),
+      );
+    },
+  );
+
+  // The track and lyrics follow every drag sample. Only the clocks can
+  // reuse their inputs until the finger crosses a second or lets go.
+  Widget? inputs;
+  int? heldSecond;
+  return ValueListenableBuilder<Duration?>(
+    valueListenable: seekPreview,
+    builder: (context, preview, _) {
+      if (inputs != null && heldSecond == preview?.inSeconds) return inputs!;
+      heldSecond = preview?.inSeconds;
+      return inputs = clocks(preview);
+    },
+  );
+}
 
 /// The Material phone player's control shapes: a veil of the text colour
 /// keeps the same step from whatever backdrop the cover gives.
@@ -147,7 +246,16 @@ class PlayerPlaybackControls extends ConsumerWidget {
     // solid fill; the tempo pill reads its fill from the scheme it is given.
     final quietPill = colorScheme.onSurface.withValues(alpha: 0.08);
     final controlFill = phone ? playerControlFill(colorScheme) : null;
-    final qualityBadges = Row(
+    final pausedBySleep =
+        sleepFlowerLayout(context) && ref.watch(playerPausedBySleepProvider)
+        ? SleepPausedBadge(
+            colorScheme: colorScheme,
+            fill: phone ? quietPill : null,
+            // It joins the speed of talk, and replaces a song's format.
+            height: spoken ? 32 : 48,
+          )
+        : null;
+    final formatBadges = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Flexible(
@@ -166,6 +274,7 @@ class PlayerPlaybackControls extends ConsumerWidget {
         ),
       ],
     );
+    final qualityBadges = pausedBySleep ?? formatBadges;
     final showModes =
         kind.isSong && showPlaybackModes && (!mornye || edgeAligned);
     final skipSize = desktopMornye ? 30.0 : 40.0;
@@ -194,170 +303,109 @@ class PlayerPlaybackControls extends ConsumerWidget {
               key: const ValueKey('player-live-row'),
               height: mornye ? 44 : 56,
               child: Center(
-                child: PlayerLiveMark(color: colorScheme.onSurfaceVariant),
+                child:
+                    pausedBySleep ??
+                    PlayerLiveMark(color: colorScheme.onSurfaceVariant),
               ),
             )
           else
             // Position ticks repaint only the timeline.
             RepaintBoundary(
-              child: ValueListenableBuilder<Duration?>(
-                valueListenable: seekPreview,
-                builder: (context, preview, _) => Consumer(
-                  builder: (context, ref, quality) {
-                    final visible = TickerMode.valuesOf(context).enabled;
-                    final position = visible
-                        ? ref.watch(playbackPositionProvider)
-                        : ref.read(playbackPositionProvider);
-                    final playback = visible
-                        ? ref.watch(playbackStateProvider).value
-                        : ref.read(playbackStateProvider).value;
-                    return Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: edgeAligned
-                            ? 0
-                            : mornye
-                            ? _mornyeTimelinePadding
-                            : 16,
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: edgeAligned
+                      ? 0
+                      : mornye
+                      ? _mornyeTimelinePadding
+                      : 16,
+                ),
+                child: Column(
+                  children: [
+                    SliderTheme(
+                      data: SliderThemeData(
+                        trackHeight: 4,
+                        activeTrackColor: mornye
+                            ? colorScheme.onSurface
+                            : colorScheme.primary,
+                        // Material matches the volume slider's M3 inactive
+                        // track below it.
+                        inactiveTrackColor: mornye
+                            ? colorScheme.onSurface.withValues(alpha: 0.18)
+                            : colorScheme.secondaryContainer,
+                        thumbColor: mornye
+                            ? colorScheme.onSurface
+                            : colorScheme.primary,
+                        // A 7dp thumb was hard to grab; 10dp with a 24dp overlay
+                        // gives the drag gesture a full-size target.
+                        thumbShape: const RoundSliderThumbShape(
+                          enabledThumbRadius: 10,
+                        ),
+                        overlayShape: const RoundSliderOverlayShape(
+                          overlayRadius: 24,
+                        ),
                       ),
-                      child: Column(
-                        children: [
-                          SliderTheme(
-                            data: SliderThemeData(
-                              trackHeight: 4,
-                              activeTrackColor: mornye
-                                  ? colorScheme.onSurface
-                                  : colorScheme.primary,
-                              // Material matches the volume slider's M3 inactive
-                              // track below it.
-                              inactiveTrackColor: mornye
-                                  ? colorScheme.onSurface.withValues(
-                                      alpha: 0.18,
-                                    )
-                                  : colorScheme.secondaryContainer,
-                              thumbColor: mornye
-                                  ? colorScheme.onSurface
-                                  : colorScheme.primary,
-                              // A 7dp thumb was hard to grab; 10dp with a 24dp overlay
-                              // gives the drag gesture a full-size target.
-                              thumbShape: const RoundSliderThumbShape(
-                                enabledThumbRadius: 10,
-                              ),
-                              overlayShape: const RoundSliderOverlayShape(
-                                overlayRadius: 24,
-                              ),
-                            ),
-                            child: PlaybackSeekSlider(
-                              key: ValueKey(mediaId),
-                              position: position,
-                              duration: duration,
-                              onSeek: controller.seek,
-                              preview: seekPreview,
-                              playing: isPlaying && !isLoading,
-                              edgeAligned: edgeAligned,
-                            ),
-                          ),
-                          if (!mornye) const SizedBox(height: 8),
-                          // Mornye sets the times and the pill between them
-                          // close under the track, inside its touch band.
-                          Transform.translate(
-                            offset: Offset(
-                              0,
-                              mornye ? -mornyeTimelineLineLift : 0,
-                            ),
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: edgeAligned
-                                    ? 0
-                                    : mornye
-                                    ? MornyePlayerSlider.horizontalInset
-                                    : 12,
-                              ),
-                              child: PlaybackTimeBuilder(
-                                key: ValueKey(mediaId),
-                                position: position,
-                                duration: duration,
-                                playback: playback,
-                                preview: preview,
-                                builder: (context, elapsedSeconds) => Row(
-                                  crossAxisAlignment: mornye
-                                      ? CrossAxisAlignment.start
-                                      : CrossAxisAlignment.center,
+                      child: UpNextPart(
+                        role: UpNextPartRole.seek,
+                        child: playerSeekSlider(
+                          mediaId: mediaId,
+                          duration: duration,
+                          preview: seekPreview,
+                          edgeAligned: edgeAligned,
+                        ),
+                      ),
+                    ),
+                    if (!mornye) const SizedBox(height: 8),
+                    // Mornye sets the times and the pill between them
+                    // close under the track, inside its touch band.
+                    Transform.translate(
+                      offset: Offset(0, mornye ? -mornyeTimelineLineLift : 0),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: edgeAligned
+                              ? 0
+                              : mornye
+                              ? MornyePlayerSlider.horizontalInset
+                              : 12,
+                        ),
+                        child: playerTimelineClocks(
+                          mediaId: mediaId,
+                          duration: duration,
+                          seekPreview: seekPreview,
+                          style: timeStyle,
+                          mornye: mornye,
+                          plain: desktopMornye,
+                          spoken: spoken,
+                          // Talk has no audio format to show here and no AutoMix; its
+                          // speed takes the place, always in reach.
+                          center: spoken
+                              ? Column(
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    if (mornye)
-                                      _mornyeClock(
-                                        plain: desktopMornye,
-                                        MornyePlaybackTime(
-                                          key: ValueKey('elapsed:$mediaId'),
-                                          seconds: elapsedSeconds,
-                                          style: timeStyle,
-                                          hours: spoken,
-                                        ),
-                                      )
-                                    else
-                                      ScrubTime(
-                                        spoken
-                                            ? formatPlayerClock(elapsedSeconds)
-                                            : formatClock(elapsedSeconds),
-                                        style: timeStyle,
-                                        scrubbing: preview != null,
-                                        alignment: Alignment.centerLeft,
+                                    PlayerSpeedChip(colorScheme: colorScheme),
+                                    ?pausedBySleep,
+                                  ],
+                                )
+                              : isDesktopPlatform
+                              ? AutoMixStatusBadge(idle: qualityBadges)
+                              : Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    qualityBadges,
+                                    Transform.translate(
+                                      offset: Offset(
+                                        0,
+                                        mornye
+                                            ? mornyeTimelineLineHeight - 44
+                                            : 0,
                                       ),
-                                    Expanded(child: Center(child: quality)),
-                                    if (mornye)
-                                      _mornyeClock(
-                                        plain: desktopMornye,
-                                        MornyePlaybackTime(
-                                          key: ValueKey('remaining:$mediaId'),
-                                          // Subtract whole seconds so both labels roll together,
-                                          // even when the track duration includes milliseconds.
-                                          seconds:
-                                              (duration.inSeconds -
-                                                      elapsedSeconds)
-                                                  .clamp(0, duration.inSeconds),
-                                          remaining: true,
-                                          style: timeStyle,
-                                          hours: spoken,
-                                        ),
-                                      )
-                                    else
-                                      ScrubTime(
-                                        spoken
-                                            ? formatPlayerClock(
-                                                duration.inSeconds,
-                                              )
-                                            : formatClock(duration.inSeconds),
-                                        style: timeStyle,
-                                        scrubbing: preview != null,
-                                        alignment: Alignment.centerRight,
-                                      ),
+                                      child: const AutoMixStatusBadge(),
+                                    ),
                                   ],
                                 ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                  // Talk has no audio format to show here and no AutoMix; its
-                  // speed takes the place, always in reach.
-                  child: spoken
-                      ? PlayerSpeedChip(colorScheme: colorScheme)
-                      : isDesktopPlatform
-                      ? AutoMixStatusBadge(idle: qualityBadges)
-                      : Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            qualityBadges,
-                            Transform.translate(
-                              offset: Offset(
-                                0,
-                                mornye ? mornyeTimelineLineHeight - 44 : 0,
-                              ),
-                              child: const AutoMixStatusBadge(),
-                            ),
-                          ],
                         ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -445,11 +493,9 @@ class PlayerPlaybackControls extends ConsumerWidget {
             )
           else if (!mornye && materialExpressiveEnabled(context))
             Padding(
-              // A phone's group spans the column of the title, the times
-              // and the footer.
-              padding: EdgeInsets.symmetric(
-                horizontal: edgeAligned ? 0 : (phone ? 28 : 16),
-              ),
+              // The group spans the column of the title, the times and the
+              // volume, held either way.
+              padding: EdgeInsets.symmetric(horizontal: edgeAligned ? 0 : 28),
               child: ExpressivePlaybackTransport(
                 colorScheme: colorScheme,
                 playing: isPlaying,
@@ -457,10 +503,8 @@ class PlayerPlaybackControls extends ConsumerWidget {
                 compact: compact,
                 sideFill: controlFill,
                 // Shuffle and repeat line up with the timeline's ends. Without
-                // them, the full-size transport spans the timeline alone.
-                fill:
-                    edgeAligned ||
-                    ((!showPlaybackModes || !kind.isSong) && !compact),
+                // them, the transport spans the column alone.
+                fill: edgeAligned || !showModes,
                 playTooltip: isPlaying
                     ? context.l10n.actionPause
                     : context.l10n.tooltipPlay,
@@ -473,6 +517,14 @@ class PlayerPlaybackControls extends ConsumerWidget {
                 onPlayPause: () => controller.togglePlayPause(isPlaying),
                 onPrevious: spoken ? controller.skipBack : controller.previous,
                 onNext: spoken ? controller.skipForward : controller.next,
+                wrapButton: (slot, button) => slot != 1
+                    ? button
+                    : UpNextPart(
+                        role: UpNextPartRole.play,
+                        // The large icon button's square shape.
+                        corner: 28,
+                        child: button,
+                      ),
                 previousIcon: skip == null
                     ? null
                     : SkipSecondsIcon(seconds: skip.back, forward: false),
@@ -533,9 +585,11 @@ class PlayerPlaybackControls extends ConsumerWidget {
                       colorScheme: colorScheme,
                     ),
                   // Previous and next stay at the row's ends, smaller, and
-                  // move by chapter when the item has chapters.
+                  // move by chapter when the item has chapters. The keys keep
+                  // a button's size and glyph its own as the row changes.
                   if (spoken && mornye)
                     MornyePlaybackButton(
+                      key: const ValueKey('transport-previous'),
                       icon: CupertinoIcons.backward_fill,
                       color: colorScheme.onSurfaceVariant,
                       iconSize: skipSize * 0.6,
@@ -551,6 +605,7 @@ class PlayerPlaybackControls extends ConsumerWidget {
                     ),
                   if (skip != null && mornye)
                     MornyePlaybackButton(
+                      key: const ValueKey('transport-back'),
                       icon: SkipSecondsIcon.cupertinoGlyph(
                         skip.back,
                         forward: false,
@@ -570,6 +625,7 @@ class PlayerPlaybackControls extends ConsumerWidget {
                     )
                   else if (mornye)
                     MornyePlaybackButton(
+                      key: const ValueKey('transport-previous'),
                       icon: CupertinoIcons.backward_fill,
                       color: colorScheme.onSurface,
                       iconSize: skipSize,
@@ -586,6 +642,7 @@ class PlayerPlaybackControls extends ConsumerWidget {
                     ),
                   if (mornye)
                     MornyePlaybackButton(
+                      key: const ValueKey('transport-play'),
                       icon: isPlaying
                           ? CupertinoIcons.pause_fill
                           : CupertinoIcons.play_fill,
@@ -621,6 +678,7 @@ class PlayerPlaybackControls extends ConsumerWidget {
                     ),
                   if (skip != null && mornye)
                     MornyePlaybackButton(
+                      key: const ValueKey('transport-forward'),
                       icon: SkipSecondsIcon.cupertinoGlyph(
                         skip.forward,
                         forward: true,
@@ -643,6 +701,7 @@ class PlayerPlaybackControls extends ConsumerWidget {
                     )
                   else if (mornye)
                     MornyePlaybackButton(
+                      key: const ValueKey('transport-next'),
                       icon: CupertinoIcons.forward_fill,
                       color: colorScheme.onSurface,
                       iconSize: skipSize,
@@ -659,6 +718,7 @@ class PlayerPlaybackControls extends ConsumerWidget {
                     ),
                   if (spoken && mornye)
                     MornyePlaybackButton(
+                      key: const ValueKey('transport-next'),
                       icon: CupertinoIcons.forward_fill,
                       color: colorScheme.onSurfaceVariant,
                       iconSize: skipSize * 0.6,
@@ -693,7 +753,7 @@ enum PlayerPlaybackMode { autoplay, repeat, shuffle }
 
 /// The state and action of [mode], watched by the button that shows it.
 ({bool selected, IconData icon, String tooltip, VoidCallback onPressed})
-_watchPlaybackMode(
+watchPlaybackMode(
   BuildContext context,
   WidgetRef ref,
   PlayerPlaybackMode mode,
@@ -800,7 +860,7 @@ class PlayerPlaybackModeButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final (:selected, :icon, :tooltip, onPressed: toggle) = _watchPlaybackMode(
+    final (:selected, :icon, :tooltip, onPressed: toggle) = watchPlaybackMode(
       context,
       ref,
       mode,
@@ -944,7 +1004,7 @@ class _PlaybackModeSegment extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final (:selected, :icon, :tooltip, :onPressed) = _watchPlaybackMode(
+    final (:selected, :icon, :tooltip, :onPressed) = watchPlaybackMode(
       context,
       ref,
       mode,
@@ -1039,7 +1099,49 @@ class _QualityBadge extends ConsumerWidget {
     );
     return ListenableBuilder(
       listenable: metadata,
-      builder: (context, _) => _buildBadge(context, simple: simple),
+      builder: (context, _) {
+        final fade = AppMotion.effects(
+          context,
+          AppMotionSpec(
+            MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 200),
+            Curves.easeOut,
+          ),
+        );
+        // The file can name its format after the song shows, or not at all:
+        // the pill fades in its own room, and nothing around it moves.
+        return ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: plain ? 0 : PlayerTimelinePillBox.heightOf(context),
+          ),
+          child: AnimatedSwitcher(
+            duration: fade.duration,
+            switchInCurve: fade.curve,
+            switchOutCurve: fade.leaving,
+            // A leaving label still names the last song. Its tap would
+            // already open the next song's info.
+            layoutBuilder: (current, previous) => Stack(
+              alignment: Alignment.center,
+              children: [
+                for (final child in [...previous, ?current])
+                  IgnorePointer(
+                    key: child.key,
+                    ignoring: child != current,
+                    child: ExcludeFocus(
+                      excluding: child != current,
+                      child: ExcludeSemantics(
+                        excluding: child != current,
+                        child: child,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            child: _buildBadge(context, simple: simple),
+          ),
+        );
+      },
     );
   }
 
@@ -1110,7 +1212,23 @@ class _QualityBadge extends ConsumerWidget {
       ),
     );
     final label = context.l10n.audioInfoTitle;
+    final song = metadata.item?.id;
+    void open() {
+      // A press that started before the label began to fade can still end.
+      if (metadata.item?.id != song) return;
+      showAudioInfoSheet(
+        context,
+        metadata: metadata,
+        linkSources: ProviderScope.containerOf(
+          context,
+          listen: false,
+        ).read(linkSourceNamesProvider),
+        showsSource: showsSource,
+      );
+    }
+
     return Semantics(
+      key: ValueKey(text),
       button: true,
       label: label,
       child: Tooltip(
@@ -1122,15 +1240,7 @@ class _QualityBadge extends ConsumerWidget {
             type: MaterialType.transparency,
             child: InkWell(
               borderRadius: radius,
-              onTap: () => showAudioInfoSheet(
-                context,
-                metadata: metadata,
-                linkSources: ProviderScope.containerOf(
-                  context,
-                  listen: false,
-                ).read(linkSourceNamesProvider),
-                showsSource: showsSource,
-              ),
+              onTap: open,
               onHighlightChanged: onPress,
               // A pointer needs no 44 pt band; the plain label stays on its
               // line.

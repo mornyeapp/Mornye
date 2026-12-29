@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart' show MediaItem;
-import 'package:flutter/gestures.dart' show DragStartBehavior;
+import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/physics.dart' show SpringSimulation, Tolerance;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/semantics.dart' show SemanticsRole;
@@ -28,6 +29,7 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/material_expressive.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/screens/now_playing_screen.dart';
@@ -39,21 +41,29 @@ import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/expressive_playback_transport.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/floating_chrome_row.dart' show PlayerBesideBar;
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/holiday_snow.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
+import 'package:mornye/widgets/desktop/desktop_window.dart'
+    show desktopSoftwareRenderingFor;
 import 'package:mornye/widgets/link/link_devices_sheet.dart';
 import 'package:mornye/widgets/overflow_marquee.dart';
 import 'package:mornye/widgets/player_artwork.dart';
+import 'package:mornye/widgets/player_drag_region.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
 import 'package:mornye/widgets/player_track_crossfade.dart';
 import 'package:mornye/widgets/player_track_swipe.dart';
 import 'package:mornye/widgets/player_underlay.dart';
+import 'package:mornye/widgets/row_player.dart';
+import 'package:mornye/widgets/row_player_face.dart'
+    show floatingCardRadius, floatingCoverRadius;
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/swipe_commit_haptic.dart';
 import 'package:mornye/widgets/mini_player_handoff.dart';
 import 'package:mornye/widgets/mini_player_hold_menu.dart';
+import 'package:mornye/widgets/motion/place_glide.dart';
 import 'package:mornye/widgets/motion/queue_added_nudge.dart';
 import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/widgets/motion_header_banner.dart';
@@ -68,9 +78,10 @@ class MiniPlayer extends ConsumerStatefulWidget {
     super.key,
     this.compact = false,
     this.bottomPadding = 8,
-    this.paintMaterialSurface = true,
     this.onGlassLiftChanged,
     this.floating = false,
+    this.beside,
+    this.showNext = true,
   });
 
   /// The bottom bar uses this to stop sharing the lift's backdrop while the
@@ -80,12 +91,17 @@ class MiniPlayer extends ConsumerStatefulWidget {
   final bool compact;
   final double bottomPadding;
 
-  /// The phone shell can paint one opaque fill behind both bars.
-  final bool paintMaterialSurface;
-
   /// A Material phone's card floating over the page in the app scheme, with
   /// play-pause and next only; [bottomPadding] is the gap under it.
   final bool floating;
+
+  /// The bar on the same row, for a [floating] card that comes out from
+  /// behind it instead of rising over it.
+  final PlayerBesideBar? beside;
+
+  /// False for a [floating] card too narrow for a second button; a swipe
+  /// still changes the song.
+  final bool showNext;
 
   @override
   ConsumerState<MiniPlayer> createState() => _MiniPlayerState();
@@ -98,7 +114,7 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
   @override
   void initState() {
     super.initState();
-    RasterSnapshots.readiness.addListener(_warmCurrentArtwork);
+    RasterSnapshots.readiness.addListener(_warmAgain);
     ref.listenManual(
       currentMediaItemProvider.select((item) => item.value?.artUri),
       (_, _) => _warmCurrentArtwork(),
@@ -111,7 +127,7 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
 
   @override
   void dispose() {
-    RasterSnapshots.readiness.removeListener(_warmCurrentArtwork);
+    RasterSnapshots.readiness.removeListener(_warmAgain);
     super.dispose();
   }
 
@@ -119,6 +135,13 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _warmCurrentArtwork(includeMini: false);
+  }
+
+  // Leaving the app or many other covers can push the decode out of the
+  // cache. Asking again costs nothing while it is still there.
+  void _warmAgain() {
+    _warmedTransition = null;
+    _warmCurrentArtwork();
   }
 
   // Playback can advance many tracks with the screen off. Only prepare the
@@ -179,12 +202,16 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
   Widget build(BuildContext context) {
     if (!ref.watch(playerUiEnabledProvider)) return const SizedBox.shrink();
     final floating = widget.floating && !context.isMornye;
-    final body = _MiniPlayerBody(
-      compact: widget.compact,
-      bottomPadding: widget.bottomPadding,
-      paintMaterialSurface: widget.paintMaterialSurface,
-      onGlassLiftChanged: widget.onGlassLiftChanged,
-      floating: floating,
+    final body = Listener(
+      onPointerDown: (_) => _warmAgain(),
+      child: _MiniPlayerBody(
+        compact: widget.compact,
+        bottomPadding: widget.bottomPadding,
+        onGlassLiftChanged: widget.onGlassLiftChanged,
+        floating: floating,
+        beside: floating ? widget.beside : null,
+        showNext: widget.showNext,
+      ),
     );
     // The floating card keeps the calm app scheme.
     if (context.isMornye || floating) return body;
@@ -205,23 +232,27 @@ class _MiniPlayerBody extends ConsumerStatefulWidget {
   const _MiniPlayerBody({
     required this.compact,
     required this.bottomPadding,
-    required this.paintMaterialSurface,
     required this.onGlassLiftChanged,
     required this.floating,
+    required this.beside,
+    required this.showNext,
   });
 
   final bool compact;
   final double bottomPadding;
-  final bool paintMaterialSurface;
   final ValueChanged<bool>? onGlassLiftChanged;
   final bool floating;
+  final PlayerBesideBar? beside;
+  final bool showNext;
 
   @override
   ConsumerState<_MiniPlayerBody> createState() => _MiniPlayerBodyState();
 }
 
 class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin
+    implements RowPlayerDock {
+  final _presenceKey = GlobalKey<_FloatingPresenceState>();
   final _surfaceKey = GlobalKey();
   final _artworkKey = GlobalKey();
   final _titlesKey = GlobalKey();
@@ -235,7 +266,8 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   /// The shell fills the root overlay. Measure inside it while it recedes:
   /// the player must land where the bar will be when the shell is whole.
   /// Changes to the bar itself still move the destination.
-  RenderObject? get _geometryRoot {
+  @override
+  RenderObject? get geometryRoot {
     if (widget.floating &&
         NowPlayingRoute.growth.value > 0 &&
         PlayerUnderlay.holds(context)) {
@@ -253,7 +285,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     if (box is! RenderBox || !box.attached || !box.hasSize) return null;
     // Where the bar is drawn this frame, also before its dip is laid out.
     return MatrixUtils.transformRect(
-      box.getTransformTo(_geometryRoot),
+      box.getTransformTo(geometryRoot),
       Offset.zero & box.size,
     ).translate(0, NowPlayingRoute.landingDip.value - _drawnDip);
   }
@@ -261,9 +293,83 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   /// The landing dip the bar was last built with.
   double _drawnDip = 0;
 
+  /// Whether the last build put a card in the tree. The chrome asks for its
+  /// height while painting the frame that takes the card out.
+  bool _hasCard = false;
+
+  /// The floating card and the gap under it.
+  double? get _slotHeight {
+    if (!_hasCard) return null;
+    final box = _surfaceKey.currentContext?.findRenderObject();
+    return box is RenderBox && box.hasSize
+        ? box.size.height + widget.bottomPadding
+        : null;
+  }
+
+  /// A part of the floating card where it rests, while the card is out of
+  /// place: still coming in, or away in a song's row.
+  Rect? _restingBounds(GlobalKey key) {
+    final slot = _slotHeight;
+    if (!mounted || slot == null) return null;
+    if (widget.beside case final beside?) {
+      return _bounds(key)?.translate(-beside.offset, 0);
+    }
+    final away = 1 - RowPlayer.instance.dockShown.value;
+    final open = _presenceKey.currentState?.open ?? 1;
+    return _bounds(key)?.translate(0, (open - 1 - away) * slot);
+  }
+
+  @override
+  Rect? get restingCard => _restingBounds(_surfaceKey);
+
+  @override
+  Rect? get restingTitles => _restingBounds(_titlesKey);
+
+  // Beside the bar the card has no height of its own to give away.
+  @override
+  double get room => besideBar
+      ? 0
+      : (_slotHeight ?? 0) * (_presenceKey.currentState?.open ?? 1);
+
+  @override
+  bool get besideBar => widget.beside != null;
+
+  @override
+  bool get hasSong => _lastShown != null;
+
+  @override
+  void openPlayer() => _openNowPlaying();
+
+  @override
+  Widget buildCopy(BuildContext context) {
+    final mediaItem = _lastShown;
+    if (mediaItem == null) return const SizedBox.shrink();
+    return Stack(
+      children: [
+        _handoverHeader(Theme.of(context).colorScheme),
+        if (!mediaKindOf(mediaItem).isLive)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Opacity(
+              opacity: PlayerMorphCopy.maybeOf(context)?.fading ?? 1,
+              child: PlayerArtworkTheme(
+                artUri: mediaItem.artUri?.toString(),
+                animates: false,
+                child: _FloatingProgress(
+                  media: mediaItem.id,
+                  duration: mediaItem.duration ?? Duration.zero,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   /// Upward travel of the current vertical drag, in logical pixels.
   double _dragUp = 0;
-  bool _dragCancelled = false;
   final _openHaptic = SwipeCommitHaptic();
 
   /// Live 1:1 upward drag preview shown before committing [NowPlayingRoute],
@@ -274,6 +380,14 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
 
   /// On a phone, the player the preview shows before it is pushed.
   NowPlayingRoute? _dragRoute;
+
+  /// Whether [_dragRoute] was only built ahead, for a finger resting on the
+  /// card: out of sight, and gone again unless that finger opens the player.
+  bool _ahead = false;
+  Offset _touchedAt = Offset.zero;
+
+  /// The Mornye preview's own page, where no cover rises out of the bar.
+  Widget? _dragPage;
   final _draggingUp = ValueNotifier<bool>(false);
   late final _coverAway = Listenable.merge([
     NowPlayingRoute.coverLanding,
@@ -284,7 +398,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   /// Where a cover carried down from a Home card lands.
   late final MiniPlayerCoverSlot _handoffSlot = (
     bounds: () => mounted && _leaving == null ? _bounds(_artworkKey) : null,
-    radius: _floatingCoverRadius,
+    radius: floatingCoverRadius,
   );
 
   /// Whether the bar is shown as the card of its hold menu instead.
@@ -304,23 +418,64 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   @override
   void initState() {
     super.initState();
-    if (widget.floating) MiniPlayerHandoff.attachSlot(this, _handoffSlot);
+    if (widget.floating) _attachFloating();
+  }
+
+  void _attachFloating() {
+    MiniPlayerHandoff.attachSlot(this, _handoffSlot);
+    RowPlayer.instance.attachDock(this);
+  }
+
+  void _detachFloating() {
+    MiniPlayerHandoff.detachSlot(this);
+    RowPlayer.instance.detachDock(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _followTickers();
+    if (widget.floating) RowPlayer.instance.schedule();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _followTickers();
+  }
+
+  /// Back from under another page, a row may take the player again. Listened
+  /// to, so that a closing player does not also build the whole bar again.
+  ValueListenable<TickerModeData>? _tickers;
+
+  void _followTickers() {
+    final tickers = TickerMode.getValuesNotifier(context);
+    if (identical(tickers, _tickers)) return;
+    _tickers?.removeListener(_onTickers);
+    _tickers = tickers..addListener(_onTickers);
+  }
+
+  void _onTickers() {
+    if (mounted && widget.floating) RowPlayer.instance.schedule();
   }
 
   @override
   void didUpdateWidget(_MiniPlayerBody oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.floating == oldWidget.floating) return;
-    if (widget.floating) {
-      MiniPlayerHandoff.attachSlot(this, _handoffSlot);
-    } else {
-      MiniPlayerHandoff.detachSlot(this);
-    }
+    widget.floating ? _attachFloating() : _detachFloating();
+  }
+
+  @override
+  void deactivate() {
+    _hasCard = false;
+    super.deactivate();
   }
 
   @override
   void dispose() {
-    MiniPlayerHandoff.detachSlot(this);
+    _tickers?.removeListener(_onTickers);
+    _detachFloating();
     _removeDragPreview(resetMoving: true);
     _dragController?.dispose();
     _draggingUp.dispose();
@@ -336,10 +491,13 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     _dragOverlay = null;
     // A pushed player takes its page over as the preview leaves.
     final route = _dragRoute;
+    final unseen = _ahead;
     _dragRoute = null;
+    _dragPage = null;
+    _ahead = false;
     if (route?.navigator != null) {
       route!.takePageFromPreview();
-    } else {
+    } else if (!unseen) {
       // A preview let go short leaves the page behind it at rest.
       NowPlayingRoute.growth.value = 0;
     }
@@ -365,9 +523,14 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
             null;
   }
 
+  /// The player's place in a song's row, while one holds it.
+  RowPlayerCard? get _rowCard =>
+      mounted && widget.floating ? RowPlayer.instance.card : null;
+
   NowPlayingRoute _createNowPlayingRoute({
     double initialOpenProgress = 0,
     double initialOpenVelocity = 0,
+    Widget? dragPage,
   }) {
     final mornye = context.isMornye;
     final mediaItem = ref.read(currentMediaItemProvider).value;
@@ -376,8 +539,12 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
       child: const NowPlayingScreen(),
       initialOpenProgress: initialOpenProgress,
       initialOpenVelocity: initialOpenVelocity,
+      dragPage: dragPage,
       miniPlayerGeometry: () {
         if (!mounted || _leaving != null) return null;
+        if (_rowCard case final row?) {
+          return (surface: row.surface, artwork: row.artwork);
+        }
         final surface = _bounds(_surfaceKey);
         final artwork = _bounds(_artworkKey);
         if (surface == null || artwork == null) return null;
@@ -387,6 +554,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
       miniPlayerTitle: mornye
           ? null
           : () {
+              if (_rowCard case final row?) return row.title;
               final bounds = mounted ? _bounds(_titlesKey) : null;
               if (bounds == null) return null;
               final textTheme = Theme.of(context).textTheme;
@@ -404,25 +572,22 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
             },
       miniPlayerHeader: mornye || isDesktopPlatform || mediaItem == null
           ? null
+          : widget.floating
+          ? (_) => RowPlayerHandover(child: _handoverHeader(colorScheme))
           : (_) => _handoverHeader(colorScheme),
       openingCover: mornye && mediaItem != null && !_opensFullBleed(mediaItem)
-          ? (routeContext) => PlayerArtwork(
-              artUri: mediaItem.artUri?.toString(),
-              colorScheme: colorScheme,
-              // The decode the player shows next.
-              cacheWidth: PlayerArtwork.transitionCacheWidth(routeContext),
-              iconSize: 48,
-              crossfade: null,
-            )
+          ? (_) => _dragPicture(colorScheme)
           : null,
       // The floating card's corner and fill are where the player starts and
       // ends; its cover lands in the card's cover slot.
       miniPlayerCard: widget.floating
-          ? (
-              radius: _floatingRadius,
-              fill: colorScheme.surfaceContainerHigh,
-              coverRadius: _floatingCoverRadius,
-            )
+          ? () =>
+                _rowCard?.look ??
+                (
+                  radius: floatingCardRadius,
+                  fill: colorScheme.surfaceContainerHigh,
+                  coverRadius: floatingCoverRadius,
+                )
           : null,
       // On a phone the player is the mini player expanded: it grows out of
       // this bar and shrinks back into it. Reduced motion opens at once.
@@ -462,7 +627,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     if (baseline == null) return null;
     // In the same space as [bounds], including while the shell recedes.
     return MatrixUtils.transformPoint(
-          paragraph.getTransformTo(_geometryRoot),
+          paragraph.getTransformTo(geometryRoot),
           Offset(0, baseline),
         ).dy -
         bounds.top;
@@ -526,7 +691,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
           cover: includeArtwork
               ? piece(
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(_floatingCoverRadius),
+                    borderRadius: BorderRadius.circular(floatingCoverRadius),
                     child: SizedBox.square(
                       dimension: coverSize,
                       child: PlayerArtwork(
@@ -714,6 +879,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
               playing: playing,
               loading: loading,
               mini: true,
+              showNext: widget.showNext,
               playTooltip: playTooltip ?? '',
               previousTooltip: '',
               nextTooltip: nextTooltip ?? '',
@@ -742,22 +908,110 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
               ? const AppLoadingIndicator(size: 22, strokeWidth: 2.5)
               : _PlayPauseGlyph(playing: playing, animates: live),
         ),
-        AppIconButton(
-          key: live ? const ValueKey('mini-player-next') : null,
-          color: color,
-          iconSize: 26,
-          tooltip: nextTooltip,
-          onPressed: onNext ?? () {},
-          icon: skipBack != null
-              ? SkipSecondsIcon(seconds: skipBack, forward: false)
-              : const AppIcon(Icons.skip_next),
-        ),
+        if (widget.showNext)
+          AppIconButton(
+            key: live ? const ValueKey('mini-player-next') : null,
+            color: color,
+            iconSize: 26,
+            tooltip: nextTooltip,
+            onPressed: onNext ?? () {},
+            icon: skipBack != null
+                ? SkipSecondsIcon(seconds: skipBack, forward: false)
+                : const AppIcon(Icons.skip_next),
+          ),
       ],
     );
   }
 
+  static BoxDecoration _dragGround(String? source) => BoxDecoration(
+    gradient: mornyePlayerGradient(
+      source == null || source.isEmpty
+          ? null
+          : CoverPalette.peekSourceColor(source),
+      fullBleed: false,
+    ),
+  );
+
+  // A drag can outlast the song, even after it hands the cover or page
+  // to the route. Keep the picture independent of the finger's updates.
+  static Widget _dragPicture(ColorScheme colors, {bool page = false}) =>
+      Consumer(
+        builder: (context, ref, _) {
+          final item = ref.watch(currentMediaItemProvider).value;
+          if (item == null) return const SizedBox.shrink();
+          final source = item.artUri?.toString();
+          final artwork = PlayerArtwork(
+            artUri: source,
+            colorScheme: colors,
+            cacheWidth: PlayerArtwork.transitionCacheWidth(context),
+            iconSize: 48,
+            crossfade: null,
+          );
+          if (!page) return artwork;
+          final remote = ref.watch(activeRemotePlaybackProvider);
+          return RepaintBoundary(
+            child: DecoratedBox(
+              decoration: context.isMornye
+                  ? _dragGround(source)
+                  : const BoxDecoration(),
+              child: _DragPage(
+                artwork: artwork,
+                title: item.title,
+                subtitle: remote != null
+                    ? context.l10n.linkPlayingOn(remote.name)
+                    : playerSubtitle(context, ref, item),
+              ),
+            ),
+          );
+        },
+      );
+
+  /// Builds the player while a finger rests on the card and nothing moves,
+  /// so the first frames of its opening only have to show it.
+  void _buildAhead() {
+    if (_dragOverlay != null ||
+        isDesktopPlatform ||
+        NowPlayingRoute.moving.value ||
+        _leaving != null ||
+        _rowCard != null ||
+        MaterialMotionScope.reduced(context) ||
+        ref.read(currentMediaItemProvider).value == null) {
+      return;
+    }
+    final overlay = Navigator.of(context, rootNavigator: true).overlay;
+    if (overlay == null) return;
+    final controller = _dragController ??= AnimationController.unbounded(
+      vsync: this,
+    );
+    controller
+      ..stop()
+      ..value = 0;
+    final route = _createNowPlayingRoute();
+    final preview = route.dragPreview(context, controller, ahead: true);
+    if (preview == null) return;
+    _ahead = true;
+    _insertPlayer(overlay, route, preview);
+  }
+
+  void _insertPlayer(
+    OverlayState overlay,
+    NowPlayingRoute route,
+    Widget preview,
+  ) {
+    _dragRoute = route;
+    _dragOverlay = OverlayEntry(
+      builder: (_) => ExcludeSemantics(child: preview),
+    );
+    overlay.insert(_dragOverlay!);
+  }
+
+  void _dropAhead() {
+    if (mounted && _ahead) _removeDragPreview(resetMoving: false);
+  }
+
   void _ensureDragPreview() {
-    if (_dragOverlay != null) return;
+    if (_ahead && !_dragRoute!.showPreview(context)) _dropAhead();
+    if (_dragOverlay != null && !_ahead) return;
     final overlay = Navigator.of(context, rootNavigator: true).overlay;
     final mediaItem = ref.read(currentMediaItemProvider).value;
     if (overlay == null || mediaItem == null) return;
@@ -791,60 +1045,37 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     final floating = widget.floating;
     // On a phone the preview is the player itself, growing under the finger.
     if (floating && !mornye) {
-      final route = _createNowPlayingRoute();
-      final preview = route.dragPreview(context, controller);
-      if (preview != null) {
-        _dragRoute = route;
-        _dragOverlay = OverlayEntry(
-          builder: (_) =>
-              IgnorePointer(child: ExcludeSemantics(child: preview)),
-        );
-        overlay.insert(_dragOverlay!);
+      if (_ahead) {
+        _ahead = false;
         return;
       }
+      final route = _createNowPlayingRoute();
+      final preview = route.dragPreview(context, controller);
+      if (preview != null) return _insertPlayer(overlay, route, preview);
     }
     final colorScheme = Theme.of(context).colorScheme;
-    final artSource = mediaItem.artUri?.toString();
-    final mornyeGradient = mornye
-        ? mornyePlayerGradient(
-            artSource == null || artSource.isEmpty
-                ? null
-                : CoverPalette.peekSourceColor(artSource),
-            fullBleed: false,
-          )
-        : null;
     final grows = miniBounds != null && !miniBounds.isEmpty;
     // The drag and the release spring only move the preview. Keep its
     // image and labels mounted, following their own theme and size changes.
-    late final artwork = Builder(
-      builder: (context) => PlayerArtwork(
-        artUri: artSource,
-        colorScheme: colorScheme,
-        cacheWidth: PlayerArtwork.transitionCacheWidth(context),
-        iconSize: 48,
-        crossfade: null,
+    late final ground = Consumer(
+      builder: (_, ref, _) => DecoratedBox(
+        decoration: _dragGround(
+          ref.watch(
+            currentMediaItemProvider.select(
+              (item) => item.value?.artUri?.toString(),
+            ),
+          ),
+        ),
       ),
     );
     final Widget content;
     if (!mornye && grows) {
       content = _handoverHeader(colorScheme, preview: true);
     } else if (grows && restingCover != null) {
-      content = artwork;
+      content = _dragPicture(colorScheme);
     } else {
-      final remote = ref.read(activeRemotePlaybackProvider);
-      final subtitle = remote != null
-          ? context.l10n.linkPlayingOn(remote.name)
-          : playerSubtitle(context, ref, mediaItem, listen: false);
-      content = RepaintBoundary(
-        child: DecoratedBox(
-          decoration: BoxDecoration(gradient: mornyeGradient),
-          child: _DragPage(
-            artwork: artwork,
-            title: mediaItem.title,
-            subtitle: subtitle,
-          ),
-        ),
-      );
+      content = _dragPicture(colorScheme, page: true);
+      if (mornye) _dragPage = content;
     }
     final entry = OverlayEntry(
       builder: (overlayContext) => _DragPreview(
@@ -870,7 +1101,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                 Widget rounded(Widget child) => floating
                     ? ClipRRect(
                         borderRadius: BorderRadius.circular(
-                          _floatingRadius * (1 - progress),
+                          floatingCardRadius * (1 - progress),
                         ),
                         child: ColoredBox(
                           color: Color.lerp(
@@ -935,9 +1166,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                           borderRadius: BorderRadius.circular(
                             32 * (1 - progress),
                           ),
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(gradient: mornyeGradient),
-                          ),
+                          child: ground,
                         ),
                       ),
                     ),
@@ -1033,7 +1262,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   void _onVerticalDragUpdate(DragUpdateDetails details) {
     _dragUp -= details.primaryDelta ?? 0;
     _openHaptic.update(_dragUp > 48);
-    if (isDesktopPlatform || MediaQuery.disableAnimationsOf(context)) return;
+    if (isDesktopPlatform || MaterialMotionScope.reduced(context)) return;
     if (_dragUp > 0) {
       _dragSettleGen++;
       _ensureDragPreview();
@@ -1051,9 +1280,13 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   }
 
   void _openNowPlaying() {
-    // A tap while a let-go preview still settles: the player opens alone.
-    _removeDragPreview(resetMoving: false);
-    Navigator.of(context, rootNavigator: true).push(_createNowPlayingRoute());
+    // A tap can catch a returning preview. Keep the Material surface in
+    // place, including the full player already mounted on a phone.
+    if (_dragOverlay != null &&
+        (context.isMornye || MaterialMotionScope.reduced(context))) {
+      _removeDragPreview(resetMoving: false);
+    }
+    _pushPlayer(0);
   }
 
   /// Takes the preview away one frame after the push. The pushed route is
@@ -1074,46 +1307,50 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     final travel = _dragUp;
     _dragUp = 0;
     final velocity = -(details.primaryVelocity ?? 0);
-    if (!_dragCancelled &&
-        (velocity > NowPlayingRoute.flickSpeed ||
-            (velocity >= 0 && travel > 48))) {
-      final progress = _dragOverlay != null
-          ? (_dragController?.value ?? 0).clamp(
-              0.0,
-              NowPlayingRoute.maxHandoffProgress,
-            )
-          : 0.0;
-      final handoffVelocity = _dragOverlay != null
-          ? velocity / _dragRange
-          : 0.0;
-      // The player the preview showed carries on from where it was let go.
-      final route = _dragRoute
-        ?..continueFromDrag(
-          progress: progress,
-          velocity: handoffVelocity,
-          onDone: () {
-            if (mounted) _removeDragPreview(resetMoving: false);
-          },
-        );
-      Navigator.of(context, rootNavigator: true).push(
-        route ??
-            _createNowPlayingRoute(
-              initialOpenProgress: progress,
-              initialOpenVelocity: handoffVelocity,
-            ),
-      );
-      _handOffDragPreview();
+    if (velocity > NowPlayingRoute.flickSpeed ||
+        (velocity >= 0 && travel > 48)) {
+      _pushPlayer(velocity);
       return;
     }
     _settleDragPreviewClosed(velocity: velocity / _dragRange);
   }
 
+  void _pushPlayer(double velocity) {
+    if (_dragRoute?.navigator != null) return;
+    if (_ahead && !_dragRoute!.morphsParts(context)) _dropAhead();
+    _ahead = false;
+    final preview = _dragOverlay != null;
+    final progress = preview
+        ? (_dragController?.value ?? 0).clamp(
+            0.0,
+            NowPlayingRoute.maxHandoffProgress,
+          )
+        : 0.0;
+    final handoffVelocity = preview ? velocity / _dragRange : 0.0;
+    final route = _dragRoute
+      ?..continueFromDrag(
+        progress: progress,
+        velocity: handoffVelocity,
+        onDone: () {
+          if (mounted) _removeDragPreview(resetMoving: false);
+        },
+      );
+    Navigator.of(context, rootNavigator: true).push(
+      route ??
+          _createNowPlayingRoute(
+            initialOpenProgress: progress,
+            initialOpenVelocity: handoffVelocity,
+            dragPage: _dragPage,
+          ),
+    );
+    _handOffDragPreview();
+  }
+
   /// Skips or dismisses for a sideways swipe; true when another song comes.
   bool _onHorizontalRelease(DragEndDetails details, double travel) {
     final velocity = details.primaryVelocity ?? 0;
-    if (_dragCancelled ||
-        (travel.abs() < PlayerTrackSwipe.followCommitDistance &&
-            velocity.abs() < 550)) {
+    if (travel.abs() < PlayerTrackSwipe.followCommitDistance &&
+        velocity.abs() < 550) {
       return false;
     }
     final direction = velocity.abs() >= 550 ? velocity : travel;
@@ -1237,12 +1474,20 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
       _leaving = null;
     } else if (_lastShown != null &&
         widget.floating &&
-        !MediaQuery.disableAnimationsOf(context)) {
+        !MaterialMotionScope.reduced(context)) {
       _leaving = _lastShown;
     }
     _builtOnce = true;
+    if (widget.floating) {
+      if (arriving && live != null) {
+        RowPlayer.instance.dockArrives();
+      } else if ((live == null) != (_lastShown == null)) {
+        RowPlayer.instance.schedule();
+      }
+    }
     _lastShown = live;
     final mediaItem = live ?? _leaving;
+    _hasCard = mediaItem != null;
     if (mediaItem == null) return const SizedBox.shrink();
 
     final isPlaying = ref.watch(playbackPlayingProvider);
@@ -1266,8 +1511,13 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
         : controller.next;
     final compact = mornye && widget.compact;
     // Every marquee frame re-filters the glass chrome around it, so Mornye
-    // stops the title after a few passes on every glass level.
-    final marqueeCycles = mornye ? 2 : null;
+    // stops the title after a few passes on every glass level. So does
+    // Material where the display would never come to rest otherwise.
+    final marqueeCycles =
+        mornye ||
+            !MaterialMotionScope.of(context).atLeast(MaterialMotionTier.high)
+        ? 2
+        : null;
     final floating = widget.floating;
     final cover = Hero(
       tag: kNowPlayingArtworkHeroTag,
@@ -1286,7 +1536,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
           mornye
               ? 6
               : floating
-              ? _floatingCoverRadius
+              ? floatingCoverRadius
               : 12,
         ),
         child: SizedBox(
@@ -1315,7 +1565,15 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     );
     // Songs put in the queue by hand lift the whole cover, clip and all;
     // at rest the scale is 1, so the Hero's rect is as without it.
-    final nudged = QueueAddedNudge(child: cover);
+    final nudged = QueueAddedNudge(
+      // While a song's row holds the player, the row's cover flies.
+      child: ValueListenableBuilder(
+        valueListenable: RowPlayer.instance.holder,
+        builder: (context, holder, child) =>
+            HeroMode(enabled: holder == null, child: child!),
+        child: cover,
+      ),
+    );
     // The lines follow a sideways swipe; the cover stays.
     final titles = QueuedTrackCrossfade(
       key: _titlesKey,
@@ -1365,7 +1623,9 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                   children: [
                     _floatingRow(
                       cover: nudged,
-                      titles: titles,
+                      // The marquee scrolls itself. Its viewport is not a
+                      // button and the whole title belongs to the card.
+                      titles: IgnorePointer(child: titles),
                       buttons: _floatingButtons(
                         context,
                         colorScheme: colorScheme,
@@ -1392,6 +1652,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                         child: PlayerArtworkTheme(
                           artUri: mediaItem.artUri?.toString(),
                           child: _FloatingProgress(
+                            media: mediaItem.id,
                             duration: mediaItem.duration ?? Duration.zero,
                           ),
                         ),
@@ -1421,7 +1682,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                       _MiniPlayerProgress(
                         duration: mediaItem.duration ?? Duration.zero,
                         backgroundColor: colorScheme.surfaceContainerHighest,
-                        playing: isPlaying,
+                        playing: isPlaying && !isLoading,
                       ),
                     Padding(
                       padding: EdgeInsets.symmetric(
@@ -1530,11 +1791,14 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     final swipeable = isDesktopPlatform
         ? surface
         : PlayerTrackSwipe.follow(
-            onRelease: _onHorizontalRelease,
-            child: GestureDetector(
-              // Measure from touch-down so the slop counts toward the swipe.
-              dragStartBehavior: DragStartBehavior.down,
-              onVerticalDragStart: (_) {
+            trackId: live?.id,
+            onRelease: (details, travel) =>
+                live != null &&
+                ref.read(currentMediaItemProvider).value?.id == live.id &&
+                _onHorizontalRelease(details, travel),
+            child: PlayerDragRegion(
+              axis: Axis.vertical,
+              onStart: (_) {
                 _dragSettleGen++;
                 // A preview still settling goes on from where it is drawn.
                 final settling = _dragOverlay == null ? null : _dragController;
@@ -1544,19 +1808,41 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                     : settling.value.clamp(0.0, 1.0) * _dragRange;
                 _openHaptic.update(false);
               },
-              onVerticalDragUpdate: _onVerticalDragUpdate,
-              onVerticalDragEnd: _onVerticalDragEnd,
-              onVerticalDragCancel: () {
+              onUpdate: _onVerticalDragUpdate,
+              onEnd: _onVerticalDragEnd,
+              onCancel: () {
+                // A tap ends this drag too, and takes the page built ahead.
+                if (!mounted || _ahead) return;
                 _dragUp = 0;
                 _settleDragPreviewClosed();
               },
               child: PlayerTrackSwipeRegion(
-                child: Listener(
-                  // Flutter ends an accepted drag even after a pointer cancel.
-                  onPointerDown: (_) => _dragCancelled = false,
-                  onPointerCancel: (_) => _dragCancelled = true,
-                  child: surface,
-                ),
+                // The two drag recognizers can delay InkWell's highlight.
+                // Let the card give on contact, leaving Play and Next alone.
+                child: floating
+                    ? Listener(
+                        onPointerDown: (event) => _touchedAt = event.position,
+                        onPointerMove: (event) {
+                          // A sideways swipe changes the song instead.
+                          final by = event.position - _touchedAt;
+                          if (by.dx.abs() > kTouchSlop &&
+                              by.dx.abs() > by.dy.abs()) {
+                            _dropAhead();
+                          }
+                        },
+                        // Once the tap this may be has opened the player.
+                        onPointerUp: (_) => scheduleMicrotask(_dropAhead),
+                        onPointerCancel: (_) => scheduleMicrotask(_dropAhead),
+                        child: PressTracker(
+                          yieldToInnerControls: true,
+                          onHighlightChanged: (down) {
+                            _pressCard?.call(down);
+                            if (down) _buildAhead();
+                          },
+                          child: surface,
+                        ),
+                      )
+                    : surface,
               ),
             ),
           );
@@ -1625,49 +1911,58 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                 Opacity(opacity: dragging ? 0 : 1, child: child),
             child: floating
                 ? _FloatingPresence(
+                    key: _presenceKey,
                     shown: live != null,
                     arriving: arriving,
                     behindBar: widget.bottomPadding > 0,
+                    beside: widget.beside,
                     onGone: () {
                       if (mounted) setState(() => _leaving = null);
                     },
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        FloatingChrome.sideMargin,
-                        0,
-                        FloatingChrome.sideMargin,
-                        widget.bottomPadding,
-                      ),
-                      // The card gives under a held press. A tap opens the
-                      // player over it at once, so it does not bounce.
-                      child: ExpressivePressable.builder(
-                        tapBounce: false,
-                        builder: (context, onHighlightChanged) {
-                          _pressCard = onHighlightChanged;
-                          // Holiday snow settles on the card's top edge.
-                          return SnowLedge(
-                            radius: _floatingRadius,
-                            open: live != null,
-                            child: FloatingChromeSurface(
-                              borderRadius: BorderRadius.circular(
-                                _floatingRadius,
+                    child: RowPlayerDockSlot(
+                      besideBar: besideBar,
+                      child: Padding(
+                        padding: besideBar
+                            ? EdgeInsets.zero
+                            : EdgeInsets.fromLTRB(
+                                FloatingChrome.sideMargin,
+                                0,
+                                FloatingChrome.sideMargin,
+                                widget.bottomPadding,
                               ),
-                              blur: ref.watch(backdropBlurEnabledProvider),
-                              child: swipeable,
-                            ),
-                          );
-                        },
+                        // The card gives under a held press. A tap opens the
+                        // player over it at once, so it does not bounce.
+                        child: ExpressivePressable.builder(
+                          tapBounce: false,
+                          builder: (context, onHighlightChanged) {
+                            _pressCard = onHighlightChanged;
+                            // Holiday snow settles on the card's top edge.
+                            return ValueListenableBuilder(
+                              valueListenable: RowPlayer.instance.holder,
+                              child: FloatingChromeSurface(
+                                borderRadius: BorderRadius.circular(
+                                  floatingCardRadius,
+                                ),
+                                blur: ref.watch(backdropBlurEnabledProvider),
+                                child: swipeable,
+                              ),
+                              builder: (context, row, card) => SnowLedge(
+                                radius: floatingCardRadius,
+                                open: live != null && row == null,
+                                child: card!,
+                              ),
+                            );
+                          },
+                        ),
                       ),
                     ),
                   )
-                : widget.paintMaterialSurface
-                ? PlayerArtworkSurface(
+                : PlayerArtworkSurface(
                     surface: colorScheme.surface,
                     overlay: settingsGroupOverlay(context),
                     opacity: 0.72,
                     child: swipeable,
-                  )
-                : swipeable,
+                  ),
           );
   }
 }
@@ -1749,8 +2044,6 @@ class _MiniPlayerCoverState extends ConsumerState<_MiniPlayerCover> {
 }
 
 const double _floatingHeight = 64;
-const double _floatingRadius = 20;
-const double _floatingCoverRadius = 10;
 
 TextStyle _floatingTitleStyle(TextTheme textTheme) =>
     textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w600);
@@ -1760,9 +2053,11 @@ TextStyle _floatingTitleStyle(TextTheme textTheme) =>
 /// and closes it as it sinks back, on the player's grow and shrink springs.
 class _FloatingPresence extends StatefulWidget {
   const _FloatingPresence({
+    super.key,
     required this.shown,
     required this.arriving,
     required this.behindBar,
+    required this.beside,
     required this.onGone,
     required this.child,
   });
@@ -1776,6 +2071,9 @@ class _FloatingPresence extends StatefulWidget {
   /// Whether a bar under the card hides where its room is cut; without one
   /// nothing but the window cuts the card.
   final bool behindBar;
+
+  /// The bar on the same row: the card grows out of its end instead.
+  final PlayerBesideBar? beside;
 
   /// Called once a leaving card is out of sight.
   final VoidCallback onGone;
@@ -1794,18 +2092,28 @@ class _FloatingPresenceState extends State<_FloatingPresence>
 
   /// How much of the card's room, the card and the gap under it, is open.
   /// The card rides the room's top.
-  late final _room = AnimationController(vsync: this, value: 1);
+  late final _room = AnimationController(vsync: this, value: 1)
+    ..addListener(_tellBar);
   bool _started = false;
+
+  /// The share of the card's room that is open.
+  double get open => _room.value.clamp(0.0, 1.0);
+
+  void _tellBar() => widget.beside?.open.value = open;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_started) return;
+    if (_started) {
+      if (_room.isAnimating && MaterialMotionScope.reduced(context)) _move();
+      return;
+    }
     _started = true;
     if (widget.arriving) {
       _room.value = 0;
       _move();
     }
+    _tellBar();
   }
 
   @override
@@ -1816,6 +2124,7 @@ class _FloatingPresenceState extends State<_FloatingPresence>
 
   @override
   void dispose() {
+    widget.beside?.open.value = 0;
     _room.dispose();
     super.dispose();
   }
@@ -1824,7 +2133,7 @@ class _FloatingPresenceState extends State<_FloatingPresence>
   /// and at its speed when it turns back.
   void _move() {
     final shown = widget.shown;
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (MaterialMotionScope.reduced(context)) {
       _room.value = shown ? 1 : 0;
       if (!shown) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1849,13 +2158,27 @@ class _FloatingPresenceState extends State<_FloatingPresence>
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _room,
+    animation: widget.beside == null
+        ? _room
+        : Listenable.merge([_room, RowPlayer.instance.dockShown]),
     child: IgnorePointer(
       ignoring: !widget.shown,
       child: ExcludeSemantics(excluding: !widget.shown, child: widget.child),
     ),
     builder: (context, child) {
       final room = _room.value.clamp(0.0, 1.0);
+      if (widget.beside != null) {
+        final out = room * RowPlayer.instance.dockShown.value;
+        return ClipRRect(
+          clipBehavior: out < 1 ? Clip.antiAlias : Clip.none,
+          clipper: _BesideClip(out, Directionality.of(context)),
+          child: Opacity(
+            // Solid by the time it has left the bar.
+            opacity: (out * 5).clamp(0.0, 1.0),
+            child: child,
+          ),
+        );
+      }
       return ClipRect(
         clipBehavior: room < 1 && widget.behindBar ? Clip.hardEdge : Clip.none,
         child: Align(
@@ -1869,6 +2192,34 @@ class _FloatingPresenceState extends State<_FloatingPresence>
       );
     },
   );
+}
+
+/// The part of a card beside the bar that is out: its cover first, then the
+/// rest of it, towards the window's edge.
+class _BesideClip extends CustomClipper<RRect> {
+  _BesideClip(this.out, this.direction);
+
+  final double out;
+  final TextDirection direction;
+
+  @override
+  RRect getClip(Size size) {
+    final least = math.min(size.width, size.height);
+    final width = least + (size.width - least) * out;
+    return RRect.fromRectAndRadius(
+      Rect.fromLTWH(
+        direction == TextDirection.rtl ? size.width - width : 0,
+        0,
+        width,
+        size.height,
+      ),
+      const Radius.circular(floatingCardRadius),
+    );
+  }
+
+  @override
+  bool shouldReclip(_BesideClip oldClipper) =>
+      out != oldClipper.out || direction != oldClipper.direction;
 }
 
 /// Full-size preview when the rising cover has no known destination.
@@ -2013,43 +2364,103 @@ class _PlayPauseGlyph extends StatelessWidget {
 
 /// The floating card's 2 dp progress line along its bottom edge, filling
 /// left to right in right-to-left layouts too.
-class _FloatingProgress extends ConsumerWidget {
-  const _FloatingProgress({required this.duration});
+class _FloatingProgress extends ConsumerStatefulWidget {
+  const _FloatingProgress({required this.media, required this.duration});
 
+  final String media;
   final Duration duration;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_FloatingProgress> createState() => _FloatingProgressState();
+}
+
+class _FloatingProgressState extends ConsumerState<_FloatingProgress>
+    with SingleTickerProviderStateMixin {
+  final _fill = ValueNotifier(0.0);
+  final _percent = ValueNotifier(0);
+  late final PlaceGlide _place;
+
+  @override
+  void initState() {
+    super.initState();
+    _place = PlaceGlide(this)..addListener(_fillToPlace);
+  }
+
+  void _fillToPlace() => _fill.value = _place.value;
+
+  void _show(Duration position) {
+    _place.follow(
+      context,
+      media: widget.media,
+      position: position,
+      duration: widget.duration,
+    );
+    _fillToPlace();
+    _percent.value =
+        (_MiniPlayerProgress._progressFor(position, widget.duration) * 100)
+            .round();
+  }
+
+  @override
+  void dispose() {
+    _place.dispose();
+    _fill.dispose();
+    _percent.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final position = TickerMode.valuesOf(context).enabled
-        ? ref.watch(playbackPositionProvider)
-        : ref.read(playbackPositionProvider);
-    final progress = _MiniPlayerProgress._progressFor(position, duration);
-    return Semantics(
-      role: SemanticsRole.progressBar,
-      minValue: '0',
-      maxValue: '100',
-      value: '${(progress * 100).round()}%',
-      // A position report repaints the line, not the whole card.
+    _show(ref.read(playbackPositionProvider));
+    if (TickerMode.valuesOf(context).enabled &&
+        widget.duration > Duration.zero) {
+      ref.listen(playbackPositionProvider, (_, next) => _show(next));
+    }
+    // Report whole percentages to accessibility. Between them the fill
+    // advances by paint alone, without laying out the card or its line.
+    return ValueListenableBuilder(
+      valueListenable: _percent,
+      builder: (context, percent, child) => Semantics(
+        role: SemanticsRole.progressBar,
+        minValue: '0',
+        maxValue: '100',
+        value: '$percent%',
+        child: child,
+      ),
       child: RepaintBoundary(
         child: SizedBox(
           key: const ValueKey('mini-player-progress-line'),
           height: 2,
           child: ColoredBox(
             color: scheme.onSurface.withValues(alpha: 0.08),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: FractionallySizedBox(
-                widthFactor: progress,
-                heightFactor: 1,
-                child: ColoredBox(color: scheme.primary),
-              ),
-            ),
+            child: CustomPaint(painter: _ProgressFill(_fill, scheme.primary)),
           ),
         ),
       ),
     );
   }
+}
+
+class _ProgressFill extends CustomPainter {
+  _ProgressFill(this.fill, Color color)
+    : _paint = Paint()..color = color,
+      super(repaint: fill);
+
+  final ValueNotifier<double> fill;
+  final Paint _paint;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, size.width * fill.value, size.height),
+      _paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_ProgressFill oldDelegate) =>
+      oldDelegate.fill != fill || oldDelegate._paint.color != _paint.color;
 }
 
 class _MiniPlayerProgress extends StatelessWidget {
@@ -2173,7 +2584,10 @@ class _MiniPlayerWaveState extends State<_MiniPlayerWave>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _visible = TickerMode.valuesOf(context).enabled;
+    _visible =
+        TickerMode.valuesOf(context).enabled &&
+        MaterialMotionScope.allows(context, MaterialMotionTier.mid) &&
+        !desktopSoftwareRenderingFor(context);
     _sync();
   }
 
@@ -2188,13 +2602,21 @@ class _MiniPlayerWaveState extends State<_MiniPlayerWave>
     _sync();
   }
 
+  // Taper toward both ends and stop the clock once the wave is flat.
+  double get _amplitude {
+    final progress = widget.progress;
+    return (widget.amplitude *
+            (math.min(progress, 1 - progress) / 0.05).clamp(0.0, 1.0))
+        .clamp(0.0, 1.0);
+  }
+
   void _sync() {
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     final active =
         lifecycle == null ||
         lifecycle == AppLifecycleState.resumed ||
         lifecycle == AppLifecycleState.inactive;
-    if (_visible && active && widget.amplitude > 0) {
+    if (_visible && active && _amplitude > 0) {
       _phase.start();
     } else {
       _phase.stop();
@@ -2214,11 +2636,9 @@ class _MiniPlayerWaveState extends State<_MiniPlayerWave>
     final linear = theme.progressIndicatorTheme.linear;
     final layout = linear.resolveFlat(M3EProgressIndicatorSize.s);
     final progress = widget.progress;
-    // Taper toward both ends instead of the theme's hard cutoff.
-    final amplitude =
-        (widget.amplitude *
-                (math.min(progress, 1 - progress) / 0.05).clamp(0.0, 1.0))
-            .clamp(0.0, 1.0);
+    final amplitude = _amplitude;
+    final direction = Directionality.of(context);
+    final active = linear.activeColor(theme.colorScheme);
     return Semantics(
       role: SemanticsRole.progressBar,
       minValue: '0',
@@ -2236,7 +2656,7 @@ class _MiniPlayerWaveState extends State<_MiniPlayerWave>
               _phase,
               (phase) => M3ELinearProgressPainter(
                 value: progress,
-                active: linear.activeColor(theme.colorScheme),
+                active: active,
                 track: widget.trackColor,
                 strokeWidth: layout.trackHeight,
                 trackStrokeWidth: layout.trackHeight,
@@ -2248,7 +2668,7 @@ class _MiniPlayerWaveState extends State<_MiniPlayerWave>
                 phase: phase * 2 * math.pi,
                 amplitudeFactor: amplitude,
                 trailingMargin: layout.trailingMargin,
-                textDirection: Directionality.of(context),
+                textDirection: direction,
               ),
             ),
           ),

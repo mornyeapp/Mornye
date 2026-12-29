@@ -19,6 +19,18 @@ class LocalSpeechModel {
   static const checksum =
       '422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898';
   static const name = 'ggml-base-q5_1.bin';
+
+  // The recognizer uses only the downloaded model. Native release bundles
+  // leave out the plugin's optional voice activity detector.
+  static TranscribeRequest request(String path) => TranscribeRequest(
+    audio: path,
+    language: 'auto',
+    threads: Platform.numberOfProcessors.clamp(1, 4),
+    vadMode: WhisperVadMode.disabled,
+    // The native JSON decoder requires a string even with VAD disabled.
+    vadModelPath: '',
+  );
+
   static final url = Uri.https(
     'huggingface.co',
     '/ggerganov/whisper.cpp/resolve/main/$name',
@@ -95,14 +107,7 @@ Future<List<LyricLine>> recognizeSpeech(String path, String model) async {
   const whisper = Whisper(model: WhisperModel.base);
   final response = await whisper.transcribe(
     modelPath: model,
-    transcribeRequest: TranscribeRequest(
-      audio: path,
-      language: 'auto',
-      threads: Platform.numberOfProcessors.clamp(1, 4),
-      vadMode: WhisperVadMode.disabled,
-      // The native JSON decoder requires a string even with VAD disabled.
-      vadModelPath: '',
-    ),
+    transcribeRequest: LocalSpeechModel.request(path),
   );
   return [
     for (final segment

@@ -133,7 +133,7 @@ impl Request {
         tags.iter().any(|tag| self.selected(group, tag))
     }
 
-    /// Canonical keys shared by native FLAC enrichment and the FFmpeg plan.
+    /// Canonical keys shared by native partial edits and the FFmpeg plan.
     /// Empty values preserve existing tags, unlike an explicit editor clear.
     pub fn write_metadata(&self, lyrics: &str) -> BTreeMap<String, String> {
         let mut fields = BTreeMap::new();
@@ -154,7 +154,7 @@ impl Request {
             ("extra", "copyright", "COPYRIGHT", &self.copyright),
             ("extra", "composer", "COMPOSER", &self.composer),
         ] {
-            if self.selected(group, tag) && !value.is_empty() {
+            if self.selected(group, tag) && !value.trim().is_empty() {
                 fields.insert(key.into(), value.clone());
             }
         }
@@ -187,7 +187,7 @@ impl Request {
         }
         if self.selected("lyrics", "lyrics")
             && !self.lyrics_mode.trim().eq_ignore_ascii_case("external")
-            && !lyrics.is_empty()
+            && !lyrics.trim().is_empty()
         {
             fields.insert("LYRICS".into(), lyrics.into());
             fields.insert("UNSYNCEDLYRICS".into(), lyrics.into());
@@ -822,6 +822,23 @@ mod tests {
         let mut other_artist = track("Signal", "Album", 200_000);
         other_artist["artists"] = "Someone Else".into();
         assert_eq!(request.match_level(&other_artist), Match::Other);
+    }
+
+    #[test]
+    fn automatic_matching_keeps_unicode_titles_and_checks_the_artist() {
+        let mut request = request("");
+        request.track_name = "春の歌".into();
+        request.artist_name = "歌手".into();
+        let mut candidate = track("春の歌", "", 200_000);
+        candidate["artists"] = "歌手".into();
+        let ranked = request.rank(vec![search(candidate.clone(), 0)]);
+        assert!(request.automatic(&ranked).is_some());
+
+        // Keep both credits in the same script. The resolver also accepts
+        // cross-script credits to allow for transliterated artist names.
+        candidate["artists"] = "別人".into();
+        let ranked = request.rank(vec![search(candidate, 0)]);
+        assert!(request.automatic(&ranked).is_none());
     }
 
     #[test]

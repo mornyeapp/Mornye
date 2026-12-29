@@ -14,6 +14,7 @@ import 'package:mornye/services/link/sync/link_collection_sync_store.dart';
 import 'package:mornye/services/link/sync/link_history_sync_store.dart';
 import 'package:mornye/services/link/sync/link_history_artwork.dart';
 import 'package:mornye/services/link/sync/link_sync_protocol.dart';
+import 'package:mornye/services/link/sync/link_sync_store.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/utils/logger.dart';
 
@@ -53,8 +54,7 @@ final linkHistoryFlushProvider = Provider<Future<void> Function()>(
 /// Reloads the statistics screens after peer listening was applied.
 void refreshLinkListeningProviders(Ref ref) {
   ref.invalidate(listeningSummaryProvider);
-  ref.invalidate(listeningRewindProvider);
-  ref.invalidate(listeningRewindSpotlightProvider);
+  listeningRewindProviders.forEach(ref.invalidate);
 }
 
 /// What the phone's sync is doing, for the Link UI.
@@ -111,6 +111,10 @@ class _SyncRequest {
 }
 
 String _prefsKey(String serverId, String name) => 'link_sync_${serverId}_$name';
+
+class _SyncCancelled implements Exception {
+  const _SyncCancelled();
+}
 
 /// Keeps the phone's collections and listening history in sync with the
 /// linked desktop: on connect, when the desktop sends `collections.changed`,
@@ -223,6 +227,8 @@ class LinkSyncRunner extends Notifier<LinkSyncStatus> {
     _debounce?.cancel();
     _historyTimer?.cancel();
     _debounced = null;
+    _pending = null;
+    _lastHistory = null;
     _collections?.close();
     _collections = null;
     unawaited(_states?.cancel());
@@ -245,51 +251,50 @@ class LinkSyncRunner extends Notifier<LinkSyncStatus> {
     });
   }
 
-  /// Runs [request] after the sync in progress, merging requests that
-  /// arrive meanwhile.
+  /// Merge calls in this turn. Changes during a sync still get a follow-up.
   Future<void> _run(_SyncRequest request) {
-    final running = _running;
-    if (running != null) {
-      _pending = _pending?.merge(request) ?? request;
-      return running;
-    }
-    final done = () async {
-      // The caller's synchronous code (and build) finishes first.
-      await Future<void>.value();
-      var next = request;
-      try {
-        while (true) {
-          final client = _client;
-          if (client != null &&
-              await linkComputerAllowsSync(
-                ref,
-                client,
-                LinkPermission.collections,
-              )) {
-            await _syncOnce(client, next);
-          }
-          final pending = _pending;
-          _pending = null;
-          if (pending == null) break;
-          next = pending;
+    _pending = _pending?.merge(request) ?? request;
+    return _running ??= _drain();
+  }
+
+  Future<void> _drain() async {
+    await Future<void>.value();
+    try {
+      while (true) {
+        final next = _pending;
+        if (next == null) break;
+        _pending = null;
+        final client = _client;
+        if (client != null &&
+            await linkComputerAllowsSync(
+              ref,
+              client,
+              LinkPermission.collections,
+            )) {
+          await _syncOnce(client, next);
         }
-      } finally {
-        // Cleared in the same turn as the last pending check, so a request
-        // arriving later always starts a new run.
-        _running = null;
       }
-    }();
-    _running = done;
-    return done;
+    } finally {
+      _running = null;
+    }
+  }
+
+  /// The phone can be unlinked or lose permission while a page is in flight.
+  void _checkActive(LinkClientApi client) {
+    if (!ref.mounted ||
+        !identical(client, _client) ||
+        client.connectionState != LinkConnectionState.connected ||
+        !ref
+            .read(linkComputerPermissionsProvider)
+            .allows(_serverId, LinkPermission.collections)) {
+      throw const _SyncCancelled();
+    }
   }
 
   Future<void> _syncOnce(LinkClientApi client, _SyncRequest request) async {
-    if (!ref.mounted ||
-        client.connectionState != LinkConnectionState.connected) {
-      return;
-    }
     final serverId = client.server.serverId;
     try {
+      _checkActive(client);
       final settings = ref.read(linkSyncSettingsProvider);
       final collections = ref.read(linkCollectionSyncStoreProvider);
       final prefs = await SharedPreferences.getInstance();
@@ -308,16 +313,18 @@ class LinkSyncRunner extends Notifier<LinkSyncStatus> {
               (lastHistory == null ||
                   now.difference(lastHistory) >= settings.historyInterval));
       if (!collectionsDue && !history) return;
-      if (ref.mounted && identical(client, _client)) {
-        state = state.copyWith(syncing: true);
-      }
+      _checkActive(client);
+      state = state.copyWith(syncing: true);
       var pushed = 0;
       if (collectionsDue) {
         pushed = await _syncCollections(client, collections, prefs);
+        _checkActive(client);
       }
       if (history) {
+        // A failed attempt counts too, or every edit would repeat it.
         _lastHistory = now;
         await _syncHistory(client, prefs);
+        _checkActive(client);
       }
       if (pushed > 0) {
         client.send({'type': LinkMessageTypes.collectionsChanged});
@@ -330,6 +337,10 @@ class LinkSyncRunner extends Notifier<LinkSyncStatus> {
           lastSyncedMs: finished,
           error: () => null,
         );
+      }
+    } on _SyncCancelled {
+      if (ref.mounted && identical(client, _client) && state.syncing) {
+        state = state.copyWith(syncing: false);
       }
     } on Object catch (error) {
       _log.w('Link sync with $serverId failed: $error');
@@ -345,34 +356,11 @@ class LinkSyncRunner extends Notifier<LinkSyncStatus> {
     LinkCollectionSyncStore store,
     SharedPreferences prefs,
   ) async {
-    final device = await store.deviceId();
-    final (applied, peer) = await _pull(
-      client,
-      prefs,
-      name: 'collections',
-      op: LinkOps.collections,
-      device: device,
-      listName: 'changes',
-      decode: (item, origin) =>
-          LinkSyncChange.fromJson(item, fallbackOrigin: origin),
-      apply: (items) async => (await store.apply(items)).applied,
-    );
+    final (applied, peer) = await _pull(client, prefs, store);
     if (applied > 0 && ref.mounted) {
       await ref.read(libraryCollectionsProvider.notifier).reloadFromDatabase();
     }
-    // Everything the desktop did not author, so changes from another
-    // desktop and a replaced desktop database are offered too.
-    return _push(
-      client,
-      prefs,
-      name: 'collections',
-      op: LinkOps.collections,
-      device: device,
-      listName: 'changes',
-      read: (since) => store.changesSince(since, excludeOrigin: peer),
-      latest: store.latestSeq,
-      encode: (change) => change.toJson(),
-    );
+    return _push(client, prefs, store, peer);
   }
 
   Future<void> _syncHistory(
@@ -380,33 +368,16 @@ class LinkSyncRunner extends Notifier<LinkSyncStatus> {
     SharedPreferences prefs,
   ) async {
     final store = ref.read(linkHistorySyncStoreProvider);
-    final device = await store.deviceId();
-    final (applied, peer) = await _pull(
-      client,
-      prefs,
-      name: 'history',
-      op: LinkOps.history,
-      device: device,
-      listName: 'events',
-      decode: (item, origin) =>
-          LinkHistoryEvent.fromJson(item, fallbackOrigin: origin),
-      apply: (items) async => (await store.apply(items)).applied,
-    );
-    if (applied > 0 && ref.mounted) refreshLinkListeningProviders(ref);
+    final (applied, peer) = await _pull(client, prefs, store);
+    _checkActive(client);
+    if (applied > 0) refreshLinkListeningProviders(ref);
     await ref.read(linkHistoryFlushProvider)();
-    await _push(
-      client,
-      prefs,
-      name: 'history',
-      op: LinkOps.history,
-      device: device,
-      listName: 'events',
-      read: (since) => store.eventsSince(since, excludeOrigin: peer),
-      latest: store.latestSeq,
-      encode: (event) => event.toJson(),
-    );
+    await _push(client, prefs, store, peer);
+    _checkActive(client);
     try {
-      final changed = await ref.read(linkHistoryArtworkProvider).sync(client);
+      final changed = await ref
+          .read(linkHistoryArtworkProvider)
+          .sync(client, checkActive: () => _checkActive(client));
       if (changed > 0 && ref.mounted) refreshLinkListeningProviders(ref);
     } on LinkException catch (error) {
       if (error.code != 'not_found') rethrow;
@@ -414,78 +385,87 @@ class LinkSyncRunner extends Notifier<LinkSyncStatus> {
   }
 
   /// Returns how many changes applied and the desktop's sync device id.
-  Future<(int, String)> _pull<T>(
+  Future<(int, String)> _pull<T extends LinkSyncItem>(
     LinkClientApi client,
-    SharedPreferences prefs, {
-    required String name,
-    required String op,
-    required String device,
-    required String listName,
-    required T? Function(Object? item, String origin) decode,
-    required Future<int> Function(List<T> items) apply,
-  }) async {
+    SharedPreferences prefs,
+    LinkSyncStore<T> store,
+  ) async {
+    final device = await store.deviceId();
     final serverId = client.server.serverId;
-    final cursorKey = _prefsKey(serverId, '${name}_pull');
-    final peerKey = _prefsKey(serverId, '${name}_peer');
+    final cursorKey = _prefsKey(serverId, '${store.op}_pull');
+    final peerKey = _prefsKey(serverId, '${store.op}_peer');
     var since = prefs.getInt(cursorKey) ?? 0;
     var applied = 0;
     while (true) {
-      final reply = await client.get(op, {
+      _checkActive(client);
+      final reply = await client.get(store.op, {
         'since': '$since',
         'device': device,
         'limit': '$linkSyncPageSize',
       });
-      final page = LinkSyncPage.fromJson<T>(reply, listName, decode);
+      _checkActive(client);
+      final page = LinkSyncPage.fromJson<T>(
+        reply,
+        store.listName,
+        store.decode,
+      );
       if (page == null) {
         throw const LinkException('invalid', 'Malformed sync page');
       }
       if (prefs.getString(peerKey) != page.device || since > page.latest) {
         // A new or replaced desktop database: exchange everything again.
         await prefs.setString(peerKey, page.device);
-        await prefs.setInt(_prefsKey(serverId, '${name}_push'), 0);
+        await prefs.setInt(_prefsKey(serverId, '${store.op}_push'), 0);
         if (since > 0) {
           since = 0;
           await prefs.setInt(cursorKey, 0);
           continue;
         }
       }
-      applied += await apply(page.items);
       if (page.more && page.cursor <= since) {
         throw const LinkException('invalid', 'Sync cursor did not advance');
       }
+      if (page.items.isNotEmpty) {
+        _checkActive(client);
+        applied += (await store.apply(page.items)).applied;
+      }
+      if (page.cursor != since) await prefs.setInt(cursorKey, page.cursor);
       since = page.cursor;
-      await prefs.setInt(cursorKey, since);
       if (!page.more) return (applied, page.device);
     }
   }
 
-  Future<int> _push<T>(
+  /// Send everything the peer did not author, including other peers' edits.
+  Future<int> _push<T extends LinkSyncItem>(
     LinkClientApi client,
-    SharedPreferences prefs, {
-    required String name,
-    required String op,
-    required String device,
-    required String listName,
-    required Future<LinkSyncPage<T>> Function(int since) read,
-    required Future<int> Function() latest,
-    required Map<String, dynamic> Function(T item) encode,
-  }) async {
-    final cursorKey = _prefsKey(client.server.serverId, '${name}_push');
+    SharedPreferences prefs,
+    LinkSyncStore<T> store,
+    String peer,
+  ) async {
+    final cursorKey = _prefsKey(client.server.serverId, '${store.op}_push');
     var since = prefs.getInt(cursorKey) ?? 0;
-    // This device's database was replaced: offer everything again.
-    if (since > await latest()) since = 0;
     var applied = 0;
     while (true) {
-      final page = await read(since);
+      _checkActive(client);
+      final page = await store.changesSince(since, excludeOrigin: peer);
+      if (since > page.latest) {
+        // The saved cursor belongs to a previous local database.
+        since = 0;
+        continue;
+      }
       if (page.items.isNotEmpty) {
-        final reply = await client.post(op, {
-          'device': device,
-          listName: [for (final item in page.items) encode(item)],
+        _checkActive(client);
+        final reply = await client.post(store.op, {
+          'device': page.device,
+          store.listName: [for (final item in page.items) item.toJson()],
         });
+        _checkActive(client);
         applied += linkSyncInt(reply is Map ? reply['applied'] : null) ?? 0;
       }
+      if (prefs.getInt(cursorKey) != page.cursor) {
+        await prefs.setInt(cursorKey, page.cursor);
+      }
       since = page.cursor;
-      await prefs.setInt(cursorKey, since);
       if (!page.more) return applied;
     }
   }

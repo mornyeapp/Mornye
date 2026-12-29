@@ -1,11 +1,27 @@
 package com.zarz.mornye
 
 import android.app.Application
+import android.content.res.Configuration
 import com.ryanheise.audioservice.AudioServicePlugin
 
 class MornyeApplication : Application() {
+    private var orientation = 0
+    private var night = 0
+
+    /** Widgets are drawn for one way of holding the screen, and by day or night. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val nextNight = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        if (orientation == newConfig.orientation && night == nextNight) return
+        orientation = newConfig.orientation
+        night = nextNight
+        OutsideLook.redrawWidgets(this)
+    }
+
     override fun onCreate() {
         super.onCreate()
+        orientation = resources.configuration.orientation
+        night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         AppCrashReporter.initialize(this)
         MainThreadWatchdog.start()
         // audio_service creates the cached engine before a FlutterFragment can

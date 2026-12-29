@@ -5,10 +5,12 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/seasonal_decoration.dart';
+import 'package:mornye/widgets/decorative_phase.dart';
 
 /// A light snowfall behind the pages in the winter holiday season, on
 /// Material phones and tablets. It settles once the screen is left alone.
@@ -65,6 +67,18 @@ class Snowfall extends StatefulWidget {
   /// Untouched for this long, the snow thins out and the frames stop.
   static const Duration settleAfter = Duration(seconds: 20);
 
+  /// The same on the low tier, whose whole run then takes about 5 seconds.
+  static const Duration settleAfterLow = Duration(milliseconds: 2500);
+
+  /// The pending frame callbacks of the flakes that merely fall: work that
+  /// waits for the app to rest does not wait for them.
+  static int frameCallbacksOf(BuildContext context) {
+    final snow = context.getInheritedWidgetOfExactType<_SnowScope>()?.snow;
+    return snow != null && snow._ticker.isTicking && snow._swept.isEmpty
+        ? 1
+        : 0;
+  }
+
   @override
   State<Snowfall> createState() => _SnowfallState();
 }
@@ -74,6 +88,7 @@ class _SnowfallState extends State<Snowfall>
   static const double _fadeSeconds = 2.5;
 
   late final Ticker _ticker = createTicker(_tick);
+  late final _drifting = DecorativeFrameTicker(_tick);
   final _clock = ValueNotifier<double>(0);
   final _swept = _Swept();
   final _ledges = <_SnowLedgeState>{};
@@ -81,6 +96,25 @@ class _SnowfallState extends State<Snowfall>
   Duration? _last;
   double _untouched = 0;
   double _level = 0;
+  bool _visible = false;
+  MaterialMotionTier _tier = MaterialMotionTier.flagship;
+
+  bool get _moving => _ticker.isActive || _drifting.isActive;
+
+  int get _flakeLimit => switch (_tier) {
+    MaterialMotionTier.low => 16,
+    MaterialMotionTier.mid => 32,
+    MaterialMotionTier.high => 72,
+    MaterialMotionTier.flagship => 120,
+  };
+
+  bool get _settling =>
+      _untouched >=
+      (_tier == MaterialMotionTier.low
+                  ? Snowfall.settleAfterLow
+                  : Snowfall.settleAfter)
+              .inMicroseconds /
+          1e6;
 
   /// The clock when a page last drew its flakes: behind the present moment
   /// while a page without snow covers them.
@@ -93,9 +127,15 @@ class _SnowfallState extends State<Snowfall>
   }
 
   @override
-  void initState() {
-    super.initState();
-    if (widget.falling) _wake();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _visible = TickerMode.valuesOf(context).enabled;
+    _tier = MaterialMotionScope.of(context);
+    if (!_visible) {
+      _stop();
+    } else if (widget.falling && (_moving || _untouched == 0)) {
+      _run();
+    }
   }
 
   @override
@@ -104,7 +144,7 @@ class _SnowfallState extends State<Snowfall>
     if (widget.falling && !old.falling) {
       _wake();
     } else if (!widget.falling && old.falling) {
-      _ticker.stop();
+      _stop();
       _level = 0;
       _swept.clear();
     }
@@ -112,6 +152,7 @@ class _SnowfallState extends State<Snowfall>
 
   @override
   void dispose() {
+    _drifting.dispose();
     _ticker.dispose();
     _clock.dispose();
     _swept.dispose();
@@ -124,9 +165,26 @@ class _SnowfallState extends State<Snowfall>
   }
 
   void _run() {
-    if (_ticker.isActive) return;
+    if (!_visible || !widget.falling) return;
+    // The snow swept off under a finger still follows the display. Between
+    // touches, slow falling flakes can share the other decorations' clock.
+    if (_tier == MaterialMotionTier.flagship || !_swept.isEmpty) {
+      if (_ticker.isActive) return;
+      _drifting.stop();
+      _last = null;
+      _ticker.start();
+    } else {
+      if (_drifting.isActive) return;
+      _ticker.stop();
+      _last = null;
+      _drifting.start();
+    }
+  }
+
+  void _stop() {
+    _drifting.stop();
+    _ticker.stop();
     _last = null;
-    _ticker.start();
   }
 
   void _tick(Duration elapsed) {
@@ -137,31 +195,38 @@ class _SnowfallState extends State<Snowfall>
     );
     _last = elapsed;
     _untouched += step;
-    final settling = _untouched >= Snowfall.settleAfter.inMicroseconds / 1e6;
+    final settling = _settling;
     _level = (_level + (settling ? -step : step) / _fadeSeconds).clamp(0, 1);
     final before = _clock.value;
     final snowing = _seenAt == before;
     _clock.value += step;
     var melting = false;
     if (!snowing) {
-      // On a page without snow what lies on the ledges melts away.
+      // On a page without snow what lies on the ledges melts away. Under the
+      // player nobody sees it: there it waits.
       for (final ledge in _ledges) {
-        melting = ledge.melt(step) || melting;
+        if (!ledge._covered) melting = ledge.melt(step) || melting;
       }
     } else if (_level > 0) {
       _land(before, _clock.value);
     }
     _swept.advance(step);
     final idle = snowing ? settling && _level == 0 : !melting;
-    if (idle && _swept.isEmpty) _ticker.stop();
+    if (idle && _swept.isEmpty) {
+      _stop();
+    } else if (_swept.isEmpty &&
+        _ticker.isActive &&
+        _tier != MaterialMotionTier.flagship) {
+      _run();
+    }
   }
 
   /// A page drew its flakes: they fall again if a page without snow had
   /// stopped them.
   void _seen() {
     _seenAt = _clock.value;
-    if (_ticker.isActive || !widget.falling) return;
-    if (_untouched >= Snowfall.settleAfter.inMicroseconds / 1e6) return;
+    if (_moving || !widget.falling) return;
+    if (_settling) return;
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (mounted && widget.falling) _run();
     });
@@ -185,14 +250,18 @@ class _SnowfallState extends State<Snowfall>
           );
       if (sheltered) edges[i].$1.drop();
     }
-    final size = field.size;
-    for (final flake in SnowPainter._falling(size)) {
-      final at = flake.at(now, size);
+    if (edges.isEmpty) return;
+    final Size(:width, :height) = field.size;
+    final count = SnowPainter._countIn(field.size, _flakeLimit);
+    for (var i = 0; i < count; i++) {
+      final flake = SnowPainter._flakes[i];
+      final x = flake.xAt(now, width);
       for (final (ledge, edge) in edges) {
-        if (at.dx < edge.left || at.dx > edge.right) continue;
-        if (at.dy >= edge.top && flake.at(before, size).dy < edge.top) {
+        if (x < edge.left || x > edge.right) continue;
+        if (flake.yAt(now, height) >= edge.top &&
+            flake.yAt(before, height) < edge.top) {
           // Fade the whole deposit with its flake, including the base depth.
-          ledge.land(at.dx - edge.left, (0.9 + flake.depth * 1.1) * _level);
+          ledge.land(x - edge.left, (0.9 + flake.depth * 1.1) * _level);
         }
         // The highest shape in a flake's way is the one it lands on.
         break;
@@ -214,6 +283,7 @@ class _SnowfallState extends State<Snowfall>
   Widget build(BuildContext context) => _SnowScope(
     snow: this,
     falling: widget.falling,
+    flakeLimit: _flakeLimit,
     color: widget.color,
     bank: widget.bank,
     rim: widget.rim,
@@ -248,6 +318,7 @@ class _SnowScope extends InheritedWidget {
   const _SnowScope({
     required this.snow,
     required this.falling,
+    required this.flakeLimit,
     required this.color,
     required this.bank,
     required this.rim,
@@ -256,6 +327,7 @@ class _SnowScope extends InheritedWidget {
 
   final _SnowfallState snow;
   final bool falling;
+  final int flakeLimit;
   final Color color;
   final Color bank;
   final Color? rim;
@@ -266,6 +338,7 @@ class _SnowScope extends InheritedWidget {
   @override
   bool updateShouldNotify(_SnowScope old) =>
       falling != old.falling ||
+      flakeLimit != old.flakeLimit ||
       color != old.color ||
       bank != old.bank ||
       rim != old.rim;
@@ -317,7 +390,7 @@ class _SnowLayerState extends State<_SnowLayer> {
     final box = context.findRenderObject();
     final field = _snow?._field;
     if (box is! RenderBox || !box.attached || field == null) return null;
-    return (box.localToGlobal(Offset.zero, ancestor: field), field.size);
+    return (_cornerIn(field, box), field.size);
   }
 
   @override
@@ -328,6 +401,10 @@ class _SnowLayerState extends State<_SnowLayer> {
     // A tab's own page only: a page opened over it, a sheet, a menu and the
     // player keep their own look.
     if (!SnowPage.holds(context)) return const SizedBox.shrink();
+    if (!TickerMode.valuesOf(context).enabled ||
+        ModalRoute.isCurrentOf(context) == false) {
+      return const SizedBox.shrink();
+    }
     if (context.findAncestorWidgetOfExactType<EditableText>() != null) {
       return const SizedBox.shrink();
     }
@@ -338,6 +415,7 @@ class _SnowLayerState extends State<_SnowLayer> {
           child: CustomPaint(
             painter: SnowPainter(
               clock: snow._clock,
+              flakeLimit: scope.flakeLimit,
               level: () => snow._level,
               color: scope.color,
               place: _place,
@@ -348,6 +426,23 @@ class _SnowLayerState extends State<_SnowLayer> {
       ),
     );
   }
+}
+
+final _toField = Matrix4.identity();
+
+/// [box]'s corner in [field], which holds it. The snow asks on every frame:
+/// [RenderBox.localToGlobal] would leave a list and a matrix behind each time.
+Offset _cornerIn(RenderBox field, RenderBox box) {
+  void descend(RenderObject child) {
+    if (identical(child, field)) return;
+    final parent = child.parent!;
+    descend(parent);
+    parent.applyPaintTransform(child, _toField);
+  }
+
+  _toField.setIdentity();
+  descend(box);
+  return MatrixUtils.transformPoint(_toField, Offset.zero);
 }
 
 /// One flake's path: where it starts, how fast it falls and how it sways.
@@ -375,13 +470,27 @@ class _Flake {
   double get radius => 1 + depth * 1.8;
   double get alpha => 0.32 + depth * 0.4;
 
-  /// Where the flake is in [field] at [time].
-  Offset at(double time, Size field) {
-    final fall = field.height + _margin * 2;
-    return Offset(
-      x * field.width + sway * math.sin(rate * time + phase),
-      (start * fall + (34 + depth * 46) * time) % fall - _margin,
-    );
+  /// Where the flake is at [time] in a field of [width] and [height].
+  double xAt(double time, double width) =>
+      x * width + sway * math.sin(rate * time + phase);
+
+  double yAt(double time, double height) {
+    final fall = height + _margin * 2;
+    return (start * fall + (34 + depth * 46) * time) % fall - _margin;
+  }
+
+  Color? _color;
+  double _shown = 0;
+  late Color _ink;
+
+  /// [color] as this flake shows it, kept until the snow fades or changes.
+  Color ink(Color color, double shown) {
+    if (shown != _shown || !identical(color, _color)) {
+      _color = color;
+      _shown = shown;
+      _ink = color.withValues(alpha: alpha * shown);
+    }
+    return _ink;
   }
 }
 
@@ -391,6 +500,7 @@ class SnowPainter extends CustomPainter {
     required this.clock,
     required this.level,
     required this.color,
+    this.flakeLimit = 120,
     this.place,
     this.seen,
   }) : super(repaint: clock);
@@ -398,6 +508,7 @@ class SnowPainter extends CustomPainter {
   final ValueListenable<double> clock;
   final double Function() level;
   final Color color;
+  final int flakeLimit;
 
   /// The painted box's corner in the snowfall and the snowfall's size.
   /// Without it the box is the whole snowfall.
@@ -414,12 +525,14 @@ class SnowPainter extends CustomPainter {
     return List.generate(120, (_) => _Flake(random), growable: false);
   }();
 
-  static Iterable<_Flake> _falling(Size field) => _flakes.take(
-    (field.width * field.height / areaPerFlake).round().clamp(
-      12,
-      _flakes.length,
-    ),
-  );
+  /// How many of [_flakes] fall in [field].
+  static int _countIn(Size field, int limit) =>
+      (field.width * field.height / areaPerFlake).round().clamp(
+        12,
+        limit.clamp(12, _flakes.length),
+      );
+
+  final _paint = Paint();
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -431,21 +544,24 @@ class SnowPainter extends CustomPainter {
     final shown = level();
     if (shown <= 0) return;
     final time = clock.value;
-    final paint = Paint();
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    for (final flake in _falling(field)) {
-      final at = flake.at(time, field) - corner;
-      if (at.dx < -4 || at.dx > size.width + 4) continue;
-      if (at.dy < -4 || at.dy > size.height + 4) continue;
-      paint.color = color.withValues(alpha: flake.alpha * shown);
-      canvas.drawCircle(at, flake.radius, paint);
+    final count = _countIn(field, flakeLimit);
+    for (var i = 0; i < count; i++) {
+      final flake = _flakes[i];
+      final x = flake.xAt(time, field.width) - corner.dx;
+      if (x < -4 || x > size.width + 4) continue;
+      final y = flake.yAt(time, field.height) - corner.dy;
+      if (y < -4 || y > size.height + 4) continue;
+      _paint.color = flake.ink(color, shown);
+      canvas.drawCircle(Offset(x, y), flake.radius, _paint);
     }
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(SnowPainter old) => old.color != color;
+  bool shouldRepaint(SnowPainter old) =>
+      old.color != color || old.flakeLimit != flakeLimit || old.clock != clock;
 }
 
 /// A floating shape whose top edge the falling snow settles on. A finger
@@ -483,6 +599,7 @@ class _SnowLedgeState extends State<SnowLedge> {
   final _drift = _Drift();
   _SnowfallState? _snow;
   bool _current = true;
+  bool _covered = false;
   Offset? _from;
 
   RenderBox? get _box {
@@ -502,6 +619,11 @@ class _SnowLedgeState extends State<SnowLedge> {
     }
     // Under a sheet or another page the shape is out of the snow.
     _current = ModalRoute.isCurrentOf(context) ?? true;
+    final covered = !TickerMode.valuesOf(context).enabled;
+    if (covered == _covered) return;
+    _covered = covered;
+    // Back on a page without snow the rest melts.
+    if (!covered && !_drift.isEmpty) _snow?._run();
   }
 
   @override
@@ -521,7 +643,7 @@ class _SnowLedgeState extends State<SnowLedge> {
   Rect? edgeIn(RenderBox field) {
     final box = _box;
     if (box == null || !widget.open || !_current) return null;
-    return box.localToGlobal(Offset.zero, ancestor: field) & box.size;
+    return _cornerIn(field, box) & box.size;
   }
 
   /// A flake adding [amount] came down [x] from the shape's left edge.
@@ -551,8 +673,12 @@ class _SnowLedgeState extends State<SnowLedge> {
     if (from == null || _drift.isEmpty) return;
     final moved = event.localPosition - from;
     if (moved.distance < _slop) return;
-    // Pulled up, the shape leaves for the player and all of it falls.
-    if (moved.dy.abs() > moved.dx.abs() * 1.5) return drop();
+    // Pulled up, the shape leaves for the player and all of it falls. A
+    // smaller budget is for the player alone.
+    if (moved.dy.abs() > moved.dx.abs() * 1.5) {
+      final falls = _snow?._tier.atLeast(MaterialMotionTier.high) ?? false;
+      return falls ? drop() : _drift.clear();
+    }
     _fall(
       _drift.sweep(at: event.localPosition.dx, reach: _reach),
       event.delta.dx.sign * 70,

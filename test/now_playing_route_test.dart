@@ -433,6 +433,164 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  for (final (opening, close) in [
+    ('tap', true),
+    ('preview', true),
+    ('preview', false),
+    ('cover', true),
+    ('cover', false),
+    ('bar', false),
+    ('header', true),
+  ]) {
+    testWidgets('a downward drag catches the growing player '
+        'without jumping ($opening, close: $close)', (tester) async {
+      const size = Size(400, 800);
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigator,
+          theme: opening == 'bar' || opening == 'header'
+              ? AppTheme.light()
+              : MornyeTheme.build(Brightness.dark),
+          home: const SizedBox(),
+        ),
+      );
+      const bar = Rect.fromLTWH(16, 700, 368, 56);
+      NowPlayingRoute.debugRestingCover = (
+        size: size,
+        bounds: const Rect.fromLTWH(40, 90, 320, 320),
+      );
+      addTearDown(() => NowPlayingRoute.debugRestingCover = null);
+      final route = NowPlayingRoute(
+        initialOpenProgress: opening == 'tap' || opening == 'bar' ? 0 : 0.35,
+        openingCover: opening == 'cover'
+            ? (_) => const ColoredBox(color: Colors.red)
+            : null,
+        dragPage: opening == 'preview'
+            ? const ColoredBox(color: Colors.blue)
+            : null,
+        miniPlayerHeader: opening == 'header'
+            ? (_) => const SizedBox.expand()
+            : null,
+        miniPlayerGeometry: () =>
+            (surface: bar, artwork: const Rect.fromLTWH(24, 706, 44, 44)),
+        morph: MornyeMotion.standard,
+        child: const ColoredBox(key: _sheet, color: Colors.black),
+      );
+      navigator.currentState!.push(route);
+      await tester.pump();
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      Rect surface() => tester.getRect(find.byKey(_surface));
+      double surfaceAlpha() => tester
+          .widget<Opacity>(
+            find
+                .descendant(
+                  of: find.byKey(_surface),
+                  matching: find.byType(Opacity),
+                )
+                .first,
+          )
+          .opacity;
+      void pull(double distance) => route.updateDrag(
+        DragUpdateDetails(
+          globalPosition: Offset.zero,
+          delta: Offset(0, distance),
+          primaryDelta: distance,
+        ),
+        800,
+      );
+
+      double page() {
+        if (opening == 'header') {
+          final header = find.byKey(const ValueKey('player-mini-handover'));
+          return header.evaluate().isEmpty
+              ? 0
+              : tester.widget<Opacity>(header).opacity;
+        }
+        if (opening != 'preview') return route.handoffContentOpacity.value;
+        final copy = find.byKey(const ValueKey('player-drag-page'));
+        return copy.evaluate().isEmpty
+            ? 0
+            : tester.widget<Opacity>(copy).opacity;
+      }
+
+      final before = surface();
+      final content = page();
+      expect(before.top, inExclusiveRange(100, bar.top));
+      if (opening == 'cover' || opening == 'preview') {
+        expect(content, inExclusiveRange(0, 1));
+      }
+      route.startDrag();
+      await tester.pump();
+      expect(surface().top, closeTo(before.top, 0.01));
+      expect(surface().width, closeTo(before.width, 0.01));
+      expect(page(), closeTo(content, 0.001));
+      expect(NowPlayingRoute.coverLanding.value, opening == 'cover');
+      pull(20);
+      await tester.pump();
+      expect(surface().top, closeTo(before.top + 20, 0.01));
+      if (close) {
+        if (opening == 'tap' || opening == 'header') {
+          pull(0.9 * bar.top - surface().top);
+          await tester.pump();
+          expect(surfaceAlpha(), closeTo(opening == 'tap' ? 0.5 : 1, 0.001));
+          if (opening == 'header') expect(page(), closeTo(.6, .001));
+        }
+        final held = surface();
+        final opacity = page();
+        final alpha = surfaceAlpha();
+        BorderRadiusGeometry corners() =>
+            tester.widget<ClipRRect>(find.byKey(_surface)).borderRadius;
+        final radius = corners();
+        route.endDrag(DragEndDetails(primaryVelocity: 0), 800);
+        await tester.pump();
+        expect(surface(), held);
+        expect(corners(), radius);
+        expect(surfaceAlpha(), closeTo(alpha, 0.001));
+        expect(page(), closeTo(opacity, 0.001));
+        await tester.pumpAndSettle();
+        expect(find.byKey(_surface), findsNothing);
+      } else {
+        if (opening == 'preview') {
+          // Reaching the top retires the original song preview, even if
+          // the same finger immediately reverses direction again.
+          pull(-surface().top - 1);
+          await tester.pump();
+          expect(page(), 0);
+          pull(420);
+          await tester.pump();
+          expect(page(), 0);
+        }
+        route.cancelDrag();
+        if (opening == 'cover') {
+          // The moving cover lies above the player. It must not swallow a
+          // second finger catching the return spring.
+          await tester.pump();
+          final caught = surface();
+          final cover = find.byKey(const ValueKey('player-rising-cover'));
+          final point = tester.getCenter(cover);
+          expect(caught.contains(point), isTrue);
+          final finger = await tester.startGesture(point);
+          await finger.moveBy(const Offset(0, 30));
+          await tester.pump();
+          expect(surface().top, closeTo(caught.top + 30, 2));
+          await finger.cancel();
+        }
+        await tester.pumpAndSettle();
+        expect(surface(), const Rect.fromLTWH(0, 0, 400, 800));
+        expect(route.isCurrent, isTrue);
+        expect(route.handoffContentOpacity.value, 1);
+      }
+      expect(NowPlayingRoute.coverLanding.value, isFalse);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   group('Material morph', () {
     const mini = Rect.fromLTWH(0, 700, 400, 72);
     const morph = AppMotionSpec(Duration(milliseconds: 500), Curves.linear);
@@ -693,6 +851,8 @@ void main() {
         WidgetTester tester, {
         MiniPlayerCard? card,
         Rect? playerRect,
+        double initialOpenProgress = 0,
+        AppMotionSpec motion = morph,
       }) async {
         tester.view.physicalSize = const Size(400, 800);
         tester.view.devicePixelRatio = 1;
@@ -720,8 +880,9 @@ void main() {
         );
         final player = NowPlayingRoute(
           miniPlayerGeometry: () => (surface: mini, artwork: miniArt),
-          morph: morph,
-          miniPlayerCard: card,
+          initialOpenProgress: initialOpenProgress,
+          morph: motion,
+          miniPlayerCard: card == null ? null : () => card,
           child: Builder(
             builder: (context) => Stack(
               children: [
@@ -810,6 +971,176 @@ void main() {
         expect(tester.getRect(find.byKey(miniCover)), miniArt);
         expect(tester.takeException(), isNull);
       });
+
+      for (final bar in [true, false]) {
+        testWidgets('a caught cover returns after reaching the '
+            '${bar ? 'bar' : 'top'}', (tester) async {
+          final (navigator, player) = await pumpCovers(tester);
+          navigator.currentState!.push(player);
+          await tester.pump();
+          await tester.pump();
+          await frames(tester, 4);
+          expect(surfaceRect(tester).top, inExclusiveRange(0, mini.top));
+          expect(coverRect(tester), isNotNull);
+          player.startDrag();
+          Future<void> pull(double distance) async {
+            player.updateDrag(
+              DragUpdateDetails(
+                globalPosition: Offset.zero,
+                delta: Offset(0, distance),
+                primaryDelta: distance,
+              ),
+              800,
+            );
+            await tester.pump();
+          }
+
+          final edge = bar ? mini.top : 0.0;
+          await pull(edge - surfaceRect(tester).top + (bar ? 1 : -1));
+          expect(surfaceRect(tester).top, closeTo(edge, .01));
+          await pull(bar ? -100 : 100);
+          expect(
+            surfaceRect(tester).top,
+            closeTo(bar ? mini.top - 100 : 100, .01),
+          );
+          expect(coverRect(tester), isNotNull);
+          expectInStep(
+            tester,
+            from: miniArt,
+            to: playerArt,
+            surfaceFrom: mini,
+            surfaceTo: Offset.zero & const Size(400, 800),
+          );
+          if (bar) {
+            player.cancelDrag();
+            await tester.pumpAndSettle();
+            expect(coverRect(tester), playerArt);
+          } else {
+            await pull(mini.top);
+            player.endDrag(DragEndDetails(primaryVelocity: 0), 800);
+            await tester.pumpAndSettle();
+            expect(player.isCurrent, isFalse);
+            expect(tester.getRect(find.byKey(miniCover)), miniArt);
+          }
+        });
+      }
+
+      for (final (handoff, pullPastTop) in [
+        (.4, false),
+        (.4, true),
+        (0.0, true),
+      ]) {
+        testWidgets('a drag catches the opening overshoot and releases it '
+            '(handoff: $handoff, past the top: $pullPastTop)', (tester) async {
+          final spring = SpringCurve.expressiveDefault;
+          final (navigator, player) = await pumpCovers(
+            tester,
+            initialOpenProgress: handoff,
+            motion: AppMotionSpec(spring.duration, spring),
+          );
+          navigator.currentState!.push(player);
+          await tester.pump();
+          await tester.pump();
+          for (var i = 0; i < 30 && surfaceRect(tester).top >= -1; i++) {
+            await frames(tester, 1);
+          }
+          final at = surfaceRect(tester);
+          expect(at.top, lessThan(-1));
+          player.startDrag();
+          await tester.pump();
+          await frames(tester, 2);
+          expect(surfaceRect(tester).top, closeTo(at.top, .01));
+          expect(surfaceRect(tester).height, closeTo(at.height, .01));
+          expect(player.animation!.status, AnimationStatus.forward);
+
+          Future<void> pull(double distance) async {
+            final top = surfaceRect(tester).top;
+            player.updateDrag(
+              DragUpdateDetails(
+                globalPosition: Offset.zero,
+                delta: Offset(0, distance),
+                primaryDelta: distance,
+              ),
+              800,
+            );
+            await tester.pump();
+            expect(surfaceRect(tester).top, closeTo(top + distance, .01));
+          }
+
+          await pull(-at.top / 2);
+          expectInStep(
+            tester,
+            from: miniArt,
+            to: playerArt,
+            surfaceFrom: mini,
+            surfaceTo: Offset.zero & const Size(400, 800),
+          );
+          if (pullPastTop) {
+            await pull(70 - surfaceRect(tester).top);
+            expectInStep(
+              tester,
+              from: miniArt,
+              to: playerArt,
+              surfaceFrom: mini,
+              surfaceTo: Offset.zero & const Size(400, 800),
+            );
+          }
+          final held = surfaceRect(tester);
+          player.endDrag(DragEndDetails(primaryVelocity: 0), 800);
+          await tester.pump();
+          expect(surfaceRect(tester).top, closeTo(held.top, .01));
+          await frames(tester, 1);
+          expect(surfaceRect(tester).top.abs(), lessThan(held.top.abs()));
+          await tester.pumpAndSettle();
+          expect(surfaceRect(tester).top, 0);
+          expect(coverRect(tester), playerArt);
+          expect(player.isCurrent, isTrue);
+          expect(tester.takeException(), isNull);
+        });
+      }
+
+      for (final handoff in [0.0, .4]) {
+        testWidgets('a flick closes the cover from the caught overshoot '
+            '(handoff: $handoff)', (tester) async {
+          final spring = SpringCurve.expressiveDefault;
+          final (navigator, player) = await pumpCovers(
+            tester,
+            initialOpenProgress: handoff,
+            motion: AppMotionSpec(spring.duration, spring),
+          );
+          navigator.currentState!.push(player);
+          await tester.pump();
+          await tester.pump();
+          for (var i = 0; i < 30 && surfaceRect(tester).top >= -1; i++) {
+            await frames(tester, 1);
+          }
+          player.startDrag();
+          await tester.pump();
+          final held = coverRect(tester)!;
+          expect(held.top, lessThan(-1));
+          player.endDrag(
+            DragEndDetails(
+              velocity: const Velocity(pixelsPerSecond: Offset(0, 1200)),
+              primaryVelocity: 1200,
+            ),
+            800,
+          );
+          await tester.pump();
+          expect(coverRect(tester)!.top, closeTo(held.top, .01));
+          expect(coverRect(tester)!.width, closeTo(held.width, .01));
+          await frames(tester, 1);
+          expectInStep(
+            tester,
+            from: playerArt,
+            to: miniArt,
+            surfaceFrom: Offset.zero & const Size(400, 800),
+            surfaceTo: mini,
+          );
+          await tester.pumpAndSettle();
+          expect(player.isCurrent, isFalse);
+          expect(tester.getRect(find.byKey(miniCover)), miniArt);
+        });
+      }
 
       testWidgets('lands from where a drag left the cover', (tester) async {
         final (navigator, player) = await pumpCovers(tester);
@@ -1027,7 +1358,7 @@ void main() {
       _TestPlayerRoute cardRoute() => _TestPlayerRoute(
         miniPlayerGeometry: () => (surface: card, artwork: cardArt),
         morph: morph,
-        miniPlayerCard: (radius: 20, fill: fill, coverRadius: 10),
+        miniPlayerCard: () => (radius: 20, fill: fill, coverRadius: 10),
       );
 
       DragUpdateDetails by(double dy) => DragUpdateDetails(
@@ -1141,7 +1472,7 @@ void main() {
         final player = NowPlayingRoute(
           miniPlayerGeometry: () => (surface: card, artwork: cardArt),
           morph: morph,
-          miniPlayerCard: (radius: 20, fill: fill, coverRadius: 10),
+          miniPlayerCard: () => (radius: 20, fill: fill, coverRadius: 10),
           child: ValueListenableBuilder(
             valueListenable: visible,
             builder: (context, show, _) => show
@@ -1271,7 +1602,7 @@ void main() {
           _TestPlayerRoute(
             miniPlayerGeometry: () => (surface: card, artwork: cardArt),
             morph: const AppMotionSpec(Duration.zero, Curves.linear),
-            miniPlayerCard: (radius: 20, fill: fill, coverRadius: 10),
+            miniPlayerCard: () => (radius: 20, fill: fill, coverRadius: 10),
           ),
         );
         await tester.pump();
@@ -1299,6 +1630,100 @@ void main() {
       await tester.pump();
       expect(find.byKey(_sheet), findsNothing);
       expect(tester.takeException(), isNull);
+    });
+
+    for (final control in [false, true]) {
+      testWidgets('a tap leaves the route at rest (control: $control)', (
+        tester,
+      ) async {
+        final nav = (await pumpApp(tester)).currentState!;
+        var taps = 0;
+        const surface = ColoredBox(key: _sheet, color: Colors.black);
+        final player = NowPlayingRoute(
+          child: control
+              ? GestureDetector(onTap: () => taps++, child: surface)
+              : surface,
+        );
+        nav.push(player);
+        await tester.pumpAndSettle();
+        final changes = <AnimationStatus>[];
+        player.animation!.addStatusListener(changes.add);
+        final tap = await tester.startGesture(
+          tester.getCenter(find.byKey(_sheet)),
+        );
+        await tester.pump(const Duration(milliseconds: 60));
+        await tap.up();
+        await tester.pumpAndSettle();
+        expect(taps, control ? 1 : 0);
+        expect(changes, isEmpty);
+        expect(NowPlayingRoute.moving.value, isFalse);
+      });
+    }
+
+    testWidgets('an interrupted downward drag restores the player', (
+      tester,
+    ) async {
+      final nav = (await pumpApp(tester)).currentState!;
+      final player = NowPlayingRoute(
+        child: const ColoredBox(key: _sheet, color: Colors.black),
+      );
+      nav.push(player);
+      await tester.pumpAndSettle();
+      final finger = await tester.startGesture(const Offset(200, 200));
+      await finger.moveBy(const Offset(0, 50));
+      await tester.pump();
+      await finger.moveBy(const Offset(0, 330));
+      await tester.pump();
+      expect(player.animation!.value, lessThan(.7));
+      await finger.cancel();
+      await tester.pumpAndSettle();
+      expect(find.byKey(_sheet), findsOneWidget);
+      expect(player.animation!.value, 1);
+      expect(NowPlayingRoute.moving.value, isFalse);
+      await tester.drag(find.byKey(_sheet), const Offset(0, 340));
+      await tester.pumpAndSettle();
+      expect(find.byKey(_sheet), findsNothing);
+    });
+
+    testWidgets('opening Up Next during Back keeps the player open', (
+      tester,
+    ) async {
+      final nav = (await pumpApp(tester)).currentState!;
+      final opened = ValueNotifier(false);
+      addTearDown(opened.dispose);
+      final player = NowPlayingRoute(
+        miniPlayerGeometry: () =>
+            (surface: mini, artwork: const Rect.fromLTWH(12, 714, 44, 44)),
+        morph: morph,
+        child: ValueListenableBuilder(
+          valueListenable: opened,
+          builder: (_, active, child) => PopScope(
+            canPop: !active,
+            child: const ColoredBox(key: _sheet, color: Colors.black),
+          ),
+        ),
+      );
+      nav.push(player);
+      await tester.pumpAndSettle();
+      await backGesture(tester, 'startBackGesture', 0);
+      await backGesture(tester, 'updateBackGestureProgress', .5);
+      await tester.pump();
+      expect(nav.userGestureInProgress, isTrue);
+      expect(player.animation!.value, lessThan(1));
+      opened.value = true;
+      await tester.pump();
+      await backGesture(tester, 'commitBackGesture');
+      await tester.pumpAndSettle();
+      expect(nav.userGestureInProgress, isFalse);
+      expect(find.byKey(_sheet), findsOneWidget);
+      expect(_morphing(tester), isFalse);
+      expect(player.animation!.value, 1);
+      opened.value = false;
+      await tester.pumpAndSettle();
+      await backGesture(tester, 'startBackGesture', 0);
+      await backGesture(tester, 'commitBackGesture');
+      await tester.pumpAndSettle();
+      expect(find.byKey(_sheet), findsNothing);
     });
 
     testWidgets('predictive back previews the shrink, cancels and commits', (
@@ -1345,6 +1770,62 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(_sheet), findsNothing);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('removing a player mid-swipe releases the navigator', (
+      tester,
+    ) async {
+      final key = await pumpApp(tester);
+      final nav = key.currentState!;
+      final player = route();
+      nav.push(player);
+      await tester.pumpAndSettle();
+      await backGesture(tester, 'startBackGesture', 0);
+      await backGesture(tester, 'updateBackGestureProgress', .5);
+      await tester.pump();
+      expect(nav.userGestureInProgress, isTrue);
+      nav.removeRoute(player);
+      await tester.pumpAndSettle();
+      expect(nav.userGestureInProgress, isFalse);
+      nav.push(route());
+      await tester.pumpAndSettle();
+      await backGesture(tester, 'commitBackGesture');
+      await tester.pumpAndSettle();
+      expect(nav.userGestureInProgress, isFalse);
+      expect(find.byKey(_sheet), findsOneWidget);
+    });
+
+    testWidgets('cancelling back under a dialog restores the player cover', (
+      tester,
+    ) async {
+      addTearDown(() => NowPlayingRoute.debugRestingCover = null);
+      final key = await pumpApp(tester);
+      final nav = key.currentState!;
+      final player = route();
+      nav.push(player);
+      await tester.pumpAndSettle();
+      player.readArtwork = () => (
+        bounds: const Rect.fromLTWH(40, 80, 300, 300),
+        child: const ColoredBox(color: Colors.red),
+        fullBleed: false,
+      );
+      await backGesture(tester, 'startBackGesture', 0);
+      await backGesture(tester, 'updateBackGestureProgress', .5);
+      await tester.pump();
+      expect(NowPlayingRoute.coverLanding.value, isTrue);
+      showDialog<void>(
+        context: nav.context,
+        builder: (_) => const AlertDialog(title: Text('Dialog')),
+      );
+      await tester.pumpAndSettle();
+      await backGesture(tester, 'cancelBackGesture');
+      await tester.pumpAndSettle();
+      expect(nav.userGestureInProgress, isFalse);
+      expect(find.text('Dialog'), findsOneWidget);
+      nav.pop();
+      await tester.pumpAndSettle();
+      expect(NowPlayingRoute.coverLanding.value, isFalse);
+      expect(_morphing(tester), isFalse);
     });
 
     testWidgets('predictive back leaves a route above the player alone', (

@@ -156,7 +156,7 @@ void main() {
     expect(find.text('1 song could not be read.'), findsOneWidget);
     expect(find.textContaining('1 song in another format'), findsOneWidget);
     expect(
-      find.textContaining('16-bit/44.1kHz (1), 24-bit/96kHz (1)'),
+      find.textContaining('16-bit/44.1 kHz (1), 24-bit/96 kHz (1)'),
       findsOneWidget,
     );
     expect(find.text('Made from a lossy file'), findsOneWidget);

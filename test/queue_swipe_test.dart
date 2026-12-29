@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+import 'dart:ui' show GestureSettings;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -354,6 +357,205 @@ void main() {
       await slowDrag(tester, song(0), const Offset(-500, 0));
       expect(queued, isEmpty);
       expect(controller.page, 1);
+    });
+  });
+
+  group('a pager that shares the finger', () {
+    /// An Android phone, whose drags begin after 8 logical pixels, with the
+    /// songs on [songsPage] of three pages. The row commits at 100 and gives
+    /// a pull to the page at 200.
+    Future<PageController> pumpPages(
+      WidgetTester tester, {
+      int songsPage = 0,
+      TextDirection direction = TextDirection.ltr,
+      ValueNotifier<bool>? listed,
+    }) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      tester.view.gestureSettings = const GestureSettings(physicalTouchSlop: 8);
+      addTearDown(tester.view.reset);
+      final controller = PageController(initialPage: songsPage);
+      addTearDown(controller.dispose);
+      await pumpList(
+        tester,
+        direction: direction,
+        wrap: (list) => QueueSwipePager(
+          controller: controller,
+          child: PageView(
+            controller: controller,
+            children: [
+              for (var page = 0; page < 3; page++)
+                if (page != songsPage)
+                  const SizedBox.expand()
+                else if (listed == null)
+                  list
+                else
+                  ValueListenableBuilder(
+                    valueListenable: listed,
+                    builder: (_, shown, _) =>
+                        shown ? list : const SizedBox.expand(),
+                  ),
+            ],
+          ),
+        ),
+      );
+      return controller;
+    }
+
+    testWidgets('a pull let go of runs the row\'s action', (tester) async {
+      final pages = await pumpPages(tester, songsPage: 1);
+      await slowDrag(tester, song(0), const Offset(-160, 0));
+      expect(queued, [false]);
+      await slowDrag(tester, song(1), const Offset(160, 0));
+      expect(queued, [false, true]);
+      // Let go in motion, yet slower than a flick.
+      await tester.fling(song(2), const Offset(-150, 0), 750);
+      await tester.pumpAndSettle();
+      expect(queued, [false, true, false]);
+      expect(pages.page, 1);
+    });
+
+    for (final (side, page) in [(-1.0, 2), (1.0, 0)]) {
+      testWidgets('a pull that goes on turns to page $page', (tester) async {
+        final pages = await pumpPages(tester, songsPage: 1);
+        await slowDrag(tester, song(0), Offset(side * 260, 0));
+        expect(pages.page, page);
+        expect(queued, isEmpty);
+        expect(find.byType(SnackBar), findsNothing);
+      });
+
+      testWidgets('a flick turns to page $page, short or long', (tester) async {
+        for (final (by, speed) in [(50.0, 800.0), (150.0, 1000.0)]) {
+          final pages = await pumpPages(tester, songsPage: 1);
+          await tester.fling(song(0), Offset(side * by, 0), speed);
+          await tester.pumpAndSettle();
+          expect(pages.page, page);
+          expect(queued, isEmpty);
+          await tester.pumpWidget(const SizedBox());
+        }
+      });
+    }
+
+    testWidgets('right-to-left layouts turn the other way', (tester) async {
+      final pages = await pumpPages(tester, direction: TextDirection.rtl);
+      await slowDrag(tester, song(0), const Offset(260, 0));
+      expect(pages.page, 1);
+      expect(queued, isEmpty);
+    });
+
+    testWidgets('without a page that way every pull is the row\'s', (
+      tester,
+    ) async {
+      final pages = await pumpPages(tester);
+      await slowDrag(tester, song(0), const Offset(300, 0));
+      await tester.fling(song(1), const Offset(150, 0), 2000);
+      await tester.pumpAndSettle();
+      expect(queued, [true, true]);
+      expect(pages.page, 0);
+    });
+
+    testWidgets('a fast pull announces its action once the finger stops', (
+      tester,
+    ) async {
+      final pages = await pumpPages(tester);
+      final gesture = await tester.startGesture(tester.getCenter(song(0)));
+      for (var i = 1; i <= 7; i++) {
+        await gesture.moveBy(
+          const Offset(-20, 0),
+          timeStamp: Duration(milliseconds: 10 * i),
+        );
+      }
+      expect(committedPulse(), isFalse);
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(committedPulse(), isTrue);
+      await gesture.up(timeStamp: const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+      expect(queued, [false]);
+      expect(pages.page, 0);
+    });
+
+    testWidgets('a pull that comes back leaves the page and the queue', (
+      tester,
+    ) async {
+      final pages = await pumpPages(tester);
+      final gesture = await tester.startGesture(tester.getCenter(song(0)));
+      for (final by in [-1, 1]) {
+        for (var i = 0; i < 28; i++) {
+          await gesture.moveBy(Offset(10.0 * by, 0));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        if (by < 0) expect(pages.page, greaterThan(0.4));
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(pages.page, 0);
+      expect(queued, isEmpty);
+    });
+
+    testWidgets('the song held moves on to the finger without a jump', (
+      tester,
+    ) async {
+      final pages = await pumpPages(tester);
+      final rest = tester.getTopLeft(song(0)).dx;
+      final gesture = await tester.startGesture(tester.getCenter(song(0)));
+      var last = rest;
+      var longest = 0.0;
+      Future<void> frame() async {
+        await tester.pump(const Duration(milliseconds: 16));
+        final now = tester.getTopLeft(song(0)).dx;
+        expect(now, lessThan(last + 0.5));
+        longest = math.max(longest, last - now);
+        last = now;
+      }
+
+      // The first 10 are the touch slop.
+      for (var i = 0; i < 22; i++) {
+        await gesture.moveBy(const Offset(-10, 0));
+        await frame();
+      }
+      expect(pages.page, greaterThan(0));
+      for (var i = 0; i < 40; i++) {
+        await frame();
+      }
+      expect(longest, lessThan(30));
+      expect(last, closeTo(rest - 210, 1));
+      expect(pages.page, closeTo(210 / 400, 0.01));
+      expect(find.text('Add to queue'), findsNothing);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(pages.page, 1);
+    });
+
+    testWidgets('a drag wider than tall is the row\'s, a taller one scrolls', (
+      tester,
+    ) async {
+      final pages = await pumpPages(tester);
+      await slowDrag(tester, song(3), const Offset(-160, -110));
+      expect(queued, [false]);
+      final before = tester.getTopLeft(song(3)).dy;
+      await slowDrag(tester, song(3), const Offset(-110, -160));
+      expect(tester.getTopLeft(song(3)).dy, lessThan(before - 100));
+      expect(queued, [false]);
+      expect(pages.page, 0);
+    });
+
+    testWidgets('a row that leaves under the finger lets the page settle', (
+      tester,
+    ) async {
+      final listed = ValueNotifier(true);
+      addTearDown(listed.dispose);
+      final pages = await pumpPages(tester, listed: listed);
+      final gesture = await tester.startGesture(tester.getCenter(song(0)));
+      for (var i = 0; i < 23; i++) {
+        await gesture.moveBy(const Offset(-10, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(pages.page, greaterThan(0));
+      listed.value = false;
+      await tester.pumpAndSettle();
+      expect(pages.page! % 1, 0);
+      await gesture.up();
+      expect(tester.takeException(), isNull);
     });
   });
 

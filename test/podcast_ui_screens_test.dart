@@ -19,6 +19,8 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_refresh_indicator.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart' show ExplicitCutMark;
+import 'package:mornye/widgets/bar_back_button.dart';
+import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
 import 'package:mornye/widgets/desktop/desktop_row_grid.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
@@ -26,10 +28,13 @@ import 'package:mornye/widgets/podcasts/podcast_episode_row.dart'
     show PodcastEpisodeGridCell, PodcastEpisodeRow;
 import 'package:mornye/widgets/podcasts/podcast_shelves.dart';
 import 'package:mornye/widgets/podcasts/podcasts_view.dart';
+import 'package:mornye/widgets/podcasts/show_placeholder.dart';
 import 'package:mornye/widgets/radio/media_wall.dart';
+import 'package:mornye/widgets/spoken/spoken_parts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/menu_flow.dart' show backButton, openSurfaces;
 import 'support/tooltip_finder.dart';
 
 String _feed(int n) => 'https://example.com/feeds/show-$n.xml';
@@ -157,6 +162,7 @@ class _World {
     this.categoryCharts = const {},
     this.preview,
     this.previewError,
+    this.wait = Duration.zero,
   });
 
   final PodcastsState state;
@@ -164,6 +170,9 @@ class _World {
   final List<PodcastEpisodeView> inProgress;
   final List<PodcastEpisodeView> latest;
   final List<PodcastSearchResult> chart;
+
+  /// How long the started episodes and a feed take to come.
+  final Duration wait;
 
   /// The charts of single categories, by the directory's genre id.
   final Map<String, List<PodcastSearchResult>> categoryCharts;
@@ -176,6 +185,7 @@ class _World {
   late final podcasts = _Podcasts(state);
   _Player? player;
   int previewReads = 0;
+  int episodeReads = 0;
 
   List<Override> get overrides => [
     settingsProvider.overrideWith(
@@ -188,10 +198,16 @@ class _World {
     ),
     playbackStateProvider.overrideWith((_) => Stream.value(PlaybackState())),
     podcastsProvider.overrideWith(() => podcasts),
-    podcastEpisodesProvider.overrideWith(
-      (ref, showId) async => episodes[showId] ?? const [],
-    ),
-    podcastInProgressProvider.overrideWith((ref) async => inProgress),
+    podcastEpisodesProvider.overrideWith((ref, showId) async {
+      episodeReads++;
+      return episodes[showId] ?? const [];
+    }),
+    podcastInProgressProvider.overrideWith((ref) async {
+      if (inProgress.isNotEmpty && wait > Duration.zero) {
+        await Future<void>.delayed(wait);
+      }
+      return inProgress;
+    }),
     podcastLatestProvider.overrideWith((ref) async => latest),
     podcastChartProvider.overrideWith((ref, genre) async {
       askedCharts.add(genre);
@@ -200,6 +216,7 @@ class _World {
     podcastSearchProvider.overrideWith((ref, term) async => const []),
     podcastPreviewProvider.overrideWith((ref, url) async {
       previewReads++;
+      if (wait > Duration.zero) await Future<void>.delayed(wait);
       if (previewError case final error?) throw error;
       return preview!;
     }),
@@ -226,6 +243,7 @@ Future<void> _pump(
   required bool mornye,
   required Widget home,
   Size size = const Size(390, 844),
+  bool settle = true,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = size;
@@ -242,7 +260,14 @@ Future<void> _pump(
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  if (settle) await tester.pumpAndSettle();
+}
+
+/// Long enough for a [_World.wait] and the fade after it.
+Future<void> _arrive(WidgetTester tester) async {
+  for (var i = 0; i < 12; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
 }
 
 Widget _mainView() => const Scaffold(body: PodcastsView());
@@ -251,6 +276,14 @@ Widget _showPage(int n) => PodcastShowScreen(feedUrl: _feed(n));
 
 double _top(WidgetTester tester, String text) =>
     tester.getTopLeft(find.text(text).first).dy;
+
+/// The show page's Play: a button with [label], which Material sets on the
+/// corner of the cover as a glyph.
+Finder _play(String label, {required bool mornye}) => mornye
+    ? find.text(label)
+    : find.byWidgetPredicate(
+        (widget) => widget is HeroMainButton && widget.label == label,
+      );
 
 Future<void> _openMenu(WidgetTester tester) async {
   await tester.tap(findByTooltip('Show menu').last);
@@ -395,7 +428,130 @@ void main() {
         expect(find.text('Episode 2'), findsOneWidget);
         // Opening the show clears its new marks, which the page keeps.
         expect(world.podcasts.seen, [show.id]);
-        expect(find.textContaining('New ·'), findsOneWidget);
+        expect(find.textContaining(mornye ? 'New ·' : 'New  '), findsOneWidget);
+      });
+
+      testWidgets('the shelves wait for the episodes to go on with', (
+        tester,
+      ) async {
+        final show = _show(1);
+        final world = _World(
+          state: PodcastsState(
+            isLoaded: true,
+            shows: [PodcastShowSummary(show: show, episodes: 1)],
+          ),
+          inProgress: [_view(show, 1, position: const Duration(minutes: 10))],
+          wait: const Duration(milliseconds: 100),
+        );
+        await _pump(
+          tester,
+          world,
+          mornye: mornye,
+          home: _mainView(),
+          settle: false,
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(find.text('Show 1'), findsNothing);
+        await _arrive(tester);
+        expect(find.text('Show 1'), findsWidgets);
+        expect(
+          _top(tester, 'Your shows'),
+          greaterThan(_top(tester, 'Continue listening')),
+        );
+      });
+
+      testWidgets('a press on a followed show reads its episodes', (
+        tester,
+      ) async {
+        final show = _show(1);
+        final world = _World(
+          state: PodcastsState(
+            isLoaded: true,
+            shows: [PodcastShowSummary(show: show, episodes: 1)],
+          ),
+          episodes: {
+            show.id: [_view(show, 1)],
+          },
+        );
+        await _pump(tester, world, mornye: mornye, home: _mainView());
+        expect(world.episodeReads, 0);
+        final finger = await tester.startGesture(
+          tester.getCenter(find.text('Show 1')),
+        );
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(world.episodeReads, 1);
+        await finger.up();
+        await tester.pumpAndSettle();
+        expect(find.byType(PodcastShowScreen), findsOneWidget);
+        expect(world.episodeReads, 1);
+      });
+
+      testWidgets('Unfollow and Follow keep the episodes in place', (
+        tester,
+      ) async {
+        final show = _show(1);
+        final feed = PodcastFeed(show: show, episodes: [_episode(show, 1)]);
+        final world = _World(
+          state: PodcastsState(
+            isLoaded: true,
+            shows: [PodcastShowSummary(show: show, episodes: 1)],
+          ),
+          episodes: {
+            show.id: [_view(show, 1)],
+          },
+          preview: feed,
+          wait: const Duration(milliseconds: 100),
+        );
+        await _pump(
+          tester,
+          world,
+          mornye: mornye,
+          home: _showPage(1),
+          size: _showPhone,
+        );
+        await world.podcasts.unfollow(show.id);
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 40));
+          expect(find.text('Episode 1'), findsOneWidget);
+        }
+        await _arrive(tester);
+        await world.podcasts.followFeed(feed);
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 40));
+          expect(find.text('Episode 1'), findsOneWidget);
+        }
+        await _arrive(tester);
+      });
+
+      testWidgets('a show found in a chart opens with what its row said', (
+        tester,
+      ) async {
+        final show = _show(5, followed: false);
+        final world = _World(
+          chart: [
+            PodcastSearchResult(
+              title: show.title,
+              author: show.author,
+              feedUrl: show.feedUrl,
+            ),
+          ],
+          preview: PodcastFeed(show: show, episodes: [_episode(show, 1)]),
+          wait: const Duration(seconds: 2),
+        );
+        await _pump(tester, world, mornye: mornye, home: _mainView());
+        await tester.tap(find.text('Show 5').first);
+        await _arrive(tester);
+        final page = find.byType(PodcastShowScreen);
+        for (final text in ['Show 5', 'Host 5']) {
+          expect(
+            find.descendant(of: page, matching: find.text(text)),
+            findsWidgets,
+          );
+        }
+        expect(find.text('Episode 1'), findsNothing);
+        await tester.pump(const Duration(seconds: 2));
+        await _arrive(tester);
+        expect(find.text('Episode 1'), findsOneWidget);
       });
 
       testWidgets('continue listening resumes the tapped episode', (
@@ -456,11 +612,16 @@ void main() {
 
         expect(find.text('Show 1'), findsWidgets);
         expect(find.text('Host 1'), findsOneWidget);
-        expect(find.text('3 episodes'), findsOneWidget);
+        if (mornye) {
+          expect(find.text('3 episodes'), findsOneWidget);
+        } else {
+          expect(find.text('3'), findsOneWidget);
+          expect(find.text('episodes'), findsOneWidget);
+        }
         expect(find.text('Following'), findsOneWidget);
         expect(find.textContaining('Played'), findsOneWidget);
 
-        await tester.tap(find.text('Play'));
+        await tester.tap(_play('Play', mornye: mornye));
         await tester.pump();
         expect(world.player!.plays.single.$2, 1);
         expect(world.player!.plays.single.$1[1], _episode(show, 2).id);
@@ -482,7 +643,7 @@ void main() {
         );
         await _pump(tester, world, mornye: mornye, home: _showPage(1));
 
-        await tester.tap(find.text('Resume'));
+        await tester.tap(_play('Resume', mornye: mornye));
         await tester.pump();
         expect(world.player!.plays.single.$2, 1);
       });
@@ -553,9 +714,16 @@ void main() {
         await _openMenu(tester);
         await tester.tap(find.text('Filter'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Downloaded'));
+        await tester.tap(find.text('Downloaded').last);
         await tester.pumpAndSettle();
-        expect(find.text('No downloaded episodes'), findsOneWidget);
+        expect(
+          find.text(
+            mornye
+                ? 'No downloaded episodes'
+                : 'Episodes you download show up here.',
+          ),
+          findsOneWidget,
+        );
       });
 
       testWidgets('Unfollow drops the filter, which the page no longer '
@@ -581,7 +749,7 @@ void main() {
         await _openMenu(tester);
         await tester.tap(find.text('Filter'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Downloaded'));
+        await tester.tap(find.text('Downloaded').last);
         await tester.pumpAndSettle();
         expect(find.text('Episode 1'), findsNothing);
         await tester.tap(find.text('Following'));
@@ -613,7 +781,7 @@ void main() {
           tester.element(find.byType(PodcastShowScreen)),
         ).invalidate(podcastEpisodesProvider);
         await tester.pumpAndSettle();
-        expect(find.textContaining('New'), findsNWidgets(2));
+        expect(find.textContaining(mornye ? 'New' : 'New  '), findsNWidgets(2));
         expect(world.podcasts.seen, [show.id, show.id]);
       });
 
@@ -636,6 +804,33 @@ void main() {
         await tester.pump();
         expect(find.text("Couldn't refresh 1 show"), findsOneWidget);
         await tester.pumpAndSettle(const Duration(seconds: 1));
+      });
+
+      testWidgets('Add by link opens the show of the link', (tester) async {
+        final show = _show(1);
+        final world = _World(
+          preview: PodcastFeed(show: show, episodes: [_episode(show, 1)]),
+        );
+        await _pump(tester, world, mornye: mornye, home: _mainView());
+
+        await _openMenu(tester);
+        await tester.tap(find.text('Add by link'));
+        await tester.pumpAndSettle();
+        expect(openSurfaces(), 1);
+        if (!mornye) {
+          await tester.tap(backButton());
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Add by link'));
+          await tester.pumpAndSettle();
+        }
+        await tester.enterText(find.byType(EditableText).last, _feed(1));
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<PodcastShowScreen>(find.byType(PodcastShowScreen)),
+          isA<PodcastShowScreen>().having((s) => s.feedUrl, 'link', _feed(1)),
+        );
+        expect(world.previewReads, 1);
       });
 
       testWidgets('Unfollow asks first and returns the page to Follow', (
@@ -722,7 +917,7 @@ void main() {
               tester.getTopLeft(find.text('Episode 1')).dy,
               lessThan(tester.getTopLeft(find.text('Episode 2')).dy),
             );
-            await tester.tap(find.text('Play'));
+            await tester.tap(_play('Play', mornye: mornye));
             await tester.pump();
             final (queue, index) = world.player!.plays.last;
             expect(queue, [linked.id, _episode(show, 2).id]);
@@ -1061,29 +1256,169 @@ void main() {
     });
   }
 
-  testWidgets('a phone too narrow for both labels sets Follow as a round '
-      'button', (tester) async {
-    final show = _show(5, followed: false);
-    final world = _World(
-      preview: PodcastFeed(show: show, episodes: [_episode(show, 1)]),
-    );
-    // The test font's labels are wide, so a 390 phone keeps both whole only
-    // when there is room; 300 is a small phone at a large Interface size.
-    await _pump(
+  group('Material show page', () {
+    _World world({List<PodcastEpisodeView>? episodes}) {
+      final show = _show(1);
+      return _World(
+        state: PodcastsState(
+          isLoaded: true,
+          shows: [PodcastShowSummary(show: show, episodes: 3)],
+        ),
+        episodes: {
+          show.id:
+              episodes ??
+              [
+                _view(show, 3, isNew: true),
+                _view(show, 2, position: const Duration(minutes: 10)),
+                _view(show, 1, finished: true),
+              ],
+        },
+      );
+    }
+
+    testWidgets('Follow fits beside the cover of a small phone', (
       tester,
-      world,
-      mornye: false,
-      home: _showPage(5),
-      size: const Size(300, 844),
-    );
-    expect(find.text('Play'), findsOneWidget);
-    expect(find.text('Follow'), findsNothing);
-    final follow = findByTooltip('Follow');
-    expect(follow, findsOneWidget);
-    await tester.tap(follow);
-    await tester.pumpAndSettle();
-    expect(world.podcasts.followed, [show.feedUrl]);
-    expect(findByTooltip('Following'), findsOneWidget);
-    expect(tester.takeException(), isNull);
+    ) async {
+      final show = _show(5, followed: false);
+      final world = _World(
+        preview: PodcastFeed(show: show, episodes: [_episode(show, 1)]),
+      );
+      // A small phone at a large Interface size.
+      await _pump(
+        tester,
+        world,
+        mornye: false,
+        home: _showPage(5),
+        size: const Size(300, 844),
+      );
+      // A show not followed has nothing new to choose.
+      expect(
+        find.byType(SpokenChips<(PodcastEpisodeFilter, bool)>),
+        findsNothing,
+      );
+      await tester.tap(find.byKey(const ValueKey('podcast-follow')));
+      await tester.pumpAndSettle();
+      expect(world.podcasts.followed, [show.feedUrl]);
+      expect(find.text('Following'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('opens with what is new, and New shows only that', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        world(),
+        mornye: false,
+        home: _showPage(1),
+        size: _showPhone,
+      );
+      expect(find.text('new episode'), findsOneWidget);
+      expect(find.text('January'), findsOneWidget);
+      expect(find.text('Episode 2'), findsOneWidget);
+
+      await tester.tap(find.text('New'));
+      await tester.pumpAndSettle();
+      expect(find.text('Episode 3'), findsOneWidget);
+      expect(find.text('Episode 2'), findsNothing);
+
+      await tester.tap(find.text('All'));
+      await tester.pumpAndSettle();
+      expect(find.text('Episode 2'), findsOneWidget);
+    });
+
+    testWidgets('New says when all of it was heard', (tester) async {
+      final show = _show(1);
+      await _pump(
+        tester,
+        world(episodes: [_view(show, 1, finished: true)]),
+        mornye: false,
+        home: _showPage(1),
+        size: _showPhone,
+      );
+      await tester.tap(find.text('New'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nothing new. You have heard it all.'), findsOneWidget);
+    });
+
+    testWidgets('a tap on an episode opens its notes, its disc plays it', (
+      tester,
+    ) async {
+      final played = world();
+      await _pump(
+        tester,
+        played,
+        mornye: false,
+        home: _showPage(1),
+        size: _showPhone,
+      );
+      expect(find.text('Show notes'), findsNothing);
+
+      await tester.tap(find.text('Episode 3'));
+      await tester.pumpAndSettle();
+      expect(find.text('Show notes'), findsOneWidget);
+      expect(played.player?.plays ?? const [], isEmpty);
+
+      // One at a time.
+      await tester.tap(find.text('Episode 1'));
+      await tester.pumpAndSettle();
+      expect(find.text('Show notes'), findsOneWidget);
+      await tester.tap(find.text('Episode 1'));
+      await tester.pumpAndSettle();
+      expect(find.text('Show notes'), findsNothing);
+
+      final discs = find.byType(MinutesDisc);
+      expect(
+        [for (final disc in tester.widgetList<MinutesDisc>(discs)) disc.state],
+        [HeardState.fresh, HeardState.partly, HeardState.heard],
+      );
+      await tester.tap(discs.at(1));
+      await tester.pump();
+      expect(played.player!.plays.single.$2, 1);
+    });
+
+    testWidgets('it waits for its feed in the shape it opens in', (
+      tester,
+    ) async {
+      tester.view.physicalSize = _showPhone;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const ShowPlaceholder(),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      List<Rect> places() => [
+        tester.getRect(find.byType(BarBackButton)),
+        tester.getRect(find.byKey(const ValueKey('show-cover'))),
+      ];
+      final waiting = places();
+      await _pump(
+        tester,
+        world(),
+        mornye: false,
+        home: _showPage(1),
+        size: _showPhone,
+      );
+      expect(places(), waiting);
+    });
+
+    testWidgets('its line goes on with the episode Play would', (tester) async {
+      final played = world();
+      await _pump(
+        tester,
+        played,
+        mornye: false,
+        home: _showPage(1),
+        size: _showPhone,
+      );
+      await tester.tap(find.text('Go on with Episode 2', findRichText: true));
+      await tester.pump();
+      expect(played.player!.plays.single.$2, 1);
+    });
   });
 }

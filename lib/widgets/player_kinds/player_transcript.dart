@@ -112,7 +112,7 @@ class _ReaderState extends ConsumerState<_Reader> {
     );
     if (display == null && state.isLoading) {
       return Padding(
-        padding: EdgeInsets.only(bottom: LyricsCoveredBottom.of(context)),
+        padding: LyricsRoomAbove.clearOf(context),
         child: const Center(child: AppLoadingIndicator()),
       );
     }
@@ -179,23 +179,27 @@ class _PlainTranscript extends StatelessWidget {
       height: 1.4,
       color: colorScheme.onSurfaceVariant,
     );
-    final bottom = (roomForOptions ? 80 : 32) + LyricsCoveredBottom.of(context);
+    final clear = LyricsRoomAbove.clearOf(context);
+    final bottom = (roomForOptions ? 80 : 32) + clear.bottom;
     return LyricsTextScale(
       child: ListView.builder(
-        padding: EdgeInsets.fromLTRB(24, 16, 24, bottom),
+        padding: EdgeInsets.fromLTRB(24, 16 + clear.top, 24, bottom),
         itemCount: lines.length,
         itemBuilder: (context, index) {
           final line = lines[index];
           final translation = line.translation?.trim();
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(line.text, style: style),
-                if (showTranslation && translation?.isNotEmpty == true)
-                  Text(translation!, style: supplement),
-              ],
+          return LyricEdgeFade(
+            topFade: plainLyricsTopFade,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(line.text, style: style),
+                  if (showTranslation && translation?.isNotEmpty == true)
+                    Text(translation!, style: supplement),
+                ],
+              ),
             ),
           );
         },
@@ -232,9 +236,10 @@ class _TranscriptEmpty extends ConsumerWidget {
     // short screen leaves too little room for the buttons.
     return LayoutBuilder(
       builder: (context, constraints) {
-        final covered = LyricsCoveredBottom.of(context);
+        final clear = LyricsRoomAbove.clearOf(context);
+        final covered = clear.vertical;
         return SingleChildScrollView(
-          padding: EdgeInsets.only(bottom: covered),
+          padding: clear,
           child: ConstrainedBox(
             constraints: BoxConstraints(
               minWidth: constraints.maxWidth,

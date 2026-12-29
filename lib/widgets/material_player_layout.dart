@@ -6,10 +6,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/routes/now_playing_route.dart';
 import 'package:mornye/routes/player_morph.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -21,12 +23,16 @@ import 'package:mornye/widgets/player_gesture_regions.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
 import 'package:mornye/widgets/player_lyric_preview.dart';
+import 'package:mornye/widgets/player_lyrics.dart';
 import 'package:mornye/widgets/player_lyrics_controls.dart';
 import 'package:mornye/widgets/player_metadata_title.dart';
 import 'package:mornye/widgets/playback_source_label.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
+import 'package:mornye/widgets/player_title_shade.dart';
 import 'package:mornye/widgets/player_track_crossfade.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
+import 'package:mornye/widgets/up_next/up_next_stage.dart';
 
 /// Shortest side of a window that is a phone, held either way.
 const double _phoneShortestSide = 600;
@@ -66,7 +72,10 @@ class MaterialPlayerLayout extends StatelessWidget {
     required this.onOpenQueue,
     this.onOpenLyrics,
     this.fullScreenArtwork = false,
+    this.titleTop,
+    this.above = 0,
     this.landscapeLyricsArtwork = false,
+    this.barHeight = 0,
     this.immersive = false,
     this.compactPlayer = false,
     this.onCompactPlayerTouch,
@@ -87,6 +96,17 @@ class MaterialPlayerLayout extends StatelessWidget {
   /// The page backdrop paints the cover; this area only keeps its gestures.
   final bool fullScreenArtwork;
 
+  /// Told where the title starts on the page, for the shade behind it on a
+  /// [fullScreenArtwork] cover.
+  final ValueNotifier<double?>? titleTop;
+
+  /// How far below the top of the page this layout starts.
+  final double above;
+
+  /// How much of the top the page's own bar covers. The lyrics pass under
+  /// it to the top of the screen; everything else stays below.
+  final double barHeight;
+
   /// Replaces landscape track details with artwork alongside the lyrics.
   final bool landscapeLyricsArtwork;
 
@@ -103,10 +123,72 @@ class MaterialPlayerLayout extends StatelessWidget {
   final VoidCallback? onCompactPlayerTouch;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => MediaQuery.removePadding(
+    context: context,
+    removeTop: barHeight > 0,
+    child: Builder(builder: _build),
+  );
+
+  Widget _belowBar(Widget child) => Padding(
+    padding: EdgeInsets.only(top: barHeight),
+    child: child,
+  );
+
+  /// [lyrics] running on under the page's bar, softened there by the same
+  /// frost as other pages' bars, or fading out behind it without blur. Once
+  /// the bar's buttons hide, the lines stay clear up to the status bar,
+  /// which keeps a thin blur.
+  Widget _underBar(Widget lyrics) => Consumer(
+    builder: (context, ref, lyrics) {
+      final blur = ref.watch(backdropBlurEnabledProvider);
+      // In step with the buttons it is there for.
+      final motion = PlayerLyricsControlsVisibility.motion(context);
+      return TweenAnimationBuilder<double>(
+        tween: Tween(end: immersive ? 1 : 0),
+        duration: motion.duration,
+        curve: motion.curve,
+        child: lyrics,
+        builder: (context, progress, lyrics) {
+          final hidden = progress.clamp(0.0, 1.0);
+          final bar = barHeight - kToolbarHeight * hidden;
+          double toward(double shown, double thin) =>
+              shown + (thin - shown) * hidden;
+          return LyricsRoomAbove(
+            height: barHeight,
+            fade: blur
+                ? LyricsRoomAbove.noFade
+                // Nearly gone where they reach the bar's buttons.
+                : (clear: toward(barHeight - 36, 0), whole: bar),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                lyrics!,
+                if (blur)
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: bar,
+                    child: TopBarFrost(
+                      color: Colors.transparent,
+                      sigma: toward(TopBarFrost.blurSigma, 5),
+                      feather: toward(TopBarFrost.featherBelow, 8),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      );
+    },
+    child: lyrics,
+  );
+
+  Widget _build(BuildContext context) {
     // The footer folds away one frame at a time. Let the lyrics take that
     // room without rebuilding the lyrics, title and transport at each height.
-    final lyrics = Builder(builder: lyricsBuilder);
+    final plainLyrics = Builder(builder: lyricsBuilder);
+    final lyrics = barHeight > 0 ? _underBar(plainLyrics) : plainLyrics;
     final landscape = playerLandscape(MediaQuery.sizeOf(context));
     final artworkBesideLyrics = landscapeLyricsArtwork && landscape;
     final landscapeHeader = artworkBesideLyrics
@@ -128,7 +210,29 @@ class MaterialPlayerLayout extends StatelessWidget {
     );
     return LayoutBuilder(
       builder: (context, constraints) {
+        final height = constraints.maxHeight - barHeight;
         final dpr = MediaQuery.devicePixelRatioOf(context);
+        int decodeWidth(double size) => math.max(1, (size * dpr).round());
+        late final change = playerTrackChangeMotion(context);
+        late final scale = AppMotion.spatialSlow(context, change);
+        Widget picture(
+          MediaItem item,
+          double side,
+          double? decodeSize,
+        ) => SizedBox(
+          width: side,
+          height: side,
+          // A track change keeps the old cover until the new one has a frame.
+          child: PlayerArtwork(
+            artUri: item.artUri?.toString(),
+            trackAnimation: item.extras?['trackArtworkAnimation'] as String?,
+            colorScheme: colorScheme,
+            cacheWidth: decodeWidth(decodeSize ?? side),
+            crossfade: change,
+            crossfadeScale: scale,
+          ),
+        );
+
         Widget artworkAt(double artSize, {double? decodeSize}) =>
             fullScreenArtwork
             ? const PlayerArtworkDragRegion(
@@ -150,74 +254,77 @@ class MaterialPlayerLayout extends StatelessWidget {
                         final resting =
                             !ref.watch(playbackPlayingProvider) &&
                             !ref.watch(playbackLoadingProvider);
-                        // Flying to or from a floating card, the cover takes
-                        // its resting size on the way, so it fills the slot.
-                        final flight = PlayerCoverFlight.toPlayerOf(context);
+                        final restingScale = resting ? 0.9 : 1.0;
+                        // The small cover of a short window keeps a
+                        // corner in proportion.
+                        final radius = artSize < 96
+                            ? (resting ? 16.0 : 12.0)
+                            : (resting ? 40.0 : 20.0);
+                        // Flutter keeps a Hero's original child throughout
+                        // a flight. A held drag can outlast that song.
+                        final flying = PlayerCoverFlight.active(context);
+                        final item = flying
+                            ? ref.watch(currentMediaItemProvider).value
+                            : null;
+                        final image = RepaintBoundary(
+                          child: item == null || identical(item, mediaItem)
+                              ? artwork
+                              : picture(item, artSize, decodeSize),
+                        );
+                        if (flying) {
+                          // Only a paused cover changes scale inside the slot.
+                          final cover = ClipRRect(
+                            borderRadius: BorderRadius.circular(radius),
+                            child: image,
+                          );
+                          return Builder(
+                            builder: (context) {
+                              final progress = resting
+                                  ? PlayerCoverFlight.toPlayerOf(context)!
+                                  : 0.0;
+                              return Transform.scale(
+                                scale: 1 + (restingScale - 1) * progress,
+                                child: cover,
+                              );
+                            },
+                          );
+                        }
                         // Outside a flight the panel-sized cover follows
                         // the slow spatial spring.
-                        final motion = flight != null
-                            ? const AppMotionSpec(Duration.zero, Curves.linear)
-                            : AppMotion.spatialSlow(
-                                context,
-                                const AppMotionSpec(
-                                  Duration.zero,
-                                  Curves.linear,
-                                ),
-                              );
-                        final restingScale = resting ? 0.9 : 1.0;
+                        final motion = AppMotion.spatialSlow(
+                          context,
+                          const AppMotionSpec(Duration.zero, Curves.linear),
+                        );
                         return AnimatedScale(
-                          scale: flight == null
-                              ? restingScale
-                              : 1 + (restingScale - 1) * flight,
+                          scale: restingScale,
                           duration: motion.duration,
                           curve: motion.curve,
                           // A phone's cover grows out of the mini player's
                           // in place, under the title.
-                          child: PlayerMorphPart(
-                            role: PlayerMorphRole.cover,
-                            child: TweenAnimationBuilder<double>(
-                              // The small cover of a short window keeps a
-                              // corner in proportion.
-                              tween: Tween(
-                                end: artSize < 96
-                                    ? (resting ? 16 : 12)
-                                    : (resting ? 40 : 20),
+                          child: UpNextPart(
+                            role: UpNextPartRole.cover,
+                            corner: radius,
+                            pictureWidth: decodeWidth(decodeSize ?? artSize),
+                            child: PlayerMorphPart(
+                              role: PlayerMorphRole.cover,
+                              child: TweenAnimationBuilder<double>(
+                                tween: Tween(end: radius),
+                                duration: motion.duration,
+                                curve: motion.curve,
+                                builder: (context, radius, artwork) =>
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(
+                                        radius,
+                                      ),
+                                      child: artwork,
+                                    ),
+                                child: image,
                               ),
-                              duration: motion.duration,
-                              curve: motion.curve,
-                              builder: (context, radius, artwork) => ClipRRect(
-                                borderRadius: BorderRadius.circular(radius),
-                                child: artwork,
-                              ),
-                              child: artwork,
                             ),
                           ),
                         );
                       },
-                      child: SizedBox(
-                        width: artSize,
-                        height: artSize,
-                        // A track change keeps the old cover until the new
-                        // one has a frame. It then fades in on the effects
-                        // spring and grows from 0.94 on the slow spatial
-                        // spring.
-                        child: PlayerArtwork(
-                          artUri: mediaItem.artUri?.toString(),
-                          trackAnimation:
-                              mediaItem.extras?['trackArtworkAnimation']
-                                  as String?,
-                          colorScheme: colorScheme,
-                          cacheWidth: math.max(
-                            1,
-                            ((decodeSize ?? artSize) * dpr).round(),
-                          ),
-                          crossfade: playerTrackChangeMotion(context),
-                          crossfadeScale: AppMotion.spatialSlow(
-                            context,
-                            playerTrackChangeMotion(context),
-                          ),
-                        ),
-                      ),
+                      child: picture(mediaItem, artSize, decodeSize),
                     ),
                   ),
                 ),
@@ -248,21 +355,15 @@ class MaterialPlayerLayout extends StatelessWidget {
           ),
         );
 
-        // The cover and the lyrics crossfade on the effects spring.
-        final crossfade = AppMotion.effects(
-          context,
-          const AppMotionSpec(Duration.zero, Curves.linear),
-        );
-        Widget visual() => AnimatedSwitcher(
-          duration: crossfade.duration,
-          switchInCurve: crossfade.curve,
-          switchOutCurve: crossfade.leaving,
+        Widget visual() => _PlayerPanels(
+          mediaId: mediaItem.id,
+          lyrics: showLyrics,
           child: showLyrics
               ? KeyedSubtree(
                   key: const ValueKey('material-player-lyrics'),
                   child: lyrics,
                 )
-              : cover(),
+              : _belowBar(cover()),
         );
 
         // Tablet/landscape: artwork pane left, metadata and controls right,
@@ -272,8 +373,7 @@ class MaterialPlayerLayout extends StatelessWidget {
         final short = isShortWindow(MediaQuery.sizeOf(context));
         final twoPane =
             landscape ||
-            (constraints.maxWidth >= 720 &&
-                constraints.maxWidth > constraints.maxHeight);
+            (constraints.maxWidth >= 720 && constraints.maxWidth > height);
         if (twoPane) {
           if (artworkBesideLyrics) {
             return Row(
@@ -287,10 +387,9 @@ class MaterialPlayerLayout extends StatelessWidget {
                       children: [
                         ...landscapeHeader,
                         Expanded(
-                          child: AnimatedSwitcher(
-                            duration: crossfade.duration,
-                            switchInCurve: crossfade.curve,
-                            switchOutCurve: crossfade.leaving,
+                          child: _PlayerPanels(
+                            mediaId: mediaItem.id,
+                            lyrics: showLyrics,
                             child: showLyrics
                                 ? KeyedSubtree(
                                     key: const ValueKey('landscape-lyrics'),
@@ -340,25 +439,30 @@ class MaterialPlayerLayout extends StatelessWidget {
               Expanded(child: visual()),
               if (short)
                 Expanded(
-                  child: PlayerFittedPane(
-                    children: _metadataAndControls(
-                      context,
-                      compact: true,
-                      showVolume: false,
+                  child: _belowBar(
+                    PlayerFittedPane(
+                      children: _metadataAndControls(
+                        context,
+                        compact: true,
+                        showVolume: false,
+                      ),
                     ),
                   ),
                 )
               else
                 Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minHeight: constraints.maxHeight - 32,
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: _metadataAndControls(context, compact: true),
+                  child: _belowBar(
+                    SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minHeight: height - 32),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: _metadataAndControls(
+                            context,
+                            compact: true,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -370,35 +474,33 @@ class MaterialPlayerLayout extends StatelessWidget {
         // A short window, as a flip phone's cover screen, has no room for a
         // cover over the controls: the compact player with a small cover
         // fills it, and the lyrics take all of it.
-        if (materialPlayerShort(context) ||
-            constraints.maxHeight < _fullColumnMinHeight) {
-          return AnimatedSwitcher(
-            duration: crossfade.duration,
-            switchInCurve: crossfade.curve,
-            switchOutCurve: crossfade.leaving,
+        if (materialPlayerShort(context) || height < _fullColumnMinHeight) {
+          return _PlayerPanels(
+            mediaId: mediaItem.id,
+            lyrics: showLyrics,
             child: showLyrics
                 ? KeyedSubtree(
                     key: const ValueKey('material-player-lyrics'),
                     child: lyrics,
                   )
                 // Larger text than the window holds scrolls.
-                : SingleChildScrollView(
-                    key: const ValueKey('material-player-short'),
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minHeight: constraints.maxHeight,
-                      ),
-                      // Not centred: the bar spreads spare height between
-                      // its parts rather than above and below them.
-                      child: PlayerQueueSwipeRegion(
-                        onOpenQueue: onOpenQueue,
-                        child: PlayerCompactBar(
-                          mediaItem: mediaItem,
-                          seekPreview: seekPreview,
-                          colorScheme: colorScheme,
-                          leading: SizedBox.square(
-                            dimension: 48,
-                            child: artworkAt(48),
+                : _belowBar(
+                    SingleChildScrollView(
+                      key: const ValueKey('material-player-short'),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minHeight: height),
+                        // Not centred: the bar spreads spare height between
+                        // its parts rather than above and below them.
+                        child: PlayerQueueSwipeRegion(
+                          onOpenQueue: onOpenQueue,
+                          child: PlayerCompactBar(
+                            mediaItem: mediaItem,
+                            seekPreview: seekPreview,
+                            colorScheme: colorScheme,
+                            leading: SizedBox.square(
+                              dimension: 48,
+                              child: artworkAt(48),
+                            ),
                           ),
                         ),
                       ),
@@ -410,17 +512,28 @@ class MaterialPlayerLayout extends StatelessWidget {
         // Every upright phone keeps the volume row at any Interface size.
         // Only a column too short for it leaves it to the keys.
         final showVolume =
-            constraints.maxHeight >=
+            height >=
             MediaQuery.textScalerOf(context).scale(_volumeMinColumnHeight);
+        const titleGap = 12.0;
+        final titleTop = fullScreenArtwork ? this.titleTop : null;
         return Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: Column(
             children: [
-              Expanded(child: visual()),
+              Expanded(
+                child: titleTop == null
+                    ? visual()
+                    : PlayerTitleTopFinder(
+                        titleTop: titleTop,
+                        above: above,
+                        gap: titleGap,
+                        child: visual(),
+                      ),
+              ),
               PlayerLyricsControlsCollapse(
                 hidden: immersive && showLyrics,
                 child: Padding(
-                  padding: const EdgeInsets.only(top: 12),
+                  padding: const EdgeInsets.only(top: titleGap),
                   child: PlayerQueueSwipeRegion(
                     onOpenQueue: onOpenQueue,
                     child: showVolume ? withVolume : withoutVolume,
@@ -461,14 +574,16 @@ class MaterialPlayerLayout extends StatelessWidget {
   }) => PlayerMorphPart(
     role: PlayerMorphRole.title,
     fontSize: fontSize,
-    child: motion.duration == Duration.zero
-        ? child
-        : AnimatedSize(
-            duration: motion.duration,
-            curve: motion.curve,
-            alignment: AlignmentDirectional.topStart,
-            child: child,
-          ),
+    child: RepaintBoundary(
+      child: motion.duration == Duration.zero
+          ? child
+          : AnimatedSize(
+              duration: motion.duration,
+              curve: motion.curve,
+              alignment: AlignmentDirectional.topStart,
+              child: child,
+            ),
+    ),
   );
 
   /// Title/artist, seek slider, transport buttons and volume, shared by the
@@ -504,6 +619,9 @@ class MaterialPlayerLayout extends StatelessWidget {
               ?.fontSize ??
           24,
     );
+    final subtitleSize = MediaQuery.textScalerOf(
+      context,
+    ).scale(subtitleStyle?.fontSize ?? 16);
     // A phone names the source in its Audio info sheet instead.
     final sourceLabel = showSourceLabel && !phone
         ? PlaybackSourceLabel(
@@ -532,53 +650,60 @@ class MaterialPlayerLayout extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            PlayerMetadataTitle(
-                              mediaItem: mediaItem,
-                              metadata: metadata,
-                              style:
-                                  (compact
-                                          ? Theme.of(
-                                              context,
-                                            ).textTheme.titleLarge
-                                          : Theme.of(
-                                              context,
-                                            ).textTheme.headlineSmall)
-                                      ?.copyWith(
-                                        fontWeight: FontWeight.bold,
-                                        color: colorScheme.onSurface,
-                                      ),
-                              textAlign: TextAlign.start,
-                              maxLines: compact ? 1 : 2,
+                            UpNextPart(
+                              role: UpNextPartRole.title,
+                              fontSize: titleSize,
+                              child: PlayerMetadataTitle(
+                                mediaItem: mediaItem,
+                                metadata: metadata,
+                                style:
+                                    (compact
+                                            ? Theme.of(
+                                                context,
+                                              ).textTheme.titleLarge
+                                            : Theme.of(
+                                                context,
+                                              ).textTheme.headlineSmall)
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.bold,
+                                          color: colorScheme.onSurface,
+                                        ),
+                                textAlign: TextAlign.start,
+                                maxLines: compact ? 1 : 2,
+                              ),
                             ),
                             SizedBox(height: compact ? 4 : 6),
                             ?sourceLabel,
-                            if (!kind.isSong)
-                              PlayerKindSubtitle(
-                                item: mediaItem,
-                                style: subtitleStyle,
-                                maxLines: kind.isLive ? 2 : 1,
-                              )
-                            else
-                              Consumer(
-                                builder: (context, ref, _) {
-                                  final track = ref
-                                      .watch(
-                                        playerCollectionTrackProvider(
-                                          mediaItem,
-                                        ),
-                                      )
-                                      .value;
-                                  // No extensionId: a downloaded track's
-                                  // source is its download service, not a
-                                  // metadata catalog.
-                                  return ClickableArtistName(
-                                    artistName: mediaItem.artist ?? '',
-                                    artistId: track?.artistId,
-                                    style: subtitleStyle,
-                                    textAlign: TextAlign.start,
-                                  );
-                                },
-                              ),
+                            UpNextPart(
+                              role: UpNextPartRole.artist,
+                              fontSize: subtitleSize,
+                              child: !kind.isSong
+                                  ? PlayerKindSubtitle(
+                                      item: mediaItem,
+                                      style: subtitleStyle,
+                                      maxLines: kind.isLive ? 2 : 1,
+                                    )
+                                  : Consumer(
+                                      builder: (context, ref, _) {
+                                        final track = ref
+                                            .watch(
+                                              playerCollectionTrackProvider(
+                                                mediaItem,
+                                              ),
+                                            )
+                                            .value;
+                                        // No extensionId: a downloaded track's
+                                        // source is its download service, not
+                                        // a metadata catalog.
+                                        return ClickableArtistName(
+                                          artistName: mediaItem.artist ?? '',
+                                          artistId: track?.artistId,
+                                          style: subtitleStyle,
+                                          textAlign: TextAlign.start,
+                                        );
+                                      },
+                                    ),
+                            ),
                           ],
                         ),
                       ),
@@ -613,8 +738,9 @@ class MaterialPlayerLayout extends StatelessWidget {
       // They rise with a phone's surface as it opens.
       if (showControls)
         ...[
+          // Unkeyed: a skip keeps the pressed button, and the line glides
+          // back from where it was.
           PlayerPlaybackControls(
-            key: ValueKey(mediaItem.id),
             mediaId: mediaItem.id,
             duration: mediaItem.duration ?? Duration.zero,
             seekPreview: seekPreview,
@@ -640,12 +766,135 @@ class MaterialPlayerLayout extends StatelessWidget {
                     ? const PlayerVolumeControl()
                     : null,
               ),
-            ),
+            )
+          else if (compact)
+            // A phone on its side: the wide transport ends right over the
+            // footer's buttons.
+            const SizedBox(height: 12),
         ].map(_band),
     ];
   }
 
-  /// A part of the controls, which rise with a phone's surface.
-  static Widget _band(Widget child) =>
-      PlayerMorphPart(role: PlayerMorphRole.band, child: child);
+  /// A part of the controls, which rise with a phone's surface. Its picture
+  /// only moves, so the buttons are not painted again on every frame.
+  static Widget _band(Widget child) => PlayerMorphPart(
+    role: PlayerMorphRole.band,
+    child: RepaintBoundary(child: child),
+  );
+}
+
+/// The player has just two panels. Reversing their fade can keep the same
+/// lyric scroll position and artwork, even through several quick taps.
+class _PlayerPanels extends StatefulWidget {
+  const _PlayerPanels({
+    required this.mediaId,
+    required this.lyrics,
+    required this.child,
+  });
+
+  final String mediaId;
+  final bool lyrics;
+  final Widget child;
+
+  @override
+  State<_PlayerPanels> createState() => _PlayerPanelsState();
+}
+
+class _PlayerPanelsState extends State<_PlayerPanels>
+    with SingleTickerProviderStateMixin {
+  late final _lyrics = AnimationController(
+    vsync: this,
+    value: widget.lyrics ? 1 : 0,
+  )..addStatusListener(_settled);
+  late final _other = ReverseAnimation(_lyrics);
+  Widget? _leaving;
+  bool _lyricsOnTop = false;
+
+  bool get _moves =>
+      MaterialMotionScope.allows(context, MaterialMotionTier.mid) &&
+      TickerMode.valuesOf(context).enabled;
+
+  void _settled(AnimationStatus status) {
+    if (_leaving != null && !status.isAnimating) {
+      setState(() => _leaving = null);
+    }
+  }
+
+  void _finish() {
+    _leaving = null;
+    _lyrics.value = widget.lyrics ? 1 : 0;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_leaving != null && !_moves) _finish();
+  }
+
+  @override
+  void didUpdateWidget(_PlayerPanels oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.mediaId != widget.mediaId) {
+      if (_leaving != null || oldWidget.lyrics != widget.lyrics) _finish();
+      return;
+    }
+    if (oldWidget.lyrics == widget.lyrics) return;
+    if (!_moves) return _finish();
+    final fade = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
+    // Keep the paint order through a reversal. Even with unchanged opacity,
+    // putting the other translucent layer in front would flash for a frame.
+    if (_leaving == null) _lyricsOnTop = widget.lyrics;
+    _leaving = oldWidget.child;
+    _lyrics.duration = fade.duration;
+    if (widget.lyrics) {
+      _lyrics.animateTo(1, curve: fade.curve);
+    } else {
+      _lyrics.animateBack(0, curve: fade.curve);
+    }
+  }
+
+  @override
+  void dispose() {
+    _lyrics.dispose();
+    super.dispose();
+  }
+
+  // Both sides are still visible. Muting the outgoing side before it has
+  // faded would replace a live cover with its poster and hide lyric dots.
+  // Only the incoming side can receive input or fly back to the player bar.
+  Widget _panel(bool lyrics, Widget child) {
+    final active = widget.lyrics == lyrics;
+    return FadeTransition(
+      key: ValueKey(lyrics),
+      opacity: lyrics ? _lyrics : _other,
+      child: HeroMode(
+        enabled: active,
+        child: ExcludeFocus(
+          excluding: !active,
+          child: ExcludeSemantics(
+            excluding: !active,
+            child: IgnorePointer(ignoring: !active, child: child),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final current = _panel(widget.lyrics, widget.child);
+    final old = _leaving;
+    final leaving = old == null ? null : _panel(!widget.lyrics, old);
+    return Stack(
+      alignment: Alignment.center,
+      children: leaving == null
+          ? [current]
+          : _lyricsOnTop == widget.lyrics
+          ? [leaving, current]
+          : [current, leaving],
+    );
+  }
 }

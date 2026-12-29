@@ -3,11 +3,13 @@ import 'dart:io';
 import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:mornye/providers/audiobook_provider.dart';
 import 'package:mornye/services/audiobooks/audiobook_chapters.dart';
 import 'package:mornye/services/media_chapters.dart';
 import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/utils/page_choices.dart';
+import 'package:mornye/widgets/spoken/spoken_now.dart';
 
 /// The chapters inside file [partIndex] of [book]; empty when it has none.
 typedef AudiobookPartChapters =
@@ -56,6 +58,31 @@ class AudiobookOutlineRow {
   final Duration? length;
 
   bool get isChapter => chapterIndex != null;
+}
+
+/// The row of [rows] at [position] in file [partIndex]: the last chapter
+/// started by then, or the file's first row.
+int? audiobookRowAt(
+  List<AudiobookOutlineRow> rows,
+  int partIndex,
+  Duration position,
+) {
+  // The outline follows file order, then chapter start time within a file.
+  // Find the first row after the playhead on each position update.
+  var low = 0;
+  var high = rows.length;
+  while (low < high) {
+    final middle = low + (high - low) ~/ 2;
+    final row = rows[middle];
+    if (row.partIndex < partIndex ||
+        (row.partIndex == partIndex && row.start <= position)) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+  if (low > 0 && rows[low - 1].partIndex == partIndex) return low - 1;
+  return low < rows.length && rows[low].partIndex == partIndex ? low : null;
 }
 
 /// The rows of [book]: each file, or the chapters of a file that has them.
@@ -147,6 +174,15 @@ final audiobookMissingPartsProvider = FutureProvider.autoDispose
           if (!found[i]) book.parts[i].index,
       };
     });
+
+/// What the page of book [bookId] reads, for a tile to start under a press.
+List<ProviderListenable<Object?>> audiobookPageReads(String bookId) => [
+  audiobookStoredProgressProvider(bookId),
+  audiobookOutlineProvider(bookId),
+  audiobookBookmarksProvider(bookId),
+  audiobookMissingPartsProvider(bookId),
+  spokenSpeedProvider(bookId),
+];
 
 /// The order of the book grid, kept on this device.
 class AudiobookSortNotifier extends Notifier<AudiobookSort> {

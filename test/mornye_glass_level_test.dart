@@ -14,6 +14,7 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
@@ -230,6 +231,27 @@ void main() {
         MornyeGlassLevel.liquid,
       );
     }
+  });
+
+  test('a phone prepares the lens only for glass that is not flat', () {
+    bool prepares(MornyeGlassLevel level, {bool full = false}) {
+      final container = ProviderContainer(
+        overrides: [
+          mornyeGlassLevelProvider.overrideWithValue(level),
+          initialThemeSettingsProvider.overrideWithValue(
+            ThemeSettings(mornyeFullLiquidGlass: full),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      return container.read(mornyeDrawsLensProvider);
+    }
+
+    expect(prepares(MornyeGlassLevel.liquid), isTrue);
+    // Its bar is a lens.
+    expect(prepares(MornyeGlassLevel.frosted), usesMornyePhoneGlassSettings);
+    expect(prepares(MornyeGlassLevel.flat), isFalse);
+    expect(prepares(MornyeGlassLevel.flat, full: true), isTrue);
   });
 
   testWidgets('frosted level keeps blur but drops every shader surface', (

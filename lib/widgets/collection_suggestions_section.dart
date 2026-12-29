@@ -6,6 +6,7 @@ import 'package:mornye/providers/collection_suggestions_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/routes/card_entrance.dart';
 import 'package:mornye/services/collection_suggestions.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -16,9 +17,11 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/track_list_table.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
+import 'package:mornye/widgets/late_part.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/preview_button.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
+import 'package:mornye/widgets/song_menu/lifted_cover.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/track_collection_quick_actions.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
@@ -103,10 +106,22 @@ class _CollectionSuggestionsSliverState
     ),
   );
 
+  static const _dim = AppMotionSpec(
+    Duration(milliseconds: 150),
+    Curves.easeOut,
+  );
+
   var _round = 0;
+  CollectionSuggestions? _shown;
   var _selectedIds = const <String>{};
   final _filter = CollectionSuggestionFilter();
   List<Track> _entryTracks = const [];
+
+  @override
+  void didUpdateWidget(CollectionSuggestionsSliver oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.collectionKey != oldWidget.collectionKey) _shown = null;
+  }
 
   List<Track> _tracksForEntries(List<CollectionTrackEntry> entries) {
     if (entries.length == _entryTracks.length) {
@@ -165,11 +180,11 @@ class _CollectionSuggestionsSliverState
     // A short collection can show this section on its very first frame.
     // Only a fresh extension lookup needs to wait for the zoom to finish.
     if (CardEntrance.openingOf(context) && !ref.read(source.exists)) {
-      return const SliverToBoxAdapter();
+      return const LateSliver(sliver: null);
     }
-    final suggestions = ref
-        .watch(source)
-        .maybeWhen(data: (value) => value, orElse: () => null);
+    final answer = ref.watch(source);
+    // The last round stays, dimmed, while another one is looked up.
+    final suggestions = _shown = answer.value ?? _shown;
     final playlistId = widget.playlistId;
     // Songs added from here leave the list as they join the playlist.
     final entries = playlistId == null
@@ -186,8 +201,24 @@ class _CollectionSuggestionsSliverState
         ? const <Track>[]
         : _filter(suggestions.tracks, collection);
     if (suggestions == null || tracks.isEmpty) {
-      return const SliverToBoxAdapter(child: SizedBox.shrink());
+      return const LateSliver(sliver: null);
     }
+    return LateSliver(
+      sliver: SliverAnimatedOpacity(
+        opacity: answer.isLoading && !answer.hasValue ? 0.38 : 1,
+        duration: AppMotion.effectsFast(context, _dim).duration,
+        sliver: _section(context, suggestions, tracks, collection),
+      ),
+    );
+  }
+
+  Widget _section(
+    BuildContext context,
+    CollectionSuggestions suggestions,
+    List<Track> tracks,
+    List<Track> collection,
+  ) {
+    final playlistId = widget.playlistId;
     final header = _SuggestionsHeader(
       related: suggestions.related,
       onRefresh: () => setState(() {
@@ -228,7 +259,6 @@ class _CollectionSuggestionsSliverState
       final table = TrackListTable(
         tracks: tracks,
         ids: ids,
-        isInHistory: List.filled(tracks.length, false),
         selectedIds: _selectedIds,
         onSelect: (id, _, _) => setState(() => _selectedIds = {id}),
         onActivate: (index) => TrackListTile.activate(
@@ -494,7 +524,7 @@ class _SuggestionRow extends ConsumerWidget {
           ),
         ],
       ),
-      onTap: onDownload,
+      onTap: () => LiftedCover.opening(context, onDownload),
       onLongPress: () => TrackCollectionQuickActions.showTrackOptionsSheet(
         context,
         ref,

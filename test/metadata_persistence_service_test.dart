@@ -85,8 +85,11 @@ void main() {
 
   for (final extension in ['mp3', 'm4a', 'aac', 'opus', 'OGG']) {
     test(
-      'lyrics-only fallback retains unspecified tags for $extension',
+      extension == 'm4a'
+          ? 'lyrics-only fallback refuses lossy M4A remux after native failure'
+          : 'lyrics-only fallback retains unspecified tags for $extension',
       () async {
+        var embedded = false;
         final service = MetadataPersistenceService(
           covers: covers,
           edit: (_, metadata) async {
@@ -97,6 +100,7 @@ void main() {
           },
           read: (_) async => const {},
           embed: (codec, path, cover, tags, artistMode) async {
+            embedded = true;
             expect(tags, {
               'LYRICS': '[00:01.00]Found',
               'UNSYNCEDLYRICS': '[00:01.00]Found',
@@ -112,7 +116,11 @@ void main() {
             preserveUnspecifiedTags: true,
           ),
         );
-        expect(saved.failure, isNull);
+        expect(
+          saved.failure,
+          extension == 'm4a' ? MetadataSaveFailure.ffmpeg : null,
+        );
+        expect(embedded, extension != 'm4a');
       },
     );
 
@@ -187,6 +195,77 @@ void main() {
       },
     );
   }
+
+  test('partial fallback pairs edited numbers with existing totals', () async {
+    final service = MetadataPersistenceService(
+      covers: covers,
+      edit: (_, _) async => {'method': 'ffmpeg'},
+      read: (_) async => {'track_number': 3, 'total_discs': 2},
+      embed: (_, path, cover, tags, _) async {
+        expect(cover, isNull);
+        expect(tags, {'TRACKNUMBER': '3/12', 'DISCNUMBER': '1/2'});
+        return path;
+      },
+    );
+    final saved = await service.save(
+      MetadataSaveRequest(
+        filePath: 'song.mp3',
+        metadata: const {'track_total': '12', 'disc_number': '1'},
+        currentCoverPath: 'preview.jpg',
+        artistTagMode: artistTagModeJoined,
+        preserveUnspecifiedTags: true,
+      ),
+    );
+    expect(saved.failure, isNull);
+  });
+
+  test('partial fallback stops if the original tags cannot be read', () async {
+    final service = MetadataPersistenceService(
+      covers: covers,
+      edit: (_, _) async => {'method': 'ffmpeg'},
+      read: (_) async => {'error': 'unreadable'},
+      embed: (_, _, _, _, _) async => fail('Must not replace the file'),
+    );
+    final saved = await service.save(
+      MetadataSaveRequest(
+        filePath: 'song.mp3',
+        metadata: const {'track_total': '12'},
+        artistTagMode: artistTagModeJoined,
+        preserveUnspecifiedTags: true,
+      ),
+    );
+    expect(saved.failure, MetadataSaveFailure.backend);
+  });
+
+  test(
+    'partial save skips motion-only edits but writes selected artwork',
+    () async {
+      final writes = <Map<String, String>>[];
+      final service = MetadataPersistenceService(
+        covers: covers,
+        edit: (_, metadata) async {
+          writes.add(metadata);
+          return {'success': true, 'method': 'native'};
+        },
+      );
+      for (final cover in [null, 'new.jpg']) {
+        final saved = await service.save(
+          MetadataSaveRequest(
+            filePath: 'song.flac',
+            metadata: const {},
+            selectedCoverPath: cover,
+            artistTagMode: artistTagModeJoined,
+            preserveUnspecifiedTags: true,
+          ),
+        );
+        expect(saved.failure, isNull);
+      }
+      expect(writes.single, {
+        'cover_path': 'new.jpg',
+        'artist_tag_mode': artistTagModeJoined,
+      });
+    },
+  );
 
   test(
     'fallback clears lyrics and handles missing/zero track and disc totals',

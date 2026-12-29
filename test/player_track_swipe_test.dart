@@ -109,6 +109,65 @@ void main() {
     );
   }
 
+  testWidgets('a second region cannot release a held cover swipe', (
+    tester,
+  ) async {
+    final selected = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PlayerTrackSwipe(
+          queue: queue,
+          currentIndex: 0,
+          onSelected: (item) async => selected.add(item.id),
+          child: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 300,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const PlayerTrackSwipeRegion(
+                      child: SizedBox(
+                        width: 200,
+                        height: 200,
+                        child: ColoredBox(color: Colors.blue),
+                      ),
+                    ),
+                    PlayerTrackSwipeTitles(
+                      current: queue.first,
+                      builder: (item) => Text(item.title),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final song = find.text('Song 0');
+    final centre = tester.getCenter(song);
+    final first = await tester.startGesture(centre - const Offset(0, 100));
+    await first.moveBy(const Offset(-110, 0));
+    await tester.pump();
+    final held = tester.getTopLeft(song);
+    for (final cancel in [true, false]) {
+      final second = await tester.startGesture(centre);
+      await second.moveBy(const Offset(-35, 0));
+      if (cancel) {
+        await second.cancel();
+      } else {
+        await second.up();
+      }
+      await tester.pumpAndSettle();
+      expect(selected, isEmpty);
+      expect(tester.getTopLeft(song), held);
+    }
+    await first.up();
+    await tester.pumpAndSettle();
+    expect(selected, ['1']);
+  });
+
   testWidgets('neighbor titles build lazily and stay stable across frames', (
     tester,
   ) async {
@@ -454,6 +513,58 @@ void main() {
       return rest;
     }
 
+    testWidgets('tapping a control leaves the waiting title in place', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      var taps = 0;
+      var skips = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PlayerTrackSwipe.follow(
+              onRelease: (_, _) {
+                skips++;
+                return true;
+              },
+              child: PlayerTrackSwipeRegion(
+                child: Column(
+                  children: [
+                    PlayerTrackSwipeTitles(
+                      current: queue.first,
+                      builder: (item) => Text(item.title),
+                    ),
+                    TextButton(
+                      onPressed: () => taps++,
+                      child: const Text('Play'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final title = find.text('Song 0');
+      final rest = tester.getTopLeft(title).dx;
+      await tester.fling(title, const Offset(-70, 0), 1500);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      final held = tester.getTopLeft(title).dx;
+      expect(held, lessThan(rest - 48));
+      await tester.tap(find.text('Play'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 230));
+      expect(taps, 1);
+      expect(skips, 1);
+      expect(tester.getTopLeft(title).dx, lessThanOrEqualTo(held + .1));
+      await tester.pump(const Duration(milliseconds: 550));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(title).dx, closeTo(rest, .1));
+    });
+
     testWidgets('keeps a Material title out until the next one takes its '
         'place, and the old one leaves from there', (tester) async {
       final rest = await pumpAndFling(tester);
@@ -503,6 +614,60 @@ void main() {
       expect(tester.getTopLeft(find.text('Song 0')).dx, closeTo(rest, 0.5));
     });
   });
+
+  for (final removeRegion in [true, false]) {
+    testWidgets(
+      'an interrupted track swipe never switches songs (new layout: $removeRegion)',
+      (tester) async {
+        final selected = <String>[];
+        final layout = ValueNotifier(0);
+        addTearDown(layout.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 300,
+                  child: PlayerTrackSwipe(
+                    currentIndex: 0,
+                    queue: queue,
+                    onSelected: (item) async => selected.add(item.id),
+                    child: ValueListenableBuilder<int>(
+                      valueListenable: layout,
+                      builder: (_, version, _) => PlayerTrackSwipeTitles(
+                        key: ValueKey(version),
+                        current: queue.first,
+                        builder: (item) => Text(item.title),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final title = find.text('Song 0');
+        final rest = tester.getTopLeft(title).dx;
+        final finger = await tester.startGesture(tester.getCenter(title));
+        await finger.moveBy(const Offset(-160, 0));
+        await tester.pump();
+        expect(tester.getTopLeft(title).dx, lessThan(rest - 100));
+        if (removeRegion) {
+          layout.value++;
+          await tester.pump();
+          await finger.up();
+        } else {
+          await finger.cancel();
+        }
+        await tester.pumpAndSettle();
+        expect(selected, isEmpty);
+        expect(tester.getTopLeft(title).dx, closeTo(rest, .1));
+        await tester.drag(title, const Offset(-160, 0));
+        await tester.pumpAndSettle();
+        expect(selected, ['1']);
+      },
+    );
+  }
 
   testWidgets('queue left swipe removes just that occurrence', (tester) async {
     final entries = [queue[0], queue[0].copyWith(), queue[1]];

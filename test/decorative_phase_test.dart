@@ -2,9 +2,13 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
+import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/expressive_seek_track.dart';
+import 'package:mornye/widgets/mornye_playback_time.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 
 const _vsync = Duration(microseconds: 8333);
@@ -50,6 +54,107 @@ Widget _host(Widget child, {bool reduceMotion = false, bool visible = true}) =>
 
 void main() {
   tearDown(DecorativePhase.debugResetClock);
+
+  testWidgets('decorative frames coalesce timers and cancel a pending draw', (
+    tester,
+  ) async {
+    final elapsed = <Duration>[];
+    final ticker = DecorativeFrameTicker(elapsed.add);
+    addTearDown(ticker.dispose);
+    ticker.start();
+    ticker.start();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(elapsed, [Duration.zero]);
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(elapsed, [Duration.zero, const Duration(milliseconds: 80)]);
+    await tester.binding.delayed(DecorativePhase.interval);
+    ticker.stop();
+    expect(DecorativePhase.debugClockRunning, isFalse);
+    await tester.pump();
+    expect(elapsed, hasLength(2));
+    ticker.start();
+    await tester.pump(DecorativePhase.interval);
+    expect(elapsed.last, Duration.zero);
+    expect(elapsed, hasLength(3));
+  });
+
+  testWidgets('Linux CPU rendering keeps bars, wave and digits still', (
+    tester,
+  ) async {
+    const channel = MethodChannel('com.zarz.mornye/window');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    debugDesktopPlatformOverride = true;
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(channel, null);
+      debugDesktopPlatformOverride = null;
+    });
+    Future<void> renderer(bool? software) async {
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'getWindowFrame');
+        return {'softwareRendering': ?software};
+      });
+      await loadDesktopWindowFrame();
+      await tester.pump();
+    }
+
+    double? seek;
+    Widget player({
+      bool playing = true,
+      bool reduced = false,
+      int seconds = 0,
+    }) => _host(
+      DesktopWindowModeScope(
+        child: Column(
+          children: [
+            NowPlayingIndicator(playing: playing),
+            MornyePlaybackTime(seconds: seconds, style: null),
+            ExpressiveSeekTrack(
+              playing: playing,
+              child: Slider(value: 0.5, onChanged: (value) => seek = value),
+            ),
+          ],
+        ),
+      ),
+      reduceMotion: reduced,
+    );
+    ExpressiveSeekTrackShape wave() =>
+        SliderTheme.of(tester.element(find.byType(Slider))).trackShape!
+            as ExpressiveSeekTrackShape;
+
+    await tester.pumpWidget(player());
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(DecorativePhase.debugClockRunning, isTrue);
+    // The runner may report the renderer after the first frame.
+    await renderer(true);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(DecorativePhase.debugClockRunning, isFalse);
+    final phase = wave().phase;
+    expect(wave().amplitude, 1);
+    await tester.pumpWidget(player(seconds: 1));
+    expect(find.text('0:01'), findsOneWidget);
+    expect(await _framesInOneSecond(tester), 0);
+    expect(wave().phase, phase);
+    await tester.tapAt(
+      tester.getCenter(find.byType(Slider)) + const Offset(80, 0),
+    );
+    expect(seek, greaterThan(0.5));
+    for (final state in [player(playing: false), player(reduced: true)]) {
+      await tester.pumpWidget(state);
+      await tester.pumpAndSettle();
+      expect(wave().amplitude, 0);
+      expect(DecorativePhase.debugClockRunning, isFalse);
+    }
+    await tester.pumpWidget(player());
+    await tester.pumpAndSettle();
+    expect(wave().amplitude, 1);
+    expect(DecorativePhase.debugClockRunning, isFalse);
+    // A GPU or a runner without the hint keeps the regular animation.
+    await renderer(false);
+    expect(DecorativePhase.debugClockRunning, isTrue);
+    await renderer(true);
+    await renderer(null);
+    expect(await _framesInOneSecond(tester), inInclusiveRange(29, 30));
+  }, variant: const TargetPlatformVariant({TargetPlatform.linux}));
 
   group('DecorativePhase', () {
     testWidgets('advances at most 30 times a second at loop speed', (

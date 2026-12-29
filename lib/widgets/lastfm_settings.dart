@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/lastfm/lastfm_service.dart';
+import 'package:mornye/widgets/account_logo.dart';
 import 'package:mornye/widgets/scrobble_settings.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
@@ -12,6 +13,7 @@ class LastfmSettings extends StatefulWidget {
     super.key,
     required this.service,
     this.serviceName,
+    this.logo = AccountLogo.lastfm,
     this.run,
   });
 
@@ -19,6 +21,8 @@ class LastfmSettings extends StatefulWidget {
 
   /// The name of a compatible service such as Libre.fm; null for Last.fm.
   final String? serviceName;
+
+  final AccountLogo logo;
 
   /// Its place in a run of accounts drawn as one group; null for its own.
   final AccountRun? run;
@@ -56,7 +60,8 @@ class _LastfmSettingsState extends State<LastfmSettings> {
         final rows = scrobbleAccountRows(context, service, labels);
         return accountRows(run: widget.run, [
           SettingsItem(
-            icon: service.connected ? Icons.check_circle_outline : Icons.link,
+            leading: AccountLogoTile(widget.logo),
+            trailing: accountCheck(context, service),
             title: service.connected
                 ? service.username!
                 : service.busy

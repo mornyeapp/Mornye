@@ -71,7 +71,9 @@ class PlayerWidgetTest {
             )
             val monitor = instrumentation.addMonitor(PlayerWidgetConfigurationActivity::class.java.name, null, false)
             try {
-                instrumentation.runOnMainSync { PlayerWidgetConfigurationActivity.openFromSettings(activity) }
+                instrumentation.runOnMainSync {
+                    PlayerWidgetConfigurationActivity.openFromSettings(activity, downloads = false)
+                }
                 val editor = checkNotNull(instrumentation.waitForMonitorWithTimeout(monitor, 5000))
                 try {
                     assertEquals(id, editor.intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0))
@@ -155,7 +157,7 @@ class PlayerWidgetTest {
                         40 to 40, 93 to 102, 93 to 420, 140 to 156, 180 to 102, 373 to 102,
                         120 to 120, 180 to 204, 300 to 160, 373 to 204, 220 to 350, 373 to 420,
                     )
-                    val cases = listOf("detailed", PLAYER_WIDGET_CLASSIC).flatMap { look ->
+                    val cases = listOf(PLAYER_WIDGET_DETAILED, PLAYER_WIDGET_CLASSIC).flatMap { look ->
                         sizes.map { (width, height) -> Triple(width, height, look) }
                     }
                     for ((width, height, look) in cases) {

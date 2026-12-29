@@ -113,6 +113,78 @@ void main() {
     });
   });
 
+  group('lines started in the pause before them', () {
+    List<LyricLine> shown(String lrc) => lyricsStartedInPauses(
+      lyricsWithDisplayEnds(
+        lyricsTimelineWithGaps(LyricsParser.parse(lrc).lines),
+        pause: lyricsPauseLead,
+      ),
+    );
+    List<int> starts(List<LyricLine> lines) => [
+      for (final line in lines) line.time.inMilliseconds,
+    ];
+
+    test('a line comes up to 300 ms early, its words on time', () {
+      final lines = shown('''
+[00:01.00]<00:01.00>First<00:02.00>
+[00:03.00]<00:03.00>Second<00:03.90>
+[00:04.00]<00:04.00>Third<00:05.00>
+[00:05.00]<00:05.00>Fourth<00:06.00>
+''');
+      // A long pause, one of 100 ms and none.
+      expect(starts(lines), [700, 2700, 3900, 5000]);
+      expect(lines[1].words.single.time, const Duration(seconds: 3));
+      expect(lines[1].end, const Duration(milliseconds: 3900));
+    });
+
+    test('a line waits for everything before it to be sung', () {
+      const lines = [
+        LyricLine(
+          time: Duration(seconds: 1),
+          end: Duration(seconds: 6),
+          text: 'Held',
+        ),
+        LyricLine(
+          time: Duration(seconds: 2),
+          end: Duration(seconds: 3),
+          text: 'Echo',
+          isBackground: true,
+        ),
+        LyricLine(time: Duration(seconds: 5), text: 'Overlapping'),
+        LyricLine(time: Duration(seconds: 8), text: 'After an unknown end'),
+        LyricLine(time: Duration(seconds: 8), text: 'Together'),
+      ];
+      expect(starts(lyricsStartedInPauses(lines)), [
+        700,
+        2000,
+        5000,
+        8000,
+        8000,
+      ]);
+    });
+
+    test('an estimated last word leaves a pause, never a long one', () {
+      final lines = shown('''
+[00:01.00]<00:01.00>Hold <00:01.40>on
+[00:04.50]<00:04.50>Quick <00:04.80>one
+[00:05.60]<00:05.60>Next<00:06.00>
+''');
+      expect(lines[0].words.last.end, const Duration(milliseconds: 4200));
+      expect(lines[1].words.last.end, const Duration(milliseconds: 5400));
+      expect(starts(lines), [700, 4200, 5400]);
+    });
+
+    test('a countdown runs out as its line starts', () {
+      final lines = shown('''
+[00:01.00]<00:01.00>First<00:02.00>
+[00:12.00]<00:12.00>Second<00:13.00>
+''');
+      expect(lines[1].text, isEmpty);
+      expect(starts(lines), [700, 2000, 11700]);
+      expect(lines[1].end, const Duration(milliseconds: 11700));
+    });
+  });
+
   test('simultaneous untimed singers share highlighting and scroll focus', () {
     final lines = LyricsParser.parse('''
 [00:01.00]v1:Lead

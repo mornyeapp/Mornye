@@ -159,13 +159,6 @@ impl BuiltinLyricsClient {
 mod tests {
     use super::*;
 
-    struct Resolver;
-    impl TrackResolver for Resolver {
-        fn deezer_id_from_spotify(&self, _: &str, _: &Check<'_>) -> Result<String, LyricsError> {
-            unreachable!("ttml providers do not resolve tracks")
-        }
-    }
-
     #[test]
     fn only_isrcs_reach_the_document_path() {
         assert_eq!(isrc_path(" usug11904206 ").as_deref(), Some("USUG11904206"));
@@ -245,7 +238,7 @@ mod tests {
     #[ignore = "requires live lrc.red access"]
     fn live_lrc_red_keeps_the_collaboration_recording() {
         let network = NetworkService::new().unwrap();
-        let client = BuiltinLyricsClient::new(&network, "", Arc::new(Resolver));
+        let client = BuiltinLyricsClient::new(&network, "");
         let request = SearchRequest {
             track: "expectations".into(),
             artist: "Olivia Rodrigo & Chappell Roan".into(),
@@ -263,7 +256,7 @@ mod tests {
     #[ignore = "requires live lrc.red and BetterLyrics access"]
     fn live_ttml_providers_return_synced_apple_lyrics() {
         let network = NetworkService::new().unwrap();
-        let client = BuiltinLyricsClient::new(&network, "", Arc::new(Resolver));
+        let client = BuiltinLyricsClient::new(&network, "");
         let request = SearchRequest {
             track: "Blinding Lights".into(),
             artist: "The Weeknd".into(),

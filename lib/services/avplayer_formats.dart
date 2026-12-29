@@ -97,13 +97,25 @@ List<String> avPlayerCopyArguments(
   AvPlayerFormat? format,
   int? sampleRate,
   bool dsd = false,
+  int? localFileLimit,
 }) {
   final rate = avPlayerCopyRate(sampleRate, dsd: dsd);
   return [
     '-v',
     'error',
     '-hide_banner',
-    if (const {'http', 'https'}.contains(Uri.tryParse(input)?.scheme)) ...[
+    if (localFileLimit != null) ...[
+      // A failed local probe must never cause FFmpeg to follow a playlist
+      // or fetch another resource from the network.
+      '-protocol_whitelist',
+      'file',
+      '-format_whitelist',
+      'aac,ac3,eac3,flac,mp3,mpc,mpc8,ape,wv,ogg,wav,aiff,'
+          'mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,mpegts,asf,caf,tta,tak,shn,dts',
+    ] else if (const {
+      'http',
+      'https',
+    }.contains(Uri.tryParse(input)?.scheme)) ...[
       '-rw_timeout',
       '30000000',
     ],
@@ -131,6 +143,7 @@ List<String> avPlayerCopyArguments(
       's16',
     ],
     if (rate != null) ...['-ar', '$rate'],
+    if (localFileLimit != null) ...['-fs', '$localFileLimit'],
     '-f',
     'flac',
     output,
@@ -147,7 +160,7 @@ class _CopyJob {
   final bool dsd;
 }
 
-/// FLAC copies of songs AVPlayer cannot open, keyed by song source and
+/// FLAC copies of songs the playback engine cannot open, keyed by source and
 /// bounded like SAF playback copies. Pinned copies (the playing song, a
 /// prepared next one) are deleted once released.
 class AvPlayerCopies {
@@ -156,9 +169,11 @@ class AvPlayerCopies {
     required bool Function() isDisposed,
     required bool Function(String) isPinned,
     Directory? directory,
+    bool localFilesOnly = false,
     int maxEntries = 3,
     int maxBytes = 1024 * 1024 * 1024,
   }) : _run = run,
+       _localFileLimit = localFilesOnly ? maxBytes : null,
        _directory = directory {
     _cache = ContentUriPlaybackCache(
       copy: _copy,
@@ -172,6 +187,7 @@ class AvPlayerCopies {
   }
 
   final Future<bool> Function(List<String> arguments) _run;
+  final int? _localFileLimit;
   final Directory? _directory;
   late final ContentUriPlaybackCache _cache;
   final _jobs = <String, _CopyJob>{};
@@ -221,18 +237,21 @@ class AvPlayerCopies {
         '${DateTime.now().microsecondsSinceEpoch}-${_counter++}.flac';
     var done = false;
     try {
-      done = await _run(
+      final converted = await _run(
         avPlayerCopyArguments(
           job.input,
           output,
           format: job.format,
           sampleRate: job.sampleRate,
           dsd: job.dsd,
+          localFileLimit: _localFileLimit,
         ),
       );
-      if (done && await File(output).exists()) return output;
-      done = false;
-      return null;
+      if (!converted) return null;
+      final file = File(output);
+      final limit = _localFileLimit;
+      done = limit == null ? await file.exists() : await _hasAudio(file, limit);
+      return done ? output : null;
     } finally {
       if (!done) {
         try {
@@ -241,6 +260,22 @@ class AvPlayerCopies {
           // FFmpeg may not have created it.
         }
       }
+    }
+  }
+
+  // FFmpeg can report success after writing just a header or stopping at
+  // -fs. In our seekable FLAC output it fills in the 36-bit sample count
+  // in STREAMINFO when it finishes. Do not assume that of the original.
+  static Future<bool> _hasAudio(File file, int limit) async {
+    final input = await file.open();
+    try {
+      if (await input.length() >= limit) return false;
+      final header = await input.read(26);
+      return header.length == 26 &&
+          String.fromCharCodes(header, 0, 4) == 'fLaC' &&
+          (header[21] & 0xf != 0 || header.skip(22).any((byte) => byte != 0));
+    } finally {
+      await input.close();
     }
   }
 

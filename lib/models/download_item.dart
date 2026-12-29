@@ -45,6 +45,10 @@ String notFoundOnProvider(String name) => '$notFoundOnProviderPrefix$name';
 @JsonSerializable()
 class DownloadItem {
   final String id;
+
+  /// Local-only seed for one queue action. Legacy rows have no seed.
+  @JsonKey(includeIfNull: false)
+  final String? operationSeed;
   final Track track;
   final String service;
   final DownloadStatus status;
@@ -70,6 +74,7 @@ class DownloadItem {
 
   const DownloadItem({
     required this.id,
+    this.operationSeed,
     required this.track,
     required this.service,
     this.status = DownloadStatus.queued,
@@ -115,6 +120,7 @@ class DownloadItem {
   }) {
     return DownloadItem(
       id: id ?? this.id,
+      operationSeed: operationSeed,
       track: track ?? this.track,
       service: service ?? this.service,
       status: status ?? this.status,

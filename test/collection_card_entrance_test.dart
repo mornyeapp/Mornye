@@ -19,6 +19,7 @@ import 'package:mornye/screens/playlist_screen.dart';
 import 'package:mornye/services/collection_suggestions.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/widgets/settled_blur.dart';
@@ -112,6 +113,7 @@ void main() {
       bool mornye = false,
       String? cover,
       bool withResults = false,
+      MaterialMotionTier tier = MaterialMotionTier.flagship,
     }) async {
       SharedPreferences.setMockInitialValues({});
       tester.view.physicalSize = const Size(430, 1200);
@@ -165,6 +167,8 @@ void main() {
           ],
           child: MaterialApp(
             navigatorKey: navigator,
+            builder: (_, child) =>
+                MaterialMotionScope(tier: tier, child: child!),
             theme: mornye
                 ? MornyeTheme.build(Brightness.dark)
                 : AppTheme.light(),
@@ -177,28 +181,96 @@ void main() {
       return navigator.currentState!;
     }
 
-    for (final reduced in [false, true]) {
-      testWidgets('a Mornye ${page.name} slide defers fresh suggestions only '
-          'while moving (reduced: $reduced)', (tester) async {
-        if (reduced) {
-          tester.platformDispatcher.accessibilityFeaturesTestValue =
-              const FakeAccessibilityFeatures(disableAnimations: true);
-          addTearDown(
-            tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+    for (final mornye in [false, true]) {
+      for (final reduced in [false, true]) {
+        testWidgets('a ${page.name} slide defers fresh suggestions only '
+            'while moving (Mornye: $mornye, reduced: $reduced)', (
+          tester,
+        ) async {
+          if (reduced) {
+            tester.platformDispatcher.accessibilityFeaturesTestValue =
+                const FakeAccessibilityFeatures(disableAnimations: true);
+            addTearDown(
+              tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+            );
+          }
+          final navigator = await mount(
+            tester,
+            mornye: mornye,
+            tier: mornye ? MaterialMotionTier.flagship : MaterialMotionTier.low,
           );
-        }
-        final navigator = await mount(tester, mornye: true);
+          final route = SteadyPageRoute<void>(builder: (_) => page.screen());
+          unawaited(navigator.push(route));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 16));
+          if (!reduced) {
+            expect(route.animation!.status, AnimationStatus.forward);
+          }
+          final first = tester.element(find.text(_song.name));
+          final reads = (1, page == _Page.album ? 1 : 0);
+          expect((suggestions, related), reduced ? reads : (0, 0));
+          await tester.pumpAndSettle();
+          expect((suggestions, related), reads);
+          expect(tester.element(find.text(_song.name)), same(first));
+        });
+      }
+    }
+
+    if (page == _Page.album) {
+      Future<(NavigatorState, SteadyPageRoute<void>)> slide(
+        WidgetTester tester,
+      ) async {
+        final navigator = await mount(tester, tier: MaterialMotionTier.low);
         final route = SteadyPageRoute<void>(builder: (_) => page.screen());
         unawaited(navigator.push(route));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 16));
-        if (!reduced) expect(route.animation!.status, AnimationStatus.forward);
-        final first = tester.element(find.text(_song.name));
-        final reads = (1, page == _Page.album ? 1 : 0);
-        expect((suggestions, related), reduced ? reads : (0, 0));
+        expect(route.animation!.status, AnimationStatus.forward);
+        expect((suggestions, related), (0, 0));
+        return (navigator, route);
+      }
+
+      testWidgets('a Material page covered while it slides is whole once it '
+          'is back', (tester) async {
+        final (navigator, _) = await slide(tester);
+        unawaited(
+          navigator.push(
+            SteadyPageRoute<void>(builder: (_) => const Scaffold()),
+          ),
+        );
         await tester.pumpAndSettle();
-        expect((suggestions, related), reads);
-        expect(tester.element(find.text(_song.name)), same(first));
+        navigator.pop();
+        await tester.pumpAndSettle();
+        expect((suggestions, related), (1, 1));
+        expect(find.text(_song.name), findsOneWidget);
+      });
+
+      testWidgets('a Material page that takes a sliding page\'s place fills '
+          'itself', (tester) async {
+        final (navigator, _) = await slide(tester);
+        unawaited(
+          navigator.pushReplacement(
+            SteadyPageRoute<void>(builder: (_) => page.screen()),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect((suggestions, related), (1, 1));
+      });
+
+      testWidgets('a Material page opened without animation is whole at '
+          'once', (tester) async {
+        final navigator = await mount(tester, tier: MaterialMotionTier.low);
+        unawaited(
+          navigator.push(
+            PageRouteBuilder<void>(
+              transitionDuration: Duration.zero,
+              pageBuilder: (_, _, _) => page.screen(),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        expect((suggestions, related), (1, 1));
       });
     }
 
@@ -308,11 +380,13 @@ void main() {
       });
     }
 
+    // Only a phone on its side still opens with the blurred cover.
     testWidgets(
       'Material ${page.name} keeps its blur until the cover changes',
       (tester) async {
         var cover = 'https://example.com/first.jpg';
         final navigator = await mount(tester, cover: cover);
+        tester.view.physicalSize = const Size(900, 430);
         late StateSetter rebuild;
         unawaited(
           navigator.push(

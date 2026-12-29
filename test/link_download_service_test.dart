@@ -111,18 +111,70 @@ void main() {
 
   test('queued downloads only switch to allowed active providers', () {
     final ranked = extensions.copyWith(providerPriority: ['example.backup']);
-    String? queued(String id, bool automatic, List<String>? allowed) =>
-        ranked.queuedDownloadService(
+    String? queued(String id, bool automatic, List<String>? allowed) => ranked
+        .queuedDownloadSelection(
           id,
           autoFallback: automatic,
           fallbackIds: allowed,
-        );
+          savedQuality: 'LOSSLESS',
+        )
+        ?.service;
+    expect(ranked.activeDownloadService('legacy'), 'example.mirror');
+    expect(ranked.activeDownloadService('example.off'), isNull);
     expect(queued('example.store', true, []), 'example.store');
     expect(queued('example.off', false, null), isNull);
     expect(queued('example.off', true, []), isNull);
     expect(queued('example.off', true, ['example.catalog']), isNull);
     expect(queued('example.off', true, ['example.store']), 'example.store');
     expect(queued('example.off', true, null), 'example.backup');
+  });
+
+  test('single quality replaces only the implicit queue preference', () {
+    const only = QualityOption(id: 'best', label: 'Best audio');
+    final provider = _extension(
+      'example.store',
+      download: true,
+      replaces: ['legacy'],
+    );
+    String? quality({
+      List<QualityOption> options = const [only],
+      String requested = 'example.store',
+      String? override,
+    }) =>
+        ExtensionState(extensions: [provider.copyWith(qualityOptions: options)])
+            .queuedDownloadSelection(
+              requested,
+              autoFallback: true,
+              fallbackIds: null,
+              savedQuality: 'LOSSLESS',
+              qualityOverride: override,
+            )
+            ?.quality;
+
+    expect(quality(), 'best');
+    expect(quality(requested: 'legacy'), 'best');
+    expect(quality(override: 'DEFAULT'), 'best');
+    expect(quality(override: '  '), 'best');
+    expect(quality(override: 'HIGH'), 'HIGH');
+    expect(quality(requested: 'example.off'), 'LOSSLESS');
+    expect(quality(options: []), 'LOSSLESS');
+    expect(
+      quality(
+        options: const [
+          only,
+          QualityOption(id: 'HIGH', label: 'High'),
+        ],
+      ),
+      'LOSSLESS',
+    );
+    for (final id in ['DEFAULT', '  ']) {
+      expect(
+        quality(
+          options: [QualityOption(id: id, label: 'Default')],
+        ),
+        'LOSSLESS',
+      );
+    }
   });
 
   test('metadata uses its own priority when a catalog is missing', () {

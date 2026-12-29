@@ -24,6 +24,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
+import 'support/counting_list.dart';
 import 'support/link_desktop_fakes.dart';
 import 'support/link_fakes.dart';
 
@@ -52,6 +53,59 @@ void main() {
       addTearDown(container.dispose);
       return container;
     }
+
+    test('single permission checks agree with all saved combinations', () {
+      final permissions = LinkPermission.values;
+      for (var mask = 0; mask < 1 << permissions.length; mask++) {
+        final choices = LinkComputerPermissions(
+          loaded: true,
+          stored: {
+            'host': [
+              for (final p in permissions)
+                if (mask & (1 << p.index) != 0) p.wire,
+              'future',
+            ],
+          },
+        );
+        final granted = choices.grantedTo('host');
+        expect(
+          permissions.where((p) => choices.allows('host', p)).toSet(),
+          granted,
+        );
+      }
+      const choices = LinkComputerPermissions(
+        loaded: true,
+        unreadable: {'broken'},
+      );
+      for (final host in ['unknown', 'broken']) {
+        for (final phone in [true, false]) {
+          expect(
+            permissions
+                .where((p) => choices.allows(host, p, phoneHost: phone))
+                .toSet(),
+            choices.grantedTo(host, phoneHost: phone),
+          );
+        }
+      }
+    });
+
+    test('checking a sync page only reads the choice it needs', () {
+      final names = CountingList([
+        'collections',
+        'settings',
+        'future',
+        'catalog',
+        'stream',
+      ]);
+      final choices = LinkComputerPermissions(
+        loaded: true,
+        stored: {'host': names},
+      );
+      for (var i = 0; i < 100; i++) {
+        expect(choices.allows('host', LinkPermission.collections), isTrue);
+      }
+      expect(names.reads, 100);
+    });
 
     test('a computer without a choice may do everything once read', () async {
       final container = phone();

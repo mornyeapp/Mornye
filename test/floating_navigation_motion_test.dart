@@ -1,9 +1,12 @@
+import 'package:flutter/rendering.dart' show RenderClipRRect;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/navigation_pill.dart';
 
 const _tabs = [
   NavigationDestination(icon: Icon(Icons.home), label: 'Home'),
@@ -16,6 +19,7 @@ const _tabs = [
 Widget _bar(
   ValueNotifier<int> index, {
   TextDirection direction = TextDirection.ltr,
+  bool opens = false,
 }) => MaterialApp(
   theme: AppTheme.light(),
   home: Scaffold(
@@ -27,6 +31,7 @@ Widget _bar(
           child: ValueListenableBuilder<int>(
             valueListenable: index,
             builder: (context, value, _) => FloatingNavigationBar(
+              opens: opens,
               destinations: _tabs,
               selectedIndex: value,
               onDestinationSelected: (value) => index.value = value,
@@ -47,6 +52,47 @@ Finder _pill() => find.descendant(
 );
 
 void main() {
+  testWidgets('a tap begun during the bar opening survives the last frame', (
+    tester,
+  ) async {
+    final index = ValueNotifier(0);
+    addTearDown(index.dispose);
+    await tester.pumpWidget(_bar(index, opens: true));
+    final length = AppMotion.materialPage.duration;
+    await tester.pump(length * .8);
+    final button = find.byIcon(Icons.library_music);
+    final target = find.ancestor(of: button, matching: find.byType(InkWell));
+    final before = tester.element(target);
+    final finger = await tester.startGesture(tester.getCenter(button));
+    await tester.pump(length * .25);
+    await tester.pump();
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(index.value, 1);
+    expect(tester.element(target), same(before));
+  });
+
+  testWidgets('the bar opens fully as soon as the motion budget drops', (
+    tester,
+  ) async {
+    final index = ValueNotifier(0);
+    addTearDown(index.dispose);
+    final bar = _bar(index, opens: true);
+    Future<void> show(MaterialMotionTier tier) =>
+        tester.pumpWidget(MaterialMotionScope(tier: tier, child: bar));
+    final opening = find.byWidgetPredicate(
+      (widget) => widget is ClipRRect && widget.clipper is NavigationBarOpening,
+    );
+    await show(MaterialMotionTier.mid);
+    await tester.pump(const Duration(milliseconds: 30));
+    expect(opening, findsOneWidget);
+    await show(MaterialMotionTier.low);
+    expect(opening, findsNothing);
+    await tester.tap(find.byIcon(Icons.search));
+    await tester.pumpAndSettle();
+    expect(index.value, 4);
+  });
+
   testWidgets('a late first tick moves the pill by one display frame', (
     tester,
   ) async {
@@ -73,6 +119,30 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('a delayed frame does not throw the pill across the bar', (
+    tester,
+  ) async {
+    tester.view.display.refreshRate = 120;
+    addTearDown(tester.view.display.resetRefreshRate);
+    final index = ValueNotifier(0);
+    addTearDown(index.dispose);
+    await tester.pumpWidget(_bar(index));
+    await tester.pumpAndSettle();
+    index.value = 4;
+    await tester.pump();
+    double x() => tester.getRect(_pill()).right;
+    const tick = Duration(microseconds: 8333);
+    for (var i = 0; i < 7; i++) {
+      await tester.pump(tick);
+    }
+    final start = x();
+    await tester.pump(tick);
+    final before = x();
+    await tester.pump(tick * 4);
+    expect(x() - before, inExclusiveRange(0, 2 * (before - start)));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('a moving navigation pill keeps its touch and tooltip widgets', (
     tester,
   ) async {
@@ -87,7 +157,9 @@ void main() {
     final previous = debugOnRebuildDirtyWidget;
     debugOnRebuildDirtyWidget = (element, builtOnce) {
       previous?.call(element, builtOnce);
-      if (element.widget is Tooltip || element.widget is ExpressivePressable) {
+      if (element.widget is Tooltip ||
+          element.widget is ExpressivePressable ||
+          element.widget is InkWell) {
         builds++;
       }
     };
@@ -99,6 +171,60 @@ void main() {
     expect(builds, 0);
     await tester.pumpAndSettle();
     expect(find.text('Search'), findsOneWidget);
+  });
+
+  testWidgets('switching tabs keeps the other destinations intact', (
+    tester,
+  ) async {
+    final index = ValueNotifier(0);
+    addTearDown(index.dispose);
+    await tester.pumpWidget(_bar(index));
+    await tester.pumpAndSettle();
+    final radio = find.ancestor(
+      of: find.byIcon(Icons.radio),
+      matching: find.byType(InkWell),
+    );
+    final ink = tester.widget<InkWell>(radio);
+    for (final icon in [Icons.library_music, Icons.home]) {
+      await tester.tap(find.byIcon(icon));
+      await tester.pumpAndSettle();
+      expect(tester.widget<InkWell>(radio), same(ink));
+    }
+    // A retained button still calls the latest selection handler.
+    final replacement = ValueNotifier(0);
+    addTearDown(replacement.dispose);
+    await tester.pumpWidget(_bar(replacement));
+    await tester.tap(radio);
+    await tester.pumpAndSettle();
+    expect(replacement.value, 2);
+    expect(index.value, 0);
+    expect(find.text('Radio'), findsOneWidget);
+  });
+
+  testWidgets('the moving pill leaves the bar surface painted', (tester) async {
+    final index = ValueNotifier(0);
+    addTearDown(index.dispose);
+    await tester.pumpWidget(_bar(index));
+    await tester.pumpAndSettle();
+    final clip = tester.renderObject<RenderClipRRect>(
+      find.descendant(
+        of: find.byType(FloatingChromeSurface),
+        matching: find.byType(ClipRRect),
+      ),
+    );
+    for (final icon in [Icons.library_music, Icons.home]) {
+      await tester.tap(find.byIcon(icon));
+      await tester.pump();
+      final start = tester.getRect(_pill());
+      final fill = clip.debugLayer!.firstChild;
+      expect(fill, isNotNull);
+      for (var frame = 0; frame < 10; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(clip.debugLayer!.firstChild, same(fill));
+      }
+      expect(tester.getRect(_pill()), isNot(start));
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('settled labels stay still as the back of the pill lands', (
@@ -151,6 +277,36 @@ void main() {
   });
 
   for (final direction in TextDirection.values) {
+    testWidgets('a nearer pick keeps the edge facing it ahead ($direction)', (
+      tester,
+    ) async {
+      final index = ValueNotifier(0);
+      addTearDown(index.dispose);
+      await tester.pumpWidget(_bar(index, direction: direction));
+      await tester.pumpAndSettle();
+      index.value = 4;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      final partial = tester.getRect(_pill());
+      // Store is before Search in the list, but still ahead of the pill.
+      index.value = 3;
+      await tester.pump();
+      expect(tester.getRect(_pill()), partial);
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final moving = tester.getRect(_pill());
+      await tester.pumpAndSettle();
+      final end = tester.getRect(_pill());
+      final left = (moving.left - partial.left) / (end.left - partial.left);
+      final right =
+          (moving.right - partial.right) / (end.right - partial.right);
+      expect(
+        direction == TextDirection.ltr ? right : left,
+        greaterThan(direction == TextDirection.ltr ? left : right),
+      );
+    });
+
     testWidgets('a quick return starts at the visible pill ($direction)', (
       tester,
     ) async {

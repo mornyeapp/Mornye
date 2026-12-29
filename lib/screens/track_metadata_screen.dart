@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, defaultTargetPlatform, listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
@@ -9,6 +10,7 @@ import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
@@ -18,10 +20,13 @@ import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/services/batch_metadata_re_enrich.dart';
 import 'package:mornye/widgets/re_enrich_candidate_sheet.dart';
 import 'package:mornye/widgets/re_enrich_review_sheet.dart';
+import 'package:mornye/widgets/sheet_pages.dart'
+    show SheetFlow, SheetPageHeader, SheetPageScope;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart' show DateFormat;
+import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 import 'package:mornye/services/file_access_check.dart';
+import 'package:mornye/services/song_file_ahead.dart';
 import 'package:mornye/services/network_file_editor.dart';
 import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/services/network_library_scanner.dart';
@@ -51,9 +56,10 @@ import 'package:mornye/providers/player_motion_artwork_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/song_leftovers_provider.dart';
 import 'package:mornye/services/platform_bridge.dart';
-import 'package:mornye/services/music_player_service.dart'
+import 'package:mornye/services/playback_metadata.dart'
     show readPlaybackFileMetadataWithRetry;
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
+import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/services/ffmpeg_conversion.dart';
 import 'package:mornye/services/ffmpeg_metadata.dart';
 import 'package:mornye/services/ffmpeg_models.dart';
@@ -93,6 +99,7 @@ import 'package:mornye/widgets/album_detail_header.dart'
         HeaderFilledButton,
         mornyeCenteredTitleOffset;
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/utils/conversion_size.dart';
 import 'package:mornye/widgets/desktop/desktop_info_section.dart';
 import 'package:mornye/widgets/desktop/desktop_link_transfer_actions.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
@@ -119,6 +126,7 @@ import 'package:mornye/widgets/audio_analysis_widget.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart' show ExplicitBadge;
 import 'package:mornye/widgets/hires_check_card.dart';
 import 'package:mornye/widgets/batch_convert_sheet.dart';
+import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/cover_viewer.dart';
 import 'package:mornye/widgets/open_on_platform_sheet.dart';
@@ -135,14 +143,37 @@ import 'package:mornye/controllers/local_track_batch_actions.dart'
 import 'package:mornye/controllers/track_redownload.dart';
 import 'package:mornye/services/local_track_redownload_service.dart';
 import 'package:mornye/services/re_enrich_undo.dart'
-    show ReEnrichUndo, ReEnrichUndoOutcome;
+    show ReEnrichUndo, ReEnrichUndoOutcome, ReEnrichUndoResult;
 import 'package:mornye/controllers/collapsing_header_scroll_mixin.dart';
 import 'package:mornye/screens/track_metadata_edit_sheet.dart';
+import 'package:mornye/controllers/song_sound_check.dart';
+import 'package:mornye/models/download_item.dart';
+import 'package:mornye/providers/song_lyrics_offset_provider.dart';
+import 'package:mornye/utils/lyrics_parser.dart' show LyricLine;
+import 'package:mornye/utils/retail_barcode.dart' show encodeRetailBarcode;
+import 'package:mornye/widgets/collection_hero/collection_hero.dart';
+import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
+import 'package:mornye/widgets/collection_hero/hero_flight.dart';
+import 'package:mornye/widgets/collection_hero/hero_scope.dart'
+    show CollectionColumns;
+import 'package:mornye/widgets/collection_hero/hero_sliver.dart'
+    show HeroMetrics, RenderHeroSliver;
+import 'package:mornye/widgets/collection_scaffold.dart' show CollectionTint;
+import 'package:mornye/widgets/motion/step_swap.dart';
+import 'package:mornye/widgets/song_details/fact_run.dart';
+import 'package:mornye/widgets/song_details/fact_tile.dart';
+import 'package:mornye/widgets/song_details/song_pager.dart';
+import 'package:mornye/widgets/song_details/song_sound.dart';
+import 'package:mornye/widgets/song_details/song_verdict.dart';
+import 'package:mornye/widgets/song_details/song_words.dart';
+import 'package:mornye/widgets/track_detail_actions.dart'
+    show formatLongReleaseDate;
 
 part 'track_metadata_screen_cover.dart';
 part 'track_metadata_screen_display.dart';
 part 'track_metadata_screen_menu.dart';
 part 'track_metadata_header.dart';
+part 'track_metadata_page.dart';
 
 part 'track_metadata_cards.dart';
 part 'track_metadata_lyrics.dart';
@@ -150,6 +181,8 @@ part 'track_metadata_convert.dart';
 part 'track_metadata_actions.dart';
 
 final _log = AppLogger('TrackMetadata');
+
+typedef _ReadFullTags = Future<Map<String, dynamic>> Function();
 
 class _MetadataItem {
   final String label;
@@ -177,6 +210,58 @@ class _EmbeddedCoverPreviewCacheEntry {
     this.sourceValidationToken,
     this.dimensions,
   });
+}
+
+/// The file timestamp only matters on return. Start it beside the cover
+/// lookup so a slow document provider cannot hold up the opening animation.
+Future<void> openDownloadedTrackDetails(
+  BuildContext context,
+  DownloadHistoryItem item, {
+  List<DownloadHistoryItem>? navigationItems,
+  int? navigationIndex,
+  String? coverHeroTag,
+  VoidCallback? onCoverChanged,
+  bool Function()? canOpen,
+}) async {
+  final navigator = Navigator.of(context);
+  final tabPage = ShellNavigationService.visibleTabPage(navigator);
+  final origin = tabPage ?? ModalRoute.of(context);
+  final before = DownloadedEmbeddedCoverResolver.readFileModTimeMillis(
+    item.filePath,
+  );
+  await prepareTrackDetailsCover(
+    context,
+    item.filePath,
+    fallback: item.coverUrl,
+    downloaded: true,
+  );
+  if (!context.mounted ||
+      !(canOpen?.call() ?? true) ||
+      (tabPage != null &&
+          navigator != ShellNavigationService.activeTabNavigator()) ||
+      !TickerMode.getValuesNotifier(context).value.enabled ||
+      origin?.isCurrent == false) {
+    return;
+  }
+  final route = slidePageRoute<bool>(
+    page: TrackMetadataScreen(
+      item: item,
+      historyNavigationItems: navigationItems,
+      navigationIndex: navigationIndex,
+      coverHeroTag: coverHeroTag,
+    ),
+  );
+  final edited = await navigator.push(route);
+  if (route is TransitionRoute<bool>) await route.completed;
+  if (!context.mounted) return;
+  final previousTime = edited == true ? null : await before;
+  if (!context.mounted) return;
+  await DownloadedEmbeddedCoverResolver.scheduleRefreshForPath(
+    item.filePath,
+    beforeModTime: previousTime,
+    force: edited == true,
+    onChanged: onCoverChanged,
+  );
 }
 
 class TrackMetadataScreen extends ConsumerStatefulWidget {
@@ -239,6 +324,14 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
   bool get _canEditMetadataFile =>
       _fileExists && (!_isNetworkItem || _networkFileDeletable);
 
+  /// Whether Edit is shown: a file nobody has looked for yet is taken to be
+  /// there.
+  bool get _offersEdit =>
+      _fileAccess == null ? _canDeleteFile : _canEditMetadataFile;
+
+  static String? _serverOf(String path) =>
+      path.startsWith('network://') ? Uri.tryParse(path)?.host : null;
+
   /// Save Cover Art and Save Lyrics write beside the song, so a NAS song
   /// needs a connection that accepts writes (SMB or WebDAV).
   bool get _canSaveSidecarFiles => !_isNetworkItem || _networkFileDeletable;
@@ -276,6 +369,9 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
   late DownloadHistoryItem? _currentDownloadItem;
   late LocalLibraryItem? _currentLocalLibraryItem;
   late int? _currentNavigationIndex;
+
+  /// Songs whose gone file was downloaded again here, by their place.
+  final _downloadedAgain = <int, DownloadHistoryItem>{};
   Map<String, dynamic>? _editedMetadata;
   String? _resolvedAudioFormat;
   String? _embeddedCoverPreviewPath;
@@ -301,13 +397,25 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
   Object? _phoneFactsKey;
   Widget? _phoneFacts;
 
-  /// Shared by the lyrics box and its scrollbar.
-  final _lyricsScrollController = ScrollController();
-
   /// The page's way in. What the file check finds waits for it to end: it
   /// rebuilds the whole page, frames the flying cover would miss.
   Animation<double>? _entrance;
   final _entered = Completer<void>();
+
+  /// What was read of the file since the tap, until the page shows it.
+  SongFileAhead? _ahead;
+  bool _opened = false;
+
+  /// Keeps in the library what the file said over it, once the page stands.
+  Future<void> Function()? _keepFileMetadata;
+
+  /// The files of the songs beside this one, read before the page turns.
+  final _beside = <String, SongFileAhead>{};
+
+  /// The file changed: the tags and the lyrics shown stay until it is read
+  /// again, which then replaces them.
+  bool _tagsChanged = false;
+  bool _lyricsChanged = false;
 
   @override
   void initState() {
@@ -318,40 +426,65 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
     _unsubscribeMetadata = SourceMetadataEvents.instance.subscribe((
       source,
     ) async {
+      _beside.remove(source);
       if (!mounted || source != cleanFilePath) return;
       setState(() {
         _metadataLoadGeneration++;
+        _ahead = null;
+        _keepFileMetadata = null;
         _hasLoadedResolvedAudioMetadata = false;
-        _editedMetadata = null;
-        _embeddedLyricsChecked = false;
-        _lyrics = null;
-        _rawLyrics = null;
-        _lyricsError = null;
+        _tagsChanged = true;
+        _lyricsChanged = true;
         _lyricsLoading = false;
       });
-      await _checkFile();
-      if (mounted && source == cleanFilePath && !_isNetworkItem) {
-        unawaited(_refreshEmbeddedCoverPreview(force: true));
-      }
+      await _checkFile(refreshCover: true);
     });
     _unsubscribeDeletion = SourceDeletionEvents.instance.subscribe((
       source,
     ) async {
+      _beside.remove(source);
       if (!mounted || source != cleanFilePath) return;
       setState(() {
         _metadataLoadGeneration++;
         _fileAccess = const FileAccessMissing();
       });
     });
-    // Read after the first frame: Hero lays the page out offstage in it,
-    // where the route reports its entrance as already done.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _watchEntrance());
+    _ahead = SongFileAhead.take(cleanFilePath);
     unawaited(_checkFile());
   }
 
-  void _watchEntrance() {
-    if (!mounted) return;
-    final entrance = ModalRoute.of(context)?.animation;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_opened) return;
+    _opened = true;
+    _showAhead();
+  }
+
+  /// Shows what the file said since the tap, if it has answered yet.
+  void _showAhead() {
+    final ahead = _ahead;
+    final check = ahead?.found;
+    if (check == null) return;
+    _ahead = null;
+    setState(() => _fileAccess = check);
+    final said = ahead!.said;
+    if (!_fileExists || said == null) return;
+    _hasLoadedResolvedAudioMetadata = true;
+    try {
+      _keepFileMetadata = _showFileMetadata(said);
+    } catch (e) {
+      _log.w('Failed to show the audio metadata of the file: $e');
+    }
+  }
+
+  /// Whether nobody has seen the page yet, so its words can still change.
+  bool get _unseen =>
+      !_entered.isCompleted && (_entrance == null || _entrance!.value < 0.15);
+
+  void _watchEntrance(ModalRoute<Object?>? route) {
+    if (!mounted || _entrance != null || _entered.isCompleted) return;
+    final entrance = route?.animation;
     if (entrance == null || !entrance.isAnimating) {
       _endEntrance();
       return;
@@ -378,7 +511,6 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
     _unsubscribeMetadata();
     _unsubscribeDeletion();
     unawaited(_cleanupTempFileAndParentIfNotCached(_embeddedCoverPreviewPath));
-    _lyricsScrollController.dispose();
     super.dispose();
   }
 
@@ -402,42 +534,110 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
     return collectionHeaderExpandedHeight(context) + 20;
   }
 
-  Future<void> _checkFile() async {
+  bool _isCurrentSource(int generation, String path) =>
+      mounted && generation == _metadataLoadGeneration && path == cleanFilePath;
+
+  Future<void> _checkFile({bool refreshCover = false}) async {
     final generation = _metadataLoadGeneration;
     final filePath = cleanFilePath;
 
-    final check = await checkFileAccess(filePath);
+    final ahead = _ahead;
+    if (ahead != null) {
+      // A slow read holds nothing up once the page stands.
+      await Future.any([ahead.done, _entered.future]);
+      if (mounted && _unseen) _showAhead();
+    }
+    // Known on this device, unlike the file: Edit comes in with the page.
     final networkFileDeletable =
         filePath.startsWith('network://') &&
         await NetworkStorageService.instance.canDeleteFile(filePath);
-    if (!_entered.isCompleted) await _entered.future;
-    if (!mounted ||
-        generation != _metadataLoadGeneration ||
-        filePath != cleanFilePath) {
-      return;
+    if (networkFileDeletable &&
+        _isCurrentSource(generation, filePath) &&
+        _unseen) {
+      setState(() => _networkFileDeletable = true);
     }
+    final check = ahead?.found ?? await checkFileAccess(filePath);
+    if (!_entered.isCompleted) await _entered.future;
+    if (!_isCurrentSource(generation, filePath)) return;
     if (check case FileAccessUnavailable(:final error, :final stack)) {
       _log.e('Unable to inspect track file: $filePath', error, stack);
     }
-    setState(() {
-      _fileAccess = check;
-      _networkFileDeletable = networkFileDeletable;
-    });
+    _showAhead();
+    if (_fileAccess case FileAccessFound(stat: final before)
+        when check is FileAccessFound &&
+            (before.size != check.stat.size ||
+                before.modified != check.stat.modified)) {
+      // The file was changed since it was read ahead.
+      _keepFileMetadata = null;
+      _hasLoadedResolvedAudioMetadata = false;
+    }
+    if (_fileAccess != check || _networkFileDeletable != networkFileDeletable) {
+      setState(() {
+        _fileAccess = check;
+        _networkFileDeletable = networkFileDeletable;
+      });
+    }
     unawaited(_refreshReEnrichUndo());
-    if (!_fileExists) return;
+    if (!_isNetworkItem &&
+        (refreshCover ||
+            (_fileExists && !_hasPath(_embeddedCoverPreviewPath)))) {
+      unawaited(_refreshEmbeddedCoverPreview(force: refreshCover));
+    }
+    _readBeside();
+    if (!_fileExists) return _dropChanged();
 
-    if (_lyrics == null && !_lyricsLoading) {
-      unawaited(_checkEmbeddedLyrics());
+    // Either reader may need the full file. Share only this inspection so
+    // a swipe or an edit always starts with fresh tags.
+    late final tags = readPlaybackFileMetadataWithRetry(filePath);
+    Future<Map<String, dynamic>> readTags() => tags;
+    if ((_lyrics == null || _lyricsChanged) && !_lyricsLoading) {
+      unawaited(_checkEmbeddedLyrics(readTags));
     }
-    if (!_isCueVirtualTrack && !_hasLoadedResolvedAudioMetadata) {
-      unawaited(_refreshResolvedAudioMetadataFromFile());
+    if (_keepFileMetadata case final keep?) {
+      _keepFileMetadata = null;
+      unawaited(_keep(keep));
+    } else if (_isCueVirtualTrack) {
+      _dropChanged(lyrics: false);
+    } else if (!_hasLoadedResolvedAudioMetadata) {
+      unawaited(_refreshResolvedAudioMetadataFromFile(readTags));
     }
-    if (!_isNetworkItem && !_hasPath(_embeddedCoverPreviewPath)) {
-      // The information card reports artwork embedded in the audio file, not
-      // a resized Library thumbnail or remote cover. The shared resolver owns
-      // extraction; this screen only caches validation data and dimensions.
-      unawaited(_refreshEmbeddedCoverPreview());
+  }
+
+  /// Reads the songs beside this one, so the page turns to all they say.
+  void _readBeside() {
+    final songs = {
+      for (final step in const [1, -1])
+        if (_neighborIndex(step) case final index?)
+          _filePathAt(index): SongFileAhead.fileOf(_filePathAt(index)),
+    };
+    _beside.removeWhere((file, _) => !songs.containsValue(file));
+    for (final MapEntry(key: song, value: file) in songs.entries) {
+      if (_beside.containsKey(file)) continue;
+      if (SongFileAhead.of(song) case final ahead?) _beside[file] = ahead;
     }
+  }
+
+  /// The path of the song at a place in the list, as the library has it.
+  String _filePathAt(int index) =>
+      (_downloadedAgain[index] ?? widget.historyNavigationItems?[index])
+          ?.filePath ??
+      widget.localNavigationItems![index].filePath;
+
+  /// Lets go of what the file said before it changed, where nothing newer can
+  /// be read.
+  void _dropChanged({bool lyrics = true}) {
+    final words = lyrics && _lyricsChanged;
+    if (!mounted || (!_tagsChanged && !words)) return;
+    setState(() {
+      if (_tagsChanged) _editedMetadata = null;
+      _tagsChanged = false;
+      if (!words) return;
+      _lyricsChanged = false;
+      _embeddedLyricsChecked = false;
+      _lyrics = null;
+      _rawLyrics = null;
+      _lyricsError = null;
+    });
   }
 
   bool _hasPath(String? path) => path != null && path.trim().isNotEmpty;
@@ -463,11 +663,12 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
     await _cleanupTempFileAndParent(path);
   }
 
-  Future<void> _refreshResolvedAudioMetadataFromFile() async {
+  Future<void> _refreshResolvedAudioMetadataFromFile([
+    _ReadFullTags? readTags,
+  ]) async {
     final generation = _metadataLoadGeneration;
     final sourcePath = cleanFilePath;
-    if ((_isLocalItem && _localLibraryItem == null) ||
-        (!_isLocalItem && _downloadItem == null) ||
+    if ((_localLibraryItem == null && _downloadItem == null) ||
         _isCueVirtualTrack ||
         _hasLoadedResolvedAudioMetadata) {
       return;
@@ -477,244 +678,194 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
 
     try {
       final metadata = _isNetworkItem
-          ? await readPlaybackFileMetadataWithRetry(sourcePath)
-          : await PlatformBridge.readDisplayAudioMetadata(sourcePath);
-      if (!mounted ||
-          generation != _metadataLoadGeneration ||
-          sourcePath != cleanFilePath) {
-        return;
-      }
-      if (metadata['error'] != null || metadata['isVideo'] == true) {
-        return;
-      }
+          ? await (readTags?.call() ??
+                readPlaybackFileMetadataWithRetry(sourcePath))
+          : await PlatformBridge.readDisplayAudioMetadata(
+              sourcePath,
+              fallback: readTags,
+            );
+      if (!_isCurrentSource(generation, sourcePath)) return;
+      final keep = _showFileMetadata(metadata);
+      _dropChanged(lyrics: false);
+      await keep?.call();
+    } catch (e) {
+      _log.w('Failed to resolve audio metadata from file: $e');
+      if (_isCurrentSource(generation, sourcePath)) _dropChanged(lyrics: false);
+    }
+  }
 
-      final replayGainMetadata = {
-        for (final key in _replayGainFields)
-          key: normalizeOptionalString(metadata[key]?.toString()),
-      };
-      final replayGainChanged = replayGainMetadata.entries.any(
-        (entry) => entry.value != _editedMetadata?[entry.key],
-      );
+  Future<void> _keep(Future<void> Function() keep) async {
+    try {
+      await keep();
+    } catch (e) {
+      _log.w('Failed to keep the audio metadata of the file: $e');
+    }
+  }
 
-      final resolvedBitDepth = readPositiveInt(metadata['bit_depth']);
-      final resolvedSampleRate = readPositiveInt(metadata['sample_rate']);
-      final resolvedFormat = detectedAudioFormatFromMetadata(metadata);
-      final storedFormat = _isLocalItem
-          ? _localLibraryItem?.format
-          : _downloadItem?.format;
-      final formatChanged =
-          resolvedFormat != null &&
-          resolvedFormat != normalizeAudioFormatValue(storedFormat);
-      final resolvedBitrate = audioMetadataBitrateKbps(metadata);
-      final resolvedDuration = readPositiveInt(metadata['duration']);
-      final resolvedAlbum = metadata['album']?.toString();
-      final resolvedCover = normalizeOptionalString(
-        metadata['cover_path']?.toString(),
-      );
-      final resolvedTitle = metadata['title']?.toString();
-      final resolvedArtist = metadata['artist']?.toString();
-      final resolvedAlbumArtist = metadata['album_artist']?.toString();
-      final resolvedDate = metadata['date']?.toString();
-      final resolvedGenre = metadata['genre']?.toString();
-      final resolvedBpm = readPositiveInt(metadata['bpm']);
-      final resolvedMood = normalizeOptionalString(
-        metadata['mood']?.toString(),
-      );
-      final resolvedQuality = _displayQualityForValues(
-        format: resolvedFormat ?? _storedAudioFormat,
-        bitDepth: resolvedBitDepth ?? bitDepth,
-        sampleRate: resolvedSampleRate ?? sampleRate,
-        bitrateKbps: resolvedBitrate ?? _audioBitrate,
-        storedQuality: _quality,
-      );
+  /// Shows what the file at hand says over what the library knows, and returns
+  /// the step that keeps it there.
+  Future<void> Function()? _showFileMetadata(Map<String, dynamic> metadata) {
+    final generation = _metadataLoadGeneration;
+    final sourcePath = cleanFilePath;
+    if (metadata['error'] != null || metadata['isVideo'] == true) {
+      return null;
+    }
+    // A tag taken out of the file does not stay behind.
+    final changed = _tagsChanged;
+    if (changed) _editedMetadata = null;
+    _tagsChanged = false;
 
-      final needsDuration =
-          resolvedDuration != null &&
-          resolvedDuration > 0 &&
-          resolvedDuration != duration &&
-          (metadata['duration_estimated'] != true || (duration ?? 0) == 0);
+    final resolvedBitDepth = readPositiveInt(metadata['bit_depth']);
+    final resolvedSampleRate = readPositiveInt(metadata['sample_rate']);
+    final resolvedFormat = detectedAudioFormatFromMetadata(metadata);
+    final localItem = _localLibraryItem;
+    final download = _downloadItem;
+    final storedFormat = localItem?.format ?? download?.format;
+    final formatChanged =
+        resolvedFormat != null &&
+        resolvedFormat != normalizeAudioFormatValue(storedFormat);
+    final resolvedBitrate = audioMetadataBitrateKbps(metadata);
+    final resolvedDuration = readPositiveInt(metadata['duration']);
+    final resolvedCover = normalizeOptionalString(
+      metadata['cover_path']?.toString(),
+    );
+    final resolveQuality =
+        download != null &&
+        (resolvedBitDepth != null ||
+            resolvedSampleRate != null ||
+            resolvedBitrate != null ||
+            resolvedFormat != null ||
+            isPlaceholderQualityLabel(download.quality));
+    final resolvedQuality = resolveQuality
+        ? _displayQualityForValues(
+            format: resolvedFormat ?? _storedAudioFormat,
+            bitDepth: resolvedBitDepth ?? bitDepth,
+            sampleRate: resolvedSampleRate ?? sampleRate,
+            bitrateKbps: resolvedBitrate ?? _audioBitrate,
+            storedQuality: download.quality,
+          )
+        : null;
 
-      // Resolve label/copyright from file when the model doesn't carry them
-      // (e.g. local library items, or download history items without these fields).
-      final resolvedTrackNumber = readPositiveInt(metadata['track_number']);
-      final resolvedTotalTracks = readPositiveInt(metadata['total_tracks']);
-      final resolvedDiscNumber = readPositiveInt(metadata['disc_number']);
-      final resolvedTotalDiscs = readPositiveInt(metadata['total_discs']);
-      final resolvedComposer = metadata['composer']?.toString();
-      final resolvedLabel = metadata['label']?.toString();
-      final resolvedCopyright = metadata['copyright']?.toString();
-      final resolvedISRC = metadata['isrc']?.toString();
-      final resolvedAlbumType = metadata['album_type']?.toString();
-      final resolvedUPC = (metadata['upc'] ?? metadata['barcode'])?.toString();
-      final resolvedComment = metadata['comment']?.toString();
-      final resolvedExplicit = parseExplicitFlag(metadata['explicit']);
-      final hasResolvedLyricsValue =
-          metadata.containsKey('hasLyrics') || metadata.containsKey('lyrics');
-      final resolvedHasLyrics =
-          metadata['hasLyrics'] == true ||
-          hasUsableLyricsContent(metadata['lyrics']?.toString() ?? '');
-      final needsExplicit =
-          resolvedExplicit != null && resolvedExplicit != isExplicit;
-      final needsLyricsAvailability =
-          hasResolvedLyricsValue &&
-          (_isLocalItem
-              ? resolvedHasLyrics != _localLibraryItem?.hasLyrics
-              : resolvedHasLyrics != _downloadItem?.hasLyrics ||
-                    (_downloadItem?.lyricsMetadataScanVersion ?? 0) < 1);
-      final resolvedHasReplayGain = metadataHasReplayGain(metadata);
-      final hasResolvedReplayGainValue = replayGainMetadataWasRead(metadata);
-      final needsReplayGainAvailability =
-          hasResolvedReplayGainValue &&
-          (_isLocalItem
-              ? resolvedHasReplayGain != _localLibraryItem?.hasReplayGain
-              : resolvedHasReplayGain != _downloadItem?.hasReplayGain ||
-                    (_downloadItem?.replayGainMetadataScanVersion ?? 0) < 1);
-      final needsTrackNumber =
-          resolvedTrackNumber != null &&
-          resolvedTrackNumber > 0 &&
-          trackNumber == null;
-      final needsTotalTracks =
-          resolvedTotalTracks != null &&
-          resolvedTotalTracks > 0 &&
-          totalTracks == null;
-      final needsDiscNumber =
-          resolvedDiscNumber != null &&
-          resolvedDiscNumber > 0 &&
-          discNumber == null;
-      final needsTotalDiscs =
-          resolvedTotalDiscs != null &&
-          resolvedTotalDiscs > 0 &&
-          totalDiscs == null;
-      final needsComposer =
-          resolvedComposer != null &&
-          resolvedComposer.isNotEmpty &&
-          (composer == null || composer!.isEmpty);
-      // The file is the source of truth for edited tags: an edit writes the
-      // new value into the file, but the cached history item may still carry
-      // the old one. Prefer the file value whenever present so re-opening the
-      // screen reflects the latest saved tags instead of the stale model.
-      // (Empty file values never override the model, so nothing is hidden.)
-      bool present(String? v) => v != null && v.trim().isNotEmpty;
-      final fileHasTitle = present(resolvedTitle);
-      final fileHasArtist = present(resolvedArtist);
-      final fileHasAlbumArtist = present(resolvedAlbumArtist);
-      final fileHasAlbum = present(resolvedAlbum);
-      final fileHasDate = present(resolvedDate);
-      final fileHasGenre = present(resolvedGenre);
-      final fileHasComposer = present(resolvedComposer);
-      final fileHasCopyright = present(resolvedCopyright);
-      final fileHasISRC = present(resolvedISRC);
-      final fileHasLabel = present(resolvedLabel);
-      final fileHasAlbumType = present(resolvedAlbumType);
-      final fileHasUPC = present(resolvedUPC);
-      final fileHasComment = present(resolvedComment);
-      final fileHasTrackNumber =
-          resolvedTrackNumber != null && resolvedTrackNumber > 0;
-      final fileHasTotalTracks =
-          resolvedTotalTracks != null && resolvedTotalTracks > 0;
-      final fileHasDiscNumber =
-          resolvedDiscNumber != null && resolvedDiscNumber > 0;
-      final fileHasTotalDiscs =
-          resolvedTotalDiscs != null && resolvedTotalDiscs > 0;
+    final needsDuration =
+        resolvedDuration != null &&
+        resolvedDuration != duration &&
+        (metadata['duration_estimated'] != true || (duration ?? 0) == 0);
 
-      final shouldPersistResolvedAudioMetadata =
-          !_isLocalItem &&
-          (resolvedBitDepth != null ||
-              resolvedSampleRate != null ||
-              resolvedBitrate != null ||
-              resolvedFormat != null ||
-              needsTrackNumber ||
-              needsTotalTracks ||
-              needsDiscNumber ||
-              needsTotalDiscs ||
-              needsDuration ||
-              needsComposer ||
-              needsExplicit ||
-              needsLyricsAvailability ||
-              needsReplayGainAvailability ||
-              (isPlaceholderQualityLabel(_quality) && resolvedQuality != null));
-      final localItem = _localLibraryItem;
-      final localAudioMetadataChanged =
-          localItem != null &&
-          ((resolvedBitDepth != null &&
-                  resolvedBitDepth != localItem.bitDepth) ||
-              (resolvedSampleRate != null &&
-                  resolvedSampleRate != localItem.sampleRate) ||
-              (resolvedBitrate != null &&
-                  resolvedBitrate != localItem.bitrate) ||
-              needsExplicit ||
-              needsLyricsAvailability ||
-              needsReplayGainAvailability ||
-              needsDuration ||
-              formatChanged);
+    final resolvedTrackNumber = readPositiveInt(metadata['track_number']);
+    final resolvedTotalTracks = readPositiveInt(metadata['total_tracks']);
+    final resolvedDiscNumber = readPositiveInt(metadata['disc_number']);
+    final resolvedTotalDiscs = readPositiveInt(metadata['total_discs']);
+    final resolvedComposer = metadata['composer']?.toString();
+    final resolvedExplicit = parseExplicitFlag(metadata['explicit']);
+    final resolvedHasLyrics =
+        metadata.containsKey('hasLyrics') || metadata.containsKey('lyrics')
+        ? metadata['hasLyrics'] == true ||
+              hasUsableLyricsContent(metadata['lyrics']?.toString() ?? '')
+        : null;
+    final needsExplicit =
+        resolvedExplicit != null && resolvedExplicit != isExplicit;
+    final needsLyricsAvailability =
+        resolvedHasLyrics != null &&
+        (resolvedHasLyrics != (localItem?.hasLyrics ?? download?.hasLyrics) ||
+            (download != null && download.lyricsMetadataScanVersion < 1));
+    final resolvedHasReplayGain = replayGainMetadataWasRead(metadata)
+        ? metadataHasReplayGain(metadata)
+        : null;
+    final needsReplayGainAvailability =
+        resolvedHasReplayGain != null &&
+        (resolvedHasReplayGain !=
+                (localItem?.hasReplayGain ?? download?.hasReplayGain) ||
+            (download != null && download.replayGainMetadataScanVersion < 1));
+    final needsTrackNumber = resolvedTrackNumber != null && trackNumber == null;
+    final needsTotalTracks = resolvedTotalTracks != null && totalTracks == null;
+    final needsDiscNumber = resolvedDiscNumber != null && discNumber == null;
+    final needsTotalDiscs = resolvedTotalDiscs != null && totalDiscs == null;
+    final needsComposer =
+        resolvedComposer != null &&
+        resolvedComposer.isNotEmpty &&
+        (composer == null || composer!.isEmpty);
 
-      if ((replayGainChanged ||
-              resolvedBpm != null ||
-              resolvedMood != null ||
-              resolvedBitDepth != null ||
-              resolvedSampleRate != null ||
-              resolvedFormat != null ||
-              fileHasTitle ||
-              fileHasArtist ||
-              fileHasAlbumArtist ||
-              fileHasAlbum ||
-              fileHasDate ||
-              fileHasGenre ||
-              needsDuration ||
-              fileHasTrackNumber ||
-              fileHasTotalTracks ||
-              fileHasDiscNumber ||
-              fileHasTotalDiscs ||
-              fileHasComposer ||
-              fileHasISRC ||
-              fileHasLabel ||
-              fileHasCopyright ||
-              fileHasAlbumType ||
-              fileHasUPC ||
-              fileHasComment ||
-              needsExplicit ||
-              isPlaceholderQualityLabel(_quality)) &&
-          mounted) {
-        setState(() {
-          _resolvedAudioFormat = resolvedFormat;
-          _editedMetadata = {
-            ...?_editedMetadata,
-            ...replayGainMetadata,
-            'cover_path': ?resolvedCover,
-            'bpm': ?resolvedBpm,
-            'mood': ?resolvedMood,
-            // ignore: use_null_aware_elements
-            if (resolvedBitDepth != null) 'bit_depth': resolvedBitDepth,
-            // ignore: use_null_aware_elements
-            if (resolvedSampleRate != null) 'sample_rate': resolvedSampleRate,
-            if (fileHasTitle) 'title': resolvedTitle,
-            if (fileHasArtist) 'artist': resolvedArtist,
-            if (fileHasAlbumArtist) 'album_artist': resolvedAlbumArtist,
-            if (fileHasAlbum) 'album': resolvedAlbum,
-            if (fileHasDate) 'date': resolvedDate,
-            if (fileHasGenre) 'genre': resolvedGenre,
-            if (needsDuration) 'duration': resolvedDuration,
-            if (fileHasTrackNumber) 'track_number': resolvedTrackNumber,
-            if (fileHasTotalTracks) 'total_tracks': resolvedTotalTracks,
-            if (fileHasDiscNumber) 'disc_number': resolvedDiscNumber,
-            if (fileHasTotalDiscs) 'total_discs': resolvedTotalDiscs,
-            if (fileHasComposer) 'composer': resolvedComposer,
-            if (fileHasISRC) 'isrc': resolvedISRC,
-            if (fileHasLabel) 'label': resolvedLabel,
-            if (fileHasCopyright) 'copyright': resolvedCopyright,
-            if (fileHasAlbumType) 'album_type': resolvedAlbumType,
-            if (fileHasUPC) 'upc': resolvedUPC,
-            if (fileHasComment) 'comment': resolvedComment,
-            'explicit': ?resolvedExplicit,
-          };
-        });
-      }
+    // File edits can be newer than the cached item. Overlay only present
+    // tags so a blank field never hides the stored value.
+    String? textTag(Object? value) {
+      final text = value?.toString();
+      return text == null || text.trim().isEmpty ? null : text;
+    }
 
-      if (shouldPersistResolvedAudioMetadata) {
-        await ref
+    final displayTags = <String, Object?>{
+      for (final key in _replayGainFields)
+        key: normalizeOptionalString(metadata[key]?.toString()),
+      'cover_path': ?resolvedCover,
+      'explicit': ?resolvedExplicit,
+      'bpm': ?readPositiveInt(metadata['bpm']),
+      'mood': ?normalizeOptionalString(metadata['mood']?.toString()),
+      'bit_depth': ?resolvedBitDepth,
+      'sample_rate': ?resolvedSampleRate,
+      'bitrate_kbps': ?resolvedBitrate,
+      for (final key in const [
+        'title',
+        'artist',
+        'album_artist',
+        'album',
+        'date',
+        'genre',
+        'composer',
+        'isrc',
+        'label',
+        'copyright',
+        'album_type',
+        'comment',
+      ])
+        key: ?textTag(metadata[key]),
+      'upc': ?textTag(metadata['upc'] ?? metadata['barcode']),
+      if (needsDuration) 'duration': resolvedDuration,
+      'track_number': ?resolvedTrackNumber,
+      'total_tracks': ?resolvedTotalTracks,
+      'disc_number': ?resolvedDiscNumber,
+      'total_discs': ?resolvedTotalDiscs,
+    };
+
+    final audioChanged =
+        (resolvedBitDepth != null &&
+            resolvedBitDepth != (localItem?.bitDepth ?? download?.bitDepth)) ||
+        (resolvedSampleRate != null &&
+            resolvedSampleRate !=
+                (localItem?.sampleRate ?? download?.sampleRate)) ||
+        (resolvedBitrate != null &&
+            resolvedBitrate != (localItem?.bitrate ?? download?.bitrate)) ||
+        formatChanged ||
+        needsDuration ||
+        needsExplicit ||
+        needsLyricsAvailability ||
+        needsReplayGainAvailability;
+    final updateDownload =
+        download != null &&
+        (audioChanged ||
+            needsTrackNumber ||
+            needsTotalTracks ||
+            needsDiscNumber ||
+            needsTotalDiscs ||
+            (needsComposer && resolvedComposer != download.composer) ||
+            (resolvedQuality != null && resolvedQuality != download.quality));
+
+    if (changed ||
+        resolvedFormat != _resolvedAudioFormat ||
+        displayTags.entries.any(
+          (entry) => _editedMetadata?[entry.key] != entry.value,
+        )) {
+      setState(() {
+        _resolvedAudioFormat = resolvedFormat;
+        _editedMetadata = {...?_editedMetadata, ...displayTags};
+      });
+    }
+
+    return () async {
+      if (updateDownload) {
+        final updated = await ref
             .read(downloadHistoryProvider.notifier)
             .updateAudioMetadataForItem(
-              id: _downloadItem!.id,
+              id: download.id,
+              inspectedItem: download,
               quality: resolvedQuality,
               bitDepth: resolvedBitDepth,
               sampleRate: resolvedSampleRate,
@@ -727,78 +878,49 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
               duration: needsDuration ? resolvedDuration : null,
               composer: needsComposer ? resolvedComposer : null,
               explicit: needsExplicit ? resolvedExplicit : null,
-              hasLyrics: hasResolvedLyricsValue ? resolvedHasLyrics : null,
-              lyricsMetadataScanVersion: hasResolvedLyricsValue ? 1 : null,
-              hasReplayGain: hasResolvedReplayGainValue
-                  ? resolvedHasReplayGain
-                  : null,
-              replayGainMetadataScanVersion: hasResolvedReplayGainValue
-                  ? 1
-                  : null,
+              hasLyrics: resolvedHasLyrics,
+              lyricsMetadataScanVersion: resolvedHasLyrics == null ? null : 1,
+              hasReplayGain: resolvedHasReplayGain,
+              replayGainMetadataScanVersion: resolvedHasReplayGain == null
+                  ? null
+                  : 1,
             );
-        if (mounted && _downloadItem != null) {
-          setState(() {
-            _currentDownloadItem = _downloadItem!.copyWith(
-              quality: resolvedQuality,
-              bitDepth: resolvedBitDepth,
-              sampleRate: resolvedSampleRate,
-              bitrate: resolvedBitrate,
-              format: resolvedFormat,
-              trackNumber: needsTrackNumber ? resolvedTrackNumber : null,
-              totalTracks: needsTotalTracks ? resolvedTotalTracks : null,
-              discNumber: needsDiscNumber ? resolvedDiscNumber : null,
-              totalDiscs: needsTotalDiscs ? resolvedTotalDiscs : null,
-              duration: needsDuration ? resolvedDuration : null,
-              composer: needsComposer ? resolvedComposer : null,
-              explicit: needsExplicit ? resolvedExplicit : null,
-              hasLyrics: hasResolvedLyricsValue ? resolvedHasLyrics : null,
-              lyricsMetadataScanVersion: hasResolvedLyricsValue ? 1 : null,
-              hasReplayGain: hasResolvedReplayGainValue
-                  ? resolvedHasReplayGain
-                  : null,
-              replayGainMetadataScanVersion: hasResolvedReplayGainValue
-                  ? 1
-                  : null,
-            );
-          });
+        if (updated != null &&
+            _isCurrentSource(generation, sourcePath) &&
+            identical(download, _downloadItem)) {
+          setState(() => _currentDownloadItem = updated);
         }
-      } else if (_isLocalItem && localAudioMetadataChanged) {
+      } else if (localItem != null && audioChanged) {
+        final library = ref.read(localLibraryProvider.notifier);
         await LibraryDatabase.instance.updateAudioMetadata(
           localItem.id,
-          duration: resolvedDuration,
+          duration: needsDuration ? resolvedDuration : null,
           bitDepth: resolvedBitDepth,
           sampleRate: resolvedSampleRate,
           bitrate: resolvedBitrate,
           explicit: needsExplicit ? resolvedExplicit : null,
-          hasLyrics: hasResolvedLyricsValue ? resolvedHasLyrics : null,
-          hasReplayGain: hasResolvedReplayGainValue
-              ? resolvedHasReplayGain
-              : null,
+          hasLyrics: resolvedHasLyrics,
+          hasReplayGain: resolvedHasReplayGain,
           format: formatChanged ? resolvedFormat : null,
         );
-        if (mounted &&
-            generation == _metadataLoadGeneration &&
-            sourcePath == cleanFilePath) {
+        if (_isCurrentSource(generation, sourcePath) &&
+            identical(localItem, _localLibraryItem)) {
           setState(() {
             _currentLocalLibraryItem = localItem.withAudioMetadata(
-              duration: resolvedDuration,
+              duration: needsDuration ? resolvedDuration : null,
               bitDepth: resolvedBitDepth,
               sampleRate: resolvedSampleRate,
               bitrate: resolvedBitrate,
               explicit: needsExplicit ? resolvedExplicit : null,
-              hasLyrics: hasResolvedLyricsValue ? resolvedHasLyrics : null,
-              hasReplayGain: hasResolvedReplayGainValue
-                  ? resolvedHasReplayGain
-                  : null,
+              hasLyrics: resolvedHasLyrics,
+              hasReplayGain: resolvedHasReplayGain,
               format: resolvedFormat,
             );
           });
         }
-        ref.read(localLibraryProvider.notifier).notifyTrackMetadataChanged();
+        library.notifyTrackMetadataChanged();
       }
-    } catch (e) {
-      _log.w('Failed to resolve audio metadata from file: $e');
-    }
+    };
   }
 
   void _markMetadataChanged() {
@@ -820,52 +942,10 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
   }
 
   Future<void> _navigateToAdjacentTrack(int offset) async {
-    if (_isTrackSwipeNavigationInFlight || !_hasTrackSwipeNavigation) return;
-    final currentIndex = _navigationIndex;
-    if (currentIndex == null) return;
-    final targetIndex = currentIndex + offset;
-    if (targetIndex < 0 || targetIndex >= _navigationLength) return;
-
+    if (_isTrackSwipeNavigationInFlight || !_turnTo(offset)) return;
     _isTrackSwipeNavigationInFlight = true;
-    final oldPreviewPath = _embeddedCoverPreviewPath;
-
     try {
-      setState(() {
-        _metadataLoadGeneration++;
-        _metadataTransitionDirection = offset > 0 ? 1 : -1;
-        _currentNavigationIndex = targetIndex;
-        if (_hasHistoryNavigation) {
-          _currentDownloadItem = widget.historyNavigationItems![targetIndex];
-          _currentLocalLibraryItem = null;
-        } else {
-          _currentDownloadItem = null;
-          _currentLocalLibraryItem = widget.localNavigationItems![targetIndex];
-        }
-        _fileAccess = null;
-        _networkFileDeletable = false;
-        _lyrics = null;
-        _rawLyrics = null;
-        _lyricsLoading = false;
-        _lyricsError = null;
-        _lyricsSource = null;
-        showTitleNotifier.value = false;
-        _lyricsEmbedded = false;
-        _isInstrumental = false;
-        _embeddedLyricsChecked = false;
-        _hasLoadedResolvedAudioMetadata = false;
-        _editedMetadata = null;
-        _resolvedAudioFormat = null;
-        _embeddedCoverPreviewPath = null;
-        _embeddedCoverDimensions = null;
-      });
-
-      if (scrollController.hasClients) {
-        scrollController.jumpTo(0);
-      }
-
-      if (oldPreviewPath != null) {
-        unawaited(_cleanupTempFileAndParentIfNotCached(oldPreviewPath));
-      }
+      if (scrollController.hasClients) scrollController.jumpTo(0);
       await _checkFile();
     } finally {
       if (mounted) {
@@ -874,8 +954,99 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
     }
   }
 
+  /// The place in the list [offset] songs away, or null where it ends.
+  int? _neighborIndex(int offset) {
+    final current = _hasTrackSwipeNavigation ? _navigationIndex : null;
+    if (current == null) return null;
+    final target = current + offset;
+    return target < 0 || target >= _navigationLength ? null : target;
+  }
+
+  /// Shows the song [offset] places away, or returns false where the list
+  /// ends. Its file still has to be checked.
+  bool _turnTo(int offset) {
+    final target = _neighborIndex(offset);
+    if (target == null) return false;
+    _showSong(
+      download:
+          _downloadedAgain[target] ?? widget.historyNavigationItems?[target],
+      local: widget.localNavigationItems?[target],
+      index: target,
+      direction: offset > 0 ? 1 : -1,
+    );
+    return true;
+  }
+
+  void _showSong({
+    DownloadHistoryItem? download,
+    LocalLibraryItem? local,
+    int? index,
+    int direction = 0,
+  }) {
+    final oldPreviewPath = _embeddedCoverPreviewPath;
+    final oldServer = _serverOf(cleanFilePath);
+    setState(() {
+      _metadataLoadGeneration++;
+      _metadataTransitionDirection = direction;
+      _currentNavigationIndex = index;
+      _currentDownloadItem = download;
+      _currentLocalLibraryItem = download == null ? local : null;
+      _fileAccess = null;
+      _keepFileMetadata = null;
+      _tagsChanged = false;
+      _lyricsChanged = false;
+      // The same server takes edits for this song too, until it says no.
+      _networkFileDeletable =
+          _networkFileDeletable && _serverOf(cleanFilePath) == oldServer;
+      _lyrics = null;
+      _rawLyrics = null;
+      _lyricsLoading = false;
+      _lyricsError = null;
+      _lyricsSource = null;
+      showTitleNotifier.value = false;
+      _lyricsEmbedded = false;
+      _isInstrumental = false;
+      _embeddedLyricsChecked = false;
+      _hasLoadedResolvedAudioMetadata = false;
+      _editedMetadata = null;
+      _resolvedAudioFormat = null;
+      _embeddedCoverPreviewPath = null;
+      _embeddedCoverDimensions = null;
+      _reEnrichUndoAvailable = false;
+      final ahead = _beside.remove(cleanFilePath);
+      _ahead = ahead != null && ahead.isDone ? ahead : null;
+    });
+    _showAhead();
+    if (oldPreviewPath != null) {
+      unawaited(_cleanupTempFileAndParentIfNotCached(oldPreviewPath));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final page = collectionFormOf(context) == null
+        ? _buildCompactPage(context)
+        : _SongPage(song: this);
+    // Only this builder needs the route. Opening a menu or an editor
+    // changes isCurrent and must not rebuild the whole song underneath.
+    return Builder(
+      builder: (context) {
+        if (!_entered.isCompleted && _entrance == null) {
+          final route = ModalRoute.of(context);
+          // Hero first lays the page out offstage, where the entrance
+          // appears complete. Check the animation after that frame.
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => _watchEntrance(route),
+          );
+        }
+        return page;
+      },
+    );
+  }
+
+  /// The page with a small cover: the Mornye style, a television and a phone
+  /// on its side.
+  Widget _buildCompactPage(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     // Only the header's cover flies. Skip the walk through all the facts,
     // lyrics and analysis controls at the start of a push or pop.
@@ -965,11 +1136,19 @@ class _MetadataOption {
   /// The connected group of a Material phone's menu that holds this item.
   final _MenuGroup group;
 
+  /// Its place on a Material phone's menu.
+  final MenuKind? kind;
+
+  /// See [ContextMenuAction.hosted].
+  final bool? hosted;
+
   const _MetadataOption({
     required this.icon,
     required this.label,
     required this.onTap,
     required this.group,
+    this.kind,
+    this.hosted,
     this.destructive = false,
     this.dividerAbove = false,
   });

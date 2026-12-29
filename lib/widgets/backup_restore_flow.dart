@@ -17,6 +17,7 @@ import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sheet_pages.dart';
 
 final _log = AppLogger('BackupRestore');
 
@@ -80,17 +81,12 @@ Future<bool> pickAndRestoreBackup(
     await bundle.cleanup();
     return false;
   }
-  final confirmed = await _confirmRestore(
-    context,
-    bundle,
-    firstSetup: firstSetup,
-  );
   // A backup with downloads asks how to treat the current ones.
-  final historyMode = !confirmed || !context.mounted
-      ? null
-      : bundle.hasHistory && !firstSetup
-      ? await _chooseHistoryMode(context)
-      : HistoryRestoreMode.merge;
+  final historyMode = bundle.hasHistory && !firstSetup
+      ? await _confirmWithHistoryMode(context, bundle)
+      : await _confirmRestore(context, bundle, firstSetup: firstSetup)
+      ? HistoryRestoreMode.merge
+      : null;
   if (historyMode == null || !context.mounted) {
     await bundle.cleanup();
     return false;
@@ -176,6 +172,36 @@ Future<bool> pickAndRestoreBackup(
   }
 }
 
+/// Both questions of a backup with downloads, null when it is not restored.
+/// Back from the second leads to the first.
+Future<HistoryRestoreMode?> _confirmWithHistoryMode(
+  BuildContext context,
+  BackupBundle bundle,
+) => SheetFlow.run(context, (flow) async {
+  final l10n = context.l10n;
+  final confirm = flow.step<bool>(
+    (_) => SheetQuestionPage(
+      title: l10n.backupRestoreConfirmTitle,
+      content: _restoreContents(l10n, bundle, firstSetup: false),
+      confirmLabel: l10n.backupRestoreConfirmButton,
+      cancelLabel: l10n.dialogCancel,
+      removes: true,
+    ),
+    otherwise: () => _confirmRestore(context, bundle, firstSetup: false),
+  );
+  final mode = flow.step<HistoryRestoreMode>(
+    (_) => AppBottomSheet(
+      title: l10n.backupHistoryModeTitle,
+      child: const SingleChildScrollView(child: _HistoryModes()),
+    ),
+    otherwise: () => _chooseHistoryMode(context),
+  );
+  while (await confirm.ask() ?? false) {
+    if (await mode.ask() case final picked?) return picked;
+  }
+  return null;
+});
+
 /// Merge, the first row and marked as the default, or Replace; null when
 /// the sheet is dismissed.
 Future<HistoryRestoreMode?> _chooseHistoryMode(BuildContext context) {
@@ -183,7 +209,17 @@ Future<HistoryRestoreMode?> _chooseHistoryMode(BuildContext context) {
   return showAppBottomSheet<HistoryRestoreMode>(
     context: context,
     title: l10n.backupHistoryModeTitle,
-    builder: (sheetContext) => Padding(
+    builder: (_) => const _HistoryModes(),
+  );
+}
+
+class _HistoryModes extends StatelessWidget {
+  const _HistoryModes();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: SettingsGroup(
         children: [
@@ -192,7 +228,7 @@ Future<HistoryRestoreMode?> _chooseHistoryMode(BuildContext context) {
             title: l10n.backupHistoryMerge,
             subtitle: l10n.backupHistoryMergeDescription,
             trailing: const SettingsChoiceMark(selected: true),
-            onTap: () => Navigator.pop(sheetContext, HistoryRestoreMode.merge),
+            onTap: () => Navigator.pop(context, HistoryRestoreMode.merge),
           ),
           SettingsItem(
             key: const ValueKey('backup-history-replace'),
@@ -200,13 +236,12 @@ Future<HistoryRestoreMode?> _chooseHistoryMode(BuildContext context) {
             subtitle: l10n.backupHistoryReplaceDescription,
             trailing: const SettingsChoiceMark(selected: false),
             showDivider: false,
-            onTap: () =>
-                Navigator.pop(sheetContext, HistoryRestoreMode.replace),
+            onTap: () => Navigator.pop(context, HistoryRestoreMode.replace),
           ),
         ],
       ),
-    ),
-  );
+    );
+  }
 }
 
 Future<bool> _confirmRestore(
@@ -222,88 +257,91 @@ Future<bool> _confirmRestore(
     // On a device that is in use, restoring can replace what is there.
     cancelIsDefault: !firstSetup,
     destructive: !firstSetup,
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          firstSetup
-              ? l10n.setupRestoreMessage
-              : l10n.backupSelectedRestoreMessage,
-        ),
-        const SizedBox(height: 16),
-        Builder(
-          builder: (dialogContext) => Text(
-            l10n.backupContentsTitle,
-            style: Theme.of(
-              dialogContext,
-            ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-          ),
-        ),
-        const SizedBox(height: 6),
-        if (bundle.hasSettings)
-          _ContentRow(
-            icon: Icons.settings_outlined,
-            label: l10n.backupContentsSettings,
-          ),
-        if (bundle.profile != null)
-          _ContentRow(icon: Icons.person_outline, label: l10n.profileTitle),
-        if (bundle.hasHistory)
-          _ContentRow(
-            icon: Icons.history,
-            label: l10n.backupContentsHistory(bundle.historyCount),
-          ),
-        if (bundle.hasCollections)
-          _ContentRow(
-            icon: Icons.favorite_outline,
-            label: l10n.backupContentsLiked(bundle.likedCount),
-          ),
-        if (bundle.hasCollections)
-          _ContentRow(
-            icon: Icons.bookmark_outline,
-            label: l10n.backupContentsWishlist(bundle.wishlistCount),
-          ),
-        if (bundle.hasCollections)
-          _ContentRow(
-            icon: Icons.queue_music_outlined,
-            label: l10n.backupContentsPlaylists(bundle.playlistCount),
-          ),
-        if (bundle.favoriteArtistCount > 0)
-          _ContentRow(
-            icon: Icons.person_outline,
-            label: l10n.backupContentsArtists(bundle.favoriteArtistCount),
-          ),
-        if (bundle.extensionCount > 0)
-          _ContentRow(
-            icon: Icons.extension_outlined,
-            label: l10n.backupContentsExtensions(bundle.extensionCount),
-          ),
-        if (bundle.followedShowCount > 0)
-          _ContentRow(
-            icon: Icons.podcasts,
-            label: l10n.backupContentsShows(bundle.followedShowCount),
-          ),
-        if (bundle.audiobookFolderCount > 0)
-          _ContentRow(
-            icon: Icons.auto_stories_outlined,
-            label: l10n.backupContentsAudiobookFolders(
-              bundle.audiobookFolderCount,
-            ),
-          ),
-        if (bundle.favoriteStationCount > 0)
-          _ContentRow(
-            icon: Icons.radio_outlined,
-            label: l10n.backupContentsStations(bundle.favoriteStationCount),
-          ),
-        if (bundle.hasLearning)
-          _ContentRow(
-            icon: Icons.auto_awesome_outlined,
-            label: l10n.backupSelectLearning,
-          ),
-      ],
-    ),
+    content: _restoreContents(l10n, bundle, firstSetup: firstSetup),
   );
 }
+
+/// What the backup holds, under what restoring it does.
+Widget _restoreContents(
+  AppLocalizations l10n,
+  BackupBundle bundle, {
+  required bool firstSetup,
+}) => Column(
+  mainAxisSize: MainAxisSize.min,
+  crossAxisAlignment: CrossAxisAlignment.start,
+  children: [
+    Text(
+      firstSetup ? l10n.setupRestoreMessage : l10n.backupSelectedRestoreMessage,
+    ),
+    const SizedBox(height: 16),
+    Builder(
+      builder: (dialogContext) => Text(
+        l10n.backupContentsTitle,
+        style: Theme.of(
+          dialogContext,
+        ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+      ),
+    ),
+    const SizedBox(height: 6),
+    if (bundle.hasSettings)
+      _ContentRow(
+        icon: Icons.settings_outlined,
+        label: l10n.backupContentsSettings,
+      ),
+    if (bundle.profile != null)
+      _ContentRow(icon: Icons.person_outline, label: l10n.profileTitle),
+    if (bundle.hasHistory)
+      _ContentRow(
+        icon: Icons.history,
+        label: l10n.backupContentsHistory(bundle.historyCount),
+      ),
+    if (bundle.hasCollections)
+      _ContentRow(
+        icon: Icons.favorite_outline,
+        label: l10n.backupContentsLiked(bundle.likedCount),
+      ),
+    if (bundle.hasCollections)
+      _ContentRow(
+        icon: Icons.bookmark_outline,
+        label: l10n.backupContentsWishlist(bundle.wishlistCount),
+      ),
+    if (bundle.hasCollections)
+      _ContentRow(
+        icon: Icons.queue_music_outlined,
+        label: l10n.backupContentsPlaylists(bundle.playlistCount),
+      ),
+    if (bundle.favoriteArtistCount > 0)
+      _ContentRow(
+        icon: Icons.person_outline,
+        label: l10n.backupContentsArtists(bundle.favoriteArtistCount),
+      ),
+    if (bundle.extensionCount > 0)
+      _ContentRow(
+        icon: Icons.extension_outlined,
+        label: l10n.backupContentsExtensions(bundle.extensionCount),
+      ),
+    if (bundle.followedShowCount > 0)
+      _ContentRow(
+        icon: Icons.podcasts,
+        label: l10n.backupContentsShows(bundle.followedShowCount),
+      ),
+    if (bundle.audiobookFolderCount > 0)
+      _ContentRow(
+        icon: Icons.auto_stories_outlined,
+        label: l10n.backupContentsAudiobookFolders(bundle.audiobookFolderCount),
+      ),
+    if (bundle.favoriteStationCount > 0)
+      _ContentRow(
+        icon: Icons.radio_outlined,
+        label: l10n.backupContentsStations(bundle.favoriteStationCount),
+      ),
+    if (bundle.hasLearning)
+      _ContentRow(
+        icon: Icons.auto_awesome_outlined,
+        label: l10n.backupSelectLearning,
+      ),
+  ],
+);
 
 class _ContentRow extends StatelessWidget {
   final IconData icon;

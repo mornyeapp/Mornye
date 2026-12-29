@@ -119,6 +119,7 @@ extension _DownloadQueueProgress on DownloadQueueNotifier {
           trackName: finalizingTrackName,
           artistName: safeArtistName,
           run: _run,
+          songs: _iosRunSongs,
         );
       }
       return;
@@ -184,6 +185,7 @@ extension _DownloadQueueProgress on DownloadQueueNotifier {
             speedMBps: pace.speedMBps,
             timeLeft: pace.left,
             coverUrl: firstDownloading.track.coverUrl ?? '',
+            songs: _iosRunSongs,
           );
         }
 
@@ -205,6 +207,10 @@ extension _DownloadQueueProgress on DownloadQueueNotifier {
     finished: _completedInSession + _failedInSession,
     items: state.items,
   );
+
+  List<RunSong>? get _iosRunSongs => Platform.isIOS
+      ? _runSongs.changed(state.items, limit: NotificationService.iosRunSongs)
+      : null;
 
   void _maybeUpdateAndroidDownloadService({
     required String trackName,
@@ -234,6 +240,7 @@ extension _DownloadQueueProgress on DownloadQueueNotifier {
       queueCount: queueCount,
       status: status,
       run: _run,
+      songs: _runSongs.changed(state.items, limit: 18),
     ).catchError((_) {});
   }
 

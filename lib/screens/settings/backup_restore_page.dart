@@ -17,15 +17,12 @@ import 'package:mornye/utils/desktop_folders.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/file_access.dart' show isContentUri;
 import 'package:mornye/utils/logger.dart';
-import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/settings_group.dart';
-import 'package:mornye/widgets/settings_previews.dart';
-import 'package:mornye/widgets/settings_previews_files.dart';
+import 'package:mornye/widgets/settings_page_frame.dart';
 import 'package:mornye/widgets/settings_reveal_group.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
-import 'package:mornye/widgets/app_sliver_header.dart';
 
 /// A folder chosen for automatic backups: a path or storage tree, the name
 /// it is shown by, and on iOS its access bookmark.
@@ -224,51 +221,45 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
     final l10n = context.l10n;
     final settings = ref.watch(settingsProvider);
     final autoBackup = ref.watch(autoBackupStatusProvider);
-    final phone = materialPhoneLayout(context);
 
     return MornyeSettingsTheme(
-      child: Scaffold(
-        body: CustomScrollView(
-          slivers: [
-            AppSliverHeader.page(title: l10n.backupTitle),
-            if (phone)
-              ..._phoneSlivers(settings, autoBackup)
-            else ...[
-              ...settingsSectionSlivers(
-                title: l10n.backupExportSectionTitle,
-                children: [
-                  _settingsOnlyRow(),
-                  ..._includeRows(),
-                  _secretsRow(),
-                  _createRow(),
-                ],
-              ),
-              ...settingsSectionSlivers(
-                title: l10n.backupImportSectionTitle,
-                children: [_restoreRow()],
-              ),
-              ...settingsSectionSlivers(
-                title: l10n.backupAutoSectionTitle,
-                children: [
-                  _autoBackupRow(settings),
-                  if (settings.autoBackupEnabled) ...[
-                    _autoFolderRow(settings),
-                    _autoFrequencyRow(settings),
-                    _autoStatusRow(autoBackup),
+      child: SettingsPageFrame(
+        title: l10n.backupTitle,
+        slivers: materialRefreshedLayout(context)
+            ? _partSlivers(settings, autoBackup)
+            : [
+                ...settingsSectionSlivers(
+                  title: l10n.backupExportSectionTitle,
+                  children: [
+                    _settingsOnlyRow(),
+                    ..._includeRows(),
+                    _secretsRow(),
+                    _createRow(),
                   ],
-                ],
-              ),
-            ],
-            const NavBarSliverSpacer(),
-          ],
-        ),
+                ),
+                ...settingsSectionSlivers(
+                  title: l10n.backupImportSectionTitle,
+                  children: [_restoreRow()],
+                ),
+                ...settingsSectionSlivers(
+                  title: l10n.backupAutoSectionTitle,
+                  children: [
+                    _autoBackupRow(settings),
+                    if (settings.autoBackupEnabled) ...[
+                      _autoFolderRow(settings),
+                      _autoFrequencyRow(settings),
+                      _autoStatusRow(autoBackup),
+                    ],
+                  ],
+                ),
+              ],
       ),
     );
   }
 
-  /// A phone's page: the two actions first, then what a backup takes and
-  /// the automatic backups, each with a drawing of its choice.
-  List<Widget> _phoneSlivers(AppSettings settings, AutoBackupStatus status) {
+  /// Material's part: the two actions first, then what a backup takes and
+  /// the automatic backups.
+  List<Widget> _partSlivers(AppSettings settings, AutoBackupStatus status) {
     final l10n = context.l10n;
     final hasExtensions = ref.watch(
       extensionProvider.select((state) => state.extensions.isNotEmpty),
@@ -290,19 +281,6 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
           children: [
-            SettingsPreviewRow(
-              height: BackupContentsPreview.height,
-              child: BackupContentsPreview(
-                settings: _includeSettings,
-                history: _includeHistory,
-                collections: _includeCollections,
-                listening: _includeListening,
-                learning: _includeLearning,
-                extensions: _includeExtensions,
-                secrets: _includeSecrets,
-                secretsShown: hasExtensions,
-              ),
-            ),
             _settingsOnlyRow(),
             ..._includeRows(),
             // Credentials belong to extensions: shown while there are some
@@ -321,14 +299,6 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
           children: [
-            SettingsPreviewRow(
-              height: BackupRhythmPreview.height,
-              child: BackupRhythmPreview(
-                on: settings.autoBackupEnabled,
-                weekly: settings.autoBackupFrequency == autoBackupWeekly,
-                keep: autoBackupKeep,
-              ),
-            ),
             _autoBackupRow(settings),
             SettingsReveal(
               visible: settings.autoBackupEnabled,
@@ -348,7 +318,6 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
           ],
         ),
       ),
-      const SliverToBoxAdapter(child: SizedBox(height: 32)),
     ];
   }
 

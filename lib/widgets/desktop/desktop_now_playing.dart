@@ -13,7 +13,6 @@ import 'package:mornye/controllers/clickable_metadata.dart'
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/controllers/player_track_navigation.dart';
 import 'package:mornye/l10n/l10n.dart';
-import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/lyrics_translation_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart'
@@ -48,6 +47,7 @@ import 'package:mornye/widgets/mornye_player_background.dart';
 import 'package:mornye/widgets/mornye_player_queue.dart';
 import 'package:mornye/widgets/no_scrollbars.dart';
 import 'package:mornye/widgets/player_artwork.dart';
+import 'package:mornye/widgets/player_collection_actions.dart';
 import 'package:mornye/widgets/player_details_sheet.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_actions.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
@@ -56,12 +56,15 @@ import 'package:mornye/widgets/player_kinds/player_sleep_timer.dart';
 import 'package:mornye/widgets/player_kinds/player_transcript.dart';
 import 'package:mornye/widgets/player_lyrics_section.dart';
 import 'package:mornye/widgets/player_metadata_title.dart';
+import 'package:mornye/widgets/player_next_artwork_prewarmer.dart';
 import 'package:mornye/widgets/playback_source_label.dart';
+import 'package:mornye/widgets/playback_gain_sheet.dart';
 import 'package:mornye/widgets/playback_tempo_sheet.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:mornye/widgets/player_track_crossfade.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
-import 'package:mornye/widgets/playlist_picker_sheet.dart';
+import 'package:mornye/widgets/sleep_timer/desk/page_sleep_timer.dart';
+import 'package:mornye/widgets/sleep_timer/desk/sleep_timer_host.dart';
 import 'package:mornye/widgets/song_share_sheet.dart';
 
 /// Now Playing covers the desktop window: cover, title and transport on the
@@ -214,6 +217,9 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
   /// empty, so a page resting on lyrics does not leave them while they load.
   final _songMayHaveLyrics = ValueNotifier(true);
 
+  /// Whether the running sleep timer's pill stands beside the buttons.
+  final _sleepPillUp = ValueNotifier(false);
+
   /// The chosen panel and what the resting panel depends on.
   late final _panelChanges = Listenable.merge([
     desktopInspectorPanel,
@@ -276,7 +282,11 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
     _mediaItemSub = ref.listenManual<AsyncValue<MediaItem?>>(
       currentMediaItemProvider,
       (previous, next) {
-        if (previous?.value?.id != next.value?.id) _seekPreview.reset();
+        if (previous?.value?.id != next.value?.id) {
+          // Even the same item returning in one frame needs a fresh slider.
+          _column = null;
+          _seekPreview.reset();
+        }
         if (previous?.value?.id == next.value?.id && previous != null) return;
         // A station or talk has no tags, lyrics or format to read.
         final item = next.value;
@@ -297,6 +307,7 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
     _lyricsTranslation.cancel(owner: this);
     _metadata.removeListener(_lyricsChanged);
     _songMayHaveLyrics.dispose();
+    _sleepPillUp.dispose();
     _metadata.dispose();
     _seekPreview.dispose();
     desktopShownPanel.value = null;
@@ -312,6 +323,30 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
   /// edge, or past the window buttons where they take [room].
   static double _besideWindowButtons(double room, double edge) =>
       room > 0 ? room + 8 : edge;
+
+  static double _volumeEnd(BuildContext context) => _besideWindowButtons(
+    DesktopWindowButtonRoom.trailingOf(context),
+    DesktopNowPlaying._volumeEnd(context.isMornye),
+  );
+
+  /// The volume's width: what a narrow window leaves of it beside the close
+  /// button, or 0 where the slider would be too short to set.
+  static double _volumeWidth(BuildContext context) {
+    final mornye = context.isMornye;
+    final start =
+        (desktopTitleBarInContentFor(context)
+            ? desktopWindowControlsWidthFor(context) + 23
+            : _besideWindowButtons(
+                DesktopWindowButtonRoom.leadingOf(context),
+                DesktopNowPlaying._controlsStart,
+              )) +
+        (mornye ? 75 : 48);
+    final room =
+        MediaQuery.sizeOf(context).width - start - 12 - _volumeEnd(context);
+    return room < (mornye ? 120 : 190)
+        ? 0
+        : math.min(room, DesktopNowPlaying._volumeWidth(mornye));
+  }
 
   static Widget _closeButton(BuildContext context, bool mornye) => _RoundButton(
     key: const ValueKey('desktop-now-playing-close'),
@@ -333,6 +368,7 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
       // The top of the window takes the color the page's gradient starts on.
       return CoverSourceColorBuilder(
         imageSource: mediaItem?.artUri?.toString(),
+        keepsLast: true,
         builder: (context, sourceColor) => DesktopTitleBarColor(
           layer: 2,
           color: mornyePlayerGradient(
@@ -394,10 +430,15 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                       ),
               ),
             ] else if (mediaItem != null)
-              MaterialPlayerBackdrop(
-                mediaItem: mediaItem,
-                colorScheme: colorScheme,
-                showArtwork: false,
+              Consumer(
+                builder: (context, ref, _) => MaterialPlayerBackdrop(
+                  mediaItem: mediaItem,
+                  colorScheme: colorScheme,
+                  showArtwork: false,
+                  movingBackground: ref.watch(
+                    settingsProvider.select((s) => s.playerMovingBackground),
+                  ),
+                ),
               )
             else
               PlayerArtworkSurface(surface: colorScheme.surface),
@@ -468,28 +509,38 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                     )
                   : _closeButton(context, mornye),
             ),
-            PositionedDirectional(
-              top: _controlsTop(context),
-              end: _besideWindowButtons(
-                DesktopWindowButtonRoom.trailingOf(context),
-                DesktopNowPlaying._volumeEnd(mornye),
-              ),
-              width: DesktopNowPlaying._volumeWidth(mornye),
-              child: _Capsule(
-                child: PlayerVolumeControl(
-                  foreground: mornye ? Colors.white : colorScheme.onSurface,
-                  compact: mornye,
-                  // No room above the title bar row for the level.
-                  levelBelow: true,
-                ),
-              ),
+            // Reads the window's width on its own, so a resize leaves the
+            // rest of the page built.
+            Builder(
+              builder: (context) {
+                final width = _volumeWidth(context);
+                return PositionedDirectional(
+                  top: _controlsTop(context),
+                  end: _volumeEnd(context),
+                  width: width,
+                  child: width == 0
+                      ? const SizedBox.shrink()
+                      : _Capsule(
+                          child: PlayerVolumeControl(
+                            foreground: mornye
+                                ? Colors.white
+                                : colorScheme.onSurface,
+                            compact: mornye,
+                            // No room above the title bar row for the level.
+                            levelBelow: true,
+                          ),
+                        ),
+                );
+              },
             ),
             PositionedDirectional(
               bottom: mornye ? 11 : 20,
               end: mornye ? 10 : 20,
               child: ListenableBuilder(
                 listenable: _panelChanges,
-                builder: (context, _) => _Capsule(
+                builder: (context, _) => _withSleepTimer(
+                  context,
+                  mediaItem,
                   child: Consumer(
                     builder: (context, ref, upNext) {
                       final kind = ref.watch(playerMediaKindProvider);
@@ -500,6 +551,19 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                       return Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          if (!mornye && mediaItem != null)
+                            PageSleepTimerButton(
+                              pillUp: _sleepPillUp,
+                              button: _RoundButton(
+                                key: const ValueKey(
+                                  'desktop-now-playing-sleep',
+                                ),
+                                tooltip: context.l10n.nowPlayingSleepTimer,
+                                icon: Icons.bedtime_outlined,
+                                onPressed: () => desktopSleepCard.value =
+                                    SleepCardOrigin.page,
+                              ),
+                            ),
                           // Mornye reaches Speed and pitch from its More
                           // menu; the Material player has no More menu. A
                           // station has no speed to set.
@@ -522,6 +586,23 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                                               ),
                                         ),
                               onPressed: () => showPlaybackTempoSheet(context),
+                            ),
+                            const SizedBox(width: 4),
+                          ],
+                          if (!mornye) ...[
+                            _RoundButton(
+                              key: const ValueKey('desktop-now-playing-gain'),
+                              tooltip: context.l10n.playbackGainTitle,
+                              icon: Icons.trending_up,
+                              // Also while the song keeps its own value.
+                              selected:
+                                  ref.watch(playerOwnGainProvider) != null ||
+                                  ref.watch(
+                                    settingsProvider.select(
+                                      (settings) => settings.playbackGain != 0,
+                                    ),
+                                  ),
+                              onPressed: () => showPlaybackGainSheet(context),
                             ),
                             const SizedBox(width: 4),
                           ],
@@ -576,6 +657,38 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
     );
   }
 
+  /// The bottom row's [child] in its capsule, on a Material page with the
+  /// sleep timer.
+  Widget _withSleepTimer(
+    BuildContext context,
+    MediaItem? mediaItem, {
+    required Widget child,
+  }) {
+    final controls = _Capsule(child: child);
+    if (context.isMornye || mediaItem == null) return controls;
+    final window = MediaQuery.sizeOf(context);
+    // Beside a lone cover column the pill has no room next to the buttons.
+    final side =
+        (window.width -
+            _columnWidthFor(
+              BoxConstraints.tight(window),
+              _largestColumnWidth,
+            )) /
+        2;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: math.max(0, window.width - 40)),
+      child: PageSleepTimer(
+        pillUp: _sleepPillUp,
+        above:
+            !_holdsBothPanes(window) &&
+            side >= _panelButtonsWidth &&
+            side < _panelButtonsWidth + 190,
+        artUri: mediaItem.artUri?.toString(),
+        controls: controls,
+      ),
+    );
+  }
+
   /// Places the player beside the [chosen] panel, or on a Material page the
   /// [resting] one while the window holds both panes.
   Widget _layout(
@@ -596,8 +709,10 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
     );
     return LayoutBuilder(
       builder: (context, constraints) {
-        // A Material window too small for both panes shows one at a time.
-        final single = !mornye && !_holdsBothPanes(constraints.biggest);
+        // A window too small for both panes shows one at a time.
+        final single = mornye
+            ? constraints.maxWidth < desktopNarrowBreakpoint
+            : !_holdsBothPanes(constraints.biggest);
         final panel = chosen ?? (single ? null : resting);
         _publishShown(panel);
         // Opening follows the inspector's motion; closing matches its exit
@@ -644,12 +759,16 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
   /// The widest the cover column gets, in any window.
   static const _largestColumnWidth = 520.0;
 
-  /// The cover column's width under [limit], leaving room for the title and
-  /// transport below. It never drops under the transport's 48dp targets.
+  /// The cover column's width under [limit], leaving room beside it and for
+  /// the title and transport below. It never drops under the transport's 48dp
+  /// targets.
   static double _columnWidthFor(BoxConstraints constraints, double limit) =>
       math.max(
         _transportWidth,
-        math.min(limit, constraints.maxHeight - _detailsHeight),
+        math.min(
+          math.min(limit, constraints.maxWidth - 48),
+          constraints.maxHeight - _detailsHeight,
+        ),
       );
 
   /// The narrowest Material transport: three 48dp targets and the shuffle
@@ -658,6 +777,9 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
 
   /// The height the page keeps under and around a Material cover.
   static const _detailsHeight = 340.0;
+
+  /// The Material panel buttons' card with its margins.
+  static const _panelButtonsWidth = 280.0;
 
   /// Whether a Material window holds the player and a panel side by side; a
   /// smaller one shows one at a time and rests on the player.
@@ -705,7 +827,10 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
     final mornye = context.isMornye;
     // Mornye keeps the reference app's column: 28% of the window, at least
     // 360, and beside the trailing half 20 in from each side of its own.
-    final mornyeColumn = math.max(360.0, width * 0.28);
+    final mornyeColumn = math.min(
+      math.max(360.0, width * 0.28),
+      math.max(0.0, width - 40),
+    );
     final restingColumnWidth = _columnWidthFor(
       constraints,
       _largestColumnWidth,
@@ -716,19 +841,23 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
     final columnWidth = mornye
         ? lerpDouble(
             mornyeColumn,
-            math.min(mornyeColumn, width / 2 - 40),
+            single ? mornyeColumn : math.min(mornyeColumn, width / 2 - 40),
             size,
           )!
         : lerpDouble(restingColumnWidth, openColumnWidth, size)!;
     // A narrow window gives the panel less, never the column's margins.
-    final leading = mornye
+    final leading = single
+        ? (mornye ? 0.0 : 48.0)
+        : mornye
         ? width / 2
-        : single
-        ? 48.0
         : math.max(width * 5 / 11, openColumnWidth + 48);
     final centerX = single
         ? width / 2
         : lerpDouble(width / 2, leading / 2, progress)!;
+    // Without room at its side the panel buttons stand under the transport,
+    // which moves up a little for them.
+    final overButtons =
+        !mornye && single && (width - columnWidth) / 2 < _panelButtonsWidth;
     final rtl = Directionality.of(context) == TextDirection.rtl;
     // Whole device pixels, so the fading lyrics never land between pixels
     // and shimmer as they slide.
@@ -739,8 +868,11 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
         Positioned.directional(
           textDirection: Directionality.of(context),
           start: centerX - columnWidth / 2,
-          top: 0,
-          bottom: 0,
+          top: overButtons ? 40 : 0,
+          // Clear of the buttons, except where a low window has no room for it.
+          bottom: overButtons
+              ? (constraints.maxHeight - 430).clamp(32.0, 52.0)
+              : 0,
           width: columnWidth,
           child: IgnorePointer(
             ignoring: single && size >= 0.5,
@@ -903,12 +1035,14 @@ class _PlayerColumn extends StatelessWidget {
   Widget build(BuildContext context) {
     final mornye = context.isMornye;
     final corners = BorderRadius.circular(mornye ? 12 : 28);
+    final coverWidth = (decodeSize * MediaQuery.devicePixelRatioOf(context))
+        .round();
     final artwork = PlayerArtwork(
       artUri: mediaItem.artUri?.toString(),
       trackAnimation: mediaItem.extras?['trackArtworkAnimation'] as String?,
       colorScheme: colorScheme,
       iconSize: 96,
-      cacheWidth: (decodeSize * MediaQuery.devicePixelRatioOf(context)).round(),
+      cacheWidth: coverWidth,
       crossfade: playerTrackChangeMotion(context),
     );
     final cover = DecoratedBox(
@@ -930,7 +1064,11 @@ class _PlayerColumn extends StatelessWidget {
     Widget column(Widget cover) => Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [cover, ...details],
+      children: [
+        cover,
+        PlayerNextArtworkPrewarmer(coverWidth: coverWidth),
+        ...details,
+      ],
     );
     if (!mornye) {
       // A short window shrinks the cover inside the column, which keeps the
@@ -1057,8 +1195,8 @@ class _PlayerColumn extends StatelessWidget {
           ],
         ],
       ),
+      // Unkeyed, as in the phone player.
       PlayerPlaybackControls(
-        key: ValueKey(mediaItem.id),
         mediaId: mediaItem.id,
         duration: mediaItem.duration ?? Duration.zero,
         seekPreview: seekPreview,
@@ -1206,9 +1344,7 @@ Future<void> showDesktopPlayerMoreMenu(
   List<DesktopPlayerMenuExtra> extras = const [],
 }) async {
   final l10n = context.l10n;
-  final track = ref.read(playerCollectionTrackProvider(mediaItem)).value;
-  final loved =
-      track != null && ref.read(libraryCollectionsProvider).isLoved(track);
+  final loved = readPlayerItemLoved(ref, mediaItem);
   BuildContext? menu;
   MornyeMenuAction row(
     BuildContext menuContext,
@@ -1261,6 +1397,16 @@ Future<void> showDesktopPlayerMoreMenu(
     l10n.nowPlayingSleepTimer,
     subtitle: playerSleepTimerSubtitle(context, player, kind: kind),
   );
+  MornyeMenuAction gainRow(BuildContext menuContext) => row(
+    menuContext,
+    'gain',
+    l10n.playbackGainTitle,
+    subtitle: playbackGainSummary(
+      l10n,
+      ref.read(settingsProvider),
+      own: ref.read(playerOwnGainProvider),
+    ),
+  );
   List<MornyeMenuAction> extraGroup(BuildContext menuContext) => [
     for (final (index, extra) in extras.indexed)
       row(menuContext, 'extra:$index', extra.label),
@@ -1298,6 +1444,7 @@ Future<void> showDesktopPlayerMoreMenu(
             support: playbackTempoSupport.value,
           ),
         ),
+      gainRow(menuContext),
     ],
     if (extras.isNotEmpty) extraGroup(menuContext),
   ];
@@ -1341,6 +1488,7 @@ Future<void> showDesktopPlayerMoreMenu(
                     own: ref.read(playerSongTempoProvider),
                   ),
                 ),
+                gainRow(menuContext),
                 if (sleepAvailable) sleepRow(menuContext),
               ],
               [
@@ -1398,13 +1546,10 @@ Future<void> showDesktopPlayerMoreMenu(
       await openPlayerShow(context, ref, mediaItem);
     case 'book':
       openPlayerBook(context, ref, mediaItem);
-    case 'playlist' || 'favorite':
-      await _updatePlayerCollection(
-        context,
-        ref,
-        mediaItem,
-        favorite: action == 'favorite',
-      );
+    case 'playlist':
+      await addPlayerItemToPlaylist(context, ref, mediaItem);
+    case 'favorite':
+      await togglePlayerItemLoved(context, ref, mediaItem);
     case 'details':
       unawaited(
         showPlayerDetailsSheet(
@@ -1421,6 +1566,8 @@ Future<void> showDesktopPlayerMoreMenu(
       pushViaPreferredNavigator(context, (_) => const EqualizerScreen());
     case 'tempo':
       await showPlaybackTempoSheet(context);
+    case 'gain':
+      await showPlaybackGainSheet(context);
     case 'sleep':
       await showPlayerSleepTimerSheet(
         context,
@@ -1454,31 +1601,6 @@ Future<void> showDesktopPlayerMoreMenu(
       if (songFile != null) {
         await deletePlayingSong(context, mediaItem, songFile);
       }
-  }
-}
-
-Future<void> _updatePlayerCollection(
-  BuildContext context,
-  WidgetRef ref,
-  MediaItem mediaItem, {
-  required bool favorite,
-}) async {
-  try {
-    final provider = playerCollectionTrackProvider(mediaItem);
-    if (ref.read(provider).hasError) ref.invalidate(provider);
-    final track = await ref.read(provider.future);
-    if (!context.mounted) return;
-    if (favorite) {
-      await ref.read(libraryCollectionsProvider.notifier).toggleLoved(track);
-    } else {
-      await showAddTrackToPlaylistSheet(context, ref, track);
-    }
-  } catch (error) {
-    if (!context.mounted) return;
-    showAppSnackBar(
-      context,
-      content: Text(context.l10n.snackbarError(context.friendlyError(error))),
-    );
   }
 }
 

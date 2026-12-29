@@ -1,7 +1,4 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
-import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform;
-import 'package:intl/intl.dart' show NumberFormat;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,13 +7,11 @@ import 'package:mornye/constants/language_choices.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/app_icon_provider.dart';
-import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/screens/settings/home_layout_page.dart';
 import 'package:mornye/screens/settings/selection_buttons_page.dart';
-import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -27,22 +22,20 @@ import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/services/desktop_holiday_icon.dart';
+import 'package:mornye/services/frame_boost.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/utils/seasonal_decoration.dart';
 import 'package:mornye/widgets/transition_snapshot.dart';
-import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_choice_item.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_page_frame.dart';
 import 'package:mornye/widgets/settings_percent_slider.dart';
-import 'package:mornye/widgets/settings_previews.dart';
-import 'package:mornye/widgets/settings_previews_appearance.dart';
 import 'package:mornye/widgets/settings_reveal_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
-import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/beta_badge.dart';
 import 'package:mornye/widgets/custom_font_setting.dart';
 import 'package:mornye/widgets/desktop/desktop_window_controls.dart';
@@ -66,6 +59,7 @@ AppearanceSettingsSection? appearanceSectionFor(
     l10n.desktopWindowMode: layout,
     l10n.desktopCloseBehavior: layout,
     l10n.desktopTitleBarAutoHide: layout,
+    l10n.desktopPlayerExpanded: layout,
     l10n.appearanceInterfaceSize: layout,
     l10n.appearanceHideStatusBar: layout,
     l10n.appearanceSeasonalDecoration: layout,
@@ -74,36 +68,15 @@ AppearanceSettingsSection? appearanceSectionFor(
     l10n.homeContinueListening: layout,
     l10n.homeRecommendedForYou: layout,
     l10n.homeEdit: layout,
-    l10n.appearancePlayerWidget: layout,
+    l10n.appearanceCoverSearch: layout,
     l10n.appearanceUseSystemFont: textAndMotion,
     l10n.appearanceCustomFont: textAndMotion,
     l10n.appearanceHeroAnimations: textAndMotion,
     l10n.appearanceAnimationSpeed: textAndMotion,
+    l10n.appearancePerformanceMode: textAndMotion,
     l10n.appearanceForceBlur: textAndMotion,
   }[label];
 }
-
-/// Only an Android phone or tablet with the built-in player has the widget.
-bool _showsPlayerWidgetRow({required bool builtInPlayer}) =>
-    builtInPlayer &&
-    defaultTargetPlatform == TargetPlatform.android &&
-    !isAndroidTv;
-
-/// Opens the widget's own settings sheet, for launchers without Edit.
-Widget _playerWidgetRow(BuildContext context) => SettingsItem(
-  key: const ValueKey('player-widget-settings'),
-  icon: Icons.widgets_outlined,
-  title: context.l10n.appearancePlayerWidget,
-  subtitle: context.l10n.appearancePlayerWidgetSubtitle,
-  onTap: () async {
-    final opened = await PlatformBridge.openPlayerWidgetSettings();
-    if (opened || !context.mounted) return;
-    showAppSnackBar(
-      context,
-      content: Text(context.l10n.appearancePlayerWidgetUnavailable),
-    );
-  },
-);
 
 SettingsSwitchItem _softLightBackground(
   AppLocalizations l10n,
@@ -121,8 +94,8 @@ SettingsSwitchItem _softLightBackground(
 class AppearanceSettingsPage extends ConsumerWidget {
   const AppearanceSettingsPage({super.key, this.section});
 
-  /// The part Material shows; null shows the page with its everyday choices
-  /// and the rows that open its parts. Mornye and a TV keep one page.
+  /// The part Material shows; null shows the theme. Mornye and a TV keep one
+  /// page.
   final AppearanceSettingsSection? section;
 
   @override
@@ -167,6 +140,8 @@ class AppearanceSettingsPage extends ConsumerWidget {
             ref.read(settingsProvider.notifier).setHeroAnimationsEnabled(value),
       ),
       const _AnimationSpeedSlider(),
+      if (ref.watch(frameBoostSupportedProvider))
+        const _PerformanceModeSetting(),
       const CustomFontSetting(),
       SettingsSwitchItem(
         icon: Icons.blur_on,
@@ -234,7 +209,10 @@ class AppearanceSettingsPage extends ConsumerWidget {
                     horizontal: 16 + wideListInset(context),
                     vertical: 8,
                   ),
-                  child: _appearancePreview(ref, child: _ThemePreviewCard()),
+                  child: _appearancePreview(
+                    ref,
+                    child: const _ThemePreviewCard(),
+                  ),
                 ),
               ),
 
@@ -397,10 +375,6 @@ class AppearanceSettingsPage extends ConsumerWidget {
                         .read(settingsProvider.notifier)
                         .setDesktopSongsTable,
                   ),
-                if (_showsPlayerWidgetRow(
-                  builtInPlayer: settings.usesBuiltInPlayer,
-                ))
-                  _playerWidgetRow(context),
                 if (settings.usesBuiltInPlayer)
                   SettingsSwitchItem(
                     key: const ValueKey('home-continue-listening'),
@@ -477,26 +451,18 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final section = widget.section ?? _searchSection;
-    return Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          AppSliverHeader.page(
-            title: switch (section) {
-              null => l10n.appearanceTitle,
-              AppearanceSettingsSection.layout => l10n.appearancePartLayout,
-              AppearanceSettingsSection.textAndMotion =>
-                l10n.appearancePartTextMotion,
-            },
-          ),
-          ...switch (section) {
-            null => _pageSlivers(),
-            AppearanceSettingsSection.layout => _layoutSlivers(),
-            AppearanceSettingsSection.textAndMotion => _textMotionSlivers(),
-          },
-          const SliverToBoxAdapter(child: SizedBox(height: 32)),
-          const NavBarSliverSpacer(),
-        ],
-      ),
+    return SettingsPageFrame(
+      title: switch (section) {
+        null => l10n.appearanceTitle,
+        AppearanceSettingsSection.layout => l10n.appearancePartLayout,
+        AppearanceSettingsSection.textAndMotion =>
+          l10n.appearancePartTextMotion,
+      },
+      slivers: switch (section) {
+        null => _pageSlivers(),
+        AppearanceSettingsSection.layout => _layoutSlivers(),
+        AppearanceSettingsSection.textAndMotion => _textMotionSlivers(),
+      },
     );
   }
 
@@ -505,22 +471,12 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
   SliverToBoxAdapter _header(String title) =>
       _box(SettingsSectionHeader(title: title));
 
-  void _openSection(AppearanceSettingsSection section) => pushPage<void>(
-    context,
-    (_) => MornyeSettingsTheme(child: AppearanceSettingsPage(section: section)),
-  );
-
-  /// Style, theme, color and language, then the rows of the two parts.
+  /// Style, theme, color and language.
   List<Widget> _pageSlivers() {
     final l10n = context.l10n;
     final theme = ref.watch(themeProvider);
     final themes = ref.read(themeProvider.notifier);
-    final (locale, scale, speed) = ref.watch(
-      settingsProvider.select(
-        (s) => (s.locale, s.interfaceScale, s.animationSpeed),
-      ),
-    );
-    final percent = NumberFormat.percentPattern(l10n.localeName);
+    final locale = ref.watch(settingsProvider.select((s) => s.locale));
     return [
       _header(l10n.appearanceStyle),
       _box(
@@ -549,9 +505,12 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
       _box(
         SettingsRevealGroup(
           children: [
-            _ThemeModeSelector(
-              currentMode: theme.themeMode,
-              onChanged: themes.setThemeMode,
+            SettingsRowLabel(
+              label: l10n.sectionTheme,
+              child: _ThemeModeSelector(
+                currentMode: theme.themeMode,
+                onChanged: themes.setThemeMode,
+              ),
             ),
             SettingsReveal(
               visible: Theme.of(context).brightness == Brightness.light,
@@ -575,19 +534,6 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
       _box(
         SettingsRevealGroup(
           children: [
-            // A wide page sets the card beside the color rows.
-            if (materialWideLayout(context))
-              _ThemeDrawing(
-                child: _appearancePreview(
-                  ref,
-                  child: const _ThemePreviewCard(inGroup: true),
-                ),
-              )
-            else
-              _appearancePreview(
-                ref,
-                child: const _ThemePreviewCard(inGroup: true),
-              ),
             SettingsSwitchItem(
               icon: Icons.wallpaper,
               title: l10n.appearanceDynamicColor,
@@ -614,46 +560,20 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
         SettingsGroup(
           connected: true,
           children: [
-            _LanguageSelector(
-              currentLocale: locale,
-              onChanged: ref.read(settingsProvider.notifier).setLocale,
+            SettingsRowLabel(
+              label: l10n.appearanceLanguage,
+              child: _LanguageSelector(
+                currentLocale: locale,
+                onChanged: ref.read(settingsProvider.notifier).setLocale,
+              ),
             ),
           ],
-        ),
-      ),
-      // A section's worth of space, so the parts do not read as language.
-      SliverPadding(
-        padding: const EdgeInsets.only(top: 16),
-        sliver: _box(
-          SettingsGroup(
-            connected: true,
-            children: [
-              SettingsCategoryRow(
-                icon: Icons.dashboard_outlined,
-                title: l10n.appearancePartLayout,
-                description: l10n.appearancePartLayoutHint(
-                  percent.format(scale),
-                ),
-                onTap: () => _openSection(AppearanceSettingsSection.layout),
-              ),
-              SettingsCategoryRow(
-                icon: Icons.text_fields,
-                title: l10n.appearancePartTextMotion,
-                description: l10n.appearancePartTextMotionHint(
-                  percent.format(speed),
-                ),
-                onTap: () =>
-                    _openSection(AppearanceSettingsSection.textAndMotion),
-              ),
-            ],
-          ),
         ),
       ),
     ];
   }
 
-  /// Interface size and the status bar, then the Library and Home, each led
-  /// by a drawing of that tab.
+  /// Interface size and the status bar, then the Library and Home.
   List<Widget> _layoutSlivers() {
     final l10n = context.l10n;
     final notifier = ref.read(settingsProvider.notifier);
@@ -662,16 +582,16 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
         (s) => (
           hideStatusBar: s.hideStatusBar,
           seasonalDecoration: s.seasonalDecoration,
+          desktopPlayerExpanded: s.desktopPlayerExpanded,
           historyViewMode: s.historyViewMode,
           usesBuiltInPlayer: s.usesBuiltInPlayer,
           homeContinueListening: s.homeContinueListening,
           homeRecommendations: s.homeRecommendations,
+          coverSearch: s.coverSearch,
         ),
       ),
     );
     return [
-      // Size and the status bar change this page itself, so only the
-      // Library, another tab, gets a drawing.
       _header(l10n.sectionLayout),
       _box(
         SettingsRevealGroup(
@@ -680,8 +600,20 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
               const DesktopWindowModeSetting(),
               const _BorderlessTitleBarSetting(),
               const _DesktopCloseSetting(),
+              if (settings.usesBuiltInPlayer)
+                SettingsSwitchItem(
+                  key: const ValueKey('desktop-player-expanded'),
+                  icon: Icons.width_full_outlined,
+                  title: l10n.desktopPlayerExpanded,
+                  subtitle: l10n.desktopPlayerExpandedHint,
+                  value: settings.desktopPlayerExpanded,
+                  onChanged: notifier.setDesktopPlayerExpanded,
+                ),
             ],
-            const _InterfaceSizeSlider(short: true),
+            SettingsRowLabel(
+              label: l10n.appearanceInterfaceSize,
+              child: const _InterfaceSizeSlider(short: true),
+            ),
             if (!isDesktopPlatform)
               SettingsSwitchItem(
                 key: const ValueKey('hide-status-bar'),
@@ -723,15 +655,12 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
       _box(
         SettingsRevealGroup(
           children: [
-            SettingsPreviewRow(
-              height: 128,
-              child: LibraryViewPreview(
-                grid: settings.historyViewMode == 'grid',
+            SettingsRowLabel(
+              label: l10n.appearanceHistoryView,
+              child: _HistoryViewSelector(
+                currentMode: settings.historyViewMode,
+                onChanged: notifier.setHistoryViewMode,
               ),
-            ),
-            _HistoryViewSelector(
-              currentMode: settings.historyViewMode,
-              onChanged: notifier.setHistoryViewMode,
             ),
             // Picking songs is the Library's; its bar's buttons sit here.
             SettingsItem(
@@ -749,10 +678,6 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
       _box(
         SettingsRevealGroup(
           children: [
-            const SettingsPreviewRow(
-              height: 128,
-              child: _HomeSectionsPreview(),
-            ),
             if (settings.usesBuiltInPlayer)
               SettingsSwitchItem(
                 key: const ValueKey('home-continue-listening'),
@@ -778,14 +703,26 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
               onTap: () =>
                   pushPage<void>(context, (_) => const HomeLayoutPage()),
             ),
-            // After the rows the drawing above shows.
-            if (_showsPlayerWidgetRow(
-              builtInPlayer: settings.usesBuiltInPlayer,
-            ))
-              _playerWidgetRow(context),
           ],
         ),
       ),
+      if (!context.isMornye && !isAndroidTv) ...[
+        _header(l10n.mornyeSearch),
+        _box(
+          SettingsRevealGroup(
+            children: [
+              SettingsSwitchItem(
+                key: const ValueKey('cover-search'),
+                icon: Icons.manage_search,
+                title: l10n.appearanceCoverSearch,
+                subtitle: l10n.appearanceCoverSearchHint,
+                value: settings.coverSearch,
+                onChanged: notifier.setCoverSearch,
+              ),
+            ],
+          ),
+        ),
+      ],
     ];
   }
 
@@ -801,7 +738,6 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
       ),
     );
     return [
-      // The page's own text shows the font, so the group has no drawing.
       _header(l10n.appearanceGroupFont),
       _box(
         SettingsRevealGroup(
@@ -813,7 +749,10 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
               value: theme.useSystemFont,
               onChanged: themes.setUseSystemFont,
             ),
-            const CustomFontSetting(),
+            SettingsRowLabel(
+              label: l10n.appearanceCustomFont,
+              child: const CustomFontSetting(),
+            ),
           ],
         ),
       ),
@@ -828,7 +767,15 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
               value: hero,
               onChanged: notifier.setHeroAnimationsEnabled,
             ),
-            const _PhoneAnimationSpeed(),
+            SettingsRowLabel(
+              label: l10n.appearanceAnimationSpeed,
+              child: const _AnimationSpeedRow(),
+            ),
+            if (ref.watch(frameBoostSupportedProvider))
+              SettingsRowLabel(
+                label: l10n.appearancePerformanceMode,
+                child: const _PerformanceModeSetting(),
+              ),
           ],
         ),
       ),
@@ -836,12 +783,6 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
       _box(
         SettingsRevealGroup(
           children: [
-            SettingsPreviewRow(
-              height: 112,
-              child: BlurPreview(
-                frosted: ref.watch(backdropBlurEnabledProvider),
-              ),
-            ),
             SettingsSwitchItem(
               icon: Icons.blur_on,
               title: l10n.appearanceForceBlur,

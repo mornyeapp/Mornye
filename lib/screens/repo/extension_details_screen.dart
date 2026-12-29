@@ -2,19 +2,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/repo_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
-import 'package:mornye/controllers/clickable_metadata.dart' show pushPage;
-import 'package:mornye/screens/settings/extension_detail_page.dart';
+import 'package:mornye/screens/repo/repo_actions.dart';
+import 'package:mornye/screens/repo/shelf/shelf_extension_page.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
-import 'package:mornye/widgets/app_sliver_header.dart';
-import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/settings_group.dart';
-import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/top_bar_frost.dart' show desktopRowFrost;
 import 'package:mornye/widgets/album_detail_header.dart'
     show HeaderCircleButton, HeaderFilledButton, HeaderMetaItem, HeaderMetaRow;
@@ -28,33 +24,37 @@ import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/widgets/extension_repo_card.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
-import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/extension_icon_image.dart';
 
-/// Material on a phone, where the page is set out as a Settings page.
-/// Mornye, tablets, TV (directional navigation) and desktop keep theirs.
-bool _plainDetails(BuildContext context) =>
-    !context.isMornye &&
-    !isDesktopPlatform &&
-    MediaQuery.navigationModeOf(context) != NavigationMode.directional &&
-    MediaQuery.sizeOf(context).shortestSide < 600;
-
-class ExtensionDetailsScreen extends ConsumerStatefulWidget {
+/// The page of an extension a repository offers, in the form the style gives
+/// it.
+class ExtensionDetailsScreen extends StatelessWidget {
   final RepoExtension extension;
 
   const ExtensionDetailsScreen({super.key, required this.extension});
 
   @override
-  ConsumerState<ExtensionDetailsScreen> createState() =>
-      _ExtensionDetailsScreenState();
+  Widget build(BuildContext context) => materialRefreshedLayout(context)
+      ? ShelfExtensionPage(id: extension.id, offer: extension)
+      : _OfferedExtensionPage(extension: extension);
 }
 
-class _ExtensionDetailsScreenState
-    extends ConsumerState<ExtensionDetailsScreen> {
+class _OfferedExtensionPage extends ConsumerStatefulWidget {
+  final RepoExtension extension;
+
+  const _OfferedExtensionPage({required this.extension});
+
+  @override
+  ConsumerState<_OfferedExtensionPage> createState() =>
+      _OfferedExtensionPageState();
+}
+
+class _OfferedExtensionPageState extends ConsumerState<_OfferedExtensionPage>
+    with RepoActions<_OfferedExtensionPage> {
   /// The repository picked to install from, while not installed.
   String? _installSource;
 
@@ -80,13 +80,9 @@ class _ExtensionDetailsScreenState
 
     final isDownloading = storeState.busyIds.contains(liveExtension.id);
     final colorScheme = Theme.of(context).colorScheme;
-    // Material's failure row has no card margin; it keeps the cards' edges.
     final noticePadding =
         const EdgeInsets.fromLTRB(16, 0, 16, 16) +
-        EdgeInsets.symmetric(horizontal: wideListInset(context)) +
-        (materialRefreshedLayout(context)
-            ? const EdgeInsets.all(4)
-            : EdgeInsets.zero);
+        EdgeInsets.symmetric(horizontal: wideListInset(context));
 
     if (context.isMornye && isDesktopPlatform) {
       return _buildDesktop(
@@ -98,17 +94,6 @@ class _ExtensionDetailsScreenState
         isDownloading: isDownloading,
       );
     }
-    if (_plainDetails(context)) {
-      return _buildPhone(
-        context,
-        liveExtension,
-        sourceMissing: merged.sourceMissing,
-        canChangeSource: canChangeSource,
-        showRepository: showRepository,
-        isDownloading: isDownloading,
-      );
-    }
-
     return MornyeSettingsTheme(
       child: Scaffold(
         body: CustomScrollView(
@@ -184,275 +169,6 @@ class _ExtensionDetailsScreenState
             ),
             _buildCapabilities(context, liveExtension, colorScheme),
 
-            const NavBarSliverSpacer(),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// The page on a Material phone, set out as the installed extension's
-  /// page: the name as the page title, the icon beside its version and kind,
-  /// one strong action, the description folded to a few lines, the facts and
-  /// capabilities as connected groups, and Uninstall last as a quiet row.
-  Widget _buildPhone(
-    BuildContext context,
-    RepoExtension ext, {
-    required bool sourceMissing,
-    required bool canChangeSource,
-    required bool showRepository,
-    required bool isDownloading,
-  }) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final tokens = context.tokens;
-    final l10n = context.l10n;
-    // The installed copy, whose own page holds its switch and settings.
-    final id = ext.id.toLowerCase();
-    final installed = ext.isInstalled
-        ? ref
-              .watch(extensionProvider)
-              .extensions
-              .where((e) => e.id.toLowerCase() == id)
-              .firstOrNull
-        : null;
-    final VoidCallback? openInstalled = installed == null
-        ? null
-        : () => pushPage<void>(
-            context,
-            (_) => ExtensionDetailPage(extensionId: installed.id),
-          );
-
-    final Widget action;
-    if (isDownloading) {
-      action = SizedBox(
-        height: tokens.minTouchTarget,
-        child: Center(child: AppLoadingIndicator(color: colorScheme.primary)),
-      );
-    } else {
-      final (icon, label, onPressed) = ext.hasUpdate
-          ? (
-              Icons.update,
-              '${l10n.storeUpdate} v${ext.version}',
-              () => _updateExtension(ext),
-            )
-          : !ext.isInstalled
-          ? (Icons.download, l10n.storeInstall, () => _installExtension(ext))
-          : openInstalled != null
-          ? (Icons.tune, l10n.extensionSettings, openInstalled)
-          : (Icons.check, l10n.storeInstalled, null);
-      action = ExpressiveButtonGroup(
-        flexible: const {0},
-        spacing: tokens.gapMd,
-        slotWidth: tokens.minTouchTarget,
-        children: [
-          HeaderFilledButton(icon: icon, label: label, onPressed: onPressed),
-          // While an update waits, the settings stay one tap away.
-          if (ext.hasUpdate && openInstalled != null)
-            HeaderCircleButton(
-              icon: Icons.tune,
-              tooltip: l10n.extensionSettings,
-              onPressed: openInstalled,
-            ),
-        ],
-      );
-    }
-
-    const iconSide = 64.0;
-    final fallback = ColoredBox(
-      color: colorScheme.surfaceContainerHigh,
-      child: Center(
-        child: Icon(
-          _getCategoryIcon(ext.category),
-          size: 30,
-          color: colorScheme.onSurfaceVariant,
-        ),
-      ),
-    );
-    final quiet = theme.textTheme.bodySmall?.copyWith(
-      color: colorScheme.onSurfaceVariant,
-    );
-    final head = Row(
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(16),
-          child: SizedBox.square(
-            dimension: iconSide,
-            child: ext.iconUrl != null && ext.iconUrl!.isNotEmpty
-                ? Image(
-                    image: ExtensionIconImage(
-                      NetworkImage(ext.iconUrl!),
-                      extent:
-                          (iconSide * MediaQuery.devicePixelRatioOf(context))
-                              .ceil(),
-                    ),
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => fallback,
-                  )
-                : fallback,
-          ),
-        ),
-        SizedBox(width: tokens.gapLg),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                l10n.extensionsVersion(ext.version),
-                style: theme.textTheme.bodyLarge?.copyWith(
-                  fontWeight: FontWeight.w500,
-                  color: colorScheme.onSurface,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                [
-                  _getCategoryName(context, ext.category),
-                  if (ext.isInstalled && !ext.hasUpdate) l10n.storeInstalled,
-                ].join(' · '),
-                style: quiet,
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-
-    final capabilities = [
-      if (ext.category == 'metadata' || ext.category == 'integration')
-        (Icons.search, l10n.extensionMetadataProvider),
-      if (ext.category == 'download')
-        (Icons.download, l10n.extensionDownloadProvider),
-      if (ext.category == 'lyrics')
-        (Icons.lyrics, l10n.extensionLyricsProvider),
-      if (ext.category == 'utility')
-        (Icons.build, l10n.extensionUtilityFunctions),
-    ];
-
-    return MornyeSettingsTheme(
-      child: Scaffold(
-        body: CustomScrollView(
-          slivers: [
-            AppSliverHeader.page(title: ext.displayName),
-            SliverLayoutInfoBuilder(
-              select: (constraints) => constraints.crossAxisExtent,
-              builder: (context, width) => SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    settingsHorizontalInset(context, width),
-                    8,
-                    settingsHorizontalInset(context, width),
-                    0,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      head,
-                      // Said before the action they bear on.
-                      if (sourceMissing) ...[
-                        SizedBox(height: tokens.gapLg),
-                        ErrorCard(
-                          key: const ValueKey('store-source-missing'),
-                          inline: true,
-                          icon: Icons.link_off,
-                          error: canChangeSource
-                              ? l10n.storeSourceMissing
-                              : l10n.storeSourceMissingNoOther,
-                          colorScheme: colorScheme,
-                        ),
-                      ],
-                      if (ext.requiresNewerApp) ...[
-                        SizedBox(height: tokens.gapLg),
-                        ErrorCard(
-                          key: const ValueKey('store-requires-newer-app'),
-                          inline: true,
-                          icon: Icons.system_update,
-                          error: l10n.storeRequiresNewerApp(
-                            ext.minAppVersion ?? '',
-                          ),
-                          colorScheme: colorScheme,
-                        ),
-                      ],
-                      SizedBox(height: tokens.gapXl),
-                      action,
-                      if (ext.description.isNotEmpty) ...[
-                        SizedBox(height: tokens.gapXl),
-                        ExtensionDescription(text: ext.description),
-                      ],
-                      if (ext.tags.isNotEmpty) ...[
-                        SizedBox(height: tokens.gapSm),
-                        Text(ext.tags.join(' · '), style: quiet),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            ...settingsSectionSlivers(
-              title: l10n.extensionDetailsInformation,
-              connected: true,
-              children: [
-                _MetadataRow(
-                  label: l10n.extensionUpdated,
-                  value: ext.updatedAt.isNotEmpty
-                      ? _formatDate(context, ext.updatedAt)
-                      : '-',
-                  colorScheme: colorScheme,
-                ),
-                _MetadataRow(
-                  label: l10n.extensionId,
-                  value: ext.id,
-                  colorScheme: colorScheme,
-                ),
-                _MetadataRow(
-                  label: l10n.extensionMinAppVersion,
-                  value: ext.minAppVersion ?? l10n.storeAnyVersion,
-                  colorScheme: colorScheme,
-                ),
-                if (showRepository)
-                  _MetadataRow(
-                    key: const ValueKey('store-extension-repository'),
-                    label: l10n.storeExtensionRepository,
-                    value: ext.registryName.isEmpty
-                        ? ext.registryUrl
-                        : ext.registryName,
-                    colorScheme: colorScheme,
-                    onTap: canChangeSource
-                        ? () => _changeRepository(ext)
-                        : null,
-                    tapLabel: l10n.storeChangeRepoTooltip,
-                  ),
-              ],
-            ),
-            if (capabilities.isNotEmpty)
-              ...settingsSectionSlivers(
-                title: l10n.extensionCapabilities,
-                connected: true,
-                children: [
-                  for (final (icon, title) in capabilities)
-                    SettingsItem(icon: icon, title: title),
-                ],
-              ),
-            // Last and quiet: a red label on the group fill, no outline.
-            if (ext.isInstalled) ...[
-              const SliverToBoxAdapter(child: SizedBox(height: 24)),
-              SliverToBoxAdapter(
-                child: SettingsGroup(
-                  connected: true,
-                  children: [
-                    SettingsItem(
-                      icon: Icons.delete_outline,
-                      iconColor: colorScheme.error,
-                      title: l10n.extensionsUninstall,
-                      titleColor: colorScheme.error,
-                      onTap: () => _uninstallExtension(ext),
-                      showChevron: false,
-                      showDivider: false,
-                    ),
-                  ],
-                ),
-              ),
-            ],
             const NavBarSliverSpacer(),
           ],
         ),
@@ -587,7 +303,7 @@ class _ExtensionDetailsScreenState
                 _DesktopInfoCell(
                   label: l10n.extensionUpdated,
                   value: ext.updatedAt.isNotEmpty
-                      ? _formatDate(context, ext.updatedAt)
+                      ? extensionDateLabel(context, ext.updatedAt)
                       : '-',
                 ),
                 _DesktopInfoCell(label: l10n.extensionId, value: ext.id),
@@ -935,7 +651,13 @@ class _ExtensionDetailsScreenState
                 const SizedBox(height: 24),
 
                 if (isDownloading)
-                  Center(child: AppLoadingIndicator(color: colorScheme.primary))
+                  // As tall as the button, so nothing below moves.
+                  SizedBox(
+                    height: 52,
+                    child: Center(
+                      child: AppLoadingIndicator(color: colorScheme.primary),
+                    ),
+                  )
                 else ...[
                   if (ext.hasUpdate)
                     ExpressiveButton(
@@ -1128,7 +850,7 @@ class _ExtensionDetailsScreenState
               _MetadataRow(
                 label: context.l10n.extensionUpdated,
                 value: ext.updatedAt.isNotEmpty
-                    ? _formatDate(context, ext.updatedAt)
+                    ? extensionDateLabel(context, ext.updatedAt)
                     : '-',
                 colorScheme: colorScheme,
               ),
@@ -1215,37 +937,6 @@ class _ExtensionDetailsScreenState
     );
   }
 
-  String _formatDate(BuildContext context, String dateStr) {
-    try {
-      final date = DateTime.parse(dateStr).toLocal();
-      final now = DateTime.now();
-      // Calendar days, so late yesterday is not today.
-      final days = DateTime.utc(
-        now.year,
-        now.month,
-        now.day,
-      ).difference(DateTime.utc(date.year, date.month, date.day)).inDays;
-
-      if (days <= 0) {
-        return context.l10n.dateToday;
-      } else if (days == 1) {
-        return context.l10n.dateYesterday;
-      } else if (days < 7) {
-        return context.l10n.dateDaysAgo(days);
-      } else if (days < 30) {
-        return context.l10n.dateWeeksAgo(days ~/ 7);
-      } else if (days < 365) {
-        return context.l10n.dateMonthsAgo(days ~/ 30);
-      } else {
-        return DateFormat.yMMMd(
-          Localizations.localeOf(context).toLanguageTag(),
-        ).format(date);
-      }
-    } catch (_) {
-      return dateStr.split('T').first;
-    }
-  }
-
   IconData _getCategoryIcon(String category) {
     switch (category) {
       case 'metadata':
@@ -1280,47 +971,10 @@ class _ExtensionDetailsScreenState
     }
   }
 
-  /// Picks another repository that lists the extension: an installed one
-  /// moves its pin (nothing is reinstalled), one not installed installs
-  /// from the picked repository.
-  Future<void> _changeRepository(RepoExtension ext) async {
-    await showAppChoiceSheet<String>(
-      context: context,
-      title: context.l10n.storeChangeRepoTooltip,
-      subtitle: ext.displayName,
-      selected: ext.registryUrl,
-      choices: [
-        for (final source in ext.sources)
-          AppChoice(
-            source.registryUrl,
-            Icons.link,
-            source.registryName.isEmpty
-                ? source.registryUrl
-                : source.registryName,
-            subtitle: 'v${source.version}',
-          ),
-      ],
-      onSelected: (url) async {
-        if (url == ext.registryUrl) return;
-        if (!ext.isInstalled) {
-          setState(() => _installSource = url);
-          return;
-        }
-        final l10n = context.l10n;
-        await ref
-            .read(repoProvider.notifier)
-            .changeExtensionSource(ext.id, url);
-        final name = ext.sourceEntry(url)?.registryName ?? url;
-        if (mounted) {
-          showAppSnackBar(
-            context,
-            content: Text(l10n.storeRepositoryChanged(ext.displayName, name)),
-            behavior: SnackBarBehavior.floating,
-          );
-        }
-      },
-    );
-  }
+  Future<void> _changeRepository(RepoExtension ext) => changeRepository(
+    ext,
+    onInstallSource: (url) => setState(() => _installSource = url),
+  );
 
   Future<void> _installExtension(RepoExtension ext) async {
     final success = await ref
@@ -1480,40 +1134,24 @@ class _MetadataRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // A Material phone: a boxed Settings row, the label as its title and
-    // the value as quiet trailing text.
-    final phone = _plainDetails(context);
-    final textTheme = Theme.of(context).textTheme;
     Widget row = Padding(
-      padding: phone
-          ? EdgeInsets.symmetric(
-              horizontal: context.tokens.rowPaddingH,
-              vertical: 14,
-            )
-          : const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(
             label,
-            style: phone
-                ? textTheme.bodyLarge?.copyWith(color: colorScheme.onSurface)
-                : TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 14),
+            style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 14),
           ),
-          if (phone) SizedBox(width: context.tokens.gapLg),
           Expanded(
             child: Text(
               value,
               textAlign: TextAlign.end,
-              style: phone
-                  ? textTheme.bodyMedium?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    )
-                  : TextStyle(
-                      color: colorScheme.onSurface,
-                      fontWeight: FontWeight.w500,
-                      fontSize: 14,
-                    ),
+              style: TextStyle(
+                color: colorScheme.onSurface,
+                fontWeight: FontWeight.w500,
+                fontSize: 14,
+              ),
               overflow: TextOverflow.ellipsis,
             ),
           ),

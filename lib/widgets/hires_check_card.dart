@@ -197,9 +197,8 @@ class _HiResCheckCardState extends State<HiResCheckCard> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: Padding(
         padding: EdgeInsets.all(mornye ? 20 : 16),
-        // A Material card grows to its report rather than jumping.
+        // The card grows to its report rather than jumping.
         child: _resizes(
-          context,
           resize,
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -321,11 +320,8 @@ class _HiResCheckCardState extends State<HiResCheckCard> {
   }
 
   // A zero-length AnimatedSize re-dirties itself during layout.
-  static Widget _resizes(
-    BuildContext context,
-    AppMotionSpec motion,
-    Widget child,
-  ) => materialRefreshedLayout(context) && motion.duration != Duration.zero
+  static Widget _resizes(AppMotionSpec motion, Widget child) =>
+      motion.duration != Duration.zero
       ? AnimatedSize(
           duration: motion.duration,
           curve: motion.curve,

@@ -40,7 +40,6 @@ impl Element {
         self.child(name).map_or("", |child| child.text.trim())
     }
 
-    #[cfg(test)]
     pub(crate) fn attribute(&self, name: &str) -> Option<&str> {
         self.attributes
             .iter()

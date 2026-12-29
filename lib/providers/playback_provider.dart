@@ -35,7 +35,13 @@ class PlaybackController extends Notifier<PlaybackState> {
   final LibraryDatabase _library;
   final HistoryDatabase _history;
   final Future<void> Function(String) _openExternal;
+  static const _queueBatchSize = 512;
   Completer<void>? _queueRequest;
+
+  Completer<void> _beginQueueRequest() {
+    _cancelQueueRequest();
+    return _queueRequest = Completer<void>();
+  }
 
   void _cancelQueueRequest() {
     _queueRequest?.complete();
@@ -71,8 +77,10 @@ class PlaybackController extends Notifier<PlaybackState> {
     String? format,
     bool? explicit,
   }) async {
-    _cancelQueueRequest();
-    if (await _useInternalPlayer()) {
+    final request = _beginQueueRequest();
+    final internal = await _useInternalPlayer();
+    if (request.isCompleted || !ref.mounted) return;
+    if (internal) {
       _log.d('Playing "$title" in the internal player: $path');
       await ref
           .read(musicPlayerControllerProvider)
@@ -97,7 +105,7 @@ class PlaybackController extends Notifier<PlaybackState> {
     }
 
     _log.d('Opening external player for "$title" by $artist: $path');
-    await _openPath(path);
+    await _openPath(path, request);
   }
 
   /// Plays a local-library album/list starting at [startItem], queuing the rest
@@ -131,7 +139,9 @@ class PlaybackController extends Notifier<PlaybackState> {
     PlayableMedia Function(T item) toMedia,
   ) async {
     // Only the built-in player plays CUE tracks.
+    final request = _beginQueueRequest();
     final internal = await _useInternalPlayer();
+    if (request.isCompleted || !ref.mounted) return;
     final playable = items
         .where(
           (i) =>
@@ -142,11 +152,46 @@ class PlaybackController extends Notifier<PlaybackState> {
     if (playable.isEmpty) return;
     var startIndex = playable.indexWhere(isStart);
     if (startIndex < 0) startIndex = 0;
-    await playMediaQueue(
-      playable.map(toMedia),
+    await playMappedQueue(
+      playable,
+      toMedia,
       startIndex: startIndex,
       externalPath: path(playable[startIndex]),
     );
+  }
+
+  /// [items] is the filtered list in playback order. For a large list, let
+  /// the player start the chosen song before converting its neighbours.
+  Future<void> playMappedQueue<T>(
+    List<T> items,
+    PlayableMedia Function(T) convert, {
+    required int startIndex,
+    String? externalPath,
+  }) {
+    if (items.isEmpty) return Future.value();
+    final index = startIndex.clamp(0, items.length - 1);
+    if (items.length <= _queueBatchSize ||
+        ref.read(settingsProvider).playerMode != 'internal') {
+      return playMediaQueue(
+        items.map(convert),
+        startIndex: index,
+        externalPath: externalPath ?? convert(items[index]).source,
+      );
+    }
+    final first = convert(items[index]);
+    return playWithQueue(first, (cancelled) async {
+      var active = true;
+      unawaited(cancelled.then((_) => active = false));
+      final queue = List.filled(items.length, first);
+      for (var i = 0; i < queue.length; i++) {
+        if (i % _queueBatchSize == 0) {
+          await Future<void>.delayed(Duration.zero);
+          if (!active || !ref.mounted) return null;
+        }
+        if (i != index) queue[i] = convert(items[i]);
+      }
+      return (items: queue, index: index);
+    });
   }
 
   /// The selected song is already known. Its neighbours can be read after
@@ -179,7 +224,7 @@ class PlaybackController extends Notifier<PlaybackState> {
       final length = songs?.length ?? fallback.length;
       for (var i = 0; i < length; i++) {
         // A failed read leaves the display rows to convert on this isolate.
-        if (songs == null && i > 0 && i % 512 == 0) {
+        if (songs == null && i > 0 && i % _queueBatchSize == 0) {
           await Future<void>.delayed(Duration.zero);
           if (!active || !ref.mounted) return null;
         }
@@ -201,13 +246,12 @@ class PlaybackController extends Notifier<PlaybackState> {
     PlayableMedia song,
     PlaybackQueueLoader load,
   ) async {
-    _cancelQueueRequest();
-    final request = _queueRequest = Completer<void>();
+    final request = _beginQueueRequest();
     try {
       final player = ref.read(musicPlayerControllerProvider);
       final handler = await player.ensureInitialized();
       if (!ref.mounted || request.isCompleted) return;
-      if (handler == null) return await _openPath(song.source);
+      if (handler == null) return await _openPath(song.source, request);
       if (player.pickTarget case final remote?) {
         final queue = await load(request.future);
         if (!ref.mounted ||
@@ -233,8 +277,10 @@ class PlaybackController extends Notifier<PlaybackState> {
     required int startIndex,
     required String externalPath,
   }) async {
-    _cancelQueueRequest();
-    if (await _useInternalPlayer()) {
+    final request = _beginQueueRequest();
+    final internal = await _useInternalPlayer();
+    if (request.isCompleted || !ref.mounted) return;
+    if (internal) {
       final items = queue.toList(growable: false);
       if (items.isEmpty) return;
       final i = startIndex.clamp(0, items.length - 1);
@@ -242,11 +288,11 @@ class PlaybackController extends Notifier<PlaybackState> {
           .read(musicPlayerControllerProvider)
           .playAll(items, initialIndex: i);
     } else {
-      await _openPath(externalPath);
+      await _openPath(externalPath, request);
     }
   }
 
-  Future<void> _openPath(String path) async {
+  Future<void> _openPath(String path, Completer<void> request) async {
     // Another app would play the sheet's whole audio file.
     if (isCueVirtualPath(path)) {
       throw Exception(cueVirtualTrackRequiresSplitMessage);
@@ -257,6 +303,7 @@ class PlaybackController extends Notifier<PlaybackState> {
             settings: ref.read(settingsProvider),
           )
         : null;
+    if (request.isCompleted || !ref.mounted) return;
     await _openExternal(recovered ?? path);
   }
 
@@ -269,18 +316,20 @@ class PlaybackController extends Notifier<PlaybackState> {
     String? startPath,
   }) async {
     if (tracks.isEmpty) return;
-    _cancelQueueRequest();
-    final request = _queueRequest = Completer<void>();
+    final request = _beginQueueRequest();
 
     final safeStart = startIndex.clamp(0, tracks.length - 1);
-    if (await _useInternalPlayer()) {
+    bool superseded() => request.isCompleted || !ref.mounted;
+    final internal = await _useInternalPlayer();
+    if (superseded()) return;
+    if (internal) {
       final first = await _firstPlayable(
         tracks,
         safeStart,
         startPath,
-        wanted: () => ref.mounted && !request.isCompleted,
+        isCancelled: superseded,
       );
-      if (!ref.mounted || request.isCompleted) return;
+      if (superseded()) return;
       if (first == null) {
         throw Exception(
           'No local audio file is available to play. Download the track first.',
@@ -288,19 +337,47 @@ class PlaybackController extends Notifier<PlaybackState> {
       }
       final song = playableFromTrack(tracks[first.index], first.path);
       _log.d('Playing "${song.title}" from a list of ${tracks.length}');
-      return playWithQueue(song, (_) async {
-        if (!ref.mounted) return null;
-        final paths = await resolveTrackFilePaths(tracks);
-        // Keep the playlist's original order so Previous can reach earlier
-        // tracks and reaching its end still respects the player's repeat mode.
+      return playWithQueue(song, (cancelled) async {
+        var active = true;
+        bool stopped() => !active || !ref.mounted;
+        unawaited(cancelled.then((_) => active = false));
         final items = <PlayableMedia>[];
         var index = 0;
-        for (var i = 0; i < tracks.length; i++) {
-          if (i == first.index) {
-            index = items.length;
-            items.add(song);
-          } else if (paths[i] case final path?) {
-            items.add(playableFromTrack(tracks[i], path));
+        // The search ruled out the gap before the first song and may have
+        // found neighbours in the same batch. If it wrapped, the rest of
+        // the list from safeStart to the end was also missing.
+        final wrapped = first.index < safeStart;
+        final limit = wrapped ? safeStart : tracks.length;
+        final checkedFrom = wrapped ? 0 : safeStart;
+        final checkedEnd = first.index + 1 + first.following.length;
+        bool unchecked(int i) => i < checkedFrom || i >= checkedEnd;
+        for (var start = 0; start < limit; start += _queueBatchSize) {
+          final end = min(start + _queueBatchSize, limit);
+          if (start >= checkedFrom && end <= first.index) continue;
+          if (tracks.length > _queueBatchSize) {
+            await Future<void>.delayed(Duration.zero);
+          }
+          if (stopped()) return null;
+          final pending = [
+            for (var i = start; i < end; i++)
+              if (unchecked(i)) tracks[i],
+          ];
+          final paths = pending.isEmpty
+              ? const <String?>[]
+              : await resolveTrackFilePaths(pending, isCancelled: stopped);
+          if (stopped()) return null;
+          var next = 0;
+          for (var i = start; i < end; i++) {
+            if (i >= checkedFrom && i < first.index) continue;
+            if (i == first.index) {
+              index = items.length;
+              items.add(song);
+              continue;
+            }
+            final path = unchecked(i)
+                ? paths[next++]
+                : first.following[i - first.index - 1];
+            if (path != null) items.add(playableFromTrack(tracks[i], path));
           }
         }
         return (items: items, index: index);
@@ -313,8 +390,11 @@ class PlaybackController extends Notifier<PlaybackState> {
     for (var offset = 0; offset < tracks.length; offset++) {
       final index = (safeStart + offset) % tracks.length;
       final path =
-          (await resolveTrackFilePaths([tracks[index]])).single ??
+          (await resolveTrackFilePaths([
+            tracks[index],
+          ], isCancelled: superseded)).single ??
           (offset == 0 ? startPath : null);
+      if (superseded()) return;
       if (path == null) continue;
       if (isCueVirtualPath(path)) {
         skippedCueVirtualTrack = true;
@@ -333,21 +413,32 @@ class PlaybackController extends Notifier<PlaybackState> {
   /// The first of [tracks] with a file, from [start] on and else from the
   /// top. The start song is looked up on its own; past missing ones the
   /// groups grow, so a list with no files at all still takes few lookups.
-  Future<({int index, String path})?> _firstPlayable(
+  Future<({int index, String path, List<String?> following})?> _firstPlayable(
     List<Track> tracks,
     int start,
     String? startPath, {
-    required bool Function() wanted,
+    required bool Function() isCancelled,
   }) async {
     for (final (from, end) in [(start, tracks.length), (0, start)]) {
       var size = 1;
-      for (var at = from; at < end; size *= 8) {
+      for (var at = from; at < end; size = min(size * 8, _queueBatchSize)) {
         final next = min(at + size, end);
-        final paths = await resolveTrackFilePaths(tracks.sublist(at, next));
-        if (!wanted()) return null;
+        final paths = await resolveTrackFilePaths(
+          tracks.sublist(at, next),
+          isCancelled: isCancelled,
+        );
+        if (isCancelled()) return null;
         for (var i = 0; i < paths.length; i++) {
           final path = paths[i] ?? (at + i == start ? startPath : null);
-          if (path != null) return (index: at + i, path: path);
+          if (path != null) {
+            return (
+              index: at + i,
+              path: path,
+              following: i + 1 == paths.length
+                  ? const <String?>[]
+                  : paths.sublist(i + 1),
+            );
+          }
         }
         at = next;
       }
@@ -357,17 +448,18 @@ class PlaybackController extends Notifier<PlaybackState> {
 
   /// Public wrapper so non-playback features (e.g. M3U export) reuse the
   /// same library+history file resolution.
-  Future<List<String?>> resolveTrackFilePaths(List<Track> tracks) =>
-      _resolveTrackPaths(tracks);
-
-  Future<List<String?>> _resolveTrackPaths(List<Track> tracks) async {
+  Future<List<String?>> resolveTrackFilePaths(
+    List<Track> tracks, {
+    bool Function()? isCancelled,
+  }) async {
     if (tracks.isEmpty) return const [];
-    final recovery = DownloadFileRecovery(history: _history);
+    late final recovery = DownloadFileRecovery(history: _history);
     final (:paths, :missingHistoryIds) = await resolveTrackFiles(
       tracks,
       library: _library,
       history: _history,
       includeLocal: ref.read(settingsProvider).localLibraryEnabled,
+      isCancelled: isCancelled,
       recoverDownload: (source, id) => recovery.recover(
         source,
         historyId: id,
@@ -375,8 +467,13 @@ class PlaybackController extends Notifier<PlaybackState> {
         knownMissing: true,
       ),
     );
-    final historyNotifier = ref.read(downloadHistoryProvider.notifier);
-    await historyNotifier.removeManyFromHistory(missingHistoryIds);
+    if (missingHistoryIds.isNotEmpty &&
+        ref.mounted &&
+        isCancelled?.call() != true) {
+      await ref
+          .read(downloadHistoryProvider.notifier)
+          .removeManyFromHistory(missingHistoryIds);
+    }
     return paths;
   }
 }

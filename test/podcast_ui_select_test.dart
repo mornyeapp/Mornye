@@ -13,10 +13,13 @@ import 'package:mornye/screens/podcasts/podcast_show_screen.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
+import 'package:mornye/widgets/spoken/spoken_parts.dart' show MinutesDisc;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/counting_list.dart';
 import 'support/fixed_settings.dart';
 import 'support/tooltip_finder.dart';
 
@@ -204,6 +207,50 @@ String _id(int show, int n) =>
     podcastEpisodeId(podcastShowId(_feed(show)), 'guid-$n');
 
 void main() {
+  testWidgets('selection reuses episode order and the Material backdrop', (
+    tester,
+  ) async {
+    final world = _followedWorld();
+    final show = _show(1);
+    final episodes = CountingList([
+      for (var i = 1000; i > 0; i--)
+        PodcastEpisodeView(episode: _episode(show, i), show: show),
+    ]);
+    world.episodes[show.id] = episodes;
+    await _pump(tester, world, mornye: false, show: 1);
+    final header = find.byType(AlbumDetailHeader);
+    final background = tester.widget<AlbumDetailHeader>(header).background;
+    await _selectFromMenu(tester, 'Episode 1000');
+    episodes.reads = 0;
+    await tester.tap(_row('Episode 999'));
+    await tester.pumpAndSettle();
+    expect(_barText('2 selected'), findsOneWidget);
+    expect(
+      episodes.reads,
+      lessThan(100),
+      reason: 'Only visible and selected rows should be read',
+    );
+    expect(
+      tester.widget<AlbumDetailHeader>(header).background,
+      same(background),
+    );
+
+    world.episodes[show.id] = [
+      for (final i in [999, 1])
+        PodcastEpisodeView(episode: _episode(show, i), show: show),
+    ];
+    final container = ProviderScope.containerOf(
+      tester.element(header),
+      listen: false,
+    );
+    container.invalidate(podcastEpisodesProvider(show.id));
+    await tester.pumpAndSettle();
+    expect(_barText('1 selected'), findsOneWidget);
+    await tester.tap(_barText('Download'));
+    await tester.pumpAndSettle();
+    expect(world.actions!.downloads, [_id(1, 999)]);
+  });
+
   for (final mornye in [false, true]) {
     // The Material phone bar drops a count that repeats its title's and
     // shows no hint line under the count.
@@ -349,8 +396,8 @@ void main() {
 
     for (final mornye in [false, true]) {
       testWidgets(
-        '${mornye ? 'Mornye' : 'Material'}: a click plays, modifier clicks '
-        'select',
+        '${mornye ? 'Mornye: a click plays' : 'Material: a click opens notes'}, '
+        'modifier clicks select',
         (tester) async {
           final world = _followedWorld();
           await _pump(
@@ -363,6 +410,12 @@ void main() {
 
           await tester.tap(_row('Episode 2'));
           await tester.pumpAndSettle();
+          if (!mornye) {
+            expect(find.text('Show notes'), findsOneWidget);
+            expect(world.player?.plays ?? const [], isEmpty);
+            await tester.tap(find.byType(MinutesDisc).at(2));
+            await tester.pumpAndSettle();
+          }
           expect(world.player!.plays.single.$2, 2);
           expect(find.byType(SelectionBottomBar), findsNothing);
 

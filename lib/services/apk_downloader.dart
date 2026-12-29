@@ -41,10 +41,7 @@ class ApkDownloader {
       }
       await dir.create(recursive: true);
 
-      final safeVersion = version.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
-      final finalFile = File(
-        '${dir.path}${Platform.pathSeparator}Mornye-$safeVersion.apk',
-      );
+      final finalFile = _apkFile(dir, version);
       final partFile = File('${finalFile.path}.part');
       final metadataFile = File('${partFile.path}.json');
       final metadata = await _readResumeMetadata(metadataFile);
@@ -162,6 +159,33 @@ class ApkDownloader {
       } finally {
         if (ownedClient) effectiveClient.close();
       }
+    }
+  }
+
+  static File _apkFile(Directory directory, String version) {
+    final safeVersion = version.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+    return File(
+      '${directory.path}${Platform.pathSeparator}Mornye-$safeVersion.apk',
+    );
+  }
+
+  /// How much of [version] an earlier download from [url] has left behind,
+  /// which the next one goes on from.
+  static Future<int> keptBytes({
+    required String url,
+    required String version,
+    Directory? downloadDirectory,
+  }) async {
+    try {
+      final dir = downloadDirectory ?? await getExternalStorageDirectory();
+      if (dir == null) return 0;
+      final part = File('${_apkFile(dir, version).path}.part');
+      final metadata = await _readResumeMetadata(File('${part.path}.json'));
+      return metadata?['url'] == url && await part.exists()
+          ? await part.length()
+          : 0;
+    } catch (_) {
+      return 0;
     }
   }
 

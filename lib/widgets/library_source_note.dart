@@ -5,6 +5,7 @@ import 'package:mornye/providers/library_source_provider.dart';
 import 'package:mornye/utils/library_source_options.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/motion/room_switcher.dart';
 
 /// Says which source a Library list or search is narrowed to, and offers
 /// every source again. Takes no space while the Library is shown whole.
@@ -19,7 +20,13 @@ class LibrarySourceNote extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final source = ref.watch(librarySourceProvider);
-    if (source == null) return const SizedBox.shrink();
+    // Folds away when every source is chosen, so the list slides up.
+    return RoomSwitcher(
+      child: source == null ? null : _note(context, ref, source),
+    );
+  }
+
+  Widget _note(BuildContext context, WidgetRef ref, String source) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;

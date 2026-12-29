@@ -1,7 +1,6 @@
 package com.zarz.mornye
 
 import android.content.Context
-import android.hardware.usb.UsbManager
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
@@ -28,6 +27,8 @@ class UsbBitPerfectPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Even
     private lateinit var route: MethodChannel
     private lateinit var spatialAudio: EventChannel
     private var spatialAudioEvents: SpatialAudioEvents? = null
+    private lateinit var usbOutput: EventChannel
+    private var usbOutputEvents: UsbOutputEvents? = null
     private var engine: UsbPcmPlayback? = null
     private var direct: UsbDirectPlayback? = null
     private var useDirect = false
@@ -59,26 +60,15 @@ class UsbBitPerfectPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Even
         }
         spatialAudio = EventChannel(binding.binaryMessenger, "com.zarz.mornye/spatial_audio")
         spatialAudio.setStreamHandler(SpatialAudioEvents(appContext).also { spatialAudioEvents = it })
-    }
-
-    /** Whether a USB audio output is attached, by either view Android offers. */
-    private fun usbOutputPresent(): Boolean {
-        val audio = appContext.getSystemService(AudioManager::class.java)
-        if (audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
-                it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET
-            }) return true
-        return appContext.getSystemService(UsbManager::class.java).deviceList.values.any { device ->
-            (0 until device.interfaceCount).any {
-                device.getInterface(it).interfaceClass == 1 && device.getInterface(it).interfaceSubclass == 2
-            }
-        }
+        usbOutput = EventChannel(binding.binaryMessenger, "com.zarz.mornye/usb_output")
+        usbOutput.setStreamHandler(UsbOutputEvents(appContext).also { usbOutputEvents = it })
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         if (call.method == "outputPresent") {
             // AAudio exclusive opens the phone's own output; an unreadable answer counts as present.
             val phoneOutput = call.argument<Boolean>("direct") != true && call.argument<Boolean>("dapExclusive") == true
-            result.success(phoneOutput || runCatching { usbOutputPresent() }.getOrDefault(true))
+            result.success(phoneOutput || runCatching { UsbOutputEvents.attached(appContext) != null }.getOrDefault(true))
             return
         }
         if (call.method == "callActive") {
@@ -156,6 +146,9 @@ class UsbBitPerfectPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Even
         spatialAudio.setStreamHandler(null)
         spatialAudioEvents?.onCancel(null)
         spatialAudioEvents = null
+        usbOutput.setStreamHandler(null)
+        usbOutputEvents?.onCancel(null)
+        usbOutputEvents = null
         sink = null
         direct?.dispose()
         direct = null
@@ -219,7 +212,8 @@ private class UsbPcmPlayback(context: Context, private val emit: (Map<String, An
                         closeSource()
                         token = call.argument<Int>("token") ?: 0
                         try {
-                            prepare(requireNotNull(call.argument<String>("path")), commandRevision)
+                            prepare(requireNotNull(call.argument<String>("path")), commandRevision,
+                                OutputTuning(call.argument("tuning")))
                         } catch (error: Exception) {
                             val info = (error as? UsbDirectException)?.info ?: source?.info
                             closeSource()
@@ -254,7 +248,7 @@ private class UsbPcmPlayback(context: Context, private val emit: (Map<String, An
 
     private class Unavailable(val reason: String) : Exception(reason)
 
-    private fun prepare(path: String, expectedRevision: Int): Map<String, Any> {
+    private fun prepare(path: String, expectedRevision: Int, tuning: OutputTuning): Map<String, Any> {
         val usb = manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull {
             it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET
         } ?: throw Unavailable("no_usb")
@@ -270,7 +264,7 @@ private class UsbPcmPlayback(context: Context, private val emit: (Map<String, An
         val mask = if (channels == 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
         val matching = supported.filter { it.format.sampleRate == rate && it.format.channelMask == mask }
         // Android offers this DAC no bit-perfect mixer at the song's rate and depth.
-        outputBits = BitPerfectPcm.outputBits(sourceBits, matching.map { bits(it.format.encoding) })
+        outputBits = BitPerfectPcm.outputBits(sourceBits, matching.map { bits(it.format.encoding) }, tuning.usbBits)
             ?: throw Unavailable(UsbDirectFormats.DAC_FORMAT)
         val selected = matching.first { bits(it.format.encoding) == outputBits }
         device = usb
@@ -278,9 +272,12 @@ private class UsbPcmPlayback(context: Context, private val emit: (Map<String, An
         if (!manager.setPreferredMixerAttributes(attributes, usb, selected)) throw Unavailable("unsupported")
         val minimum = AudioTrack.getMinBufferSize(rate, mask, selected.format.encoding)
         if (minimum <= 0) throw Unavailable("format")
+        val frameBytes = channels * (outputBits / 8)
+        val buffer = if (tuning.usbBufferMs > 0) maxOf(minimum, (rate.toLong() * tuning.usbBufferMs / 1000).toInt() * frameBytes)
+            else maxOf(minimum * 2, rate / 5 * frameBytes)
         val audio = AudioTrack.Builder().setAudioAttributes(attributes).setAudioFormat(selected.format)
             .setTransferMode(AudioTrack.MODE_STREAM)
-            .setBufferSizeInBytes(maxOf(minimum * 2, rate / 5 * channels * (outputBits / 8)))
+            .setBufferSizeInBytes(buffer)
             .build().also { track = it }
         if (audio.state != AudioTrack.STATE_INITIALIZED || !audio.setPreferredDevice(usb) ||
             audio.sampleRate != rate || audio.audioFormat != selected.format.encoding ||

@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/user_profile_provider.dart';
+import 'package:mornye/screens/settings/profile/profile_photo.dart';
 import 'package:mornye/services/user_profile_store.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -71,19 +71,8 @@ class _ProfileEditPageState extends ConsumerState<ProfileEditPage> {
   Future<void> _pickPhoto() async {
     setState(() => _busy = true);
     try {
-      final picked = await FilePicker.pickFile(
-        type: FileType.image,
-        darwinOptions: const DarwinOptions(
-          assetRepresentationMode: DarwinAssetRepresentationMode.compatible,
-        ),
-      );
-      if (picked == null) return;
-      if ((await picked.length() ?? 0) > 20 * 1024 * 1024) {
-        throw const FormatException('Photo too large');
-      }
-      final bytes = await picked.readAsBytes();
-      final photo = await prepareProfilePhoto(bytes);
-      if (!mounted) return;
+      final photo = await pickProfilePhoto();
+      if (photo == null || !mounted) return;
       setState(() {
         _photo = photo;
         _removePhoto = false;

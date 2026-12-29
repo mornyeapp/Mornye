@@ -1,61 +1,15 @@
+import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/providers/download_history_provider.dart';
-import 'package:mornye/services/history_database.dart';
 import 'package:mornye/utils/file_access.dart';
 
-class _HistoryNotifier extends DownloadHistoryNotifier {
-  _HistoryNotifier(HistoryDatabase database, this._items)
-    : super(database: database);
-
-  final List<DownloadHistoryItem> _items;
-
-  @override
-  DownloadHistoryState build() =>
-      DownloadHistoryState(items: _items, totalCount: _items.length);
-}
-
-class _HistoryRows implements HistoryDatabase {
-  _HistoryRows(Iterable<DownloadHistoryItem> items)
-    : rows = {for (final item in items) item.id: item};
-
-  final Map<String, DownloadHistoryItem> rows;
-
-  @override
-  Future<List<Map<String, dynamic>>> getEntriesWithPathsPage({
-    required int limit,
-    int offset = 0,
-  }) async => [
-    for (final item in rows.values.skip(offset).take(limit))
-      {
-        'id': item.id,
-        'file_path': item.filePath,
-        'storage_mode': item.storageMode,
-        'download_tree_uri': item.downloadTreeUri,
-        'saf_relative_dir': item.safRelativeDir,
-        'saf_file_name': item.safFileName,
-        'downloaded_at': item.downloadedAt.toUtc().toIso8601String(),
-      },
-  ];
-
-  @override
-  Future<Map<String, dynamic>?> getById(String id) async => rows[id]?.toJson();
-
-  @override
-  Future<List<String>> deleteInspectedEntries(
-    List<Map<String, dynamic>> entries,
-  ) async => [
-    for (final entry in entries)
-      if (rows.remove(entry['id']) != null) entry['id'] as String,
-  ];
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
+import 'support/android_storage.dart';
+import 'support/inspection_history.dart';
 
 DownloadHistoryItem _download(String id, String path) => DownloadHistoryItem(
   id: id,
@@ -79,6 +33,18 @@ String _unpluggedPath(String name) => p.join(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues({});
+
+  test('only a final numeric CUE suffix identifies a virtual track', () {
+    for (final path in ['song.flac', 'Song #track01.flac', '音楽.cue#track']) {
+      expect(isCueVirtualPath(path), isFalse);
+      expect(stripCueTrackSuffix(path), path);
+      expect(cueTrackNumber(path), isNull);
+      final virtual = '$path#track002';
+      expect(isCueVirtualPath(virtual), isTrue);
+      expect(stripCueTrackSuffix(virtual), path);
+      expect(cueTrackNumber(virtual), 2);
+    }
+  });
 
   group('mount containers', () {
     test('posix folders that hold drives, cards and shares', () {
@@ -132,6 +98,34 @@ void main() {
 
     tearDown(() => root.delete(recursive: true));
 
+    test(
+      'cleanup rechecks just the affected rows in bounded batches',
+      () async {
+        final kept = await File(p.join(album.path, 'kept.flac')).create();
+        final db = InspectionHistory([
+          for (var i = 0; i < 256; i++) _download('kept$i', kept.path),
+          for (var i = 0; i < 515; i++)
+            _download('gone$i', p.join(album.path, 'gone$i')),
+        ]);
+        final notifier = db.open().read(downloadHistoryProvider.notifier);
+        final missing = await notifier.findOrphanedDownloads();
+        expect(missing.map((item) => item.id).toSet(), {
+          for (var i = 0; i < 515; i++) 'gone$i',
+        });
+        expect(db.rows, hasLength(771));
+        expect(db.writes, 0);
+        expect(db.offsets, [0, 256, 512, 768]);
+        expect(db.readSizes, [256, 256, 3]);
+        db.offsets.clear();
+        db.readSizes.clear();
+        expect(await notifier.cleanupOrphanedDownloads(), 515);
+        expect(db.rows, hasLength(256));
+        expect(db.writes, 1);
+        expect(db.offsets, [0, 256, 512, 768]);
+        expect(db.readSizes, isEmpty);
+      },
+    );
+
     test('a file that is there, and a CUE track of it, are present', () async {
       final file = await File(p.join(album.path, '01.flac')).writeAsString('');
       expect(await storedFileState(file.path), isTrue);
@@ -154,6 +148,79 @@ void main() {
     });
   });
 
+  for (final granted in [false, true]) {
+    test('${granted ? 'with' : 'without'} media access, cleanup and a song '
+        'that does not open remove the same downloads', () async {
+      setMediaAccess(granted: granted);
+      final items = [
+        _download('shared', '/storage/emulated/0/Music/song.flac'),
+        _download(
+          'app',
+          '/storage/emulated/0/Android/data/app/files/song.flac',
+        ),
+        _download('private', '/data/user/0/app/files/song.flac'),
+      ];
+      final cleaned = InspectionHistory(items);
+      final opened = InspectionHistory(items);
+      await IOOverrides.runWithIOOverrides(() async {
+        expect(
+          (await fileExistenceByPath([items.first.filePath])).values.single,
+          granted ? isFalse : isNull,
+        );
+        await cleaned
+            .open()
+            .read(downloadHistoryProvider.notifier)
+            .cleanupOrphanedDownloads();
+        final notifier = opened.open().read(downloadHistoryProvider.notifier);
+        for (final item in items) {
+          expect(await notifier.settleMissingDownload(item), isNull);
+        }
+      }, AndroidStorage());
+      expect(cleaned.rows.keys, granted ? isEmpty : ['shared']);
+      expect(opened.rows.keys, cleaned.rows.keys);
+    });
+  }
+
+  test('a song in a picked folder is removed only when it is gone', () async {
+    const channel = MethodChannel('com.zarz.mornye/backend');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final asked = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      asked.add(call.method);
+      return jsonEncode({
+        'content://music/gone': 'missing',
+        'content://music/revoked': 'unknown',
+      });
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final items = [
+      for (final id in ['gone', 'revoked'])
+        _download(id, 'content://music/$id').copyWith(storageMode: 'saf'),
+    ];
+    final db = InspectionHistory(items);
+    final notifier = db.open().read(downloadHistoryProvider.notifier);
+    for (final item in items) {
+      expect(await notifier.settleMissingDownload(item), isNull);
+    }
+    expect(db.rows.keys, ['revoked']);
+    expect(asked, ['safExistsBatch', 'safExistsBatch']);
+  });
+
+  test('a song that does not open is relinked to its converted copy', () async {
+    final root = await Directory.systemTemp.createTemp('settle_download_');
+    addTearDown(() => root.delete(recursive: true));
+    final copy = await File(p.join(root.path, 'song.mp3')).create();
+    final item = _download('song', p.join(root.path, 'song.flac'));
+    final db = InspectionHistory([item]);
+    final notifier = db.open().read(downloadHistoryProvider.notifier);
+    expect(await notifier.settleMissingDownload(item), copy.path);
+    expect(db.rows['song']!.filePath, copy.path);
+    // A row that is no longer there is left alone.
+    db.rows.clear();
+    expect(await notifier.settleMissingDownload(item), isNull);
+  });
+
   test(
     'orphan cleanup removes deleted downloads and keeps those on missing storage',
     () async {
@@ -165,7 +232,7 @@ void main() {
       final kept = await File(
         p.join(album.path, '01 Kept.flac'),
       ).writeAsString('');
-      final db = _HistoryRows([
+      final db = InspectionHistory([
         _download('kept', kept.path),
         _download('deleted', p.join(album.path, '02 Deleted.flac')),
         _download(
@@ -174,14 +241,7 @@ void main() {
         ),
         _download('unplugged', _unpluggedPath('01 Song.flac')),
       ]);
-      final container = ProviderContainer(
-        overrides: [
-          downloadHistoryProvider.overrideWith(
-            () => _HistoryNotifier(db, db.rows.values.toList()),
-          ),
-        ],
-      );
-      addTearDown(container.dispose);
+      final container = db.open();
 
       final removed = await container
           .read(downloadHistoryProvider.notifier)

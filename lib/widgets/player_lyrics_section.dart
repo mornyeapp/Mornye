@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +8,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/lyrics_translation_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
@@ -22,6 +25,7 @@ import 'package:mornye/widgets/lyrics_options_activity.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
 import 'package:mornye/widgets/lyrics_text_scale.dart';
 import 'package:mornye/widgets/settings_group.dart' show materialWideLayout;
+import 'package:mornye/widgets/transition_tap_guard.dart';
 
 /// Below this height the synced lines next to the centred one reach the
 /// options button, so they end above it.
@@ -82,10 +86,20 @@ class PlayerLyricsSection extends ConsumerWidget {
     return ListenableBuilder(
       listenable: metadata,
       builder: (context, _) => LyricsOptionsActivity(
-        child: _buildLyricsSection(
-          context,
-          visibility,
-          translation.shown(metadata.lyrics),
+        child: _LyricsStateFade(
+          // A new song gets its own wait even if the old loading state
+          // is still fading out when the next read starts.
+          state: (
+            metadata.item?.id,
+            metadata.loading || metadata.searchingOnline
+                ? null
+                : metadata.lyrics.isEmpty,
+          ),
+          child: _buildLyricsSection(
+            context,
+            visibility,
+            translation.shown(metadata.lyrics),
+          ),
         ),
       ),
     );
@@ -101,8 +115,8 @@ class PlayerLyricsSection extends ConsumerWidget {
     if (metadata.loading || metadata.searchingOnline) {
       return Builder(
         builder: (context) => Padding(
-          padding: EdgeInsets.only(bottom: LyricsCoveredBottom.of(context)),
-          child: const Center(child: AppLoadingIndicator()),
+          padding: LyricsRoomAbove.clearOf(context),
+          child: const Center(child: _LateLoading()),
         ),
       );
     }
@@ -111,9 +125,10 @@ class PlayerLyricsSection extends ConsumerWidget {
       // controls, so the search button stays reachable.
       return LayoutBuilder(
         builder: (_, constraints) {
-          final covered = LyricsCoveredBottom.of(context);
+          final clear = LyricsRoomAbove.clearOf(context);
+          final covered = clear.vertical;
           return SingleChildScrollView(
-            padding: EdgeInsets.only(bottom: covered),
+            padding: clear,
             child: ConstrainedBox(
               constraints: BoxConstraints(
                 minWidth: constraints.maxWidth,
@@ -282,6 +297,7 @@ class PlayerLyricsSection extends ConsumerWidget {
     (bool, bool) visibility,
     ParsedLyrics lyrics,
   ) {
+    final above = LyricsRoomAbove.heightOf(context);
     if (metadata.lyrics.synced) {
       final view = SyncedLyricsView(
         lyrics: lyrics,
@@ -305,7 +321,7 @@ class PlayerLyricsSection extends ConsumerWidget {
               padding: EdgeInsets.only(
                 bottom:
                     options != null &&
-                        constraints.maxHeight < _dockOptionsBelow &&
+                        constraints.maxHeight - above < _dockOptionsBelow &&
                         materialWideLayout(context)
                     ? kMinInteractiveDimension + 16
                     : 0,
@@ -326,12 +342,22 @@ class PlayerLyricsSection extends ConsumerWidget {
       // Leaves room for the options button over the end of the text.
       slivers: [
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(24, 16, 24, options == null ? 32 : 80),
+          padding: EdgeInsets.fromLTRB(
+            24,
+            16 + above,
+            24,
+            options == null ? 32 : 80,
+          ),
           sliver: SliverMainAxisGroup(
             slivers: [
               LyricsTextScale(child: _plainLyrics(context, visibility, lyrics)),
               if (_lyricsCredits() case final credits?)
-                SliverToBoxAdapter(child: credits),
+                SliverToBoxAdapter(
+                  child: LyricEdgeFade(
+                    topFade: plainLyricsTopFade,
+                    child: credits,
+                  ),
+                ),
             ],
           ),
         ),
@@ -370,14 +396,17 @@ class PlayerLyricsSection extends ConsumerWidget {
           shown(line.translation, visibility.$2) != null,
     );
     final ambientDirection = Directionality.of(context);
-    Widget shareable(Widget child) => GestureDetector(
-      onLongPress: onShareLyrics == null
-          ? null
-          : () {
-              HapticFeedback.mediumImpact();
-              onShareLyrics!(null);
-            },
-      child: child,
+    Widget shareable(Widget child) => LyricEdgeFade(
+      topFade: plainLyricsTopFade,
+      child: GestureDetector(
+        onLongPress: onShareLyrics == null
+            ? null
+            : () {
+                HapticFeedback.mediumImpact();
+                onShareLyrics!(null);
+              },
+        child: child,
+      ),
     );
     final directions = _plainLyricDirections[lyrics] ??= (
       text: lyricLineDirections(lyrics.plainText.split('\n')),
@@ -458,5 +487,101 @@ class PlayerLyricsSection extends ConsumerWidget {
     final (:writers, :provider) = metadata.credits;
     if (writers == null && provider == null) return null;
     return LyricsCredits(writers: writers, provider: provider);
+  }
+}
+
+/// Fades from one song's lyrics to the next one's, and between lyrics, their
+/// loading and the note that there are none. The second field is null
+/// while loading and otherwise says whether the lyrics are empty.
+class _LyricsStateFade extends StatelessWidget {
+  const _LyricsStateFade({required this.state, required this.child});
+
+  final (String?, bool?) state;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = AppMotion.effectsFast(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 150), Curves.easeOut),
+    );
+    return AnimatedSwitcher(
+      duration: motion.duration,
+      switchInCurve: motion.curve,
+      switchOutCurve: motion.leaving,
+      layoutBuilder: (current, previous) => Stack(
+        // The scroll views and the centred notes keep the section's room.
+        fit: StackFit.passthrough,
+        children: [
+          for (final child in [...previous, ?current])
+            TransitionTapGuard(
+              key: child.key,
+              ignoring: child != current,
+              child: ExcludeFocus(
+                excluding: child != current,
+                // The switcher owns the fade. A previous song no longer
+                // needs its own ticks or a waiting indicator.
+                child: TickerMode(enabled: child == current, child: child),
+              ),
+            ),
+        ],
+      ),
+      child: KeyedSubtree(key: ValueKey(state), child: child),
+    );
+  }
+}
+
+/// The spinner of lyrics that take a while: a file's own come sooner than
+/// it could be made out.
+class _LateLoading extends StatefulWidget {
+  const _LateLoading();
+
+  @override
+  State<_LateLoading> createState() => _LateLoadingState();
+}
+
+class _LateLoadingState extends State<_LateLoading> {
+  static const _wait = Duration(milliseconds: 250);
+  static const _fade = Duration(milliseconds: 150);
+  late final Timer _timer;
+  late final Duration _due;
+  double? _start;
+
+  @override
+  void initState() {
+    super.initState();
+    _due = WidgetsBinding.instance.currentFrameTimeStamp + _wait;
+    _timer = Timer(_wait, () {
+      // Another song may be loading on the same metadata controller.
+      // Only the active child can start its own indicator.
+      if (TickerMode.getValuesNotifier(context).value.enabled) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_start == null &&
+        (!TickerMode.valuesOf(context).enabled || _timer.isActive)) {
+      return const Opacity(
+        opacity: 0,
+        child: TickerMode(enabled: false, child: AppLoadingIndicator()),
+      );
+    }
+    // Count any delay to the first frame towards the same 150 ms fade.
+    final elapsed = WidgetsBinding.instance.currentFrameTimeStamp - _due;
+    final start = _start ??= (elapsed.inMicroseconds / _fade.inMicroseconds)
+        .clamp(0.0, 1.0);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: start, end: 1),
+      duration: _fade * (1 - start),
+      builder: (context, shown, child) => Opacity(opacity: shown, child: child),
+      child: const AppLoadingIndicator(),
+    );
   }
 }

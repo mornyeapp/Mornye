@@ -69,10 +69,12 @@ internal object AudioRouteInfo {
             "channelCounts" to device.channelCounts.toList().distinct().sorted(),
         )
         if (Build.VERSION.SDK_INT >= 34) {
-            val supported = runCatching { manager.getSupportedMixerAttributes(device) }.getOrDefault(emptyList())
-            values["bitPerfectCapable"] = supported.any {
-                it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT
-            }
+            val bitPerfect = runCatching { manager.getSupportedMixerAttributes(device) }.getOrDefault(emptyList())
+                .filter { it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT }
+                .map { it.format }
+            values["bitPerfectCapable"] = bitPerfect.isNotEmpty()
+            values["bitPerfectRates"] = bitPerfect.map { it.sampleRate }.distinct().sorted()
+            values["bitPerfectDepths"] = bitPerfect.mapNotNull { bits(it.encoding) }.distinct().sorted()
             runCatching { manager.getPreferredMixerAttributes(media, device) }.getOrNull()?.let {
                 values["mixer"] = mapOf(
                     "sampleRate" to it.format.sampleRate,

@@ -15,6 +15,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/collection_hero/album_row.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -217,7 +218,10 @@ void main() {
           child: const ArtistScreenSkeleton(showCoverHeader: false),
         );
         final context = tester.element(find.byType(ArtistScreenSkeleton));
-        final side = artistAlbumTileSize(context);
+        // Material opens with the row whose album in turn is the largest.
+        final side = mornye
+            ? artistAlbumTileSize(context)
+            : AlbumRow.sideFor(width - 2 * PageColumn.marginOf(context));
         final covers = find.byWidgetPredicate(
           (widget) =>
               widget is SkeletonBox &&
@@ -304,7 +308,7 @@ void main() {
       pending.complete();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('No tracks found'), findsOneWidget);
+      expect(find.text('No songs found'), findsOneWidget);
       expect(find.text('Retry'), findsOneWidget);
       // A Mornye computer says it in a gray line, not a red card.
       expect(find.byType(ErrorCard), mornye ? findsNothing : findsOneWidget);

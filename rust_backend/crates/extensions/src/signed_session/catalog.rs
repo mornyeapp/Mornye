@@ -150,12 +150,36 @@ struct State {
 struct Approved {
     packages: Vec<Package>,
     pow: Option<Policy>,
+    migration: bool,
     ttl: Duration,
 }
 
-fn cache_lifetime(headers: &std::collections::BTreeMap<String, Vec<String>>) -> Duration {
+// Returned only to the caller whose package was checked. A no-store response
+// can authorize this operation without entering the shared cache.
+pub(super) struct Authorization {
+    pub(super) pow: Option<Policy>,
+    pub(super) migration: bool,
+    uncached: bool,
+}
+
+impl Approved {
+    fn authorize(&self, package: &Package) -> Result<Authorization, String> {
+        if !self.packages.contains(package) {
+            return Err(DENIED.into());
+        }
+        Ok(Authorization {
+            pow: self.pow,
+            migration: self.migration,
+            uncached: self.ttl.is_zero(),
+        })
+    }
+}
+
+// None means fresh but not reusable. An exhausted max-age is stale.
+fn cache_lifetime(headers: &std::collections::BTreeMap<String, Vec<String>>) -> Option<Duration> {
     let mut ttl = TTL;
     let mut age = Duration::ZERO;
+    let mut single_use = false;
     for (name, values) in headers {
         if name.eq_ignore_ascii_case("age") {
             for value in values {
@@ -167,7 +191,7 @@ fn cache_lifetime(headers: &std::collections::BTreeMap<String, Vec<String>>) -> 
             for field in values.iter().flat_map(|value| value.split(',')) {
                 let (key, value) = field.split_once('=').unwrap_or((field, ""));
                 match key.trim().to_ascii_lowercase().as_str() {
-                    "no-store" | "no-cache" => return Duration::ZERO,
+                    "no-store" | "no-cache" => single_use = true,
                     "max-age" => {
                         ttl = ttl.min(Duration::from_secs(
                             value.trim().trim_matches('"').parse().unwrap_or(0),
@@ -178,7 +202,13 @@ fn cache_lifetime(headers: &std::collections::BTreeMap<String, Vec<String>>) -> 
             }
         }
     }
-    ttl.saturating_sub(age)
+    if ttl <= age || (single_use && !age.is_zero()) {
+        Some(Duration::ZERO)
+    } else if single_use {
+        None
+    } else {
+        Some(ttl - age)
+    }
 }
 
 pub(super) struct Catalog {
@@ -195,6 +225,7 @@ impl Catalog {
             Approved {
                 packages,
                 pow: None,
+                migration: false,
                 ttl: TTL,
             },
         ));
@@ -276,10 +307,35 @@ impl Catalog {
                 selected = Some(entry.packages);
             }
         }
+        let discovery = Policy::discovery(&stream.response.headers);
+        let lifetime = cache_lifetime(&stream.response.headers);
         Ok(Approved {
             packages: selected.unwrap_or_default(),
-            pow: Policy::from_headers(&stream.response.headers),
-            ttl: cache_lifetime(&stream.response.headers),
+            pow: discovery.as_deref().and_then(Policy::decode),
+            migration: lifetime != Some(Duration::ZERO)
+                && discovery
+                    .as_deref()
+                    .is_some_and(super::migration::advertised),
+            ttl: lifetime.unwrap_or_default(),
+        })
+    }
+
+    pub(super) fn permits_migration(
+        &self,
+        package: &Package,
+        authorization: &Authorization,
+    ) -> bool {
+        if !authorization.migration {
+            return false;
+        }
+        self.state.lock().is_ok_and(|state| {
+            if let Some((loaded, approved)) = &state.current {
+                approved.migration
+                    && loaded.elapsed() < approved.ttl
+                    && approved.packages.contains(package)
+            } else {
+                authorization.uncached && state.failed.is_none()
+            }
         })
     }
 
@@ -290,7 +346,7 @@ impl Catalog {
         network: &NetworkSession,
         package: &Package,
         check: Check<'_>,
-    ) -> Result<Option<Policy>, String> {
+    ) -> Result<Authorization, String> {
         // Share approvals only. Each caller must have its own network grant,
         // including on a cache hit or after an extension has been unloaded.
         if !package.valid() || network.validate_url(&self.url).is_err() {
@@ -302,11 +358,7 @@ impl Catalog {
             if let Some((loaded, inventory)) = &state.current
                 && loaded.elapsed() < inventory.ttl
             {
-                return if inventory.packages.contains(package) {
-                    Ok(inventory.pow)
-                } else {
-                    Err(DENIED.into())
-                };
+                return inventory.authorize(package);
             }
             if state.failed.is_some_and(|at| at.elapsed() < BACKOFF) {
                 return Err(UNAVAILABLE.into());
@@ -327,15 +379,12 @@ impl Catalog {
             state.loading = None;
             let decision = match result {
                 Ok(inventory) => {
-                    let approved = inventory
-                        .packages
-                        .contains(package)
-                        .then_some(inventory.pow);
+                    let approved = inventory.authorize(package);
                     if !inventory.ttl.is_zero() {
                         state.current = Some((Instant::now(), inventory));
                     }
                     state.failed = None;
-                    approved.ok_or_else(|| DENIED.to_owned())
+                    approved
                 }
                 Err(error) => {
                     if active.is_ok() {

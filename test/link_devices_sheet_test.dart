@@ -2194,6 +2194,8 @@ void main() {
               ?.fontSize,
           style == 'mornye' ? 13 : 14,
         );
+        // The label opens its space before it can be tapped.
+        await pumpFrames(tester);
         await tester.tap(find.text('Playing on Studio PC'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));

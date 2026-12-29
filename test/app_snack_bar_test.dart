@@ -154,7 +154,7 @@ void main() {
       },
     );
 
-    testWidgets('View Queue times out and has a close button ($mornye)', (
+    testWidgets('View Queue times out and closes by hand ($mornye)', (
       tester,
     ) async {
       late BuildContext messageContext;
@@ -177,7 +177,7 @@ void main() {
       showAddedToQueueSnackBar(messageContext, 'Track');
       await tester.pumpAndSettle();
       expect(find.text('View Queue'), findsOneWidget);
-      expect(findByTooltip('Close'), findsOneWidget);
+      expect(findByTooltip('Close'), mornye ? findsOneWidget : findsNothing);
       expect(
         find.byType(MornyeGlassPanel),
         mornye ? findsOneWidget : findsNothing,
@@ -188,7 +188,10 @@ void main() {
 
       showAddedToQueueSnackBar(messageContext, 'Another track');
       await tester.pumpAndSettle();
-      await tester.tap(findByTooltip('Close'));
+      // A Material board on a phone closes with a tap on its words.
+      await tester.tap(
+        mornye ? findByTooltip('Close') : find.textContaining('Another track'),
+      );
       await tester.pumpAndSettle();
       expect(find.byType(SnackBar), findsNothing);
       expect(tester.takeException(), isNull);
@@ -251,14 +254,19 @@ void main() {
     });
   }
 
-  for (final reducedMotion in [false, true]) {
-    testWidgets(
-      'a new message ${reducedMotion ? 'cuts' : 'lets the current '
-                'one exit'} (reduced motion: $reducedMotion)',
-      (tester) async {
-        late BuildContext messageContext;
-        await tester.pumpWidget(
-          MaterialApp(
+  for (final (label, mornye, reducedMotion) in [
+    ('waits for the current one', true, false),
+    ('rolls into the current one', false, false),
+    ('cuts the current one with reduced motion', false, true),
+  ]) {
+    testWidgets('a new message $label', (tester) async {
+      late BuildContext messageContext;
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.dark(),
             builder: (context, child) => MediaQuery(
               data: MediaQuery.of(
                 context,
@@ -272,47 +280,60 @@ void main() {
               },
             ),
           ),
+        ),
+      );
+      ScaffoldFeatureController<SnackBar, SnackBarClosedReason> show(
+        String text,
+      ) => ScaffoldMessenger.of(
+        messageContext,
+      ).showSnackBar(SnackBar(content: Text(text)));
+
+      final first = show('First');
+      await tester.pumpAndSettle();
+      show('Second');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      if (reducedMotion) {
+        expect(find.text('First'), findsNothing);
+        expect(find.text('Second'), findsOneWidget);
+      } else if (!mornye) {
+        // Both words are on the one board that stays where it is.
+        expect(find.byType(SnackBar), findsOneWidget);
+        expect(find.text('First'), findsOneWidget);
+        expect(find.text('Second'), findsOneWidget);
+        final faded = find.ancestor(
+          of: find.byType(SnackBar),
+          matching: find.byType(Opacity),
         );
-        ScaffoldFeatureController<SnackBar, SnackBarClosedReason> show(
-          String text,
-        ) => ScaffoldMessenger.of(
-          messageContext,
-        ).showSnackBar(SnackBar(content: Text(text)));
+        expect(tester.widget<Opacity>(faded.first).opacity, 1);
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.text('First'), findsNothing);
+        expect(find.text('Second'), findsOneWidget);
+      } else {
+        // The first message is leaving; the second waits for it.
+        expect(find.text('First'), findsOneWidget);
+        expect(find.text('Second'), findsNothing);
+        await tester.pump(const Duration(milliseconds: 110));
+        expect(find.text('First'), findsNothing);
+        expect(find.text('Second'), findsOneWidget);
+      }
+      expect(await first.closed, SnackBarClosedReason.remove);
+      await tester.pumpAndSettle();
 
-        final first = show('First');
-        await tester.pumpAndSettle();
-        show('Second');
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 50));
-        if (reducedMotion) {
-          expect(find.text('First'), findsNothing);
-          expect(find.text('Second'), findsOneWidget);
-        } else {
-          // The first message is leaving; the second waits for it.
-          expect(find.text('First'), findsOneWidget);
-          expect(find.text('Second'), findsNothing);
-          await tester.pump(const Duration(milliseconds: 110));
-          expect(find.text('First'), findsNothing);
-          expect(find.text('Second'), findsOneWidget);
-        }
-        expect(await first.closed, SnackBarClosedReason.remove);
-        await tester.pumpAndSettle();
-
-        // A third message during the exit drops the waiting one.
-        show('Third');
-        await tester.pump(const Duration(milliseconds: 50));
-        final fourth = show('Fourth');
-        final fifth = show('Fifth');
-        await tester.pumpAndSettle();
-        expect(find.text('Fifth'), findsOneWidget);
-        expect(find.text('Fourth'), findsNothing);
-        expect(await fourth.closed, SnackBarClosedReason.remove);
-        await tester.pump(const Duration(seconds: 3));
-        await tester.pumpAndSettle();
-        expect(await fifth.closed, SnackBarClosedReason.timeout);
-        expect(tester.takeException(), isNull);
-      },
-    );
+      // A third message during the exit drops the waiting one.
+      show('Third');
+      await tester.pump(const Duration(milliseconds: 50));
+      final fourth = show('Fourth');
+      final fifth = show('Fifth');
+      await tester.pumpAndSettle();
+      expect(find.text('Fifth'), findsOneWidget);
+      expect(find.text('Fourth'), findsNothing);
+      expect(await fourth.closed, SnackBarClosedReason.remove);
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(await fifth.closed, SnackBarClosedReason.timeout);
+      expect(tester.takeException(), isNull);
+    });
   }
 
   for (final mornye in [false, true]) {
@@ -384,13 +405,16 @@ void main() {
   ) async {
     late BuildContext messageContext;
     await tester.pumpWidget(
-      MaterialApp(
-        builder: (context, child) => AppScaffoldMessenger(child: child!),
-        home: Builder(
-          builder: (context) {
-            messageContext = context;
-            return const Scaffold(body: SizedBox.expand());
-          },
+      ProviderScope(
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          builder: (context, child) => AppScaffoldMessenger(child: child!),
+          home: Builder(
+            builder: (context) {
+              messageContext = context;
+              return const Scaffold(body: SizedBox.expand());
+            },
+          ),
         ),
       ),
     );
@@ -424,13 +448,16 @@ void main() {
   ) async {
     late BuildContext messageContext;
     await tester.pumpWidget(
-      MaterialApp(
-        builder: (_, child) => AppScaffoldMessenger(child: child!),
-        home: Builder(
-          builder: (context) {
-            messageContext = context;
-            return const Scaffold(body: SizedBox.expand());
-          },
+      ProviderScope(
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          builder: (_, child) => AppScaffoldMessenger(child: child!),
+          home: Builder(
+            builder: (context) {
+              messageContext = context;
+              return const Scaffold(body: SizedBox.expand());
+            },
+          ),
         ),
       ),
     );
@@ -466,6 +493,115 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Next'), findsNothing);
     expect(await next.closed, SnackBarClosedReason.hide);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a Material board holds its button beside or under the words', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 780);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    late BuildContext page;
+    var accessible = false;
+    late StateSetter update;
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          builder: (context, child) => StatefulBuilder(
+            builder: (context, setState) {
+              update = setState;
+              return MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(accessibleNavigation: accessible),
+                child: AppScaffoldMessenger(child: child!),
+              );
+            },
+          ),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) {
+                page = context;
+                return const SizedBox.expand();
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    var undone = 0;
+    Future<void> show(String label) async {
+      showAppSnackBar(
+        page,
+        content: const Text('Song removed'),
+        action: SnackBarAction(label: label, onPressed: () => undone++),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await show('Undo');
+    final words = tester.getRect(find.text('Song removed'));
+    expect(tester.getRect(find.text('Undo')).left, greaterThan(words.right));
+    expect(tester.getSize(find.byType(AppMessageRow)).height, 56);
+    expect(findByTooltip('Close'), findsNothing);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(undone, 1);
+    expect(find.byType(SnackBar), findsNothing);
+
+    await show('Undo every change of this update');
+    expect(
+      tester.getRect(find.textContaining('Undo every')).top,
+      greaterThan(tester.getRect(find.text('Song removed')).bottom),
+    );
+    ScaffoldMessenger.of(page).removeCurrentSnackBar();
+    await tester.pump();
+
+    // A screen reader cannot pull the board away, so it gets a button.
+    update(() => accessible = true);
+    await tester.pump();
+    await show('Undo');
+    await tester.tap(findByTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SnackBar), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a Material message stays in place over a page change', (
+    tester,
+  ) async {
+    late BuildContext page;
+    Widget screen(String name) => Scaffold(
+      body: Builder(
+        builder: (context) {
+          page = context;
+          return Text(name);
+        },
+      ),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          builder: (_, child) => AppScaffoldMessenger(child: child!),
+          home: screen('One'),
+        ),
+      ),
+    );
+    showAppSnackBar(page, content: const Text('Saved'));
+    await tester.pumpAndSettle();
+    final place = tester.getRect(find.text('Saved'));
+    Navigator.of(
+      page,
+    ).push(MaterialPageRoute<void>(builder: (_) => screen('Two')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(find.text('Saved'), findsOneWidget);
+    expect(tester.getRect(find.text('Saved')), place);
+    await tester.pumpAndSettle();
+    expect(find.text('Two'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

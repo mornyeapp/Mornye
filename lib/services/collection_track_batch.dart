@@ -4,6 +4,9 @@ import 'dart:isolate';
 
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:mornye/utils/album_artwork_match.dart';
+import 'package:mornye/utils/artist_utils.dart';
+import 'package:mornye/utils/isrc_utils.dart';
 import 'package:mornye/models/library_collections.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/services/platform_bridge.dart';
@@ -48,7 +51,7 @@ class PlaylistOccurrenceMatch {
 
   bool get needsProviderIds => _inspect.isNotEmpty;
   bool needsProviderId(String key) =>
-      _inspect.contains(playlistOccurrenceIdentity(key));
+      _inspect.contains(playlistEntrySongKey(key));
 
   void matchLocal(Track track) =>
       _match(trackCollectionKey(track), _providerId(track));
@@ -76,6 +79,50 @@ class PlaylistOccurrenceMatch {
     }
     return _matched;
   }
+
+  /// Whether a local copy of [key] is still unmatched after [finish].
+  bool isSpare(String key) => (_remaining[playlistEntrySongKey(key)] ?? 0) > 0;
+
+  /// Match a spare copy from another provider by its tags, for songs without
+  /// an ISRC on both sides. Call after [finish], whose result this extends.
+  Future<void> matchTags(List<Track> tracks, Stream<Track> spares) async {
+    final byTitle = <String, List<int>>{};
+    for (var i = 0; i < tracks.length; i++) {
+      if (_matched.contains(i)) continue;
+      final title = artworkMatchText(tracks[i].name);
+      if (title.isNotEmpty) (byTitle[title] ??= []).add(i);
+    }
+    await for (final local in spares) {
+      final identity = trackCollectionKey(local);
+      final count = _remaining[identity] ?? 0;
+      if (count == 0) continue;
+      final position = byTitle[artworkMatchText(local.name)]
+          ?.where((i) => !_matched.contains(i) && _sameTags(local, tracks[i]))
+          .firstOrNull;
+      if (position == null) continue;
+      _matched.add(position);
+      _remaining[identity] = count - 1;
+    }
+  }
+
+  /// Titles already match. A wrong match would hide a song for good, so an
+  /// unknown length is no match.
+  static bool _sameTags(Track a, Track b) {
+    if (a.source == b.source ||
+        normalizeIsrc(a.isrc).isNotEmpty && normalizeIsrc(b.isrc).isNotEmpty) {
+      return false;
+    }
+    final artist = _firstArtist(a);
+    return artist.isNotEmpty &&
+        artist == _firstArtist(b) &&
+        a.duration > 0 &&
+        b.duration > 0 &&
+        (a.duration - b.duration).abs() <= 3;
+  }
+
+  static String _firstArtist(Track track) => artworkMatchText(
+    splitArtistNames(track.artistName).firstOrNull ?? track.artistName,
+  );
 }
 
 /// A null result means membership alone already covers the entire source.
@@ -87,7 +134,7 @@ Future<PlaylistOccurrenceMatch?> matchPlaylistOccurrences(
     final result = PlaylistOccurrenceMatch();
     final local = result._remaining;
     for (final key in keys) {
-      final base = playlistOccurrenceIdentity(key);
+      final base = playlistEntrySongKey(key);
       local[base] = (local[base] ?? 0) + 1;
     }
     final demand = <String, int>{};
@@ -121,7 +168,7 @@ Future<PlaylistOccurrenceMatch?> matchPlaylistOccurrences(
       }
     }
     for (final key in keys) {
-      final base = playlistOccurrenceIdentity(key);
+      final base = playlistEntrySongKey(key);
       if (!base.startsWith('isrc:')) result._match(base, base);
     }
     return result;

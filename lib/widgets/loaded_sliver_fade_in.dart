@@ -3,8 +3,16 @@ import 'dart:async';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
+
+/// Retain two full layouts only while the dissolve can be seen.
+bool loadedFadeEnabled(BuildContext context) =>
+    TickerMode.valuesOf(context).enabled &&
+    !MediaQuery.disableAnimationsOf(context) &&
+    (!materialRefreshedLayout(context) ||
+        MaterialMotionScope.of(context).atLeast(MaterialMotionTier.mid));
 
 /// Use the first visible frame when content arrives, keeping the original
 /// 16 ms lead on slower displays.
@@ -35,7 +43,7 @@ List<Widget> fadeLoadedState(
       ]
     : slivers;
 
-/// How long a Material page waits before it shows a loading mark, so a
+/// How long a page waits before it shows a loading mark, so a
 /// load faster than this never shows one.
 const loadingMarkDelay = Duration(milliseconds: 150);
 
@@ -49,6 +57,9 @@ const loadingMarkDelay = Duration(milliseconds: 150);
 /// never fade, and nothing staggers. Reduced motion and a false [enabled]
 /// cut. Hit testing does not wait for the fade. In the Material style the
 /// skeleton stays painted under the content until the fade ends.
+///
+/// With a [stage], every change of it dissolves the old sliver into the new
+/// one in the Material style, on the way back to a skeleton too.
 class LoadedSliverFadeIn extends StatefulWidget {
   const LoadedSliverFadeIn({
     super.key,
@@ -56,15 +67,25 @@ class LoadedSliverFadeIn extends StatefulWidget {
     required this.sliver,
     this.enabled = true,
     this.loadingDelay = Duration.zero,
+    this.form,
+    this.stage,
   });
 
   final bool loading;
   final Widget sliver;
   final bool enabled;
 
-  /// Material only: how long the skeleton stays unpainted before it fades
-  /// in. Content that comes sooner fades in over nothing.
+  /// How the loaded content is laid out, such as rows or a grid. Another
+  /// form fades in as content that just loaded does.
+  final Object? form;
+
+  /// How long the skeleton stays unpainted before it fades in. Content that
+  /// comes sooner fades in over nothing.
   final Duration loadingDelay;
+
+  /// Names what [sliver] shows. Only for the last content of a page: a
+  /// longer sliver leaving is painted past the end of the new one.
+  final Object? stage;
 
   static const _fallback = AppMotionSpec(
     Duration(milliseconds: 150),
@@ -91,6 +112,9 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
   static const _skeletonKey = ValueKey('skeleton');
   static const _contentKey = ValueKey('content');
 
+  /// Counts the stages shown, as a key for each one's sliver.
+  int _stages = 0;
+
   /// Counts down to showing a held back skeleton; null once it shows.
   Timer? _reveal;
   bool _checked = false;
@@ -104,26 +128,22 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final animate = loadedFadeEnabled(context);
     if (!_checked) {
       _checked = true;
       if (widget.loading) _holdSkeleton();
-    } else if (_controller.isAnimating &&
-        MediaQuery.disableAnimationsOf(context)) {
+    } else if (!animate && _controller.isAnimating) {
       _controller.value = 1;
     }
   }
 
   void _holdSkeleton() {
-    if (widget.loadingDelay == Duration.zero ||
-        !widget.enabled ||
-        !materialRefreshedLayout(context)) {
-      return;
-    }
+    if (widget.loadingDelay == Duration.zero || !widget.enabled) return;
     _controller.value = 0;
     _reveal = Timer(widget.loadingDelay, () {
       _reveal = null;
       if (!mounted) return;
-      if (MediaQuery.disableAnimationsOf(context)) {
+      if (!loadedFadeEnabled(context)) {
         _controller.value = 1;
         setState(() {});
         return;
@@ -141,16 +161,29 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
   void didUpdateWidget(LoadedSliverFadeIn oldWidget) {
     super.didUpdateWidget(oldWidget);
     final disabled = oldWidget.enabled && !widget.enabled;
-    if (oldWidget.loading == widget.loading && !disabled) return;
+    final reformed = !widget.loading && oldWidget.form != widget.form;
+    final staged = oldWidget.stage != widget.stage;
+    if (oldWidget.loading == widget.loading &&
+        !disabled &&
+        !reformed &&
+        !staged) {
+      return;
+    }
     _skeleton = null;
     // The result may arrive while the mark itself is still fading in.
     // Let it leave from its visible opacity, including zero.
     final visible = _opacity.value;
     _reveal?.cancel();
     _reveal = null;
-    if (widget.loading ||
+    if (staged) _stages++;
+    final dissolves =
+        staged &&
+        oldWidget.stage != null &&
+        widget.stage != null &&
+        materialRefreshedLayout(context);
+    if ((widget.loading && !dissolves) ||
         !widget.enabled ||
-        MediaQuery.disableAnimationsOf(context)) {
+        !loadedFadeEnabled(context)) {
       _controller.value = 1;
       if (widget.loading) _holdSkeleton();
       return;
@@ -158,10 +191,12 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
     final motion = AppMotion.effects(context, LoadedSliverFadeIn._fallback);
     _controller.duration = motion.duration;
     _opacity = _controller.drive(CurveTween(curve: motion.curve));
-    if (materialRefreshedLayout(context) && visible > 0) {
+    if ((oldWidget.loading || staged) &&
+        materialRefreshedLayout(context) &&
+        visible > 0) {
       // The rows fade in over their skeleton, which leaves as 1 - c * c, so
       // the run fills both draw dim by at most 15% instead of blinking out.
-      _skeleton = _loadingSliver(oldWidget);
+      _skeleton = _loadingSliver(oldWidget, leaving: true);
       _skeletonOpacity = _opacity.drive(_Leaving(visible));
     }
     // Without an underlay, starting at zero would draw an empty frame.
@@ -179,12 +214,10 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
     super.dispose();
   }
 
-  // A transparent progress indicator still asks for a frame on every tick.
-  // Keep its layout and state while the short anti-flash delay is running.
-  Widget _loadingSliver(LoadedSliverFadeIn page) =>
-      page.loadingDelay == Duration.zero
-      ? page.sliver
-      : TickerMode(enabled: _reveal == null, child: page.sliver);
+  // Keep the indicator's layout and state, but stop its clock while it
+  // is transparent or covered by the incoming content.
+  Widget _loadingSliver(LoadedSliverFadeIn page, {bool leaving = false}) =>
+      TickerMode(enabled: !leaving && _reveal == null, child: page.sliver);
 
   @override
   Widget build(BuildContext context) {
@@ -194,18 +227,24 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
     // Keyed, so the skeleton keeps its shimmer when it moves under the
     // content and the content keeps its state when the skeleton leaves.
     final skeleton = _skeleton;
+    final staged = widget.stage != null;
     return _SliverUnderlay(
+      clips: !staged,
       children: [
         if (skeleton != null)
           SliverFadeTransition(
-            key: _skeletonKey,
+            key: staged ? ValueKey(_stages - 1) : _skeletonKey,
             opacity: _skeletonOpacity,
             sliver: skeleton,
           ),
         SliverFadeTransition(
-          key: widget.loading ? _skeletonKey : _contentKey,
+          key: staged
+              ? ValueKey(_stages)
+              : (widget.loading ? _skeletonKey : _contentKey),
           opacity: _opacity,
-          sliver: widget.loading ? _loadingSliver(widget) : widget.sliver,
+          sliver: staged || widget.loading
+              ? _loadingSliver(widget)
+              : widget.sliver,
         ),
       ],
     );
@@ -223,13 +262,21 @@ class _Leaving extends Animatable<double> {
 
 /// Lays out its last sliver child and takes its size, scrolling and hits
 /// from it alone. A first child, when there are two, is painted beneath it
-/// with the same constraints, clipped to what the last one paints.
+/// with the same constraints; [clips] cuts it to what the last one paints.
 class _SliverUnderlay extends MultiChildRenderObjectWidget {
-  const _SliverUnderlay({required super.children});
+  const _SliverUnderlay({required this.clips, required super.children});
+
+  final bool clips;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderSliverUnderlay();
+      _RenderSliverUnderlay(clips);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderSliverUnderlay renderObject,
+  ) => renderObject.clips = clips;
 }
 
 class _RenderSliverUnderlay extends RenderSliver
@@ -238,6 +285,15 @@ class _RenderSliverUnderlay extends RenderSliver
           RenderSliver,
           SliverPhysicalContainerParentData
         > {
+  _RenderSliverUnderlay(this._clips);
+
+  bool _clips;
+  set clips(bool value) {
+    if (value == _clips) return;
+    _clips = value;
+    markNeedsPaint();
+  }
+
   final _clip = LayerHandle<ClipRectLayer>();
 
   RenderSliver? get _under => childCount > 1 ? firstChild : null;
@@ -280,7 +336,10 @@ class _RenderSliverUnderlay extends RenderSliver
       _clip.layer = null;
       return;
     }
-    if (_paintsUnder) {
+    if (_paintsUnder && !_clips) {
+      _clip.layer = null;
+      context.paintChild(_under!, offset);
+    } else if (_paintsUnder) {
       final extent = over.geometry!.paintExtent;
       _clip.layer = context.pushClipRect(
         needsCompositing,

@@ -78,6 +78,7 @@ Future<void> _open(
   Future<void> Function(BuildContext context) show, {
   bool mornye = false,
   bool reducedMotion = false,
+  bool settle = true,
   Widget? body,
 }) async {
   tester.view.physicalSize = const Size(1080, 2340);
@@ -114,7 +115,7 @@ Future<void> _open(
     ),
   );
   if (body == null) await tester.tap(find.text('open'));
-  await tester.pumpAndSettle();
+  if (settle) await tester.pumpAndSettle();
 }
 
 Future<void> _shortSheet(BuildContext context) => showAppBottomSheet<void>(
@@ -194,7 +195,53 @@ void _follows(WidgetTester tester, _Painted painted) {
   expect(shown, moreOrLessEquals(expected, epsilon: .5));
 }
 
+class _Counting extends CustomPainter {
+  const _Counting(this.painted);
+
+  final VoidCallback painted;
+
+  @override
+  void paint(Canvas canvas, Size size) => painted();
+
+  @override
+  bool shouldRepaint(_Counting oldDelegate) => false;
+}
+
 void main() {
+  testWidgets('a sheet moves without painting its contents again', (
+    tester,
+  ) async {
+    var paints = 0;
+    await _open(
+      tester,
+      (context) => showAppModalBottomSheet<void>(
+        context: context,
+        builder: (_) => AppBottomSheet(
+          title: 'Sheet',
+          child: CustomPaint(
+            size: const Size(200, 200),
+            painter: _Counting(() => paints++),
+          ),
+        ),
+      ),
+      settle: false,
+    );
+    await tester.pump();
+    final opened = paints;
+    final top = tester.getTopLeft(find.byType(AppBottomSheet)).dy;
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.byType(AppBottomSheet)).dy, lessThan(top));
+    expect(paints, opened);
+    final gesture = await tester.startGesture(tester.getCenter(_line));
+    await _drag(tester, gesture, 40);
+    expect(_sheetDrag(tester).pull, greaterThan(0));
+    expect(paints, opened);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(paints, opened);
+    expect(paints, greaterThan(0));
+  });
+
   testWidgets('at rest the line is the plain 40 by 4 pill', (tester) async {
     await _open(tester, _shortSheet);
     final painted = await _paint(tester);

@@ -200,6 +200,9 @@ class PinyinData {
   final Map<String, String> _phrases;
   final Map<int, int> _simplified;
 
+  /// Unihan pairs shared with the offline lyrics search index generator.
+  Iterable<MapEntry<int, int>> get simplifiedVariants => _simplified.entries;
+
   /// The length of the longest phrase starting with each character.
   final Map<int, int> _longestPhrase;
 

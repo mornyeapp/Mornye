@@ -67,6 +67,23 @@ Track _song(String id, {String? isrc, String source = 'catalog'}) => Track(
   isrc: isrc,
 );
 
+Track _tagged(
+  String id, {
+  String source = 'catalog',
+  String title = 'Same Song!',
+  String artist = 'Band, Guest',
+  int duration = 180,
+  String? isrc,
+}) => Track(
+  id: id,
+  name: title,
+  source: source,
+  artistName: artist,
+  albumName: 'Record',
+  duration: duration,
+  isrc: isrc,
+);
+
 ExternalPlaylist _remote(List<Track> tracks, {String id = 'mix'}) =>
     ExternalPlaylist(
       providerId: 'catalog',
@@ -90,6 +107,7 @@ void main() {
   late DateTime clock;
   late List<String> remote;
   late int fetches;
+  late bool complete;
   late String path;
   Completer<void>? started;
   Completer<void>? release;
@@ -142,6 +160,7 @@ void main() {
     clock = DateTime(2026);
     remote = ['a', 'b', 'c'];
     fetches = 0;
+    complete = true;
     started = null;
     release = null;
     failure = null;
@@ -168,7 +187,7 @@ void main() {
           'id': (call.arguments as Map)['resource_id'],
           'provider_id': 'catalog',
           'name': 'Road trip',
-          'tracks_complete': true,
+          'tracks_complete': complete,
         },
         'track_list': [
           for (final id in remote) {'id': id, 'name': 'Song $id'},
@@ -335,6 +354,89 @@ void main() {
     await collections.ensurePlaylistLoaded(local);
     expect(ids(), [...originals.map((track) => track.id), 'song-259', 'new']);
     expect(playlist().tracks[260].key, 'occurrence:2:catalog:song-259');
+  });
+
+  test('a copy from another service is matched by its tags', () async {
+    await collections.addTracksToPlaylist(local, [
+      _tagged('1', source: 'other', isrc: 'ISRC1', artist: 'Band'),
+      _tagged('2', source: 'other', title: 'Second', duration: 200),
+    ]);
+    await close();
+    await open();
+    final source = [
+      _tagged('a', title: 'same song', duration: 182),
+      _tagged('b', title: 'Second', isrc: 'ISRC2', duration: 200),
+    ];
+    expect(await collections.applyExternalPlaylist(local, _remote(source)), 0);
+    expect(playlist().tracksLoaded, isFalse);
+    await collections.ensurePlaylistLoaded(local);
+    Future<int> apply(List<Track> tracks) async => collections
+        .applyExternalPlaylist(local, _remote(tracks), previous: await link());
+    expect(await apply(source), 0);
+    // Each local copy stands for one song, and near misses are other songs.
+    expect(await apply([...source, source.first]), 1);
+    expect(await apply([...source, source.first]), 0);
+    expect(
+      await apply([
+        _tagged('c', title: 'Second', duration: 240),
+        _tagged('d', title: 'Second', artist: 'Someone', duration: 200),
+        _tagged('e', title: 'Second (Live)', duration: 200),
+        _tagged('f', title: 'Second', duration: 0),
+        _tagged('g', isrc: 'ISRC9'),
+      ]),
+      5,
+    );
+  });
+
+  test(
+    'a partial result is applied and remembered until a whole one',
+    () async {
+      complete = false;
+      await collections.applyExternalPlaylist(local, _remote([]));
+      expect((await link()).complete, isTrue);
+      expect(await refresh(), 3);
+      expect((await link()).complete, isFalse);
+      complete = true;
+      expect(await refresh(), 0);
+      expect((await link()).complete, isTrue);
+    },
+  );
+
+  test('a failed check is retried early, only for the failed link', () async {
+    failure = PlatformException(code: 'offline');
+    await collections.applyExternalPlaylist(local, _remote([]));
+    await sync.checkAfterStartup();
+    expect(fetches, 1);
+    failure = null;
+    final second = await collections.createPlaylist('Second');
+    await collections.applyExternalPlaylist(second, _remote([], id: 'fine'));
+    await sync.checkOnResume();
+    expect(fetches, 1);
+    clock = clock.add(PlaylistSyncNotifier.retryCooldown);
+    await sync.checkOnResume();
+    expect(fetches, 2);
+    expect(ids(), remote);
+    clock = clock.add(PlaylistSyncNotifier.retryCooldown);
+    await sync.checkOnResume();
+    expect(fetches, 2);
+    // The retry does not postpone the next full check.
+    clock = clock.add(
+      PlaylistSyncNotifier.cooldown - PlaylistSyncNotifier.retryCooldown * 2,
+    );
+    await sync.checkOnResume();
+    expect(fetches, 4);
+  });
+
+  test('a rate limit skips the rest of that provider', () async {
+    await collections.applyExternalPlaylist(local, _remote([]));
+    final second = await collections.createPlaylist('Second');
+    await collections.applyExternalPlaylist(second, _remote([], id: 'other'));
+    failure = PlatformException(code: '429');
+    await sync.checkAfterStartup();
+    expect(fetches, 1);
+    clock = clock.add(PlaylistSyncNotifier.retryCooldown);
+    await sync.checkOnResume();
+    expect(fetches, 1);
   });
 
   test('a pending refresh uses the latest local edits', () async {
@@ -641,7 +743,7 @@ void main() {
       final page = await LinkCollectionSyncStore(
         () async => db,
       ).changesSince(0);
-      final wire = jsonEncode(page.toJson('changes', (c) => c.toJson()));
+      final wire = jsonEncode(page.toJson('changes'));
       expect(wire, contains('My mix'));
       expect(wire, isNot(contains('Road trip')));
       expect(wire, isNot(contains('externalPlaylistLink')));

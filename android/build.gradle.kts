@@ -31,6 +31,19 @@ subprojects {
 
                 defaultConfig {
                     multiDexEnabled = true
+                    if (project.name == "whisper_ggml_plus") {
+                        // Hide the linked static runtime and inference archives
+                        // while keeping the plugin's own FFI functions public.
+                        // Packed relocations are supported on our API 24 floor.
+                        externalNativeBuild {
+                            cmake {
+                                arguments(
+                                    "-DCMAKE_SHARED_LINKER_FLAGS_RELEASE=" +
+                                        "-Wl,--exclude-libs,ALL,--icf=safe,--pack-dyn-relocs=android",
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

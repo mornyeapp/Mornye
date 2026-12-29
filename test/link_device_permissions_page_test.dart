@@ -125,6 +125,10 @@ void main() {
         permission,
   };
 
+  /// What the server was told last. The page also asks for its addresses.
+  String lastChoice() =>
+      backend.calls.lastWhere((call) => call.startsWith('setPermissions'));
+
   Future<void> openDevice(WidgetTester tester, String deviceId) async {
     await tester.tap(find.byKey(ValueKey('link-device-$deviceId')));
     await settle(tester);
@@ -178,7 +182,7 @@ void main() {
       await settle(tester);
       // The other choices are kept; only the Library is turned off.
       expect(
-        backend.calls.last,
+        lastChoice(),
         'setPermissions:p1:[player, stream, transfers, collections, '
         'settings, files, relay]',
       );
@@ -211,7 +215,7 @@ void main() {
       await tester.tap(switchOf(LinkPermission.catalog));
       await settle(tester);
       expect(
-        backend.calls.last,
+        lastChoice(),
         'setPermissions:p1:${linkPermissionsToJson(LinkPermission.all)}',
       );
       expect(shown(tester), _rows);

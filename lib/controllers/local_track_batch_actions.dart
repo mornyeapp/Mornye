@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,6 +38,9 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/re_enrich_field_dialog.dart';
 import 'package:mornye/widgets/re_enrich_candidate_sheet.dart';
 import 'package:mornye/widgets/re_enrich_review_sheet.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
+import 'package:mornye/widgets/sheet_pages.dart' show SheetFlow;
 import 'package:mornye/widgets/link/link_library_actions.dart';
 import 'package:mornye/services/link/link_library_jobs.dart';
 
@@ -54,83 +59,96 @@ Future<void> queueLocalTracksAsFlac(
   if (selected.isEmpty) {
     return;
   }
+  final l10n = context.l10n;
+  final container = ProviderScope.containerOf(context, listen: false);
 
-  final confirmed = await showAppConfirmDialog(
-    context,
-    title: context.l10n.queueFlacAction,
-    message: context.l10n.queueFlacConfirmMessage(selected.length),
-    confirmLabel: context.l10n.queueFlacAction,
-  );
-
-  if (!confirmed || !context.mounted || !isActive()) {
-    return;
-  }
-
-  final settings = ref.read(settingsProvider);
-  final extensionState = ref.read(extensionProvider);
-  final includeExtensions =
-      settings.useExtensionProviders &&
-      extensionState.extensions.any(
-        (ext) => ext.enabled && ext.hasMetadataProvider,
-      );
-  final targetService = LocalTrackRedownloadService.preferredFlacService(
-    settings,
-    extensionState,
-  );
-  if (targetService.isEmpty) {
-    showAppSnackBar(
-      context,
-      content: Text(context.l10n.extensionsNoDownloadProvider),
+  await SheetFlow.run(context, (flow) async {
+    final question = flow.question(
+      title: l10n.queueFlacAction,
+      message: l10n.queueFlacConfirmMessage(selected.length),
+      confirmLabel: l10n.queueFlacAction,
     );
-    return;
-  }
-  final targetQuality =
-      LocalTrackRedownloadService.preferredFlacQualityForService(
-        targetService,
+    while (await question.ask() ?? false) {
+      if (!context.mounted || !isActive()) return;
+
+      final settings = container.read(settingsProvider);
+      final extensionState = container.read(extensionProvider);
+      final includeExtensions =
+          settings.useExtensionProviders &&
+          extensionState.extensions.any(
+            (ext) => ext.enabled && ext.hasMetadataProvider,
+          );
+      final targetService = LocalTrackRedownloadService.preferredFlacService(
+        settings,
         extensionState,
       );
-
-  final l10n = context.l10n;
-  final queue = ref.read(downloadQueueProvider.notifier);
-  var queued = false;
-  final message = await BatchProgressDialog.run(
-    context: context,
-    title: l10n.queueFlacAction,
-    total: selected.length,
-    icon: Icons.queue_music,
-    action: (work) async {
-      final matches = await matchLocalTracksForFlac(
-        selected,
-        resolve: (item) => LocalTrackRedownloadService.resolveBestMatch(
-          item,
-          includeExtensions: includeExtensions,
-        ),
-        shouldStop: () => work.cancelled,
-        onProgress: (index, item) =>
-            work.update(current: index + 1, detail: item.trackName),
-      );
-      if (work.cancelled) return null;
-      if (matches.tracks.isEmpty) {
-        work.failed = true;
-        return work.summary = l10n.queueFlacNoReliableMatches;
+      if (targetService.isEmpty) {
+        flow.close();
+        showAppSnackBar(
+          context,
+          content: Text(l10n.extensionsNoDownloadProvider),
+        );
+        return;
       }
-      queue.addMultipleToQueue(
-        matches.tracks,
-        targetService,
-        qualityOverride: targetQuality,
+      final targetQuality =
+          LocalTrackRedownloadService.preferredFlacQualityForService(
+            targetService,
+            extensionState,
+          );
+
+      final queue = container.read(downloadQueueProvider.notifier);
+      var queued = false;
+      final message = await BatchProgressDialog.find<String>(
+        context: context,
+        flow: flow,
+        title: l10n.queueFlacAction,
+        total: selected.length,
+        icon: Icons.queue_music,
+        action: (work) async {
+          final matches = await matchLocalTracksForFlac(
+            selected,
+            resolve: (item) => LocalTrackRedownloadService.resolveBestMatch(
+              item,
+              includeExtensions: includeExtensions,
+            ),
+            shouldStop: () => work.cancelled,
+            onProgress: (index, item) => work.update(
+              current: index + 1,
+              detail: item.trackName,
+              cover: item.coverPath,
+            ),
+          );
+          if (work.cancelled) return null;
+          if (matches.tracks.isEmpty) {
+            work.failed = true;
+            return work.summary = l10n.queueFlacNoReliableMatches;
+          }
+          queue.addMultipleToQueue(
+            matches.tracks,
+            targetService,
+            qualityOverride: targetQuality,
+          );
+          queued = true;
+          return work.summary = matches.skipped == 0
+              ? l10n.snackbarAddedTracksToQueue(matches.tracks.length)
+              : l10n.queueFlacQueuedWithSkipped(
+                  matches.tracks.length,
+                  matches.skipped,
+                );
+        },
       );
-      queued = true;
-      return work.summary = matches.skipped == 0
-          ? l10n.snackbarAddedTracksToQueue(matches.tracks.length)
-          : l10n.queueFlacQueuedWithSkipped(
-              matches.tracks.length,
-              matches.skipped,
-            );
-    },
-  );
-  if (message == null || !context.mounted || !isActive()) return;
-  showAppSnackBar(context, content: Text(message));
-  if (queued) onComplete();
+      // Given up, it asks again; a dialog has no page before it.
+      if (message == null) {
+        if (flow.hasPages) continue;
+        return;
+      }
+      flow.close();
+      if (!context.mounted || !isActive()) return;
+      showAppSnackBar(context, content: Text(message));
+      if (queued) onComplete();
+      return;
+    }
+  });
 }
 
 Future<void> reEnrichLibraryTracks(
@@ -146,23 +164,16 @@ Future<void> reEnrichLibraryTracks(
   if (selected.isEmpty) return;
   final container = ProviderScope.containerOf(context, listen: false);
   if (hasLinkLibrarySongs(container, selected)) {
-    final root = Navigator.of(context, rootNavigator: true).context;
-    await onSelectionHide();
-    if (!root.mounted || !isActive()) return;
-    var accepted = false;
-    await runLinkLibraryAction(
-      root,
+    return _reEnrichLinkedTracks(
+      Navigator.of(context, rootNavigator: true).context,
       container,
       selected,
-      LinkLibraryAction.reEnrich,
       task: task,
-      onAccepted: () {
-        accepted = true;
-        if (isActive()) onComplete();
-      },
+      isActive: isActive,
+      onSelectionHide: onSelectionHide,
+      onSelectionRestore: onSelectionRestore,
+      onComplete: onComplete,
     );
-    if (!accepted && root.mounted && isActive()) onSelectionRestore();
-    return;
   }
   final downloads = selected
       .map((item) => item.historyItem)
@@ -202,10 +213,14 @@ Future<void> reEnrichLibraryTracks(
         if (!written.contains(track.id)) continue;
         try {
           await DownloadedEmbeddedCoverResolver.invalidate(track.filePath);
-          final metadata = await PlatformBridge.readDisplayAudioMetadata(
+          final readback = await PlatformBridge.readDisplayAudioMetadata(
             track.filePath,
           );
-          if (metadata['error'] != null) continue;
+          if (readback['error'] != null) continue;
+          final metadata = partialMetadataReadback(
+            readback,
+            stored: track.toJson(),
+          );
           await history!.updateMetadataForItem(
             id: track.id,
             trackName: metadata['title'] as String? ?? track.trackName,
@@ -236,21 +251,20 @@ Future<void> reEnrichLibraryTracks(
           debugPrint('Could not refresh re-enriched download: $error');
         }
       }
-      if (isActive() &&
-          selected.any(
-            (item) =>
-                item.localItem != null && written.contains(item.localItem!.id),
-          )) {
-        await _refreshReEnrichedLocalLibrary(ref);
+      if (selected.any(
+        (item) =>
+            item.localItem != null && written.contains(item.localItem!.id),
+      )) {
+        await _refreshReEnrichedLocalLibrary(container);
       }
     },
   );
 }
 
-Future<void> _refreshReEnrichedLocalLibrary(WidgetRef ref) async {
-  final library = ref.read(localLibraryProvider.notifier);
+Future<void> _refreshReEnrichedLocalLibrary(ProviderContainer container) async {
+  final library = container.read(localLibraryProvider.notifier);
   try {
-    if (!ref.read(localLibraryProvider).isScanning) {
+    if (!container.read(localLibraryProvider).isScanning) {
       await library.scanAllSources();
     } else {
       await library.reloadFromStorage();
@@ -319,104 +333,214 @@ Future<void> _reEnrichLocalTracks(
   final items = [
     for (final item in selected) UnifiedLibraryItem.fromLocalLibrary(item),
   ];
-  if (hasLinkLibrarySongs(container, items)) {
-    final root = Navigator.of(context, rootNavigator: true).context;
-    await onSelectionHide();
-    if (!root.mounted || !isActive()) return;
-    var accepted = false;
-    await runLinkLibraryAction(
-      root,
-      container,
-      items,
-      LinkLibraryAction.reEnrich,
-      task: task,
-      onAccepted: () {
-        accepted = true;
-        if (isActive()) onComplete();
-      },
-    );
-    if (!accepted && root.mounted && isActive()) onSelectionRestore();
-    return;
-  }
   // Capture a stable route context before a caller removes its overlay.
   context = Navigator.of(context, rootNavigator: true).context;
-  await onSelectionHide();
-  if (!context.mounted || !isActive()) return;
-  final runner = BatchReEnrichRunner(
-    undo: undo,
-    sourceTrackIds: sourceTrackIds,
-    saveMotionArtwork: (item, metadata) => saveReEnrichedMotionArtwork(
-      container,
-      metadata: metadata,
-      albumName: item.albumName,
-      artistName: item.artistName,
-    ),
-    beginPhase: () async {
-      final settings = container.read(settingsProvider);
-      await container
-          .read(settingsProvider.notifier)
-          .syncLyricsSettingsToBackend(settings: settings);
-      return settings;
-    },
-  );
-  final l10n = context.l10n;
-  if (task == ReEnrichTask.findLyrics) {
-    final wanted = [
-      for (final item in selected)
-        if (!item.hasLyrics) item,
-    ];
-    if (!await _confirmFindLyrics(
-          context,
-          enabled: ref.read(settingsProvider).embedLyrics,
-          wanted: wanted.length,
-          skipped: selected.length - wanted.length,
-        ) ||
-        !context.mounted ||
-        !isActive()) {
-      if (context.mounted && isActive()) onSelectionRestore();
-      return;
-    }
-    return _applyReEnrich(
+  if (hasLinkLibrarySongs(container, items)) {
+    return _reEnrichLinkedTracks(
       context,
-      ref,
-      runner,
-      [for (final item in wanted) _lyricsPreview(item)],
+      container,
+      items,
       task: task,
-      skipped: selected.length - wanted.length,
       isActive: isActive,
+      onSelectionHide: onSelectionHide,
+      onSelectionRestore: onSelectionRestore,
       onComplete: onComplete,
-      refreshLibrary: refreshLibrary,
     );
   }
-  final selection = await showReEnrichFieldDialog(
-    context,
-    selectedCount: selected.length,
-    covers: pickedCovers,
-    editing: task == ReEnrichTask.editDetails ? selected : null,
-  );
-  if (selection == null || !context.mounted || !isActive()) {
-    if (context.mounted && isActive()) onSelectionRestore();
+  if (!await _hideSelection(context, onSelectionHide, isActive) ||
+      !context.mounted) {
     return;
   }
+  final run = _ReEnrichRun(
+    context,
+    container,
+    BatchReEnrichRunner(
+      undo: undo,
+      sourceTrackIds: sourceTrackIds,
+      saveMotionArtwork: (item, metadata) => saveReEnrichedMotionArtwork(
+        container,
+        metadata: metadata,
+        albumName: item.albumName,
+        artistName: item.artistName,
+      ),
+      beginPhase: () async {
+        final settings = container.read(settingsProvider);
+        await container
+            .read(settingsProvider.notifier)
+            .syncLyricsSettingsToBackend(settings: settings);
+        return settings;
+      },
+    ),
+    selected,
+    task: task,
+    isActive: isActive,
+    onSelectionRestore: onSelectionRestore,
+    onComplete: onComplete,
+    refreshLibrary:
+        refreshLibrary ?? (_) => _refreshReEnrichedLocalLibrary(container),
+    pickedCovers: pickedCovers,
+  );
+  try {
+    await SheetFlow.run(context, run.start);
+  } finally {
+    await run.covers.dispose();
+  }
+}
 
-  final previews = await BatchProgressDialog.run(
+/// Hides the selection bar for what opens next. Only a dialog waits for it:
+/// the bar lies under a sheet, and a menu's next page follows the tap.
+/// False when the page went away meanwhile.
+Future<bool> _hideSelection(
+  BuildContext context,
+  Future<void> Function() hide,
+  bool Function() isActive,
+) async {
+  final hidden = hide();
+  if (materialRefreshedLayout(context)) {
+    unawaited(hidden);
+    return true;
+  }
+  await hidden;
+  return context.mounted && isActive();
+}
+
+/// The same tools on the songs of the linked computer.
+Future<void> _reEnrichLinkedTracks(
+  BuildContext root,
+  ProviderContainer container,
+  List<UnifiedLibraryItem> items, {
+  required ReEnrichTask task,
+  required bool Function() isActive,
+  required Future<void> Function() onSelectionHide,
+  required VoidCallback onSelectionRestore,
+  required VoidCallback onComplete,
+}) async {
+  if (!await _hideSelection(root, onSelectionHide, isActive) || !root.mounted) {
+    return;
+  }
+  var accepted = false;
+  await runLinkLibraryAction(
+    root,
+    container,
+    items,
+    LinkLibraryAction.reEnrich,
+    task: task,
+    onAccepted: () {
+      accepted = true;
+      if (isActive()) onComplete();
+    },
+  );
+  if (!accepted && root.mounted && isActive()) onSelectionRestore();
+}
+
+/// One run of a tag tool, from its first question to the undo of its result.
+/// Its page in the app may be left while it works, so only the selection
+/// asks [isActive].
+class _ReEnrichRun {
+  _ReEnrichRun(
+    this.context,
+    this.container,
+    this.runner,
+    this.selected, {
+    required this.task,
+    required this.isActive,
+    required this.onSelectionRestore,
+    required this.onComplete,
+    required this.refreshLibrary,
+    required this.pickedCovers,
+  });
+
+  final BuildContext context;
+  final ProviderContainer container;
+  final BatchReEnrichRunner runner;
+  final List<LocalLibraryItem> selected;
+  final ReEnrichTask task;
+  final bool Function() isActive;
+  final VoidCallback onSelectionRestore;
+  final VoidCallback onComplete;
+  final Future<void> Function(Set<String> written) refreshLibrary;
+  final MetadataCoverResources pickedCovers;
+
+  /// The covers the review compares.
+  final covers = MetadataCoverResources();
+  late final l10n = context.l10n;
+  late final title = reEnrichTaskTitle(l10n, task);
+  late final providerName = reEnrichProviderNames(
+    container.read(extensionProvider),
+  );
+
+  /// Its sheet was closed while it searched, and the selection given back.
+  bool _hidden = false;
+
+  void _giveUp() {
+    if (!_hidden && context.mounted && isActive()) onSelectionRestore();
+  }
+
+  void _hide() {
+    if (_hidden) return;
+    if (context.mounted && isActive()) onSelectionRestore();
+    _hidden = true;
+  }
+
+  Future<void> start(SheetFlow flow) async {
+    if (task == ReEnrichTask.findLyrics) return _findLyrics(flow);
+    final editing = task == ReEnrichTask.editDetails ? selected : null;
+    final fields = flow.step<ReEnrichFieldSelection>(
+      reEnrichFieldPage(
+        selectedCount: selected.length,
+        covers: pickedCovers,
+        editing: editing,
+      ),
+      otherwise: () => showReEnrichFieldDialog(
+        context,
+        selectedCount: selected.length,
+        covers: pickedCovers,
+        editing: editing,
+      ),
+    );
+    while (true) {
+      final selection = await fields.ask();
+      if (selection == null || !context.mounted) return _giveUp();
+      final previews = await _search(flow, selection);
+      if (!context.mounted) return;
+      if (previews == null) {
+        if (flow.hasPages) continue;
+        return _giveUp();
+      }
+      // The sheet was closed while it searched: the result opens one.
+      if (!flow.isOpen) {
+        return SheetFlow.run(context, (next) async {
+          if (!await _show(next, previews)) _giveUp();
+        });
+      }
+      if (await _show(flow, previews)) return;
+    }
+  }
+
+  Future<List<BatchReEnrichPreview>?> _search(
+    SheetFlow flow,
+    ReEnrichFieldSelection selection,
+  ) => BatchProgressDialog.find(
     context: context,
+    flow: flow,
     title: selection.usesManualValues
-        ? context.l10n.trackReEnrichPreparing
-        : context.l10n.trackReEnrichSearching,
+        ? l10n.trackReEnrichPreparing
+        : l10n.trackReEnrichSearching,
     total: selected.length,
     icon: selection.usesManualValues ? Icons.edit_note : Icons.manage_search,
+    onHide: _hide,
     action: (work) async {
       final results = await runner.preview(
         selected,
         selection,
-        shouldStop: () => work.cancelled || !context.mounted || !isActive(),
+        shouldStop: () => work.cancelled || !context.mounted,
         onProgress: (index, item) => work.update(
           current: index + 1,
           detail: '${item.trackName} - ${item.artistName}',
+          cover: item.coverPath,
         ),
       );
-      if (!context.mounted || !isActive()) work.markStopped();
+      if (!context.mounted) work.markStopped();
       if (work.cancelled) return null;
       work.summary = results.isEmpty
           ? l10n.trackReEnrichNoChanges
@@ -424,95 +548,368 @@ Future<void> _reEnrichLocalTracks(
       return results;
     },
   );
-  if (!context.mounted || !isActive()) return;
-  if (previews == null) {
-    onSelectionRestore();
-    return;
-  }
 
-  if (previews.isEmpty) {
-    await showReEnrichResultDialog(
-      context,
-      title: reEnrichTaskTitle(l10n, task),
-      message: context.l10n.trackReEnrichNoChanges,
-    );
-    // Restore after the result closes so root-overlay fallback bars cannot
-    // cover this dialog either. Selected IDs remain intact throughout.
-    if (context.mounted && isActive()) onSelectionRestore();
-    return;
-  }
-
-  final providerName = reEnrichProviderNames(ref.read(extensionProvider));
-  var reviewed = previews;
-  // One song goes straight to its results, as from its own page; the
-  // review then shows what the pick changes.
-  if (selected.length == 1 &&
-      previews.length == 1 &&
-      previews.single.candidates.isNotEmpty) {
-    final single = previews.single;
-    final candidate = await showReEnrichCandidateSheet(
-      context,
-      candidates: single.candidates,
-      title: context.l10n.trackReEnrich,
-      subtitle: [
-        single.item.trackName,
-        single.item.artistName,
-      ].where((value) => value.trim().isNotEmpty).join(' · '),
-      providerName: providerName,
-    );
-    if (candidate == null || !context.mounted || !isActive()) {
-      if (context.mounted && isActive()) onSelectionRestore();
-      return;
+  /// Shows what was found and writes what is approved. False leads back to
+  /// the step before.
+  Future<bool> _show(
+    SheetFlow flow,
+    List<BatchReEnrichPreview> previews,
+  ) async {
+    if (previews.isEmpty) {
+      if (await _says(flow, l10n.trackReEnrichNoChanges)) return false;
+      _giveUp();
+      return true;
     }
-    final picked = await runner.choose(single, candidate);
-    if (!context.mounted || !isActive()) return;
-    if (picked != null && picked.changes.isEmpty) {
-      await showReEnrichResultDialog(
+    final single = selected.length == 1 ? previews.singleOrNull : null;
+    if (single == null || single.candidates.isEmpty) {
+      return _review(flow, previews);
+    }
+    // One song goes straight to its results, as from its own page; the
+    // review then shows what the pick changes.
+    final subtitle = [
+      single.item.trackName,
+      single.item.artistName,
+    ].where((value) => value.trim().isNotEmpty).join(' · ');
+    final results = flow.step<Map<String, dynamic>>(
+      (_) => reEnrichCandidatePage(
+        candidates: single.candidates,
+        title: l10n.trackReEnrich,
+        subtitle: subtitle,
+        providerName: providerName,
+      ),
+      otherwise: () => showReEnrichCandidateSheet(
         context,
-        message: context.l10n.trackReEnrichAlreadyMatches,
+        candidates: single.candidates,
+        title: l10n.trackReEnrich,
+        subtitle: subtitle,
+        providerName: providerName,
+      ),
+    );
+    while (true) {
+      final candidate = await results.ask();
+      if (candidate == null || !context.mounted) return false;
+      final lookup = runner.choose(single, candidate);
+      final BatchReEnrichPreview? picked;
+      if (flow.hasPages) {
+        final found = await flow.wait(
+          lookup.then((value) => (value,)),
+          title: l10n.trackReEnrich,
+          subtitle: subtitle,
+          label: l10n.trackReEnrichSearching,
+        );
+        if (found == null) continue;
+        picked = found.$1;
+      } else {
+        picked = await lookup;
+      }
+      if (!context.mounted) return true;
+      if (picked != null && picked.changes.isEmpty) {
+        if (await _says(flow, l10n.trackReEnrichAlreadyMatches)) continue;
+        _giveUp();
+        return true;
+      }
+      if (await _review(flow, [picked ?? single])) return true;
+    }
+  }
+
+  /// One song is reviewed change by change; a batch is approved as a whole.
+  Future<bool> _review(
+    SheetFlow flow,
+    List<BatchReEnrichPreview> previews,
+  ) async {
+    final maxDimension = container
+        .read(settingsProvider)
+        .embeddedCoverMaxDimension;
+    Future<ReEnrichReviewCovers?> loadCovers(BatchReEnrichPreview preview) =>
+        loadReEnrichReviewCovers(covers, preview, maxDimension: maxDimension);
+    final approved = await flow
+        .step<List<BatchReEnrichPreview>>(
+          (_) => ReEnrichReviewPage(
+            previews: previews,
+            onChoose: runner.choose,
+            providerName: providerName,
+            chooseFields: selected.length == 1,
+            loadCovers: loadCovers,
+          ),
+          otherwise: () => showReEnrichReviewSheet(
+            context,
+            previews: previews,
+            onChoose: runner.choose,
+            providerName: providerName,
+            chooseFields: selected.length == 1,
+            loadCovers: loadCovers,
+          ),
+        )
+        .ask();
+    if (approved == null || !context.mounted) return false;
+    final toApply = [
+      for (final preview in approved)
+        if (preview.changes.isNotEmpty) preview,
+    ];
+    if (toApply.isEmpty) {
+      _giveUp();
+    } else {
+      await _apply(flow, toApply);
+    }
+    return true;
+  }
+
+  /// Asks before looking up lyrics, or says why there is nothing to look up.
+  Future<void> _findLyrics(SheetFlow flow) async {
+    final wanted = [
+      for (final item in selected)
+        if (!item.hasLyrics) item,
+    ];
+    final skipped = selected.length - wanted.length;
+    if (wanted.isEmpty || !container.read(settingsProvider).embedLyrics) {
+      await _says(
+        flow,
+        wanted.isEmpty
+            ? l10n.findLyricsAllHave
+            : l10n.trackReEnrichLyricsDisabled,
       );
-      if (context.mounted && isActive()) onSelectionRestore();
+      return _giveUp();
+    }
+    final question = flow.question(
+      title: l10n.selectionFindLyrics,
+      message: [
+        l10n.findLyricsConfirm(wanted.length),
+        if (skipped > 0) l10n.findLyricsSkipped(skipped),
+      ].join('\n\n'),
+      confirmLabel: l10n.selectionFindLyrics,
+    );
+    if (!(await question.ask() ?? false) || !context.mounted) return _giveUp();
+    await _apply(flow, [
+      for (final item in wanted) _lyricsPreview(item),
+    ], skipped: skipped);
+  }
+
+  /// Says [message] as a page. True once the person went back from it.
+  Future<bool> _says(SheetFlow flow, String message) async {
+    final answer = await flow
+        .step<bool>(
+          (_) => ReEnrichResultPage(title: title, message: message),
+          otherwise: () =>
+              showReEnrichResultDialog(context, title: title, message: message),
+        )
+        .ask();
+    return answer == null;
+  }
+
+  /// Says how it ended once the sheet has closed.
+  Future<void> _ends(SheetFlow flow, String message) async {
+    if (!context.mounted) return;
+    if (!flow.hasPages) {
+      await showReEnrichResultDialog(context, title: title, message: message);
       return;
     }
-    if (picked != null) reviewed = [picked];
+    flow.close();
+    showAppSnackBar(context, content: Text(message));
   }
 
-  // One song is reviewed change by change; a batch is approved as a whole.
-  final covers = MetadataCoverResources();
-  final maxDimension = ref.read(settingsProvider).embeddedCoverMaxDimension;
-  final List<BatchReEnrichPreview>? approved;
-  try {
-    approved = await showReEnrichReviewSheet(
-      context,
-      previews: reviewed,
-      onChoose: runner.choose,
-      providerName: providerName,
-      chooseFields: selected.length == 1,
-      loadCovers: (preview) =>
-          loadReEnrichReviewCovers(covers, preview, maxDimension: maxDimension),
+  /// Writes [toApply], reports the outcome with its undo, and refreshes the
+  /// Library. [skipped] songs were left out of a lyrics lookup beforehand.
+  Future<void> _apply(
+    SheetFlow flow,
+    List<BatchReEnrichPreview> toApply, {
+    int skipped = 0,
+  }) async {
+    final total = toApply.length;
+    final lyricsSummary = ReEnrichLyricsSummary();
+    final written = <String>{};
+    final finding = task == ReEnrichTask.findLyrics;
+    final summary = await BatchProgressDialog.run(
+      context: context,
+      flow: flow,
+      title: switch (task) {
+        ReEnrichTask.reEnrich => l10n.trackReEnrichProgress,
+        ReEnrichTask.editDetails => l10n.editDetailsProgress,
+        ReEnrichTask.findLyrics => l10n.findLyricsProgress,
+      },
+      total: total,
+      icon: switch (task) {
+        ReEnrichTask.reEnrich => Icons.auto_fix_high,
+        ReEnrichTask.editDetails => Icons.edit_note,
+        ReEnrichTask.findLyrics => Icons.lyrics_outlined,
+      },
+      // The songs are free for another selection meanwhile.
+      onHide: () {
+        if (context.mounted && isActive()) onComplete();
+      },
+      action: (work) async {
+        var failed = 0;
+        final count = await runner.apply(
+          toApply,
+          onResult: lyricsSummary.add,
+          onWritten: (item) => written.add(item.id),
+          onFailed: (_, _) => failed++,
+          onHasLyrics: finding ? (_) => skipped++ : null,
+          shouldStop: () => work.cancelled || !context.mounted,
+          onProgress: (index, item) => work.update(
+            current: index + 1,
+            detail: '${item.trackName} - ${item.artistName}',
+            cover: item.coverPath,
+          ),
+        );
+        if (!context.mounted) work.markStopped();
+        work.failed = count == 0 && !(finding && failed == 0);
+        return work.summary = switch (task) {
+          ReEnrichTask.reEnrich => lyricsSummary.message(l10n, count, total),
+          ReEnrichTask.editDetails =>
+            '${l10n.trackReEnrichMetadataSaved} ($count/$total)',
+          ReEnrichTask.findLyrics => lyricsSummary.findMessage(
+            l10n,
+            skipped: skipped,
+            failed: failed,
+          ),
+        };
+      },
     );
-  } finally {
-    await covers.dispose();
-  }
-  final toApply = [
-    for (final preview in approved ?? const <BatchReEnrichPreview>[])
-      if (preview.changes.isNotEmpty) preview,
-  ];
-  if (toApply.isEmpty || !context.mounted || !isActive()) {
-    if (context.mounted && isActive()) onSelectionRestore();
-    return;
+    if (!context.mounted) return;
+
+    // Report file-write outcomes immediately. A scan of a large Library can
+    // take much longer than the batch and must not hide its completed result.
+    ScaffoldMessenger.of(context).clearSnackBars();
+    final undoable = [...runner.undoSources];
+    final wantsUndo = _showsResult(
+      flow,
+      summary,
+      undoLabel: undoable.isEmpty
+          ? null
+          : total == 1
+          ? l10n.trackReEnrichUndoAction
+          : l10n.trackReEnrichUndoAll,
+    );
+    final refreshed = refreshLibrary(written).then((_) {
+      if (context.mounted && isActive()) onComplete();
+    });
+    if (!await wantsUndo || !context.mounted) return refreshed;
+    // The undo waits until the Library has read what was written.
+    if (flow.isOpen && flow.hasPages) {
+      await flow.work(
+        refreshed,
+        title: title,
+        label: l10n.trackReEnrichUndoProgress,
+      );
+    } else {
+      await refreshed;
+    }
+    if (!context.mounted) return;
+    final ids = {
+      for (final preview in toApply) preview.item.filePath: preview.item.id,
+    };
+    if (flow.isOpen) return _undo(flow, undoable, ids);
+    await SheetFlow.run(context, (next) => _undo(next, undoable, ids));
   }
 
-  await _applyReEnrich(
-    context,
-    ref,
-    runner,
-    toApply,
-    task: task,
-    isActive: isActive,
-    onComplete: onComplete,
-    refreshLibrary: refreshLibrary,
-  );
+  /// Shows the result, true when it is to be undone; any other answer closes
+  /// the sheet. Closed while it wrote, it is a message at the bottom, or a
+  /// prompt of its own where it can be undone.
+  Future<bool> _showsResult(
+    SheetFlow flow,
+    String message, {
+    String? undoLabel,
+  }) async {
+    Future<bool> prompt() => showReEnrichResultDialog(
+      context,
+      title: title,
+      message: message,
+      undoLabel: undoLabel,
+    );
+    if (!flow.isOpen) {
+      if (undoLabel != null) return prompt();
+      showAppSnackBar(context, content: Text(message));
+      return false;
+    }
+    final undo =
+        await flow
+            .step<bool>(
+              (_) => ReEnrichResultPage(
+                title: title,
+                message: message,
+                undoLabel: undoLabel,
+              ),
+              otherwise: prompt,
+              last: true,
+            )
+            .ask() ??
+        false;
+    if (!undo) flow.close();
+    return undo;
+  }
+
+  /// Restores the songs this run wrote, from its result. Only states that
+  /// run saved are restored, so a song re-enriched again since keeps it.
+  Future<void> _undo(
+    SheetFlow flow,
+    List<String> sources,
+    Map<String, String> ids,
+  ) async {
+    final artistTagMode = artistTagModeForExistingTags(
+      container.read(settingsProvider).artistTagMode,
+    );
+    final many = sources.length > 1;
+    final restored = <String>{};
+    var coverKept = false;
+    Object? error;
+    Future<void> restore(BatchWork? work) async {
+      for (final (index, source) in sources.indexed) {
+        if (work?.cancelled == true || !context.mounted) break;
+        work?.update(current: index + 1);
+        final result = await runner.undo.restore(
+          source,
+          artistTagMode: artistTagMode,
+          batch: runner.undoBatch,
+        );
+        if (result.restored) {
+          restored.add(ids[source] ?? source);
+          coverKept |= result.outcome == ReEnrichUndoOutcome.coverKept;
+        } else {
+          error ??= result.error;
+        }
+      }
+      if (!context.mounted) work?.markStopped();
+      work?.failed = restored.isEmpty;
+      work?.summary = l10n.trackReEnrichUndoAllDone(
+        restored.length,
+        sources.length,
+      );
+    }
+
+    if (many) {
+      await BatchProgressDialog.run(
+        context: context,
+        flow: flow,
+        title: l10n.trackReEnrichUndoProgress,
+        total: sources.length,
+        icon: Icons.undo,
+        action: restore,
+      );
+    } else if (flow.hasPages) {
+      await flow.work(
+        restore(null),
+        title: title,
+        label: l10n.trackReEnrichUndoProgress,
+      );
+    } else {
+      await restore(null);
+    }
+    if (!context.mounted) return;
+    final closed = _ends(
+      flow,
+      [
+        if (many)
+          l10n.trackReEnrichUndoAllDone(restored.length, sources.length)
+        else if (restored.isNotEmpty)
+          l10n.trackReEnrichUndoDone
+        else
+          l10n.trackSaveFailed(context.friendlyError(error)),
+        if (coverKept) l10n.trackReEnrichUndoCoverKept,
+      ].join('\n'),
+    );
+    if (restored.isNotEmpty) await refreshLibrary(restored);
+    await closed;
+  }
 }
 
 /// A write that asks for nothing but [item]'s lyrics.
@@ -525,215 +922,6 @@ BatchReEnrichPreview _lyricsPreview(LocalLibraryItem item) =>
         ReEnrichFields.lyrics,
       ]),
     );
-
-/// Asks before looking up lyrics for [wanted] songs, or says why there is
-/// nothing to look up.
-Future<bool> _confirmFindLyrics(
-  BuildContext context, {
-  required bool enabled,
-  required int wanted,
-  required int skipped,
-}) async {
-  final l10n = context.l10n;
-  if (!enabled || wanted == 0) {
-    await showReEnrichResultDialog(
-      context,
-      title: l10n.selectionFindLyrics,
-      message: wanted == 0
-          ? l10n.findLyricsAllHave
-          : l10n.trackReEnrichLyricsDisabled,
-    );
-    return false;
-  }
-  return showAppConfirmDialog(
-    context,
-    title: l10n.selectionFindLyrics,
-    message: [
-      l10n.findLyricsConfirm(wanted),
-      if (skipped > 0) l10n.findLyricsSkipped(skipped),
-    ].join('\n\n'),
-    confirmLabel: l10n.selectionFindLyrics,
-  );
-}
-
-/// Writes [toApply], reports the outcome with its undo, and refreshes the
-/// Library. [skipped] songs were left out of a lyrics lookup beforehand.
-Future<void> _applyReEnrich(
-  BuildContext context,
-  WidgetRef ref,
-  BatchReEnrichRunner runner,
-  List<BatchReEnrichPreview> toApply, {
-  required ReEnrichTask task,
-  int skipped = 0,
-  required bool Function() isActive,
-  required VoidCallback onComplete,
-  required Future<void> Function(Set<String> written)? refreshLibrary,
-}) async {
-  final l10n = context.l10n;
-  final total = toApply.length;
-  final lyricsSummary = ReEnrichLyricsSummary();
-  final written = <String>{};
-  final finding = task == ReEnrichTask.findLyrics;
-  final summary = await BatchProgressDialog.run(
-    context: context,
-    title: switch (task) {
-      ReEnrichTask.reEnrich => l10n.trackReEnrichProgress,
-      ReEnrichTask.editDetails => l10n.editDetailsProgress,
-      ReEnrichTask.findLyrics => l10n.findLyricsProgress,
-    },
-    total: total,
-    icon: switch (task) {
-      ReEnrichTask.reEnrich => Icons.auto_fix_high,
-      ReEnrichTask.editDetails => Icons.edit_note,
-      ReEnrichTask.findLyrics => Icons.lyrics_outlined,
-    },
-    action: (work) async {
-      var failed = 0;
-      final count = await runner.apply(
-        toApply,
-        onResult: lyricsSummary.add,
-        onWritten: (item) => written.add(item.id),
-        onFailed: (_, _) => failed++,
-        onHasLyrics: finding ? (_) => skipped++ : null,
-        shouldStop: () => work.cancelled || !context.mounted || !isActive(),
-        onProgress: (index, item) => work.update(
-          current: index + 1,
-          detail: '${item.trackName} - ${item.artistName}',
-        ),
-      );
-      if (!context.mounted || !isActive()) work.markStopped();
-      work.failed = count == 0 && !(finding && failed == 0);
-      return work.summary = switch (task) {
-        ReEnrichTask.reEnrich => lyricsSummary.message(l10n, count, total),
-        ReEnrichTask.editDetails =>
-          '${l10n.trackReEnrichMetadataSaved} ($count/$total)',
-        ReEnrichTask.findLyrics => lyricsSummary.findMessage(
-          l10n,
-          skipped: skipped,
-          failed: failed,
-        ),
-      };
-    },
-  );
-  if (!context.mounted || !isActive()) return;
-
-  // Report file-write outcomes immediately. A scan of a large Library can
-  // take much longer than the batch and must not hide its completed result.
-  ScaffoldMessenger.of(context).clearSnackBars();
-  final undoable = [...runner.undoSources];
-  final resultClosed = showReEnrichResultDialog(
-    context,
-    title: reEnrichTaskTitle(l10n, task),
-    message: summary,
-    undoLabel: undoable.isEmpty
-        ? null
-        : total == 1
-        ? context.l10n.trackReEnrichUndoAction
-        : context.l10n.trackReEnrichUndoAll,
-  );
-
-  if (refreshLibrary != null) {
-    await refreshLibrary(written);
-  } else {
-    await _refreshReEnrichedLocalLibrary(ref);
-  }
-
-  if (!context.mounted || !isActive()) return;
-  onComplete();
-  if (!await resultClosed || !context.mounted || !isActive()) return;
-  await _undoReEnrichRun(
-    context,
-    ref,
-    runner,
-    undoable,
-    title: reEnrichTaskTitle(l10n, task),
-    ids: {
-      for (final preview in toApply) preview.item.filePath: preview.item.id,
-    },
-    isActive: isActive,
-    refreshLibrary: refreshLibrary,
-  );
-}
-
-/// Restores the songs [runner] re-enriched, from its result. Only states
-/// that run saved are restored, so a song re-enriched again since keeps it.
-Future<void> _undoReEnrichRun(
-  BuildContext context,
-  WidgetRef ref,
-  BatchReEnrichRunner runner,
-  List<String> sources, {
-  required String title,
-  required Map<String, String> ids,
-  required bool Function() isActive,
-  Future<void> Function(Set<String> written)? refreshLibrary,
-}) async {
-  final artistTagMode = artistTagModeForExistingTags(
-    ref.read(settingsProvider).artistTagMode,
-  );
-  final l10n = context.l10n;
-  final many = sources.length > 1;
-  final restored = <String>{};
-  var coverKept = false;
-  Object? error;
-  Future<void> restore(BatchWork? work) async {
-    for (final (index, source) in sources.indexed) {
-      if (work?.cancelled == true || !context.mounted || !isActive()) break;
-      work?.update(current: index + 1);
-      final result = await runner.undo.restore(
-        source,
-        artistTagMode: artistTagMode,
-        batch: runner.undoBatch,
-      );
-      if (result.restored) {
-        restored.add(ids[source] ?? source);
-        coverKept |= result.outcome == ReEnrichUndoOutcome.coverKept;
-      } else {
-        error ??= result.error;
-      }
-    }
-    if (!context.mounted || !isActive()) work?.markStopped();
-    work?.failed = restored.isEmpty;
-    work?.summary = l10n.trackReEnrichUndoAllDone(
-      restored.length,
-      sources.length,
-    );
-  }
-
-  if (many) {
-    await BatchProgressDialog.run(
-      context: context,
-      title: l10n.trackReEnrichUndoProgress,
-      total: sources.length,
-      icon: Icons.undo,
-      action: restore,
-    );
-  } else {
-    await restore(null);
-  }
-  if (!context.mounted || !isActive()) return;
-  final message = [
-    if (many)
-      l10n.trackReEnrichUndoAllDone(restored.length, sources.length)
-    else if (restored.isNotEmpty)
-      l10n.trackReEnrichUndoDone
-    else
-      l10n.trackSaveFailed(context.friendlyError(error)),
-    if (coverKept) l10n.trackReEnrichUndoCoverKept,
-  ].join('\n');
-  final closed = showReEnrichResultDialog(
-    context,
-    title: title,
-    message: message,
-  );
-  if (restored.isNotEmpty) {
-    if (refreshLibrary != null) {
-      await refreshLibrary(restored);
-    } else {
-      await _refreshReEnrichedLocalLibrary(ref);
-    }
-  }
-  await closed;
-}
 
 /// Runs a batch against one settings snapshot per phase. Dependencies are
 /// injectable so cancellation, dispatch, and partial failure can be verified
@@ -785,22 +973,11 @@ class BatchReEnrichRunner {
     this.writeSidecar = writeReEnrichSidecarLrc,
     this.applyFfmpeg = applyFfmpegReEnrichResult,
     this.saveMotionArtwork,
-    this.saveMetadata = _saveWithEditor,
+    this.saveMetadata = MetadataPersistenceService.saveOnce,
     this.hasLyrics = songHasLyrics,
     ReEnrichUndo? undo,
   }) : undo = undo ?? ReEnrichUndo.instance,
        undoBatch = 'reenrich-${DateTime.now().microsecondsSinceEpoch}';
-
-  static Future<MetadataSaveResult> _saveWithEditor(
-    MetadataSaveRequest request,
-  ) async {
-    final covers = MetadataCoverResources();
-    try {
-      return await MetadataPersistenceService(covers: covers).save(request);
-    } finally {
-      await covers.dispose();
-    }
-  }
 
   /// The settings of the last preview, which picks reuse.
   AppSettings? _previewSettings;

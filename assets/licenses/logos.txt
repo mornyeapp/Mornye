@@ -1,0 +1,14 @@
+Service marks in Settings
+
+The marks of Discord, Last.fm, Libre.fm and ListenBrainz show which service a
+row connects. They are trademarks of their owners, who do not endorse this app.
+
+ListenBrainz icon: Copyright MetaBrainz Foundation, licensed under the Creative
+Commons Attribution-ShareAlike 4.0 International license.
+Source: https://github.com/metabrainz/metabrainz-logos
+License: https://creativecommons.org/licenses/by-sa/4.0/
+
+Discord and Last.fm outlines: Simple Icons, released into the public domain
+under CC0 1.0 Universal.
+Source: https://github.com/simple-icons/simple-icons
+License: https://creativecommons.org/publicdomain/zero/1.0/

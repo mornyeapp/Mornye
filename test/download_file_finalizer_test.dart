@@ -389,6 +389,47 @@ void main() {
     },
   );
 
+  test('fallback ALAC follows the user FLAC auto conversion setting', () async {
+    final stage = finalizer(
+      properties: (path) async => PrimaryAudioProperties(
+        codec: path.endsWith('.m4a') ? 'alac' : 'flac',
+        bitDepth: 16,
+        sampleRate: 44100,
+      ),
+      convert:
+          ({
+            required inputPath,
+            required targetFormat,
+            required bitrate,
+            required deleteOriginal,
+            required losslessQuality,
+            required losslessProcessing,
+          }) async {
+            expect(inputPath, '/Song.m4a');
+            expect(targetFormat, 'flac');
+            return '/Song.flac';
+          },
+    );
+    for (final enabled in [false, true]) {
+      final result = DownloadResult.fromMap({
+        'service': 'alternate',
+        'audio_codec': 'alac',
+        'actual_extension': '.m4a',
+      });
+      final outcome = await convert(
+        stage,
+        result,
+        path: '/Song.m4a',
+        enabled: enabled,
+        format: 'flac',
+      );
+      expect(outcome.converted, enabled);
+      expect(outcome.filePath, enabled ? '/Song.flac' : '/Song.m4a');
+      expect(result.audioCodec, enabled ? 'flac' : 'alac');
+      expect(warnings, isEmpty);
+    }
+  });
+
   test('FLAC auto conversion preserves compliant and lossy sources', () async {
     for (final codec in ['flac', 'aac']) {
       final result = DownloadResult.fromMap({});

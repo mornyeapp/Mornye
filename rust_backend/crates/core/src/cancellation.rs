@@ -128,6 +128,7 @@ impl CancellationRegistry {
             shared: Arc::clone(&self.shared),
             id: id.to_owned(),
             domain: self.domain,
+            download_action: None,
             cancelled,
             released: AtomicBool::new(false),
         })
@@ -226,15 +227,42 @@ impl Drop for CancellationRegistry {
     }
 }
 
+/// Read-only cancellation for work which can finish after the caller returns.
+/// This does not hold the lease open or affect a later retry of the same ID.
+pub struct CancellationSignal(Arc<AtomicBool>);
+
+impl CancellationSignal {
+    pub fn is_cancelled(&self) -> bool {
+        self.0.load(Ordering::Acquire)
+    }
+}
+
 pub struct RequestLease {
     shared: Arc<Shared>,
     id: String,
     domain: CancellationDomain,
+    download_action: Option<String>,
     cancelled: Arc<AtomicBool>,
     released: AtomicBool,
 }
 
 impl RequestLease {
+    pub fn cancellation_signal(&self) -> CancellationSignal {
+        CancellationSignal(self.cancelled.clone())
+    }
+
+    pub fn with_download_action(mut self, action: String) -> Self {
+        // 13-digit timestamp, separator and 16 bytes encoded as hex.
+        if self.domain == CancellationDomain::Download && action.len() == 13 + 1 + 32 {
+            self.download_action = Some(action);
+        }
+        self
+    }
+
+    pub fn download_action(&self) -> Option<&str> {
+        self.download_action.as_deref()
+    }
+
     /// Notify a parked native worker on cancellation/release/shutdown. The
     /// caller retains the thread while waiting and rechecks after subscribing.
     pub fn observe_thread(&self, thread: &Arc<Thread>) {

@@ -193,6 +193,37 @@ void main() {
     expect(_barOpacity(tester), 1);
   });
 
+  testWidgets('a dialog over a phone bar leaves it in place, and a selection '
+      'ended under it still plays the exit', (tester) async {
+    tester.view.physicalSize = const Size(393, 851);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_shell());
+    _selecting.value = true;
+    await tester.pumpAndSettle();
+    final dialog = showDialog<void>(
+      context: tester.element(find.byType(_Page)),
+      builder: (_) => const AlertDialog(title: Text('Delete?')),
+    );
+    for (var frame = 0; frame < 30; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(_barOpacity(tester), 1);
+      expect(_chromeOpacity(tester), 0);
+    }
+    expect(find.text('Bar 0').hitTestable(), findsNothing);
+    _selecting.value = false;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 48));
+    expect(_barOpacity(tester), inExclusiveRange(0, 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Bar 0'), findsNothing);
+    expect(_chromeOpacity(tester), 1);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await dialog;
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a bar whose page goes away leaves at once', (tester) async {
     tester.view.physicalSize = const Size(393, 851);
     tester.view.devicePixelRatio = 1;

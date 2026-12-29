@@ -91,6 +91,34 @@ void main() {
         'https://[2001:db8::5]:47710',
       );
     });
+
+    test(
+      'keeps distinct LAN alternatives within the pairing address limit',
+      () {
+        final server = linkDiscoveredServerFrom(
+          _service(
+            addresses: const [
+              '::',
+              '0.0.0.0',
+              '239.255.255.250',
+              '127.0.0.1',
+              'fe80::2%wlan0',
+              'fd01::7',
+              '10.1.2.3',
+              '10.1.2.3',
+              '192.168.42.27',
+            ],
+          ),
+        )!;
+        expect(server.hosts, ['10.1.2.3', '192.168.42.27', 'fd01::7']);
+        final changed = linkDiscoveredServerFrom(
+          _service(addresses: [for (var i = 3; i < 20; i++) '10.1.2.$i']),
+        )!;
+        expect(changed.hosts, hasLength(6));
+        expect(changed.host, server.host);
+        expect(changed, isNot(server));
+      },
+    );
   });
 
   group('LinkDiscovery', () {

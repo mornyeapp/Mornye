@@ -17,6 +17,7 @@ internal object AppIcons {
         "orange" to "com.zarz.mornye.AppIconOrange",
         "pink" to "com.zarz.mornye.AppIconPink",
         "ink" to "com.zarz.mornye.AppIconInk",
+        "white" to "com.zarz.mornye.AppIconWhite",
         "holiday" to "com.zarz.mornye.AppIconHoliday",
     )
 

@@ -8,27 +8,81 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 
-/** Keeps the live Link socket available for playback handoffs while the phone is idle. */
+/** One connected-device notification for two independent roles, all on the main thread. */
 class LinkConnectionService : Service() {
+    internal class Host(
+        val label: String,
+        val ready: () -> Unit,
+        val ended: () -> Unit,
+    ) {
+        var awake = false
+    }
+
     companion object {
         private const val CHANNEL_ID = "link_connection"
         private const val NOTIFICATION_ID = 0x4D4C0001
         private const val TAG = "LinkConnectionService"
 
-        @Volatile private var requestedName: String? = null
-        @Volatile private var instance: LinkConnectionService? = null
+        private var clientName: String? = null
+        private var host: Host? = null
+        private var instance: LinkConnectionService? = null
+
+        internal val requested: Boolean get() = clientName != null || host != null
+
+        private val description: String?
+            get() {
+                val label = host?.label ?: return clientName
+                return clientName?.let { "$label · $it" } ?: label
+            }
 
         /** A start was asked for and has not reached onStartCommand yet. */
-        @Volatile private var starting = false
+        private var starting = false
 
         fun start(context: Context, name: String): Boolean {
-            requestedName = name
+            clientName = name
+            if (ensureRunning(context)) return true
+            clientName = null
+            return false
+        }
+
+        fun stop(context: Context) {
+            if (clientName == null) return
+            clientName = null
+            updateOrStop(context)
+        }
+
+        internal fun startHosting(context: Context, owner: Host) {
+            host = owner
+            if (!ensureRunning(context)) {
+                host = null
+                owner.ended()
+            } else if (!starting) {
+                owner.ready()
+            }
+        }
+
+        internal fun stopHosting(context: Context, owner: Host) {
+            if (host !== owner) return
+            host = null
+            updateOrStop(context)
+        }
+
+        internal fun setHostAwake(owner: Host, awake: Boolean) {
+            if (host !== owner || owner.awake == awake) return
+            owner.awake = awake
+            instance?.updateWorkLock()
+        }
+
+        private fun ensureRunning(context: Context): Boolean {
+            if (starting) return true
             val active = instance
             if (active != null && active.inForeground && !active.stopRequested) {
-                active.showComputer(name)
+                active.refresh()
                 return true
             }
             return try {
@@ -42,15 +96,18 @@ class LinkConnectionService : Service() {
                 true
             } catch (error: Exception) {
                 starting = false
-                requestedName = null
                 android.util.Log.w(TAG, "Could not start Link connection service", error)
                 false
             }
         }
 
-        fun stop(context: Context) {
-            requestedName = null
+        private fun updateOrStop(context: Context) {
+            if (requested) {
+                instance?.refresh()
+                return
+            }
             instance?.stopRequested = true
+            instance?.updateWorkLock()
             // Android ends the app when a service stops before it reached the
             // foreground; onStartCommand promotes it, then stops it itself.
             if (starting) return
@@ -61,6 +118,9 @@ class LinkConnectionService : Service() {
     private var inForeground = false
     private var stopRequested = false
     private var shownName: String? = null
+    private val mainThread = Handler(Looper.getMainLooper())
+    private val workLock = ForegroundWorkLock(this, "Mornye:LinkHost", TAG)
+    private val renew = Runnable { updateWorkLock() }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -77,7 +137,7 @@ class LinkConnectionService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Promote even if a queued start was cancelled before delivery.
-        val name = requestedName
+        val name = description
         stopRequested = name == null
         try {
             if (!inForeground) {
@@ -93,27 +153,61 @@ class LinkConnectionService : Service() {
                 }
                 inForeground = true
                 shownName = name
-            } else if (name != null) {
-                showComputer(name)
+            } else {
+                refresh()
             }
         } catch (error: Exception) {
             android.util.Log.w(TAG, "Could not promote Link connection service", error)
+            starting = false
+            stopRequested = true
+            dropRequests()
             stopSelf(startId)
+            return START_NOT_STICKY
         }
         starting = false
-        if (name == null) stopSelf(startId)
+        if (name == null) stopSelf(startId) else host?.ready?.invoke()
         // A killed process must not restart a socket whose Dart owner is gone.
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
-        if (instance === this) instance = null
+        mainThread.removeCallbacks(renew)
+        workLock.release()
+        if (instance === this) {
+            instance = null
+            // A new start can already be queued behind an earlier stop.
+            if (!starting) dropRequests()
+        }
         if (inForeground) stopForeground(STOP_FOREGROUND_REMOVE)
         inForeground = false
         super.onDestroy()
     }
 
-    private fun showComputer(name: String) {
+    private fun dropRequests() {
+        clientName = null
+        val owner = host
+        host = null
+        owner?.ended?.invoke()
+    }
+
+    private fun updateWorkLock() {
+        mainThread.removeCallbacks(renew)
+        if (!inForeground || stopRequested || host?.awake != true) {
+            workLock.release()
+            return
+        }
+        try {
+            workLock.ensure()
+            mainThread.postDelayed(renew, ForegroundWorkLock.RENEW_INTERVAL_MS)
+        } catch (error: RuntimeException) {
+            android.util.Log.w(TAG, "Could not keep the Link host awake", error)
+        }
+    }
+
+    private fun refresh() {
+        if (!inForeground || stopRequested) return
+        updateWorkLock()
+        val name = description ?: return
         if (shownName == name) return
         try {
             getSystemService(NotificationManager::class.java)
@@ -125,10 +219,11 @@ class LinkConnectionService : Service() {
     }
 
     private fun notification(name: String): Notification =
-        NotificationCompat.Builder(this, CHANNEL_ID)
+        OutsideNotices.builder(this, CHANNEL_ID)
             .setContentTitle("Mornye Link")
             .setContentText(name)
-            .setSmallIcon(R.drawable.ic_notification_airplay)
+            .setLargeIcon(NoticePictures.mark(this, R.drawable.ic_notification_laptop, OutsideLook.read(this).shape))
+            .setShowWhen(false)
             .setContentIntent(mainActivityContentIntent())
             .setOngoing(true)
             .setOnlyAlertOnce(true)

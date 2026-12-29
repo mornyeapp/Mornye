@@ -77,6 +77,15 @@ import Foundation
     assert(abs(level([high], at: 100)) < 0.02 && abs(level([high], at: 4000) - 2) < 0.05)
     assert(abs(level([high], at: 18000) - 4) < 0.1)
     assert(abs(level([], at: 1000)) < 1e-6, "No filters must play flat, not the bands")
+    // The headphones' correction plays together with the bands.
+    gains = [Double](repeating: 0, count: 10)
+    gains[1] = 6
+    let corrected = engine(["gains": gains, "parametric": false, "filters": [peak]])
+    let alone = 20 * log10(rms(engine(["gains": gains]), amplitude: 0.1, frequency: 62.5) / flat)
+    assert(abs(20 * log10(rms(corrected, amplitude: 0.1, frequency: 62.5) / flat) - alone) < 0.05)
+    assert(abs(20 * log10(rms(corrected, amplitude: 0.1, frequency: 1000) / flat) - 6) < 0.1)
+    assert(engine(["parametric": false, "filters": [[String: Any]](repeating: peak, count: 32)]).enabled)
+    assert(!engine(["filters": [[String: Any]](repeating: peak, count: 33)]).enabled)
     let invalid = engine(["filters": [["type": "notch", "frequency": 1000.0, "gain": 3.0, "q": 1.0]]])
     assert(!invalid.enabled, "An unknown filter must turn the equalizer off")
     print("PASS: flat, gain, preamp, compressor, limiter, pan, mono, bypass, 31-band multi-rate stability and parametric filters")

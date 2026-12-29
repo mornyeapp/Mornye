@@ -116,6 +116,8 @@
 		<string>_mornye._tcp</string>
 		<string>_googlecast._tcp</string>
 		<string>_fcast._tcp</string>
+		<string>_musc._tcp</string>
+		<string>_musp._tcp</string>
 	</array>
 	<key>NSAppTransportSecurity</key>
 	<dict>

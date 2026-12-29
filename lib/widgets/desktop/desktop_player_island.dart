@@ -68,6 +68,7 @@ typedef _IslandFit = ({
   bool modes,
   bool lyrics,
   bool upNext,
+  bool airPlay,
   bool volume,
   bool time,
 });
@@ -91,7 +92,7 @@ class _IslandMetrics {
     );
   }
 
-  static const double _restWidth = 460;
+  static const double _restWidth = FloatingChrome.computerWidth;
   static const double _narrowRest = 380;
 
   /// The room beside the resting card for repeat, lyrics, Up Next and More.
@@ -137,7 +138,7 @@ class _IslandMetrics {
   double get _trailing => (full - rest) / 2 - gap;
 
   /// What fits beside [live] buttons that show only while they matter.
-  _IslandFit fit(MediaKind kind, {required int live}) {
+  _IslandFit fit(MediaKind kind, {required int live, required bool routable}) {
     final hasLyrics = !kind.isLive;
     final hasModes = !kind.isLive;
     // More is always there.
@@ -148,13 +149,17 @@ class _IslandMetrics {
     if (upNext) room -= button;
     final modes = hasModes && upNext && room >= _slot;
     if (modes) room -= _slot;
+    final volume = upNext && room >= _volume;
+    // Last, and in More without room: it is picked once, the rest often.
+    final airPlay = routable && volume && room >= _volume + button;
     final titleRoom =
         full / 2 + transportLeft - 2 * _pad - cover - (modes ? _slot : 0);
     return (
       modes: modes,
       lyrics: lyrics,
       upNext: upNext,
-      volume: upNext && room >= _volume,
+      airPlay: airPlay,
+      volume: volume,
       time: titleRoom >= 280,
     );
   }
@@ -167,8 +172,9 @@ class _IslandMetrics {
 /// The Material player: a card that floats over the bottom of the page. At
 /// rest it holds the cover, the song, previous, play, next and a progress
 /// line. Under the pointer or the keyboard it opens to every control, and
-/// while the page scrolls down it tucks in to the song and play. The
-/// transport stays where it is as the card opens around it.
+/// while the page scrolls down it tucks in to the song and play. Appearance
+/// can keep it open for good. The transport stays where it is as the card
+/// opens around it.
 class _PlayerIsland extends ConsumerStatefulWidget {
   const _PlayerIsland({required this.mediaItem, required this.appTheme});
 
@@ -208,6 +214,11 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
   );
 
   final _seekPreview = PlaybackSeekPreview();
+  final _airPlayMenu = DesktopAirPlayMenu();
+
+  /// Whether the island has been open. The system's AirPlay view is made
+  /// then and stays, so it fades with the controls beside it.
+  bool _opened = false;
 
   /// The More menu's button keeps the island open while its menu shows.
   bool _menu = false;
@@ -216,26 +227,51 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
   bool _focused = false;
   bool _touched = false;
   bool _assistive = false;
+  bool _kept = false;
   bool _expanded = false;
   double? _pane;
   Timer? _timer;
 
+  /// Open for good: for a screen reader, which finds every control in
+  /// place, or by the choice in Appearance.
+  bool get _stays => _assistive || _kept;
+
+  /// Below this pane the title would have no room beside three buttons, so
+  /// the island rests tucked in, as a phone's player is.
+  static const double _narrowPane = 460;
+
   bool get _tucks =>
-      desktopPlayerTucked.value && widget.mediaItem != null && !_assistive;
+      (desktopPlayerTucked.value || (_pane ?? double.infinity) < _narrowPane) &&
+      widget.mediaItem != null &&
+      !_stays;
 
   @override
   void initState() {
     super.initState();
+    final kept = settingsProvider.select((s) => s.desktopPlayerExpanded);
+    _kept = ref.read(kept);
+    ref.listenManual(kept, (_, value) {
+      _kept = value;
+      _followTuck();
+      _settle();
+    });
     _tuck.value = _tucks ? 1 : 0;
     desktopPlayerTucked.addListener(_followTuck);
+    desktopSleepCard.addListener(_followSleepCard);
   }
+
+  /// The sleep timer's card stands at More, so the island stays open for it.
+  void _followSleepCard() => _settle(
+    desktopSleepCard.value == SleepCardOrigin.more
+        ? Duration.zero
+        : _closeDelay,
+  );
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // A screen reader finds every control in place.
     _assistive = MediaQuery.accessibleNavigationOf(context);
-    if (_assistive && !_expanded) {
+    if (_stays && !_expanded) {
       _expanded = true;
       _open.value = 1;
     }
@@ -252,6 +288,7 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
   @override
   void dispose() {
     desktopPlayerTucked.removeListener(_followTuck);
+    desktopSleepCard.removeListener(_followSleepCard);
     _timer?.cancel();
     _open.dispose();
     _tuck.dispose();
@@ -290,7 +327,13 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
       return;
     }
     final expanded =
-        _hovered || _pressed || _focused || _menu || _touched || _assistive;
+        _hovered ||
+        _pressed ||
+        _focused ||
+        _menu ||
+        _touched ||
+        _stays ||
+        desktopSleepCard.value == SleepCardOrigin.more;
     if (!mounted || expanded == _expanded) return;
     setState(() => _expanded = expanded);
     _spring(_open, expanded, grows: expanded);
@@ -342,6 +385,8 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
     );
     final canDismiss = loaded && _canDismissDesktopPlayer(ref);
     final link = ref.watch(linkDevicesAvailableProvider);
+    final airPlay = ref.watch(desktopAirPlayPlayerProvider);
+    _opened |= _expanded;
 
     Widget extra(Widget child) => FadeTransition(
       opacity: _extrasOpacity,
@@ -400,10 +445,14 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
             enabled: loaded,
             downloading: downloading,
             casting: casting,
+            airPlay: casting ? null : airPlay,
+            airPlayMenu: _airPlayMenu,
+            airPlayReady: _opened,
             link: link,
             canDismiss: canDismiss,
             appTheme: widget.appTheme,
             onMenu: (open) {
+              if (!mounted) return;
               _menu = open;
               _settle(open ? Duration.zero : _closeDelay);
             },
@@ -412,14 +461,18 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
         return LayoutBuilder(
           builder: (context, constraints) {
             final pane = constraints.maxWidth;
-            final metrics = _IslandMetrics(pane);
-            final fit = metrics.fit(kind, live: live);
             final last = _pane;
+            final tucked = _tucks;
             _pane = pane;
+            if (_tucks != tucked) {
+              WidgetsBinding.instance.addPostFrameCallback(
+                (_) => _followTuck(),
+              );
+            }
             final motion = last != null && (pane - last).abs() >= _paneJump
                 ? AppMotion.surface(context)
                 : const AppMotionSpec(Duration.zero, Curves.linear);
-            final parts = [
+            List<Widget> parts(_IslandFit fit) => [
               if (fit.time) LayoutId(id: _IslandPart.time, child: time),
               if (fit.modes) LayoutId(id: _IslandPart.shuffle, child: shuffle),
               LayoutId(id: _IslandPart.transport, child: transport),
@@ -436,14 +489,22 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
               duration: motion.duration,
               curve: motion.curve,
               builder: (context, width, _) {
+                // A resize can cross several button thresholds. Only place
+                // controls that fit the current frame of the animation.
+                final metrics = _IslandMetrics(width);
+                final fit = metrics.fit(
+                  kind,
+                  live: live,
+                  routable: airPlay != null && !casting,
+                );
                 final layout = _IslandLayout(
-                  metrics: width == pane ? metrics : _IslandMetrics(width),
+                  metrics: metrics,
                   fit: fit,
                   open: _open,
                   tucked: _tucked,
                   rtl: Directionality.of(context) == TextDirection.rtl,
                 );
-                return CustomSingleChildLayout(
+                final card = CustomSingleChildLayout(
                   delegate: _IslandCardLayout(
                     layout,
                     pane: width,
@@ -452,9 +513,20 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
                   child: _surface(
                     CustomMultiChildLayout(
                       delegate: _IslandPartsLayout(layout, relayout: _shape),
-                      children: parts,
+                      children: parts(fit),
                     ),
                   ),
+                );
+                return _IslandWithSleepTimer(
+                  artUri: item?.artUri?.toString(),
+                  middle: width / 2,
+                  open: metrics.full,
+                  rest: _stays
+                      ? metrics.full
+                      : pane < _narrowPane
+                      ? math.min(_IslandMetrics.tucked, metrics.full)
+                      : metrics.rest,
+                  child: card,
                 );
               },
             );
@@ -488,8 +560,100 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
             _focused = focused;
             _settle();
           },
-          child: _IslandPanel(child: child),
+          // Larger text has no more room than this in the card's one height.
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.2,
+            child: _IslandPanel(child: child),
+          ),
         ),
+      ),
+    ),
+  );
+}
+
+/// The island with the running sleep timer's pill over its end. The pill
+/// keeps to the resting island, so it stays put as that opens or tucks in.
+class _IslandWithSleepTimer extends StatelessWidget {
+  const _IslandWithSleepTimer({
+    required this.artUri,
+    required this.middle,
+    required this.open,
+    required this.rest,
+    required this.child,
+  });
+
+  final String? artUri;
+
+  /// The island's middle, from the start of the pane.
+  final double middle;
+
+  /// Its width, open and at rest.
+  final double open;
+  final double rest;
+  final Widget child;
+
+  static const double _gap = 8;
+  static const double _pill = 36;
+
+  SleepCardPlace _place(Size host, SleepCardOrigin origin) {
+    final top = host.height - DesktopPlayerBar.islandHeight;
+    final from = origin == SleepCardOrigin.pill
+        ? Offset(middle + rest / 2 - 60, top - _gap - _pill / 2)
+        : Offset(
+            middle + open / 2 - _IslandMetrics._pad - _IslandMetrics.button / 2,
+            top + DesktopPlayerBar.islandHeight / 2,
+          );
+    return (from: from, middle: from.dx, end: middle + open / 2, top: top);
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => SleepTimerHost(
+      origins: const {SleepCardOrigin.more, SleepCardOrigin.pill},
+      place: _place,
+      artUri: artUri,
+      child: Stack(
+        clipBehavior: Clip.none,
+        fit: StackFit.passthrough,
+        children: [
+          Align(
+            alignment: Alignment.bottomCenter,
+            heightFactor: 1,
+            child: child,
+          ),
+          PositionedDirectional(
+            end: box.maxWidth - middle - rest / 2,
+            bottom: DesktopPlayerBar.islandHeight + _gap,
+            height: _pill,
+            width: rest,
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: _SleepPill(artUri: artUri),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// The pill in the colours of the cover, which move to the next song's as
+/// the island's own do.
+class _SleepPill extends StatelessWidget {
+  const _SleepPill({required this.artUri});
+
+  final String? artUri;
+
+  @override
+  Widget build(BuildContext context) => PlayerArtworkTheme(
+    artUri: artUri,
+    child: Builder(
+      builder: (context) => SleepTimerPill(
+        colorScheme: Theme.of(context).colorScheme,
+        look: SleepPillLook.overBar,
+        covered: desktopSleepCard.value != null,
+        onOpen: () => desktopSleepCard.value = SleepCardOrigin.pill,
+        onRuns: (runs) => desktopSleepPillUp.value = runs,
       ),
     ),
   );
@@ -734,9 +898,11 @@ class _IslandPanel extends ConsumerWidget {
         ),
         child: ClipRRect(
           borderRadius: radius,
-          child: blur
-              ? BackdropFilter(filter: _filter, child: content)
-              : content,
+          child: SleepTimerDim.bar(
+            child: blur
+                ? BackdropFilter(filter: _filter, child: content)
+                : content,
+          ),
         ),
       ),
     );
@@ -778,7 +944,7 @@ class _IslandShadowPainter extends CustomPainter {
 
 /// The cover, title and artist. The whole of it opens Now Playing, as a tap
 /// on the phone's mini player does.
-class _IslandSong extends StatelessWidget {
+class _IslandSong extends StatefulWidget {
   const _IslandSong({required this.mediaItem});
 
   final MediaItem? mediaItem;
@@ -786,43 +952,72 @@ class _IslandSong extends StatelessWidget {
   static const double coverRadius = 12;
 
   @override
+  State<_IslandSong> createState() => _IslandSongState();
+}
+
+class _IslandSongState extends State<_IslandSong> {
+  static const coverRadius = _IslandSong.coverRadius;
+
+  final _cover = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    MiniPlayerHandoff.attachSlot(this, (
+      bounds: _bounds,
+      radius: coverRadius,
+    ), stays: true);
+  }
+
+  @override
+  void dispose() {
+    MiniPlayerHandoff.detachSlot(this);
+    super.dispose();
+  }
+
+  Rect? _bounds() {
+    final box = _cover.currentContext?.findRenderObject();
+    return box is RenderBox && box.attached && box.hasSize
+        ? box.localToGlobal(Offset.zero) & box.size
+        : null;
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final item = mediaItem;
-    final theme = Theme.of(context);
+    final item = widget.mediaItem;
     final content = Padding(
       padding: const EdgeInsets.all(4),
       child: Row(
         children: [
-          _Artwork(
-            mediaItem: item,
-            size: _IslandMetrics.cover,
-            radius: coverRadius,
+          // A page can hand the cover of a song it plays down here; two of
+          // them would show.
+          ValueListenableBuilder(
+            key: _cover,
+            valueListenable: MiniPlayerHandoff.coverAway,
+            builder: (context, away, cover) =>
+                Opacity(opacity: away ? 0 : 1, child: cover),
+            child: _Artwork(
+              mediaItem: item,
+              size: _IslandMetrics.cover,
+              radius: coverRadius,
+            ),
           ),
           Expanded(
             child: Padding(
               padding: const EdgeInsetsDirectional.only(start: 12, end: 4),
-              child: item == null
-                  ? Text(
-                      context.l10n.desktopPlayerIdle,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    )
-                  : _TitleAndArtist(mediaItem: item, twoLines: true),
+              child: _TitleAndArtist(mediaItem: item, twoLines: true),
             ),
           ),
         ],
       ),
     );
-    if (item == null) return content;
     final press = desktopRowInk(context);
+    // Kept around the idle line too, so the first song fades in over it.
     return PhonePressable(
       pressedGive: ExpressivePressable.defaultPressedGive,
       builder: (context, onPress) => InkWell(
         borderRadius: BorderRadius.circular(coverRadius + 4),
-        onTap: _toggleNowPlaying,
+        onTap: item == null ? null : _toggleNowPlaying,
         onHighlightChanged: onPress,
         splashFactory: press.splashFactory,
         highlightColor: press.highlightColor,
@@ -833,8 +1028,9 @@ class _IslandSong extends StatelessWidget {
 }
 
 /// Elapsed time and duration, or a station's live mark. It follows the
-/// playback position only while the island shows it.
-class _IslandTime extends ConsumerWidget {
+/// playback position only while the island shows it. A click turns the
+/// duration into what is left, as in the full player.
+class _IslandTime extends ConsumerStatefulWidget {
   const _IslandTime({
     required this.mediaItem,
     required this.live,
@@ -850,26 +1046,39 @@ class _IslandTime extends ConsumerWidget {
   final PlaybackSeekPreview preview;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final item = mediaItem;
+  ConsumerState<_IslandTime> createState() => _IslandTimeState();
+}
+
+class _IslandTimeState extends ConsumerState<_IslandTime> {
+  bool _left = PageChoices.playerTimeLeft;
+
+  void _turn() {
+    setState(() => _left = !_left);
+    PageChoices.playerTimeLeft = _left;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.mediaItem;
     if (item == null) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
     final kind = mediaKindOf(item);
     if (kind.isLive) return PlayerLiveMark(color: scheme.onSurfaceVariant);
     final clock = kind.isSpoken ? formatPlayerClock : formatClock;
-    final duration = item.duration ?? Duration.zero;
-    final position = live
-        ? ref.watch(playbackPositionProvider)
-        : ref.read(playbackPositionProvider);
-    return ValueListenableBuilder<Duration?>(
-      valueListenable: preview,
+    final duration = item.duration?.inSeconds ?? 0;
+    final position = widget.live
+        ? ref.watch(playbackPositionProvider.select((p) => p.inSeconds))
+        : ref.read(playbackPositionProvider).inSeconds;
+    final time = ValueListenableBuilder<Duration?>(
+      valueListenable: widget.preview,
       builder: (context, held, _) {
-        final elapsed = (held ?? position).inSeconds.clamp(
-          0,
-          duration.inSeconds,
-        );
+        final elapsed = (held?.inSeconds ?? position).clamp(0, duration);
+        final left = clock(duration - elapsed);
         return Text(
-          '${clock(elapsed)} / ${clock(duration.inSeconds)}',
+          '${clock(elapsed)} / ${_left ? '\u2212$left' : clock(duration)}',
+          semanticsLabel: _left
+              ? '${clock(elapsed)}, ${context.l10n.spokenTimeLeft(left)}'
+              : null,
           // Time runs left to right in right-to-left layouts too.
           textDirection: TextDirection.ltr,
           maxLines: 1,
@@ -880,12 +1089,21 @@ class _IslandTime extends ConsumerWidget {
         );
       },
     );
+    if (duration <= 0) return time;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _turn,
+        child: SizedBox(height: 24, child: Center(widthFactor: 1, child: time)),
+      ),
+    );
   }
 }
 
 /// The progress along the card's bottom edge. It grows as the island opens,
 /// and then takes a click or a drag.
-class _IslandSeekLine extends ConsumerWidget {
+class _IslandSeekLine extends StatelessWidget {
   const _IslandSeekLine({
     required this.mediaItem,
     required this.expanded,
@@ -903,15 +1121,9 @@ class _IslandSeekLine extends ConsumerWidget {
   static const double _grown = 6;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final item = mediaItem;
     final scheme = Theme.of(context).colorScheme;
-    // A hidden window reads the position without following it.
-    final position = item == null
-        ? Duration.zero
-        : TickerMode.valuesOf(context).enabled
-        ? ref.watch(playbackPositionProvider)
-        : ref.read(playbackPositionProvider);
     final motion = AppMotion.effects(
       context,
       const AppMotionSpec(Duration.zero, Curves.linear),
@@ -935,13 +1147,11 @@ class _IslandSeekLine extends ConsumerWidget {
             ),
             child: child!,
           ),
-          child: PlaybackSeekSlider(
-            key: ValueKey(item?.id),
-            position: position,
+          child: playerSeekSlider(
+            mediaId: item?.id,
             duration: item?.duration ?? Duration.zero,
             preview: preview,
             bare: true,
-            onSeek: ref.read(musicPlayerControllerProvider).seek,
           ),
         ),
       ),
@@ -1050,8 +1260,8 @@ class _IslandTransport extends ConsumerWidget {
   }
 }
 
-/// What the open island holds after the transport: lyrics, Up Next, a
-/// download or Cast session while one runs, the volume and More.
+/// What the open island holds after the transport: lyrics, Up Next, AirPlay
+/// on a Mac, a download or Cast session while one runs, the volume and More.
 class _IslandControls extends StatelessWidget {
   const _IslandControls({
     required this.fit,
@@ -1059,6 +1269,9 @@ class _IslandControls extends StatelessWidget {
     required this.enabled,
     required this.downloading,
     required this.casting,
+    required this.airPlay,
+    required this.airPlayMenu,
+    required this.airPlayReady,
     required this.link,
     required this.canDismiss,
     required this.appTheme,
@@ -1070,6 +1283,11 @@ class _IslandControls extends StatelessWidget {
   final bool enabled;
   final bool downloading;
   final bool casting;
+
+  /// The player AirPlay can send, null where it cannot.
+  final String? airPlay;
+  final DesktopAirPlayMenu airPlayMenu;
+  final bool airPlayReady;
   final bool link;
   final bool canDismiss;
   final ThemeData appTheme;
@@ -1078,6 +1296,8 @@ class _IslandControls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final airPlay = this.airPlay;
+    final airPlayInMore = airPlay != null && !fit.airPlay;
     final more = [
       if (!fit.modes && !kind.isLive)
         ...kind.isSong
@@ -1085,9 +1305,11 @@ class _IslandControls extends StatelessWidget {
             : const [_BarExtra.stepPrevious, _BarExtra.stepNext],
       if (!fit.lyrics && !kind.isLive) _BarExtra.lyrics,
       if (!fit.upNext) _BarExtra.upNext,
+      if (enabled) _BarExtra.sleep,
       if (desktopMiniPlayerSupported) _BarExtra.miniPlayer,
       if (link) _BarExtra.link,
       if (!downloading) _BarExtra.downloads,
+      if (airPlayInMore) _BarExtra.airPlay,
       if (!casting) _BarExtra.cast,
       if (canDismiss) _BarExtra.dismiss,
     ];
@@ -1095,6 +1317,25 @@ class _IslandControls extends StatelessWidget {
         SizedBox(width: _IslandMetrics.button, child: button);
     // The menus and sheets a button opens keep the app scheme.
     Widget app(Widget button) => slot(Theme(data: appTheme, child: button));
+    // A button that comes and goes takes its room from the volume, as gently
+    // as it comes. Without the volume none can give way.
+    final motion = AppMotion.surface(context);
+    Widget live(bool shown, Widget button, {Key? key}) => AnimatedSwitcher(
+      key: key,
+      duration: fit.volume ? motion.duration : Duration.zero,
+      switchInCurve: motion.curve,
+      switchOutCurve: motion.leaving,
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: SizeTransition(
+          axis: Axis.horizontal,
+          alignment: AlignmentDirectional.centerEnd,
+          sizeFactor: animation,
+          child: child,
+        ),
+      ),
+      child: shown ? button : const SizedBox.shrink(key: ValueKey(0)),
+    );
     return Row(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
@@ -1114,8 +1355,21 @@ class _IslandControls extends StatelessWidget {
             ],
           ),
         ),
-        if (downloading) app(const DesktopDownloadsButton()),
-        if (casting) app(const DesktopCastButton()),
+        live(
+          // On its way out it must go with the volume that gave it room.
+          key: ValueKey(('airplay', fit.volume)),
+          airPlay != null && fit.airPlay,
+          slot(
+            DesktopAirPlayIconButton(
+              playerId: airPlay ?? '',
+              menu: airPlayMenu,
+              ready: airPlayReady,
+              onMenu: onMenu,
+            ),
+          ),
+        ),
+        live(downloading, app(const DesktopDownloadsButton())),
+        live(casting, app(const DesktopCastButton())),
         if (fit.volume)
           Expanded(
             child: Padding(
@@ -1127,11 +1381,25 @@ class _IslandControls extends StatelessWidget {
             ),
           ),
         app(
-          _BarMoreButton(
-            extras: more,
-            enabled: enabled,
-            color: scheme.onSurfaceVariant,
-            onMenu: onMenu,
+          Stack(
+            alignment: Alignment.center,
+            children: [
+              _BarMoreButton(
+                extras: more,
+                enabled: enabled,
+                color: scheme.onSurfaceVariant,
+                airPlay: airPlayMenu,
+                onMenu: onMenu,
+              ),
+              if (airPlayInMore && airPlayReady)
+                Positioned.fill(
+                  child: DesktopAirPlayAnchor(
+                    playerId: airPlay,
+                    menu: airPlayMenu,
+                    onMenu: onMenu,
+                  ),
+                ),
+            ],
           ),
         ),
       ],

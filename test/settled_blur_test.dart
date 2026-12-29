@@ -9,7 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/utils/raster_snapshots.dart';
 import 'package:mornye/widgets/settled_blur.dart';
 
-const _capture = ValueKey('capture');
+import 'support/blur_snapshot.dart';
 
 /// Red and blue halves split by a white band, with a theme-coloured strip,
 /// so a blur of the wrong size or resolution shows.
@@ -112,7 +112,7 @@ Widget _scene(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             RepaintBoundary(
-              key: _capture,
+              key: blurCapture,
               child: ColoredBox(
                 color: Colors.black,
                 child: ValueListenableBuilder<double>(
@@ -156,25 +156,7 @@ RenderSettledBlur _render(WidgetTester tester) =>
 
 ui.Image? _image(WidgetTester tester) => _render(tester).debugImage;
 
-/// Whether the last frame composited a live blur below the widget.
-bool _blursLive(WidgetTester tester) {
-  var found = false;
-  void visit(Layer layer) {
-    if (layer is ImageFilterLayer) found = true;
-    if (layer is ContainerLayer) {
-      for (
-        var child = layer.firstChild;
-        child != null;
-        child = child.nextSibling
-      ) {
-        visit(child);
-      }
-    }
-  }
-
-  visit(_render(tester).debugLayer!);
-  return found;
-}
+bool _blursLive(WidgetTester tester) => hasLiveBlur(_render(tester));
 
 /// Draws a frame that something else on screen asked for, such as a scroll
 /// or the playing mini player.
@@ -203,21 +185,6 @@ Future<ui.Image> _settleFrames(WidgetTester tester) async {
   return image!;
 }
 
-Future<Uint8List> _pixels(WidgetTester tester, double pixelRatio) async =>
-    (await tester.runAsync(() async {
-      final boundary = tester.renderObject<RenderRepaintBoundary>(
-        find.byKey(_capture),
-      );
-      final image = await boundary.toImage(pixelRatio: pixelRatio);
-      try {
-        return (await image.toByteData(
-          format: ui.ImageByteFormat.rawRgba,
-        ))!.buffer.asUint8List();
-      } finally {
-        image.dispose();
-      }
-    }))!;
-
 double _meanDifference(Uint8List a, Uint8List b) {
   expect(a.length, b.length);
   var sum = 0;
@@ -228,65 +195,11 @@ double _meanDifference(Uint8List a, Uint8List b) {
 }
 
 void main() {
-  final binding = TestWidgetsFlutterBinding.ensureInitialized();
-  setUp(() {
-    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-  });
-
-  for (final state in AppLifecycleState.values) {
-    if (state == AppLifecycleState.resumed) continue;
-    testWidgets('releases the snapshot while $state and rebuilds on resume', (
-      tester,
-    ) async {
-      addTearDown(
-        () => tester.binding.handleAppLifecycleStateChanged(
-          AppLifecycleState.resumed,
-        ),
-      );
-      final before = await _settle(tester, _scene(const _Pattern()));
-
-      tester.binding.handleAppLifecycleStateChanged(state);
-      expect(before.debugDisposed, isTrue);
-      for (var frame = 0; frame < 3; frame++) {
-        tester.binding.scheduleForcedFrame();
-        await tester.pump();
-        expect(_image(tester), isNull);
-      }
-      expect(tester.binding.hasScheduledFrame, isFalse);
-
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pump();
-      final after = await _settleFrames(tester);
-      expect(after, isNot(same(before)));
-      expect(after.debugDisposed, isFalse);
-    });
-  }
-
-  testWidgets('a pending snapshot check stops when focus is lost mid-frame', (
-    tester,
-  ) async {
-    addTearDown(
-      () => tester.binding.handleAppLifecycleStateChanged(
-        AppLifecycleState.resumed,
-      ),
-    );
-    tester.binding.addPostFrameCallback((_) {
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    });
-    await tester.pumpWidget(_scene(const _Pattern()));
-    for (var frame = 0; frame < 3; frame++) {
-      await _frame(tester);
-      expect(_image(tester), isNull);
-    }
-    expect(tester.binding.hasScheduledFrame, isFalse);
-
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pump();
-    await _settleFrames(tester);
-    await tester.pumpWidget(const SizedBox());
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    expect(tester.takeException(), isNull);
-  });
+  testBlurLifecycle(
+    scene: () => _scene(const _Pattern()),
+    image: _image,
+    settleFrames: _settleFrames,
+  );
 
   testWidgets('blurs live until a frame shows on the surface', (tester) async {
     const surface = MethodChannel('com.zarz.mornye/surface');
@@ -346,13 +259,13 @@ void main() {
     });
     final photo = Image(image: provider, fit: BoxFit.cover);
     await _settle(tester, _scene(RepaintBoundary(child: photo)));
-    final expected = await _pixels(tester, 2);
+    final expected = await blurPixels(tester, 2);
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(_scene(photo));
     final first = _image(tester);
     expect(first, isNotNull);
     expect(_blursLive(tester), isFalse);
-    expect(_meanDifference(await _pixels(tester, 2), expected), 0);
+    expect(_meanDifference(await blurPixels(tester, 2), expected), 0);
     await _frame(tester);
     expect(_image(tester), same(first));
     // A later frame from the same image must invalidate the snapshot.
@@ -360,7 +273,10 @@ void main() {
     await tester.pump();
     expect(first!.debugDisposed, isTrue);
     await _settleFrames(tester);
-    expect(_meanDifference(await _pixels(tester, 2), expected), greaterThan(5));
+    expect(
+      _meanDifference(await blurPixels(tester, 2), expected),
+      greaterThan(5),
+    );
   });
 
   testWidgets('moving it and frames elsewhere reuse the image', (tester) async {
@@ -445,9 +361,9 @@ void main() {
     final faded = await _settleFrames(tester);
 
     // The image holds the finished fade: the same as the plain pattern.
-    final fadedPixels = await _pixels(tester, 2);
+    final fadedPixels = await blurPixels(tester, 2);
     await _settle(tester, _scene(const _Pattern()));
-    expect(await _pixels(tester, 2), fadedPixels);
+    expect(await blurPixels(tester, 2), fadedPixels);
     expect(faded.debugDisposed, isTrue);
   });
 
@@ -496,6 +412,10 @@ void main() {
       expect(_blursLive(tester), isFalse);
     }
     expect(tester.binding.hasScheduledFrame, isFalse);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    expect(_render(tester).debugNeedsPaint, isFalse);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    expect(_render(tester).debugNeedsPaint, isFalse);
   });
 
   testWidgets('a moved blur drops its image and settles again', (tester) async {
@@ -535,13 +455,16 @@ void main() {
           _scene(child, sigma: sigma, devicePixelRatio: dpr),
         );
         expect(_blursLive(tester), isTrue);
-        return _pixels(tester, dpr);
+        return blurPixels(tester, dpr);
       }
 
       final reference = await live(32);
       await tester.pumpWidget(const SizedBox());
       await _settle(tester, _scene(child, devicePixelRatio: dpr));
-      final difference = _meanDifference(await _pixels(tester, dpr), reference);
+      final difference = _meanDifference(
+        await blurPixels(tester, dpr),
+        reference,
+      );
       // A blur a quarter smaller is a clearly different look; the image
       // stays well within that distance of the live blur.
       final smaller = _meanDifference(await live(24), reference);

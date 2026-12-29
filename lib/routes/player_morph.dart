@@ -121,6 +121,10 @@ class PlayerMorphFrame {
 
   final Set<RenderPlayerMorphPart> _parts;
 
+  /// How far the opening spring has carried the surface past the top edge.
+  /// The parts go with it; the page behind them stays, so no gap opens.
+  double get _lift => math.min(0, window.top);
+
   /// How far the page's parts have come from the mini player's places to
   /// their own: none until the hand-over, then evenly with the surface.
   late final double grown =
@@ -284,6 +288,16 @@ class _Look {
   final double opacity;
   final double? split;
   final double rest;
+
+  _Look lifted(double by) => by == 0
+      ? this
+      : _Look(
+          Matrix4.translationValues(0, by, 0)..multiply(transform),
+          clip: clip?.shift(Offset(0, by)),
+          opacity: opacity,
+          split: split,
+          rest: rest,
+        );
 }
 
 /// A part of the phone player that moves on its own while the player grows
@@ -413,6 +427,8 @@ class RenderPlayerMorphPart extends RenderProxyBox {
   void attach(PipelineOwner owner) {
     super.attach(owner);
     _join();
+    // Moved out of the drag preview, where the frame's end cannot reach it.
+    if (_look != null) markNeedsPaint();
   }
 
   @override
@@ -482,10 +498,10 @@ class RenderPlayerMorphPart extends RenderProxyBox {
       PlayerMorphRole.title => _titleLook(frame, place),
       PlayerMorphRole.band => _bandLook(frame, place),
       PlayerMorphRole.topBar => _Look(
-        Matrix4.translationValues(0, frame.window.top, 0),
+        Matrix4.translationValues(0, math.max(0, frame.window.top), 0),
         opacity: ((frame.open - 0.5) / 0.4).clamp(0.0, 1.0),
       ),
-    };
+    }.lifted(frame._lift);
     // With only a translation, page and part already share the same units.
     if (origin != null) return look;
     // Then in this part's own units, as a cover drawn smaller while paused.

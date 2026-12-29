@@ -237,7 +237,7 @@ class _EqualizerOverview extends ConsumerWidget {
                         const SizedBox(width: 8),
                         Flexible(
                           child: Text(
-                            '${settings.parametric ? l10n.equalizerFilterCount(settings.filters.length) : l10n.equalizerBandCount(settings.gains.length)} · ${l10n.equalizerPreamp} ${_signed(settings.inputGain)} dB',
+                            '${settings.parametric ? l10n.equalizerFilterCount(settings.filters.length) : l10n.equalizerBandCount(settings.gains.length)} · ${l10n.equalizerPreamp} ${_signed(ref.watch(_inputGainProvider))} dB',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodyMedium?.copyWith(
@@ -315,18 +315,16 @@ class _EqualizerOverview extends ConsumerWidget {
   }
 }
 
-/// Every preset, to play one or delete a saved one. A pick plays at once;
-/// in the Material style its check settles before the sheet closes.
-class _PresetSheet extends ConsumerStatefulWidget {
+/// Every preset, to play one or delete a saved one. A pick plays at once
+/// and closes the sheet.
+class _PresetSheet extends ConsumerWidget {
   const _PresetSheet();
 
-  @override
-  ConsumerState<_PresetSheet> createState() => _PresetSheetState();
-}
-
-class _PresetSheetState extends ConsumerState<_PresetSheet>
-    with SingleTickerProviderStateMixin, SheetChoiceSettle {
-  Future<void> _delete(EqualizerPreset preset) async {
+  Future<void> _delete(
+    BuildContext context,
+    WidgetRef ref,
+    EqualizerPreset preset,
+  ) async {
     final delete = await showAppConfirmDialog(
       context,
       title: context.l10n.equalizerDeletePresetTitle(preset.name),
@@ -337,20 +335,11 @@ class _PresetSheetState extends ConsumerState<_PresetSheet>
     ref.read(equalizerProvider.notifier).deletePreset(preset.name);
   }
 
-  void _apply(EqualizerPreset preset) {
-    if (choiceSettling) return;
-    ref.read(equalizerProvider.notifier).applyPreset(preset);
-    settleThen(() => Navigator.pop(context));
-  }
-
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(equalizerProvider);
     final selected = _matchingPreset(state.settings, state.presets);
     final mornye = context.isMornye;
-    // The Material check keeps its place at the end and eases in and out,
-    // as in the app's other choice sheets.
-    final refreshed = materialRefreshedLayout(context);
     return SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -367,19 +356,16 @@ class _PresetSheetState extends ConsumerState<_PresetSheet>
                   // iOS lists mark the choice with a trailing checkmark.
                   leading: mornye
                       ? null
-                      : preset == selected && !refreshed
+                      : preset == selected
                       ? const AppIcon(Icons.check)
                       : const AppIcon(Icons.graphic_eq),
                   trailing:
-                      refreshed ||
-                          (mornye && preset == selected) ||
+                      (mornye && preset == selected) ||
                           state.presets.contains(preset)
                       ? Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            if (refreshed)
-                              SettingsChoiceMark(selected: preset == selected)
-                            else if (mornye && preset == selected)
+                            if (mornye && preset == selected)
                               AppIcon(
                                 Icons.check,
                                 color: Theme.of(context).colorScheme.primary,
@@ -388,12 +374,15 @@ class _PresetSheetState extends ConsumerState<_PresetSheet>
                               AppIconButton(
                                 tooltip: context.l10n.equalizerDeletePreset,
                                 icon: const AppIcon(Icons.delete_outline),
-                                onPressed: () => _delete(preset),
+                                onPressed: () => _delete(context, ref, preset),
                               ),
                           ],
                         )
                       : null,
-                  onTap: () => _apply(preset),
+                  onTap: () {
+                    ref.read(equalizerProvider.notifier).applyPreset(preset);
+                    Navigator.pop(context);
+                  },
                 ),
             ],
           ),
@@ -535,9 +524,6 @@ class _PresetBar extends ConsumerWidget {
 class _BandEditor extends ConsumerWidget {
   const _BandEditor();
 
-  static const _minColumnWidth = 32.0;
-  static const _faderHeight = 208.0;
-
   void _setGain(WidgetRef ref, int index, double value) {
     final settings = ref.read(equalizerProvider).settings;
     if (index >= settings.gains.length) return;
@@ -565,16 +551,14 @@ class _BandEditor extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.tokens;
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final l10n = context.l10n;
     final count = ref.watch(
       equalizerProvider.select((state) => state.settings.gains.length),
     );
     final frequencies = ref.read(equalizerProvider).settings.frequencies;
-    if (_desktopEqualizer(context)) {
-      return _desktopFaders(context, count, frequencies);
-    }
+    final desktop = _desktopEqualizer(context);
+    final faders = _faders(context, count, frequencies, desktop: desktop);
+    // The compact desktop layout puts the band count in the heading.
+    if (desktop) return faders;
     return Padding(
       padding: EdgeInsets.symmetric(vertical: tokens.gapLg),
       child: Column(
@@ -591,94 +575,32 @@ class _BandEditor extends ConsumerWidget {
             ),
           ),
           SizedBox(height: tokens.gapLg),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final available = constraints.maxWidth - tokens.gapSm * 2;
-              final width = math.max(_minColumnWidth, available / count);
-              final scrolls = width * count > available + 0.5;
-              final faders = Row(
-                children: [
-                  for (var i = 0; i < count; i++)
-                    SizedBox(
-                      width: width,
-                      child: Consumer(
-                        builder: (context, ref, _) {
-                          final (gain, _) = ref.watch(
-                            equalizerProvider.select((state) {
-                              final value = i < state.settings.gains.length
-                                  ? state.settings.gains[i]
-                                  : 0.0;
-                              return (value, value.isNegative);
-                            }),
-                          );
-                          return _BandFader(
-                            frequency: frequencies[i],
-                            gain: gain,
-                            width: width,
-                            height: _faderHeight,
-                            resetLabel: l10n.libraryFilterReset,
-                            onChanged: (v) => _setGain(ref, i, v),
-                          );
-                        },
-                      ),
-                    ),
-                ],
-              );
-              return Stack(
-                children: [
-                  // 0 dB reference across every fader.
-                  Positioned(
-                    left: tokens.gapSm,
-                    right: tokens.gapSm,
-                    top: _BandFader.labelExtent + _faderHeight / 2,
-                    child: Divider(
-                      height: 1,
-                      color: colors.outlineVariant.withValues(alpha: 0.6),
-                    ),
-                  ),
-                  scrolls
-                      ? DesktopScrollArrows(
-                          builder: (context, controller) =>
-                              SingleChildScrollView(
-                                controller: controller,
-                                scrollDirection: Axis.horizontal,
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: tokens.gapSm,
-                                ),
-                                child: faders,
-                              ),
-                        )
-                      : Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: tokens.gapSm,
-                          ),
-                          child: faders,
-                        ),
-                ],
-              );
-            },
-          ),
+          faders,
         ],
       ),
     );
   }
-}
 
-extension on _BandEditor {
-  /// A computer's thin faders, side by side on the window background over a
-  /// faint 0 dB rule; the band count sits in the section heading.
-  Widget _desktopFaders(
+  Widget _faders(
     BuildContext context,
     int count,
-    List<double> frequencies,
-  ) {
-    const height = 150.0;
+    List<double> frequencies, {
+    required bool desktop,
+  }) {
+    final height = desktop ? 150.0 : 208.0;
+    final minWidth = desktop ? 24.0 : 32.0;
+    final label = desktop
+        ? _BandFader.desktopLabelExtent
+        : _BandFader.labelExtent;
+    final inset = desktop ? 0.0 : context.tokens.gapSm;
+    final padding = EdgeInsets.symmetric(horizontal: inset);
     final colors = Theme.of(context).colorScheme;
     final l10n = context.l10n;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width = math.max(24.0, constraints.maxWidth / count);
-        final scrolls = width * count > constraints.maxWidth + 0.5;
+        final available = constraints.maxWidth - padding.horizontal;
+        final width = math.max(minWidth, available / count);
+        final scrolls = width * count > available + 0.5;
         final faders = Row(
           children: [
             for (var i = 0; i < count; i++)
@@ -709,26 +631,36 @@ extension on _BandEditor {
         );
         return Stack(
           children: [
+            // 0 dB reference across every fader.
             Positioned(
-              left: 0,
-              right: 0,
-              top: _BandFader.desktopLabelExtent + height / 2,
-              child: SizedBox(
-                height: 1,
-                child: ColoredBox(
-                  color: colors.onSurface.withValues(alpha: 0.1),
-                ),
-              ),
-            ),
-            scrolls
-                ? DesktopScrollArrows(
-                    builder: (context, controller) => SingleChildScrollView(
-                      controller: controller,
-                      scrollDirection: Axis.horizontal,
-                      child: faders,
+              left: inset,
+              right: inset,
+              top: label + height / 2,
+              child: desktop
+                  ? SizedBox(
+                      height: 1,
+                      child: ColoredBox(
+                        color: colors.onSurface.withValues(alpha: 0.1),
+                      ),
+                    )
+                  : Divider(
+                      height: 1,
+                      color: colors.outlineVariant.withValues(alpha: 0.6),
                     ),
-                  )
-                : faders,
+            ),
+            if (scrolls)
+              DesktopScrollArrows(
+                builder: (context, controller) => SingleChildScrollView(
+                  controller: controller,
+                  scrollDirection: Axis.horizontal,
+                  padding: desktop ? null : padding,
+                  child: faders,
+                ),
+              )
+            else if (desktop)
+              faders
+            else
+              Padding(padding: padding, child: faders),
           ],
         );
       },
@@ -780,34 +712,6 @@ class _BandFader extends StatelessWidget {
     );
     final semanticLabel = '$hz Hz';
     String semantics(double v) => '${v.toStringAsFixed(1)} dB';
-    Widget badge(
-      Color fill,
-      TextStyle? style, [
-      ValueChanged<bool>? onHighlightChanged,
-    ]) => Material(
-      color: fill,
-      shape: const StadiumBorder(),
-      clipBehavior: Clip.antiAlias,
-      animationDuration: tokens.motionFast,
-      child: InkWell(
-        onTap: active ? () => onChanged(0) : null,
-        onHighlightChanged: onHighlightChanged,
-        child: Container(
-          height: 28,
-          constraints: BoxConstraints(maxWidth: width - 2),
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          alignment: Alignment.center,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(_signed(gain), style: style),
-          ),
-        ),
-      ),
-    );
-    final motion = AppMotion.effectsFast(
-      context,
-      const AppMotionSpec(Duration.zero, Curves.linear),
-    );
     return Column(
       children: [
         Tooltip(
@@ -815,38 +719,28 @@ class _BandFader extends StatelessWidget {
           child: SizedBox(
             height: 32,
             child: Center(
-              // A changed band's gain eases into its badge, which gives
-              // under the press that resets it.
-              child: materialRefreshedLayout(context)
-                  ? TweenAnimationBuilder<double>(
-                      tween: Tween(end: active ? 1 : 0),
-                      duration: motion.duration,
-                      curve: motion.curve,
-                      builder: (context, shown, _) {
-                        final style = valueStyle?.copyWith(
-                          color: Color.lerp(
-                            colors.onSurfaceVariant,
-                            colors.onSecondaryContainer,
-                            shown,
-                          ),
-                        );
-                        final fill = colors.secondaryContainer.withValues(
-                          alpha: colors.secondaryContainer.a * shown,
-                        );
-                        return ExpressivePressable.builder(
-                          builder: (context, onHighlightChanged) =>
-                              badge(fill, style, onHighlightChanged),
-                        );
-                      },
-                    )
-                  // iOS shows the gain as plain tinted text, Material as a
-                  // badge.
-                  : badge(
-                      active && !mornye
-                          ? colors.secondaryContainer
-                          : Colors.transparent,
-                      valueStyle,
+              // iOS shows the gain as plain tinted text, Material as a badge.
+              child: Material(
+                color: active && !mornye
+                    ? colors.secondaryContainer
+                    : Colors.transparent,
+                shape: const StadiumBorder(),
+                clipBehavior: Clip.antiAlias,
+                animationDuration: tokens.motionFast,
+                child: InkWell(
+                  onTap: active ? () => onChanged(0) : null,
+                  child: Container(
+                    height: 28,
+                    constraints: BoxConstraints(maxWidth: width - 2),
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    alignment: Alignment.center,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(_signed(gain), style: valueStyle),
                     ),
+                  ),
+                ),
+              ),
             ),
           ),
         ),
@@ -965,16 +859,30 @@ extension on _BandFader {
   }
 }
 
-/// A labelled slider row with its live value in a tonal badge.
+/// Both layouts use the same ranges and steps. Balance is shown as a
+/// percentage and stored as a fraction.
 enum _ToneControl {
-  preamp,
-  bass,
-  treble,
-  balance,
-  threshold,
-  ratio,
-  attack,
-  release;
+  preamp(-24, 12, 0.5, 'dB'),
+  bass(-12, 12, 0.5, 'dB', centered: true),
+  treble(-12, 12, 0.5, 'dB', centered: true),
+  balance(-100, 100, 1, '%', centered: true),
+  threshold(-60, 0, 0.5, 'dB'),
+  ratio(1, 20, 0.5, ':1', signed: false),
+  attack(1, 100, 1, 'ms', signed: false),
+  release(20, 1000, 10, 'ms', signed: false);
+
+  const _ToneControl(
+    this.min,
+    this.max,
+    this.step,
+    this.unit, {
+    this.centered = false,
+    this.signed = true,
+  });
+
+  final double min, max, step;
+  final String unit;
+  final bool centered, signed;
 
   double value(EqualizerSettings settings) => switch (this) {
     preamp => settings.preamp,
@@ -1000,17 +908,52 @@ enum _ToneControl {
       };
 }
 
+List<Widget> _toneSliders(AppLocalizations l10n, {required bool parametric}) =>
+    [
+      _SliderTile(
+        _ToneControl.preamp,
+        l10n.equalizerPreamp,
+        icon: Icons.volume_up_outlined,
+      ),
+      // Parametric mode uses shelf filters in place of bass and treble.
+      if (!parametric) ...[
+        _SliderTile(
+          _ToneControl.bass,
+          l10n.equalizerBass,
+          icon: Icons.speaker_outlined,
+        ),
+        _SliderTile(
+          _ToneControl.treble,
+          l10n.equalizerTreble,
+          icon: Icons.music_note_outlined,
+        ),
+      ],
+      _SliderTile(
+        _ToneControl.balance,
+        l10n.equalizerBalance,
+        icon: Icons.surround_sound_outlined,
+        last: true,
+      ),
+    ];
+
+List<Widget> _compressorSliders(AppLocalizations l10n) => [
+  _SliderTile(_ToneControl.threshold, l10n.equalizerThreshold, indented: true),
+  _SliderTile(_ToneControl.ratio, l10n.equalizerRatio, indented: true),
+  _SliderTile(_ToneControl.attack, l10n.equalizerAttack, indented: true),
+  _SliderTile(
+    _ToneControl.release,
+    l10n.equalizerRelease,
+    indented: true,
+    last: true,
+  ),
+];
+
+/// A labelled slider row with its live value in a tonal badge.
 class _SliderTile extends ConsumerWidget {
-  const _SliderTile({
-    required this.title,
-    required this.control,
-    required this.min,
-    required this.max,
-    required this.step,
-    required this.unit,
+  const _SliderTile(
+    this.control,
+    this.title, {
     this.icon,
-    this.centered = false,
-    this.signed = true,
     this.indented = false,
     this.last = false,
   });
@@ -1018,9 +961,6 @@ class _SliderTile extends ConsumerWidget {
   final IconData? icon;
   final String title;
   final _ToneControl control;
-  final double min, max, step;
-  final String unit;
-  final bool centered, signed;
 
   /// Aligns an icon-less sub-setting with the text of the rows above it.
   final bool indented;
@@ -1029,8 +969,9 @@ class _SliderTile extends ConsumerWidget {
   final bool last;
 
   String _format(double v) {
-    final digits = step < 1 ? 1 : 0;
-    final text = signed && v > 0
+    final unit = control.unit;
+    final digits = control.step < 1 ? 1 : 0;
+    final text = control.signed && v > 0
         ? '+${v.toStringAsFixed(digits)}'
         : v.toStringAsFixed(digits).replaceFirst('-', '−');
     return unit == '%' || unit.startsWith(':') ? '$text$unit' : '$text $unit';
@@ -1038,16 +979,19 @@ class _SliderTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final _ToneControl(:min, :max, :step, :centered) = control;
     final (value, inputGain, _, _) = ref.watch(
       equalizerProvider.select((state) {
         final value = control.value(state.settings);
         final gain = control == _ToneControl.preamp
-            ? state.settings.inputGain
+            ? state.playing.inputGain
             : 0.0;
         return (value, gain, value.isNegative, gain.isNegative);
       }),
     );
-    final subtitle = control == _ToneControl.preamp
+    // The refreshed Material page says it on the shape.
+    final subtitle =
+        control == _ToneControl.preamp && !materialRefreshedLayout(context)
         ? '${context.l10n.equalizerEffectivePreamp}: ${_signed(inputGain)} dB'
         : null;
     final l10n = context.l10n;
@@ -1061,9 +1005,14 @@ class _SliderTile extends ConsumerWidget {
           : l10n.equalizerBalanceRight(percent);
     }
 
-    void onChanged(double value) => ref
-        .read(equalizerProvider.notifier)
-        .update(control.change(ref.read(equalizerProvider).settings, value));
+    void onChanged(double value) {
+      final snapped = _snap(value, step).clamp(min, max);
+      final settings = ref.read(equalizerProvider).settings;
+      ref
+          .read(equalizerProvider.notifier)
+          .update(control.change(settings, snapped));
+    }
+
     if (_desktopEqualizer(context)) {
       // A computer's row: the name at the start, a thin slider, and the
       // value in 12 pt gray at the end. A sub-setting starts past the box.
@@ -1099,7 +1048,7 @@ class _SliderTile extends ConsumerWidget {
                     knobRadius: 7.25,
                     semanticLabel: title,
                     semanticFormatterCallback: format,
-                    onChanged: (v) => onChanged(_snap(v, step).clamp(min, max)),
+                    onChanged: onChanged,
                   ),
                 ),
               ),
@@ -1158,7 +1107,7 @@ class _SliderTile extends ConsumerWidget {
               step: step,
               semanticLabel: title,
               semanticFormatterCallback: format,
-              onChanged: (v) => onChanged(_snap(v, step).clamp(min, max)),
+              onChanged: onChanged,
             )
           else
             AppSlider(
@@ -1168,7 +1117,7 @@ class _SliderTile extends ConsumerWidget {
               centered: centered,
               semanticLabel: title,
               semanticFormatterCallback: format,
-              onChanged: (v) => onChanged(_snap(v, step).clamp(min, max)),
+              onChanged: onChanged,
             ),
         ],
       ),

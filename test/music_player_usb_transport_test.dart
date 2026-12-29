@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/models/output_tuning.dart';
 import 'package:mornye/services/direct_usb_handover.dart';
 import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/playback_deck.dart';
@@ -180,6 +181,18 @@ void main() {
       expect(prepareArguments['allowDop'], isTrue);
       expect(prepareArguments['maxSampleRate'], 0);
       expect(prepareArguments['ditherHighPass'], isFalse);
+    });
+
+    test('values set by hand reach the native output', () async {
+      addTearDown(() => playbackOutputTuning.value = const OutputTuning());
+      const tuning = OutputTuning(
+        usbBits: 32,
+        usbQueueMs: 5000,
+        aaudioSharing: AAudioSharing.shared,
+      );
+      playbackOutputTuning.value = tuning;
+      await deck.setFileSource('/one.flac', preferBitPerfect: true);
+      expect(OutputTuning.fromJson(prepareArguments['tuning']), tuning);
     });
 
     test('the highest sample rate reaches the direct driver', () async {

@@ -71,6 +71,9 @@ class LinkPhoneHostSection extends ConsumerWidget {
               titleTrailing: const BetaBadge(),
               subtitle: host.enabled
                   ? linkHostStatus(context, host)
+                  : ref.watch(linkPhoneHostIdentityProvider).platform ==
+                        'android'
+                  ? l10n.linkPhoneHostAndroidSubtitle
                   : l10n.linkPhoneHostSubtitle,
               value: host.enabled,
               onChanged: host.loaded

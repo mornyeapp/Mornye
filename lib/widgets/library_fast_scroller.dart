@@ -458,10 +458,12 @@ class _LibraryFastScrollerState extends State<LibraryFastScroller> {
         onNotification: _onNotification,
         child: Stack(
           children: [
+            // The same for a short list, which has no scrollbar on a touch
+            // device either: a change here rebuilds every row.
             ScrollConfiguration(
               behavior: ScrollConfiguration.of(
                 context,
-              ).copyWith(scrollbars: _long || isDesktopPlatform ? false : null),
+              ).copyWith(scrollbars: false),
               child: _ThumbDrag(dragging: _dragging, child: widget.child),
             ),
             if (_long)

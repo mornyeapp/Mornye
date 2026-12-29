@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:desktop_drop/desktop_drop.dart';
@@ -6,16 +7,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/audio_format_utils.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/desktop/desktop_first_run.dart';
+import 'package:mornye/widgets/desktop/folder_catcher.dart';
 
-/// The folders a drop adds to the Library: dropped folders, and the folders
-/// that hold dropped music files. Other files are ignored, and a folder
-/// inside another one in the result is left out, since the scan of the outer
-/// folder covers it.
+/// The folders a drop adds to the Library, in the order they came: dropped
+/// folders, and the folders that hold dropped music files. Other files are
+/// ignored, and a folder inside another one in the result is left out, since
+/// the scan of the outer folder covers it.
 @visibleForTesting
 List<String> libraryFoldersForDrop(
   Iterable<String> paths, {
@@ -31,15 +35,28 @@ List<String> libraryFoldersForDrop(
       folders.add(File(path).parent.path);
     }
   }
-  final sorted = folders.toList()..sort((a, b) => a.length.compareTo(b.length));
-  final kept = <String>[];
-  for (final folder in sorted) {
-    final covered = kept.any(
-      (outer) => folder.startsWith('$outer${Platform.pathSeparator}'),
-    );
-    if (!covered) kept.add(folder);
-  }
-  return kept;
+  return [
+    for (final folder in folders)
+      if (!folders.any(
+        (outer) => folder.startsWith('$outer${Platform.pathSeparator}'),
+      ))
+        folder,
+  ];
+}
+
+/// [libraryFoldersForDrop] of what is really on the disk.
+Future<List<String>> droppedMusicFolders(List<String> paths) async {
+  final trimmed = [for (final raw in paths) _trimSeparator(raw.trim())];
+  final dirFlags = await Future.wait([
+    for (final path in trimmed)
+      path.isEmpty ? Future.value(false) : FileSystemEntity.isDirectory(path),
+  ]);
+  final dirPaths = <String>{
+    for (var i = 0; i < trimmed.length; i++)
+      if (dirFlags[i]) trimmed[i],
+  };
+  // The helper trims each path once more itself, as the checks above did.
+  return libraryFoldersForDrop(paths, isDirectory: dirPaths.contains);
 }
 
 String _trimSeparator(String path) {
@@ -69,34 +86,52 @@ class _DesktopLibraryDropTargetState
     extends ConsumerState<DesktopLibraryDropTarget> {
   bool _dragging = false;
 
-  Future<void> _import(List<String> paths) async {
+  /// The page that shows the folder itself, while one is over the window.
+  FolderCatcher? _catcher;
+
+  void _hold(DropEventDetails details) {
+    if (DesktopFirstRun.takesFolders) return;
+    final catcher = FolderCatcher.current;
+    if (_catcher != catcher) _catcher?.hold(null);
+    _catcher = catcher;
+    catcher?.hold(details.globalPosition);
+    final dragging = catcher == null;
+    if (_dragging != dragging) setState(() => _dragging = dragging);
+  }
+
+  void _release() {
+    _catcher?.hold(null);
+    _catcher = null;
+    if (_dragging) setState(() => _dragging = false);
+  }
+
+  void _drop(DropDoneDetails details) {
+    final catcher = DesktopFirstRun.takesFolders ? null : FolderCatcher.current;
+    _release();
+    if (DesktopFirstRun.takesFolders) return;
+    catcher?.drop(details.globalPosition);
+    unawaited(_import([for (final file in details.files) file.path], catcher));
+  }
+
+  Future<void> _import(List<String> paths, FolderCatcher? catcher) async {
     final l10n = context.l10n;
-    final trimmed = [for (final raw in paths) _trimSeparator(raw.trim())];
-    final dirFlags = await Future.wait([
-      for (final path in trimmed)
-        path.isEmpty ? Future.value(false) : FileSystemEntity.isDirectory(path),
-    ]);
+    final folders = await droppedMusicFolders(paths);
     if (!mounted) return;
-    final dirPaths = <String>{
-      for (var i = 0; i < trimmed.length; i++)
-        if (dirFlags[i]) trimmed[i],
-    };
-    // The helper trims each path once more itself, as the checks above did.
-    final folders = libraryFoldersForDrop(
-      paths,
-      isDirectory: dirPaths.contains,
-    );
     if (folders.isEmpty) {
+      catcher?.dropIsEmpty();
       showAppSnackBar(context, content: Text(l10n.desktopDropNothingToImport));
       return;
     }
     if (!ref.read(settingsProvider).localLibraryEnabled) {
       ref.read(settingsProvider.notifier).setLocalLibraryEnabled(true);
     }
-    showAppSnackBar(
-      context,
-      content: Text(l10n.desktopDropImported(folders.length)),
-    );
+    // A page that caught the folder says how it goes on.
+    if (catcher == null) {
+      showAppSnackBar(
+        context,
+        content: Text(l10n.desktopDropImported(folders.length)),
+      );
+    }
     final library = ref.read(localLibraryProvider.notifier);
     final sources = [
       for (final folder in folders)
@@ -111,17 +146,28 @@ class _DesktopLibraryDropTargetState
   @override
   Widget build(BuildContext context) {
     if (!isDesktopPlatform) return widget.child;
+    final fade = AppMotion.effectsFast(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 150), Curves.linear),
+    );
     return DropTarget(
-      onDragEntered: (_) => setState(() => _dragging = true),
-      onDragExited: (_) => setState(() => _dragging = false),
-      onDragDone: (details) {
-        setState(() => _dragging = false);
-        _import([for (final file in details.files) file.path]);
-      },
+      onDragEntered: _hold,
+      onDragUpdated: _hold,
+      onDragExited: (_) => _release(),
+      onDragDone: _drop,
       child: Stack(
         children: [
           widget.child,
-          if (_dragging) const Positioned.fill(child: _DropOverlay()),
+          Positioned.fill(
+            child: AnimatedSwitcher(
+              duration: fade.duration,
+              switchInCurve: fade.curve,
+              // Without a key of its own the page would leave in one frame.
+              child: _dragging
+                  ? const _DropOverlay(key: ValueKey('drop-overlay'))
+                  : const SizedBox.shrink(),
+            ),
+          ),
         ],
       ),
     );
@@ -129,7 +175,7 @@ class _DesktopLibraryDropTargetState
 }
 
 class _DropOverlay extends StatelessWidget {
-  const _DropOverlay();
+  const _DropOverlay({super.key});
 
   @override
   Widget build(BuildContext context) {

@@ -20,6 +20,7 @@ import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/desktop/network_desktop_list.dart'
     show networkDesktopInset;
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_reveal_group.dart';
 
 /// Why a repository was not added: plain words for text that is not an
 /// address the store can open, the way out when Linux gives no keyring, the
@@ -128,7 +129,7 @@ class RepositoriesScreen extends ConsumerWidget {
                         label: l10n.storeRemoveRepoTooltip,
                         color: red,
                         onPressed: () =>
-                            _confirmRemove(context, ref, url, name),
+                            confirmRemoveRepository(context, ref, url, name),
                       ),
                     ),
                   );
@@ -148,10 +149,11 @@ class RepositoriesScreen extends ConsumerWidget {
             AppSliverHeader.page(title: l10n.storeRepositoriesTitle),
             if (urls.isNotEmpty)
               SliverToBoxAdapter(
-                child: SettingsGroup(
+                child: SettingsMovingGroup(
                   children: [
                     for (final (index, url) in urls.indexed)
                       Builder(
+                        key: ValueKey(url),
                         builder: (context) {
                           final source = sourceFor(url);
                           final name = source?.name ?? url;
@@ -187,8 +189,12 @@ class RepositoriesScreen extends ConsumerWidget {
                                     ? colorScheme.onSurfaceVariant
                                     : colorScheme.error,
                               ),
-                              onPressed: () =>
-                                  _confirmRemove(context, ref, url, name),
+                              onPressed: () => confirmRemoveRepository(
+                                context,
+                                ref,
+                                url,
+                                name,
+                              ),
                             ),
                           );
                         },
@@ -218,36 +224,37 @@ class RepositoriesScreen extends ConsumerWidget {
       ),
     );
   }
+}
 
-  Future<void> _confirmRemove(
-    BuildContext context,
-    WidgetRef ref,
-    String url,
-    String name,
-  ) async {
-    final confirmed = await showAppConfirmDialog(
-      context,
-      title: context.l10n.storeRemoveRepoTooltip,
-      message: context.l10n.storeRemoveRepoMessage(name),
-      confirmLabel: context.l10n.dialogRemove,
-      destructive: true,
-      filled: false,
-      cancelIsDefault: true,
-      errorConfirm: true,
-    );
-    if (!confirmed) return;
-    if (await ref.read(repoProvider.notifier).removeRegistryUrl(url)) return;
-    if (!context.mounted) return;
-    showAppSnackBar(
-      context,
-      content: Text(
-        context.l10n.extensionRemoveFailed(
-          name,
-          context.friendlyError(ref.read(repoProvider).error),
-        ),
+/// Removes the repository at [url] once the listener agrees.
+Future<void> confirmRemoveRepository(
+  BuildContext context,
+  WidgetRef ref,
+  String url,
+  String name,
+) async {
+  final confirmed = await showAppConfirmDialog(
+    context,
+    title: context.l10n.storeRemoveRepoTooltip,
+    message: context.l10n.storeRemoveRepoMessage(name),
+    confirmLabel: context.l10n.dialogRemove,
+    destructive: true,
+    filled: false,
+    cancelIsDefault: true,
+    errorConfirm: true,
+  );
+  if (!confirmed) return;
+  if (await ref.read(repoProvider.notifier).removeRegistryUrl(url)) return;
+  if (!context.mounted) return;
+  showAppSnackBar(
+    context,
+    content: Text(
+      context.l10n.extensionRemoveFailed(
+        name,
+        context.friendlyError(ref.read(repoProvider).error),
       ),
-    );
-  }
+    ),
+  );
 }
 
 /// Asks for a repository link and adds it. The dialog stays open while the

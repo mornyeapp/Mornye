@@ -16,6 +16,7 @@ import 'package:mornye/screens/mornye_library_screen.dart';
 import 'package:mornye/services/album_completeness.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
@@ -182,7 +183,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(requests.last.completeness, incompleteAlbumFilter);
       expect(find.text('8/12'), findsOneWidget);
-      expect(findByTooltip('8/12 tracks · 4 missing'), findsOneWidget);
+      expect(findByTooltip('8/12 songs · 4 missing'), findsOneWidget);
       await tester.tap(findByTooltip('Search your library'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'My album');
@@ -274,6 +275,77 @@ void main() {
     expect(find.text('Scanning...'), findsOneWidget);
     expect(find.text('Your music will appear here'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('albums fade in with no loading mark, the search field opens '
+      'its room and typing keeps the last albums', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(_Settings.new),
+          downloadHistoryProvider.overrideWith(_History.new),
+          libraryBrowsePageLoaderProvider.overrideWithValue((page) async {
+            await Future<void>.delayed(const Duration(milliseconds: 80));
+            return LibraryBrowsePage([
+              _album(page.browse.search.isEmpty ? 0 : 1),
+            ]);
+          }),
+        ],
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: MornyeLibraryScreen(
+              page: MornyeLibraryPage.albums,
+              onOpenSection: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    double strength(Finder finder) {
+      var value = 1.0;
+      tester.element(finder).visitAncestorElements((element) {
+        final widget = element.widget;
+        if (widget is SliverFadeTransition) value *= widget.opacity.value;
+        return true;
+      });
+      return value;
+    }
+
+    final album = find.text('Album 0');
+    final shown = <double>{};
+    for (var i = 0; i < 40; i++) {
+      final mark = find.byType(AppLoadingIndicator);
+      if (mark.evaluate().isNotEmpty) expect(strength(mark), 0);
+      if (album.evaluate().isNotEmpty) shown.add(strength(album));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(shown.length, greaterThan(4));
+    expect(shown.last, 1);
+
+    final rest = tester.getTopLeft(album).dy;
+    await tester.tap(findByTooltip('Search your library'));
+    final tops = <double>{};
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      tops.add(tester.getTopLeft(album).dy);
+    }
+    expect(tops.last, greaterThan(rest + 40));
+    expect(tops.length, greaterThan(4));
+
+    await tester.enterText(find.byType(TextField), 'other');
+    for (var i = 0; i < 60 && album.evaluate().isNotEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(find.text('Album 1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('hiding the search field ends the search', (tester) async {

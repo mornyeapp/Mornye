@@ -59,6 +59,15 @@ void main() {
     expect(start().read(audiobookSortProvider), AudiobookSort.recent);
   });
 
+  test('how Home last stood outlives a restart', () async {
+    expect(PageChoices.homeSections, isNull);
+    PageChoices.homeSections = {'mixes': 0, 'quickPlay': 6};
+    expect(PageChoices.homeSections, {'mixes': 0, 'quickPlay': 6});
+
+    await prefs.setStringList('home_sections_shown', ['mixes', 'quickPlay:x']);
+    expect(PageChoices.homeSections, {'mixes': 0, 'quickPlay': 0});
+  });
+
   test('without a restore the defaults hold and nothing is kept', () {
     PageChoices.debugReset();
     PageChoices.libraryGridExtent = 150;

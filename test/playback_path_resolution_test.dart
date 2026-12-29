@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,23 +15,29 @@ import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/music_player_service.dart';
 import 'package:mornye/services/track_file_resolver.dart';
+import 'package:path/path.dart' as p;
 
+import 'support/android_storage.dart';
 import 'support/fixed_settings.dart';
 
 class _Library extends Fake implements LibraryDatabase {
   /// Scanned files by track name.
   final Map<String, String> paths = {};
+  int lookups = 0;
 
   @override
   Future<List<Map<String, dynamic>?>> findExistingBatch(
     List<LocalLibraryBatchLookupRequest> requests,
-  ) async => [
-    for (final request in requests)
-      if (paths[request.trackName] case final path?)
-        {'filePath': path}
-      else
-        null,
-  ];
+  ) async {
+    lookups++;
+    return [
+      for (final request in requests)
+        if (paths[request.trackName] case final path?)
+          {'filePath': path}
+        else
+          null,
+    ];
+  }
 }
 
 class _HistoryDatabase extends Fake implements HistoryDatabase {
@@ -249,8 +256,112 @@ void main() {
 
     final queue = (await handler.load!(Completer<void>().future))!;
     expect(queue.items, hasLength(2000));
+    expect(queue.index, 1500);
     expect(queue.items[queue.index].source, handler.started);
+    expect(queue.items.map((song) => song.source), database.paths.values);
+    expect(batches.reduce((a, b) => a + b), 2000);
   });
+
+  test('replacing a long playlist stops looking up the rest', () async {
+    final database = _HistoryDatabase();
+    for (var i = 0; i < 2000; i++) {
+      database.paths['$i'] = 'content://music/$i';
+    }
+    final cancelled = Completer<void>();
+    var batches = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      final uris =
+          jsonDecode((call.arguments as Map)['uris_json'] as String) as List;
+      if (++batches == 2) cancelled.complete();
+      return jsonEncode({for (final uri in uris) uri: 'found'});
+    });
+    final handler = _Handler();
+    final container = containerFor(database, handler: handler);
+    await container.read(playbackProvider.notifier).playTrackList(tracks(2000));
+    final queue = await handler.load!(cancelled.future);
+    expect(batches, 2);
+    expect(queue, isNull);
+    expect(database.deletes, isEmpty);
+  });
+
+  test(
+    'playlist lookup keeps disconnected storage and skips empty paths',
+    () async {
+      final unplugged = p.join(
+        p.rootPrefix(Directory.systemTemp.path),
+        'mornye-unplugged-$pid',
+        'song.flac',
+      );
+      final database = _HistoryDatabase()
+        ..paths.addAll({
+          '0': unplugged,
+          '1': '',
+          '2': 'network://share/song.flac',
+        });
+      final result = await resolveTrackFiles(
+        tracks(3),
+        library: _Library(),
+        history: database,
+        includeLocal: false,
+        recoverDownload: (_, _) async => null,
+      );
+      expect(result.paths, [null, null, 'network://share/song.flac']);
+      expect(result.missingHistoryIds, isEmpty);
+    },
+  );
+
+  for (final granted in [false, true]) {
+    test('playing a list ${granted ? 'with' : 'without'} media access removes '
+        'only downloads that are surely gone', () async {
+      setMediaAccess(granted: granted);
+      messenger.setMockMethodCallHandler(
+        channel,
+        (_) async => jsonEncode({
+          'content://music/gone': 'missing',
+          'content://music/revoked': 'unknown',
+        }),
+      );
+      final database = _HistoryDatabase()
+        ..paths.addAll({
+          '0': '/storage/emulated/0/Music/song.flac',
+          '1': '/storage/emulated/0/Android/data/app/files/song.flac',
+          '2': '/data/user/0/app/files/song.flac',
+          '3': 'content://music/gone',
+          '4': 'content://music/revoked',
+        });
+      final container = containerFor(database);
+      await IOOverrides.runWithIOOverrides(
+        () => container
+            .read(playbackProvider.notifier)
+            .resolveTrackFilePaths(tracks(5)),
+        AndroidStorage(),
+      );
+      final kept = [if (!granted) '0', '4'];
+      expect(database.paths.keys, kept);
+      expect(
+        container.read(downloadHistoryProvider).items.map((item) => item.id),
+        kept,
+      );
+    });
+  }
+
+  test(
+    'a playlist cover prefers the first song and skips an unused scan',
+    () async {
+      final database = _HistoryDatabase()
+        ..paths['0'] = 'content://music/download';
+      final library = _Library()..paths['Track 0'] = 'content://music/scanned';
+      Future<String?> cover() =>
+          firstTrackSongFile(tracks(2), library: library, history: database);
+      expect(await cover(), 'content://music/download');
+      expect(library.lookups, 0);
+      database.paths
+        ..remove('0')
+        ..['1'] = 'content://music/second';
+      expect(await cover(), 'content://music/scanned');
+      expect(library.lookups, 1);
+    },
+  );
 
   test('large SAF queues use bounded batches and deduplicate paths', () async {
     final database = _HistoryDatabase();
@@ -282,12 +393,16 @@ void main() {
         ..paths.addAll({
           '0': 'content://music/missing',
           '1': 'content://music/found',
-          '2': 'content://music/unknown',
+          '2': 'content://music/unknown#track42#track02',
         });
       final calls = <String>[];
+      final retried = <String>[];
       messenger.setMockMethodCallHandler(channel, (call) async {
         calls.add(call.method);
-        if (call.method == 'safExists') return false;
+        if (call.method == 'safExists') {
+          retried.add((call.arguments as Map)['uri'] as String);
+          return false;
+        }
         return jsonEncode({
           'content://music/missing': 'missing',
           'content://music/found': 'found',
@@ -304,6 +419,7 @@ void main() {
           .resolveTrackFilePaths(tracks(3));
       expect(paths, [null, 'content://music/found', null]);
       expect(calls, ['safExistsBatch', 'safExists']);
+      expect(retried, ['content://music/unknown#track42']);
       expect(database.deletes, [
         ['0'],
       ]);

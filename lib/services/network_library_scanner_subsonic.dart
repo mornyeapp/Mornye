@@ -6,6 +6,7 @@ extension on NetworkLibraryScanner {
     required bool forceFullScan,
     required Future<void> Function() checkpoint,
     required void Function(int, int, String) onProgress,
+    void Function(File output)? onOutput,
   }) async {
     await checkpoint();
     final client = _storage.openSubsonic(connection);
@@ -23,6 +24,7 @@ extension on NetworkLibraryScanner {
       file = File('${temp.path}/${NetworkStorageService.newId()}.ndjson');
       final writer = await _openOutput(file);
       output = writer;
+      onOutput?.call(file);
       final buffer = StringBuffer();
       final artwork = <String, String?>{};
       final started = DateTime.now();

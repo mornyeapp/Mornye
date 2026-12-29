@@ -266,6 +266,42 @@ void main() {
     expect(metadata.lyrics.isEmpty, isTrue);
   });
 
+  testWidgets('playback within one line leaves its text fields alone', (
+    tester,
+  ) async {
+    await open(tester, '[00:01.00]One\n[00:02.00]Two');
+    // Start the clock after the sheet has subscribed to the broadcast.
+    playback.add(PlaybackState(updatePosition: const Duration(seconds: 12)));
+    await tester.pumpAndSettle();
+    final fields = find.byType(TextField);
+    final before = tester.widgetList<TextField>(fields).toList();
+    playback.add(PlaybackState(updatePosition: const Duration(seconds: 15)));
+    await tester.pumpAndSettle();
+    final slider = tester.widget<PlaybackSeekSlider>(
+      find.byType(PlaybackSeekSlider),
+    );
+    expect(slider.position, const Duration(seconds: 15));
+    final after = tester.widgetList<TextField>(fields).toList();
+    expect(after, hasLength(2));
+    expect(after.first, same(before.first));
+    expect(after.last, same(before.last));
+
+    // Seeking back across a timestamp still moves the playing highlight.
+    final first = find.text('00:01.00');
+    Color? fill() => tester
+        .widget<Material>(
+          find.ancestor(of: first, matching: find.byType(Material)).first,
+        )
+        .color;
+    expect(fill(), Colors.transparent);
+    playback.add(PlaybackState(updatePosition: const Duration(seconds: 1)));
+    await tester.pumpAndSettle();
+    expect(
+      fill(),
+      Theme.of(tester.element(first)).colorScheme.primaryContainer,
+    );
+  });
+
   testWidgets('Set time syncs plain lyrics line by line and saves them', (
     tester,
   ) async {
@@ -427,6 +463,28 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('Save goes under Cancel where both do not fit', (tester) async {
+    await open(tester, 'First line');
+    final cancel = find.text('Cancel');
+    final save = find.text('Save');
+    // Side by side at the end of the sheet while there is room.
+    expect(tester.getCenter(save).dy, tester.getCenter(cancel).dy);
+    expect(tester.getRect(save).right, greaterThan(340));
+    expect(
+      tester.getRect(save).left,
+      greaterThan(tester.getRect(cancel).right),
+    );
+
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(save).top,
+      greaterThan(tester.getRect(cancel).bottom),
+    );
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('a light Mornye editor draws its seek bar in the panel\'s ink', (
     tester,

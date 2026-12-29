@@ -43,9 +43,14 @@ final libraryArtistPictureProvider = FutureProvider.autoDispose
       final custom = await store.customPath(artist);
       if (custom != null) return (uri: custom, custom: true);
       final saved = await savedPage;
-      if (saved != null) return (uri: saved, custom: false);
-      final found = (await store.read(artist))?.found;
-      if (found != null) return (uri: found, custom: false);
+      final record = await store.read(artist);
+      for (final uri in [saved, record?.found]) {
+        if (uri == null || (record?.standIns.contains(uri) ?? false)) continue;
+        if (uri != record?.checked && uri.startsWith('http')) {
+          lookup.check(artist, uri);
+        }
+        return (uri: uri, custom: false);
+      }
       lookup.request(artist);
       return null;
     });
@@ -84,6 +89,11 @@ final artistPictureSearchProvider = Provider<ArtistPictureSearch>(
       ),
 );
 
+/// Whether a link shows a service's stand-in; tests answer for the server.
+final artistPictureStandInProvider = Provider<Future<bool?> Function(String)>(
+  (ref) => isStandInPicture,
+);
+
 /// Whether the device has no network at all. Unknown counts as online.
 final artistPictureOfflineProvider = Provider<Future<bool> Function()>(
   (ref) => () async {
@@ -116,6 +126,12 @@ class ArtistPictureLookup {
 
   final Ref _ref;
   final _waiting = <String>[];
+
+  /// The link to check of a name in [_waiting] that has a picture.
+  final _unchecked = <String, String>{};
+
+  /// What each link's server said in this run; null when it did not.
+  final _standIns = <String, bool?>{};
   Future<void>? _busy;
 
   /// Completes once no name waits.
@@ -124,14 +140,32 @@ class ArtistPictureLookup {
   bool get _enabled => _ref.read(settingsProvider).libraryArtistPictures;
 
   void request(String artist) {
-    final name = libraryArtistName(artist);
-    if (name.isEmpty || !_enabled) return;
+    if (_enabled) _wait(libraryArtistName(artist));
+  }
+
+  /// Follows the link of a picture [artist] already shows, once: it may
+  /// have been kept before links were checked, or come with a saved page.
+  void check(String artist, String url) {
+    if (_standIns.containsKey(url) && _standIns[url] == null) return;
+    _wait(libraryArtistName(artist), check: url);
+  }
+
+  void _wait(String name, {String? check}) {
+    if (name.isEmpty) return;
     _waiting
       ..remove(name)
       ..add(name);
-    if (_waiting.length > kept) _waiting.removeAt(0);
+    if (check == null) {
+      _unchecked.remove(name);
+    } else {
+      _unchecked[name] = check;
+    }
+    if (_waiting.length > kept) _unchecked.remove(_waiting.removeAt(0));
     _busy ??= _run().whenComplete(() => _busy = null);
   }
+
+  Future<bool?> _isStandIn(String url) async =>
+      _standIns[url] ??= await _ref.read(artistPictureStandInProvider)(url);
 
   Future<void> _run() async {
     while (_waiting.isNotEmpty) {
@@ -139,6 +173,7 @@ class ArtistPictureLookup {
       if (asked == null) {
         // Nothing can be asked now; rows ask again when they next show.
         _waiting.clear();
+        _unchecked.clear();
       } else if (asked) {
         await Future<void>.delayed(pause);
       }
@@ -148,8 +183,23 @@ class ArtistPictureLookup {
   /// Whether a request was made for [artist]; null when none can be made
   /// now (turned off, no extension to ask, offline, or all of them failed).
   Future<bool?> _lookUp(String artist) async {
-    if (!_enabled) return null;
     final store = _ref.read(artistPictureStoreProvider);
+    if (_unchecked.remove(artist) case final shown?) {
+      if (await _ref.read(artistPictureOfflineProvider)()) return null;
+      try {
+        final standIn = await _isStandIn(shown);
+        if (standIn != null) {
+          await store.saveCheck(artist, shown, standIn: standIn);
+        }
+        if (standIn == true) {
+          _ref.invalidate(libraryArtistPictureProvider(artist));
+        }
+      } catch (error) {
+        _log.w('Artist picture check not kept: ${error.runtimeType}');
+      }
+      return true;
+    }
+    if (!_enabled) return null;
     final record = await store.read(artist);
     if (record != null && !record.lookupDue(DateTime.now())) return false;
     final sources = _ref.read(artistPictureSourcesProvider);
@@ -159,8 +209,12 @@ class ArtistPictureLookup {
       final picture = await ArtistPictureFinder(
         sources: sources,
         search: _ref.read(artistPictureSearchProvider),
+        isStandIn: _isStandIn,
       ).find(artist);
       await store.saveLookup(artist, picture);
+      if (picture != null && _standIns[picture] == false) {
+        await store.saveCheck(artist, picture, standIn: false);
+      }
       if (picture != null) {
         _ref.invalidate(libraryArtistPictureProvider(artist));
       }

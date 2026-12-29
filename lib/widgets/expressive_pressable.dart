@@ -8,6 +8,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
 
@@ -213,12 +214,17 @@ class PressTracker extends StatefulWidget {
   const PressTracker({
     super.key,
     required this.onHighlightChanged,
+    this.onTakenBack,
     this.enabled = true,
     this.yieldToInnerControls = false,
     required this.child,
   });
 
   final ValueChanged<bool>? onHighlightChanged;
+
+  /// Follows the highlight's end when the finger slid away or the touch was
+  /// cancelled, and so opens nothing.
+  final VoidCallback? onTakenBack;
   final bool enabled;
 
   /// For a row that holds controls of its own, such as a button: a touch on
@@ -258,7 +264,7 @@ class _PressTrackerState extends State<PressTracker> {
 
   void _move(PointerMoveEvent event) {
     if (event.pointer != _pointer) return;
-    if ((event.position - _origin).distance > _slop) _end();
+    if ((event.position - _origin).distance > _slop) _end(takenBack: true);
   }
 
   void _up(PointerUpEvent event) {
@@ -266,23 +272,26 @@ class _PressTrackerState extends State<PressTracker> {
   }
 
   void _cancel(PointerCancelEvent event) {
-    if (event.pointer == _pointer) _end();
+    if (event.pointer == _pointer) _end(takenBack: true);
   }
 
-  void _end() {
+  void _end({bool takenBack = false}) {
     if (_pointer == null) return;
     _pointer = null;
+    // Pointer cancel can reach the original hit path after the row is gone.
+    if (!mounted) return;
     _report(false);
+    if (takenBack) widget.onTakenBack?.call();
   }
 
   @override
   void didUpdateWidget(PressTracker oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.enabled) _end();
+    if (!widget.enabled) _end(takenBack: true);
   }
 
   @override
-  Widget build(BuildContext context) => Listener(
+  Widget build(BuildContext context) => _PressObserver(
     onPointerDown: _down,
     onPointerMove: _move,
     onPointerUp: _up,
@@ -290,6 +299,27 @@ class _PressTrackerState extends State<PressTracker> {
     child: widget.child,
   );
 }
+
+/// A highlight or cover warmup observes the touch without owning a tap.
+/// Keep it distinct from a nested button in the parent's hit test.
+class _PressObserver extends Listener {
+  const _PressObserver({
+    required super.onPointerDown,
+    required super.onPointerMove,
+    required super.onPointerUp,
+    required super.onPointerCancel,
+    required super.child,
+  });
+
+  @override
+  RenderPointerListener createRenderObject(BuildContext context) {
+    final box = _RenderPressObserver();
+    updateRenderObject(context, box);
+    return box;
+  }
+}
+
+class _RenderPressObserver extends RenderPointerListener {}
 
 class _ExpressivePressableState extends State<ExpressivePressable>
     with SingleTickerProviderStateMixin {
@@ -330,7 +360,7 @@ class _ExpressivePressableState extends State<ExpressivePressable>
   bool _slid = false;
   bool? _lifted;
 
-  /// The finger that pressed the surface ahead of its ink, in a scroll view.
+  /// The finger that pressed the surface while its ink waits on a gesture.
   int? _ahead;
 
   /// Whether the ink lit for the press now running, so it is a live tap.
@@ -342,8 +372,7 @@ class _ExpressivePressableState extends State<ExpressivePressable>
   Timer? _window;
 
   bool _moves(BuildContext context) =>
-      !MediaQuery.disableAnimationsOf(context) &&
-      materialRefreshedLayout(context);
+      !MaterialMotionScope.reduced(context) && materialRefreshedLayout(context);
 
   @override
   void didChangeDependencies() {
@@ -352,26 +381,31 @@ class _ExpressivePressableState extends State<ExpressivePressable>
     final controller = _controller;
     if (controller != null && !_moves(context)) {
       _pressed = false;
+      _inkLit = false;
       _ahead = null;
       _runs++;
       _window?.cancel();
+      _window = null;
       _inkCheck?.cancel();
+      _inkCheck = null;
       controller.value = 0;
     }
   }
 
   /// The ink, or a tracker standing in for it, lit or went out.
   void _onInk(bool pressed) {
+    if (!mounted || !_moves(context)) return;
     if (pressed && !_inkLit) {
       _inkLit = true;
       // A finger that went ahead goes deeper once its ink is sure.
-      if (_pressed && _ahead != null && _window == null) _pressFully();
+      if (_inScroll && _pressed && _ahead != null && _window == null) {
+        _pressFully();
+      }
     }
     _onHighlightChanged(pressed);
   }
 
   void _onHighlightChanged(bool pressed) {
-    if (!mounted || !_moves(context)) return;
     // A finger and its ink report one press twice; a tap just lifted
     // cannot press again in the same turn.
     if (pressed == _pressed || (pressed && _releasing)) return;
@@ -416,12 +450,12 @@ class _ExpressivePressableState extends State<ExpressivePressable>
     // Only a finger lifted in place, or a key, is a tap.
     final tapped = _fingers.isEmpty && (_lifted ?? true);
     _lifted = null;
-    if (!tapped) {
-      // A scroll took the finger: straight back, never deeper.
+    if (!tapped || !widget.tapBounce) {
+      // A scroll or an opening page takes over at the visible depth.
       _springTo(controller, 0, _outSpring, inward: false);
       return;
     }
-    if (!widget.tapBounce || !lit) {
+    if (!lit) {
       _springTo(controller, 0, _outSpring);
       return;
     }
@@ -441,6 +475,7 @@ class _ExpressivePressableState extends State<ExpressivePressable>
   }
 
   void _fingerDown(PointerDownEvent event) {
+    if (!_moves(context)) return;
     _fingers[event.pointer] = event.position;
     _slid = false;
     _lifted = null;
@@ -450,9 +485,9 @@ class _ExpressivePressableState extends State<ExpressivePressable>
     if (mouse && _window != null) {
       _pressFully();
     }
-    // In a scroll view the ink waits out the tap delay; the finger goes
-    // first, as a fifth of a press until the scroll window has passed.
-    if (_inScroll &&
+    // A long press competes with the tap even outside a scroll view. Give
+    // visual feedback on contact and leave both actions to the ink.
+    if ((_inScroll || widget.onLongPress != null) &&
         !mouse &&
         !widget._tracks &&
         _ahead == null &&
@@ -538,7 +573,23 @@ class _ExpressivePressableState extends State<ExpressivePressable>
     final run = ++_runs;
     void start() {
       if (!mounted || run != _runs) return;
-      controller.animateWith(simulation())
+      var motion = simulation();
+      if (controller.value == 0 &&
+          !controller.isAnimating &&
+          (target > 0 || motion is _TapBounce)) {
+        // This callback is already the first frame after contact. Give it
+        // one sample of the spring. A retarget keeps its exact position.
+        // A scroll can still take the finger. Keep that preview within
+        // the first half of a 60 Hz frame even on a slow display.
+        final frame = SteadyStartTicks.frameFor(context);
+        final lead = target == _tentativeDepth
+            ? math.min(frame.inMicroseconds, 8333) /
+                  Duration.microsecondsPerSecond
+            : frame.inMicroseconds / Duration.microsecondsPerSecond;
+        motion = TimeShiftedSimulation(motion, lead);
+        controller.value = motion.x(0);
+      }
+      controller.animateWith(motion)
       // A settled spring stops near its end; at rest it is exact.
       .then((_) {
         if (mounted && !controller.isAnimating) controller.value = target;
@@ -641,7 +692,8 @@ class _ExpressivePressableState extends State<ExpressivePressable>
 }
 
 /// Whether [event] lands on a control inside the widget at [context] other
-/// than its own ink: more than one pointer listener on its way up.
+/// than its own ink. Passive observers and the cover's lift on pointer-up
+/// do not compete with the ink for this press.
 bool _landsOnInnerControl(BuildContext context, PointerDownEvent event) {
   final own = context.findRenderObject();
   if (own == null) return false;
@@ -649,10 +701,16 @@ bool _landsOnInnerControl(BuildContext context, PointerDownEvent event) {
   RendererBinding.instance.hitTestInView(result, event.position, event.viewId);
   var handlers = 0;
   for (final entry in result.path) {
-    if (identical(entry.target, own)) break;
-    if (entry.target is RenderPointerListener) handlers++;
+    final target = entry.target;
+    if (identical(target, own)) break;
+    if (target is RenderPointerListener &&
+        target is! _RenderPressObserver &&
+        target.onPointerDown != null) {
+      handlers++;
+      if (handlers > 1) return true;
+    }
   }
-  return handlers > 1;
+  return false;
 }
 
 /// A tap let go early: in on [inSpring] until [depth], then back to rest on

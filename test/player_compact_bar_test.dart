@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,6 +34,7 @@ Future<void> _pumpBar(
   required _Player player,
   required VoidCallback onOpenQueue,
   AppSettings settings = const AppSettings(),
+  Stream<PlaybackState>? states,
 }) async {
   final seekPreview = PlaybackSeekPreview();
   addTearDown(seekPreview.dispose);
@@ -42,9 +45,12 @@ Future<void> _pumpBar(
         initialSettingsProvider.overrideWithValue(settings),
         playbackPlayingProvider.overrideWith((ref) => true),
         playbackLoadingProvider.overrideWith((ref) => false),
-        playbackPositionProvider.overrideWith(
-          (ref) => const Duration(seconds: 30),
-        ),
+        if (states == null)
+          playbackPositionProvider.overrideWith(
+            (ref) => const Duration(seconds: 30),
+          )
+        else
+          playbackStateProvider.overrideWith((ref) => states),
         musicPlayerControllerProvider.overrideWithValue(player),
       ],
       child: MaterialApp(
@@ -54,7 +60,7 @@ Future<void> _pumpBar(
         supportedLocales: AppLocalizations.supportedLocales,
         // The playing timeline keeps moving; the player rests here.
         home: TickerMode(
-          enabled: false,
+          enabled: states != null,
           child: Scaffold(
             body: Align(
               alignment: Alignment.bottomCenter,
@@ -80,6 +86,37 @@ Future<void> _pumpBar(
 const _tempoBadge = ValueKey('playback-tempo-badge');
 
 void main() {
+  testWidgets('the compact clock rebuilds only on a new second', (
+    tester,
+  ) async {
+    final states = StreamController<PlaybackState>();
+    addTearDown(states.close);
+    await _pumpBar(
+      tester,
+      player: _Player(),
+      onOpenQueue: () {},
+      states: states.stream,
+    );
+    Future<void> report(int milliseconds) async {
+      states.add(
+        PlaybackState(
+          processingState: AudioProcessingState.ready,
+          updatePosition: Duration(milliseconds: milliseconds),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+    }
+
+    await report(30100);
+    final elapsed = tester.widget(find.text('0:30'));
+    await report(30900);
+    expect(tester.widget(find.text('0:30')), same(elapsed));
+    await report(31000);
+    expect(find.text('0:31'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('the compact player keeps the transport, timeline and queue', (
     tester,
   ) async {

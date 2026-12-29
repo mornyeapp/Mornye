@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -11,6 +13,9 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/cross_extension_share_sheet.dart';
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
+import 'package:mornye/widgets/sheet_pages.dart';
 import 'package:share_plus/share_plus.dart';
 
 /// The text a song is shared as: its title, then its artist when it has one.
@@ -66,6 +71,121 @@ Future<void> showSongShare(
   required String title,
   required String artist,
   bool album = false,
+}) async {
+  if (!materialRefreshedLayout(context)) {
+    return _showSongShare(context, title: title, artist: artist, album: album);
+  }
+  final text = songShareText(title, artist);
+  final origin = await SheetFlow.run<({Rect? at})?>(context, (flow) async {
+    final ways = flow.step<({bool link, Rect? at})>(
+      (page) => AppBottomSheet(
+        title: page.l10n.trackMetadataShare,
+        subtitle: text,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: AppSheetOptions(
+            children: [
+              Builder(
+                builder: (row) => _ShareNameRow(
+                  onTap: () => SheetFlow.answer(row, (
+                    link: false,
+                    at: shareOriginOf(row),
+                  )),
+                ),
+              ),
+              _ShareLinkRow(
+                album: album,
+                onTap: () => SheetFlow.answer(page, (link: true, at: null)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final links = flow.step<void>(
+      (page) => AppBottomSheet(
+        title: page.l10n.shareSongLink,
+        subtitle: text,
+        maxHeightFactor: 0.82,
+        child: CrossExtensionShareSheet(
+          name: title.trim(),
+          artists: artist.trim(),
+          type: album ? 'album' : 'track',
+          sourceExtensionId: '',
+          share: true,
+        ),
+      ),
+    );
+    while (true) {
+      final way = await ways.ask();
+      if (way == null) return null;
+      if (!way.link) return (at: way.at);
+      // Back from the links leads to the two ways.
+      await links.ask();
+      if (!flow.isOpen) return null;
+    }
+  });
+  if (origin == null) return;
+  unawaited(
+    SharePlus.instance.share(
+      ShareParams(text: text, sharePositionOrigin: origin.at),
+    ),
+  );
+}
+
+class _ShareNameRow extends StatelessWidget {
+  const _ShareNameRow({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => AppSheetOption(
+    key: const ValueKey('song-share-name'),
+    leading: const AppIcon(Icons.short_text_rounded),
+    title: Text(context.l10n.shareSongName),
+    onTap: onTap,
+  );
+}
+
+/// Greyed with its reason while no service can look a song up.
+class _ShareLinkRow extends ConsumerWidget {
+  const _ShareLinkRow({required this.album, required this.onTap});
+
+  final bool album;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final canLookUp = ref.watch(_canLookUp);
+    return AppSheetOption(
+      key: const ValueKey('song-share-link'),
+      leading: const AppIcon(Icons.link_rounded),
+      title: Text(context.l10n.shareSongLink),
+      subtitle: Text(_linkNote(context.l10n, canLookUp, album)),
+      enabled: canLookUp,
+      onTap: onTap,
+    );
+  }
+}
+
+final _canLookUp = extensionProvider.select(
+  (state) =>
+      !state.isInitialized ||
+      state.extensions.any((ext) => ext.enabled && ext.hasMetadataProvider),
+);
+
+String _linkNote(AppLocalizations l10n, bool canLookUp, bool album) =>
+    !canLookUp
+    ? l10n.shareSongLinkNoServices
+    : album
+    ? l10n.shareAlbumLinkSubtitle
+    : l10n.shareSongLinkSubtitle;
+
+Future<void> _showSongShare(
+  BuildContext context, {
+  required String title,
+  required String artist,
+  required bool album,
 }) {
   final root = Navigator.of(context, rootNavigator: true).context;
   final text = songShareText(title, artist);
@@ -109,51 +229,25 @@ Future<void> showSongShare(
                 title: rowContext.l10n.shareSongName,
                 onTap: () => shareName(rowContext),
               )
-            : AppSheetOption(
-                key: const ValueKey('song-share-name'),
-                leading: const AppIcon(Icons.short_text_rounded),
-                title: Text(rowContext.l10n.shareSongName),
-                onTap: () => shareName(rowContext),
-              ),
+            : _ShareNameRow(onTap: () => shareName(rowContext)),
       );
       final linkRow = Consumer(
         builder: (rowContext, ref, _) {
-          // Greyed with its reason while no service can look a song up.
-          final canLookUp = ref.watch(
-            extensionProvider.select(
-              (state) =>
-                  !state.isInitialized ||
-                  state.extensions.any(
-                    (ext) => ext.enabled && ext.hasMetadataProvider,
-                  ),
-            ),
-          );
-          final subtitle = !canLookUp
-              ? rowContext.l10n.shareSongLinkNoServices
-              : album
-              ? rowContext.l10n.shareAlbumLinkSubtitle
-              : rowContext.l10n.shareSongLinkSubtitle;
           if (desktop) {
+            final canLookUp = ref.watch(_canLookUp);
             return Opacity(
               opacity: canLookUp ? 1 : 0.45,
               child: DesktopPlainRow(
                 key: const ValueKey('song-share-link'),
                 icon: mornyeIconFor(Icons.link_rounded),
                 title: rowContext.l10n.shareSongLink,
-                subtitle: subtitle,
+                subtitle: _linkNote(rowContext.l10n, canLookUp, album),
                 rule: false,
                 onTap: canLookUp ? shareLink : null,
               ),
             );
           }
-          return AppSheetOption(
-            key: const ValueKey('song-share-link'),
-            leading: const AppIcon(Icons.link_rounded),
-            title: Text(rowContext.l10n.shareSongLink),
-            subtitle: Text(subtitle),
-            enabled: canLookUp,
-            onTap: shareLink,
-          );
+          return _ShareLinkRow(album: album, onTap: shareLink);
         },
       );
       if (desktop) {

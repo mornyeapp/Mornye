@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/models/equalizer_filter_text.dart';
 import 'package:mornye/models/equalizer_output.dart';
 import 'package:mornye/models/equalizer_settings.dart';
+import 'package:mornye/models/headphone_correction.dart';
 import 'package:mornye/providers/lyrics_output_offset_provider.dart'
     show lyricsOutputSourceProvider;
 import 'package:mornye/services/lyrics_output.dart' show LyricsOutput;
@@ -19,6 +20,7 @@ class EqualizerState {
     this.general = const EqualizerSettings(),
     this.presets = const [],
     this.outputs = const {},
+    this.headphones = const {},
     this.output,
     this.error,
   });
@@ -30,6 +32,10 @@ class EqualizerState {
   /// The outputs with their own setting by key, bound longest ago first.
   final Map<String, EqualizerOutput> outputs;
 
+  /// The headphones chosen for an output by its key, chosen longest ago
+  /// first. A computer, whose output is not known, has one for all.
+  final Map<String, HeadphoneCorrection> headphones;
+
   /// The output music plays on now; null where it is not known, such as on
   /// a computer.
   final LyricsOutput? output;
@@ -38,8 +44,28 @@ class EqualizerState {
   /// The own setting of the output playing now, if it has one.
   EqualizerOutput? get own => outputs[output?.key];
 
-  /// The setting that plays, which is also the one the page edits.
+  /// The listener's setting that plays, which is also the one the page edits.
   EqualizerSettings get settings => own?.settings ?? general;
+
+  /// Where [headphones] keeps the pair playing now; null on the device's own
+  /// speaker, which has no pair to correct.
+  String? get headphonesKey => switch (output) {
+    null => EqualizerController.unknownOutputKey,
+    LyricsOutput(builtIn: true) => null,
+    final output => output.key,
+  };
+
+  /// The headphones playing now, if their correction was chosen.
+  HeadphoneCorrection? get correction => headphones[headphonesKey];
+
+  /// [settings] with the headphones' correction under them, as an engine
+  /// plays them.
+  EqualizerSettings get playing => switch (correction) {
+    HeadphoneCorrection(enabled: true, :final filters) => settings.copyWith(
+      correction: filters,
+    ),
+    _ => settings,
+  };
 }
 
 /// Saving or importing a preset while [EqualizerController.maxPresets] other
@@ -59,6 +85,12 @@ class EqualizerController extends Notifier<EqualizerState> {
   /// The outputs with their own setting (see [encodeEqualizerOutputs]).
   static const outputsStorageKey = 'playback_equalizer_outputs_v1';
 
+  /// The headphones of each output (see [encodeHeadphoneCorrections]).
+  static const headphonesStorageKey = 'playback_equalizer_headphones_v1';
+
+  /// The key of headphones chosen where the output is not known.
+  static const unknownOutputKey = 'any';
+
   /// The most custom presets kept, as [savePreset] enforces.
   static const maxPresets = 100;
   int _revision = 0;
@@ -71,6 +103,11 @@ class EqualizerController extends Notifier<EqualizerState> {
 
   /// [EqualizerState.outputs] as they were last read or written.
   Map<String, EqualizerOutput> _storedOutputs = const {};
+
+  /// [EqualizerState.headphones] as they were last read or written.
+  Map<String, HeadphoneCorrection> _storedHeadphones = const {};
+
+  bool _comparing = false;
 
   @override
   EqualizerState build() {
@@ -96,10 +133,42 @@ class EqualizerController extends Notifier<EqualizerState> {
       general: state.general,
       presets: state.presets,
       outputs: state.outputs,
+      headphones: state.headphones,
       output: output,
       error: state.error,
     );
-    playbackEqualizer.value = state.settings;
+    _play();
+  }
+
+  /// Hands the engines what plays now. The same settings and correction as
+  /// before are not handed over again.
+  void _play() {
+    if (_comparing) return;
+    final next = state.playing;
+    final now = playbackEqualizer.value;
+    if (next.correction.isNotEmpty &&
+        identical(next.correction, now.correction) &&
+        identical(state.settings, _played)) {
+      return;
+    }
+    _played = state.settings;
+    playbackEqualizer.value = next;
+  }
+
+  /// The listener's settings in [playbackEqualizer] now.
+  EqualizerSettings? _played;
+
+  /// Plays the song without the equalizer until called with false, for a
+  /// comparison. Nothing is saved.
+  void compare(bool without) {
+    if (without == _comparing) return;
+    _comparing = without;
+    if (without) {
+      _played = null;
+      playbackEqualizer.value = state.playing.bypassed;
+    } else {
+      _play();
+    }
   }
 
   /// The state with these changes and, unless given, no [error].
@@ -107,11 +176,13 @@ class EqualizerController extends Notifier<EqualizerState> {
     EqualizerSettings? general,
     List<EqualizerPreset>? presets,
     Map<String, EqualizerOutput>? outputs,
+    Map<String, HeadphoneCorrection>? headphones,
     EqualizerStorageError? error,
   }) => EqualizerState(
     general: general ?? state.general,
     presets: presets ?? state.presets,
     outputs: outputs ?? state.outputs,
+    headphones: headphones ?? state.headphones,
     output: state.output,
     error: error,
   );
@@ -135,7 +206,19 @@ class EqualizerController extends Notifier<EqualizerState> {
           )
         : _changed(outputs: early.isEmpty ? stored : {...stored, ...early});
     if (_pending != null) _pending = state;
-    playbackEqualizer.value = state.settings;
+    _play();
+  }
+
+  /// Takes the [stored] headphones in, under those chosen before they were
+  /// known.
+  void _loadHeadphones(Map<String, HeadphoneCorrection> stored) {
+    _storedHeadphones = stored;
+    final early = state.headphones;
+    state = _changed(
+      headphones: early.isEmpty ? stored : {...stored, ...early},
+    );
+    if (_pending != null) _pending = state;
+    _play();
   }
 
   /// Reads the stored form; throws when it is damaged.
@@ -165,8 +248,12 @@ class EqualizerController extends Notifier<EqualizerState> {
       final outputs = decodeEqualizerOutputs(
         prefs.getString(outputsStorageKey),
       );
+      final headphones = decodeHeadphoneCorrections(
+        prefs.getString(headphonesStorageKey),
+      );
       if (_disposed) return;
       if (outputs.isNotEmpty) _loadOutputs(outputs);
+      if (headphones.isNotEmpty) _loadHeadphones(headphones);
       if (raw == null) return;
       final stored = _parse(raw);
       if (revision == _revision) {
@@ -185,7 +272,7 @@ class EqualizerController extends Notifier<EqualizerState> {
         );
         _pending = state;
       }
-      playbackEqualizer.value = state.settings;
+      _play();
     } catch (_) {
       if (!_disposed && revision == _revision) {
         state = _changed(error: EqualizerStorageError.read);
@@ -228,6 +315,42 @@ class EqualizerController extends Notifier<EqualizerState> {
   void forgetOutput(String key) {
     if (!state.outputs.containsKey(key)) return;
     _keep(_changed(outputs: {...state.outputs}..remove(key)));
+  }
+
+  /// Corrects the headphones playing now with [correction], or no longer with
+  /// null. A pair chosen while the equalizer is off turns it on.
+  void setHeadphones(HeadphoneCorrection? correction) {
+    final key = state.headphonesKey;
+    if (key == null) return;
+    final headphones = {...state.headphones}..remove(key);
+    if (correction != null) headphones[key] = correction;
+    while (headphones.length > kMaxHeadphoneCorrections) {
+      headphones.remove(headphones.keys.first);
+    }
+    final turnsOn = correction?.enabled == true && !state.settings.enabled;
+    if (!turnsOn) return _keep(_changed(headphones: headphones));
+    final own = state.own;
+    final settings = state.settings.copyWith(enabled: true);
+    _keep(
+      _changed(
+        headphones: headphones,
+        general: own == null ? settings : null,
+        outputs: own == null
+            ? null
+            : {
+                ...state.outputs,
+                own.output.key: EqualizerOutput(own.output, settings),
+              },
+      ),
+    );
+  }
+
+  /// Rests the correction of the headphones playing now, or takes it up
+  /// again.
+  void setHeadphonesEnabled(bool enabled) {
+    final correction = state.correction;
+    if (correction == null || correction.enabled == enabled) return;
+    setHeadphones(correction.withEnabled(enabled));
   }
 
   /// Replaces the custom presets with [presets] (Mornye Link sound sync).
@@ -275,6 +398,19 @@ class EqualizerController extends Notifier<EqualizerState> {
     final restored = decodeEqualizerOutputs(saved);
     if (_disposed || restored.isEmpty) return;
     _keep(_changed(outputs: _capped({...state.outputs, ...restored})));
+  }
+
+  /// Puts back the headphones of a backup, as they are stored. A pair chosen
+  /// only on this device stays.
+  Future<void> restoreHeadphonesFromBackup(String saved) async {
+    await _loading;
+    final restored = decodeHeadphoneCorrections(saved);
+    if (_disposed || restored.isEmpty) return;
+    final headphones = {...state.headphones, ...restored};
+    while (headphones.length > kMaxHeadphoneCorrections) {
+      headphones.remove(headphones.keys.first);
+    }
+    _keep(_changed(headphones: headphones));
   }
 
   void applyPreset(EqualizerPreset preset) =>
@@ -388,7 +524,7 @@ class EqualizerController extends Notifier<EqualizerState> {
   void _keep(EqualizerState next) {
     _revision++;
     state = next;
-    playbackEqualizer.value = next.settings;
+    _play();
     _pending = next;
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(milliseconds: 350), () {
@@ -404,20 +540,31 @@ class EqualizerController extends Notifier<EqualizerState> {
       while (_pending != null) {
         final value = _serialize(_pending!);
         final outputs = _pending!.outputs;
+        final headphones = _pending!.headphones;
         _pending = null;
-        if (!await prefs.setString(storageKey, value)) {
-          throw StateError('Write failed');
+        Future<void> write(String key, String? value) async {
+          if (!await (value == null
+              ? prefs.remove(key)
+              : prefs.setString(key, value))) {
+            throw StateError('Write failed');
+          }
         }
-        if (identical(outputs, _storedOutputs)) continue;
-        if (!await (outputs.isEmpty
-            ? prefs.remove(outputsStorageKey)
-            : prefs.setString(
-                outputsStorageKey,
-                encodeEqualizerOutputs(outputs),
-              ))) {
-          throw StateError('Write failed');
+
+        await write(storageKey, value);
+        if (!identical(outputs, _storedOutputs)) {
+          await write(
+            outputsStorageKey,
+            outputs.isEmpty ? null : encodeEqualizerOutputs(outputs),
+          );
+          _storedOutputs = outputs;
         }
-        _storedOutputs = outputs;
+        if (!identical(headphones, _storedHeadphones)) {
+          await write(
+            headphonesStorageKey,
+            headphones.isEmpty ? null : encodeHeadphoneCorrections(headphones),
+          );
+          _storedHeadphones = headphones;
+        }
       }
     } catch (_) {
       if (!_disposed) {

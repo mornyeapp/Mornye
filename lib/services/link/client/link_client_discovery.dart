@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:mornye/services/link/link_pairing_code.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/local_network_access.dart';
 import 'package:mornye/utils/logger.dart';
@@ -62,6 +63,7 @@ class LinkDiscoveredServer {
     required this.host,
     required this.port,
     required this.fingerprint,
+    this.alternateHosts = const [],
     this.platform = '',
   });
 
@@ -71,6 +73,11 @@ class LinkDiscoveredServer {
   final String name;
   final String host;
   final int port;
+
+  /// Other addresses in this service record, e.g. the USB adapter of a
+  /// computer also connected by Wi-Fi.
+  final List<String> alternateHosts;
+  List<String> get hosts => [host, ...alternateHosts];
 
   /// The certificate fingerprint the desktop advertises (TXT `fp`). Pairing
   /// still checks it against the certificate it actually sees.
@@ -92,6 +99,7 @@ class LinkDiscoveredServer {
       other.serverId == serverId &&
       other.name == name &&
       other.host == host &&
+      listEquals(other.alternateHosts, alternateHosts) &&
       other.port == port &&
       other.fingerprint == fingerprint &&
       other.platform == platform;
@@ -102,6 +110,7 @@ class LinkDiscoveredServer {
     serverId,
     name,
     host,
+    Object.hashAll(alternateHosts),
     port,
     fingerprint,
     platform,
@@ -124,14 +133,16 @@ LinkDiscoveredServer? linkDiscoveredServerFrom(LinkServiceResolved service) {
     return null;
   }
   if (service.port < 1 || service.port > 65535) return null;
-  final host = linkPreferredHost(service.addresses, service.hostname);
-  if (host == null) return null;
+  final hosts = _serviceHosts(service.addresses, service.hostname);
+  if (hosts.isEmpty) return null;
+  final host = hosts.first;
   final name = service.name.trim();
   return LinkDiscoveredServer(
     serviceName: service.name,
     serverId: serverId,
     name: name.isEmpty ? host : name,
     host: host,
+    alternateHosts: List.unmodifiable(hosts.skip(1)),
     port: service.port,
     fingerprint: fingerprint,
     platform: attributes['pf']?.trim().toLowerCase() ?? '',
@@ -142,25 +153,31 @@ LinkDiscoveredServer? linkDiscoveredServerFrom(LinkServiceResolved service) {
 /// then a routable IPv6 address, then the mDNS host name. Link-local IPv6
 /// is skipped because a URL cannot carry its interface reliably.
 @visibleForTesting
-String? linkPreferredHost(List<String> addresses, String? hostname) {
-  final parsed = [
-    for (final address in addresses)
-      ?InternetAddress.tryParse(address.split('%').first.trim()),
-  ];
-  for (final address in parsed) {
-    if (address.type == InternetAddressType.IPv4 && !address.isLoopback) {
-      return address.address;
+String? linkPreferredHost(List<String> addresses, String? hostname) =>
+    _serviceHosts(addresses, hostname).firstOrNull;
+
+List<String> _serviceHosts(List<String> addresses, String? hostname) {
+  final v4 = <String>{};
+  final v6 = <String>{};
+  for (final value in addresses) {
+    final ip = InternetAddress.tryParse(value.split('%').first.trim());
+    if (ip == null ||
+        ip.isLoopback ||
+        ip.isMulticast ||
+        ip == InternetAddress.anyIPv4 ||
+        ip == InternetAddress.anyIPv6 ||
+        ip.address == '255.255.255.255') {
+      continue;
     }
-  }
-  for (final address in parsed) {
-    if (address.type == InternetAddressType.IPv6 &&
-        !address.isLoopback &&
-        !address.isLinkLocal) {
-      return address.address;
+    if (ip.type == InternetAddressType.IPv4) {
+      v4.add(ip.address);
+    } else if (!ip.isLinkLocal) {
+      v6.add(ip.address);
     }
   }
   final name = hostname?.trim().replaceFirst(RegExp(r'\.$'), '') ?? '';
-  return name.isEmpty ? null : name;
+  if (v4.isEmpty && v6.isEmpty) return [if (name.isNotEmpty) name];
+  return v4.followedBy(v6).take(LinkPairingCode.maxHosts).toList();
 }
 
 enum LinkDiscoveryStatus { idle, searching, permissionDenied, failed }

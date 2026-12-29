@@ -17,8 +17,12 @@ static VIA_CREDIT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(&format!(r"(?i)\bvia{WS}+([^\(]+)")).unwrap());
 static API_SUFFIX: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(&format!(r"(?i){WS}+API$")).unwrap());
-static SOURCE_CREDIT: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(&format!(r"(?i)\(source:{WS}*([^\)]+)\)")).unwrap());
+static SOURCE_CREDIT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(&format!(
+        r"(?i)\(source:{WS}*([^\)]+?)(?:{WS}\(cached\))?\)"
+    ))
+    .unwrap()
+});
 static EXTENSION_PREFIX: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^extension:").unwrap());
 

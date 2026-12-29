@@ -186,7 +186,7 @@ void main() {
             .map((widget) => button(widget.icon).top)
             .reduce((a, b) => a > b ? a : b);
         expect(lowest, delete.top);
-        await tester.tap(find.text('Delete 1 track'));
+        await tester.tap(find.text('Delete 1 song'));
         expect(deleted, isTrue);
         expect(tester.takeException(), isNull);
       });
@@ -233,7 +233,7 @@ void main() {
         expect(capsule.size!.height, DesktopPushButton.height);
       }
       final delete = tester.widget<DesktopPushButton>(
-        find.widgetWithText(DesktopPushButton, 'Delete 2 tracks'),
+        find.widgetWithText(DesktopPushButton, 'Delete 2 songs'),
       );
       expect(delete.destructive, isTrue);
       expect(delete.accent, isFalse);

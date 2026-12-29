@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_color_utilities/hct/hct.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/providers/radio_provider.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 
@@ -40,68 +41,74 @@ RadioLogoLook? radioLogoLookOf(Uint8List pixels, int width, int height) {
     return null;
   }
   final side = math.max(width, height);
-  int alpha(int x, int y) => pixels[(y * width + x) * 4 + 3];
+  final stride = width * 4;
 
-  // The ring a pixel in from the edge, past its softened outline.
+  // Sample a pixel in from the edge, past its softened outline. A corner
+  // counts on both edges, just as it does in the ring length.
   final inset = math.min(width, height) > 8 ? 1 : 0;
-  final ring = <int>[
-    for (var x = inset; x < width - inset; x++) ...[
-      (inset * width + x) * 4,
-      ((height - 1 - inset) * width + x) * 4,
-    ],
-    for (var y = inset; y < height - inset; y++) ...[
-      (y * width + inset) * 4,
-      (y * width + width - 1 - inset) * 4,
-    ],
-  ];
-  final solid = [
-    for (final at in ring)
-      if (pixels[at + 3] > 230) at,
-  ];
-  if (solid.length >= ring.length * 0.95) {
-    return RadioLogoLook(fill: _average(pixels, solid), side: side);
+  final ring = 2 * (width + height - 4 * inset);
+  final solid = _PixelAverage();
+  void sample(int at) {
+    if (pixels[at + 3] > 230) solid.add(pixels, at);
+  }
+
+  for (var x = inset; x < width - inset; x++) {
+    sample(inset * stride + x * 4);
+    sample((height - 1 - inset) * stride + x * 4);
+  }
+  for (var y = inset; y < height - inset; y++) {
+    sample(y * stride + inset * 4);
+    sample(y * stride + (width - 1 - inset) * 4);
+  }
+  if (solid.count >= ring * 0.95) {
+    return RadioLogoLook(fill: solid.color, side: side);
   }
 
   // Without a background the tile must part from the icon's outline.
-  final outline = <int>[];
-  final body = <int>[];
+  final outline = _PixelAverage();
+  final body = _PixelAverage();
   for (var y = 0; y < height; y++) {
     for (var x = 0; x < width; x++) {
-      if (alpha(x, y) <= 200) continue;
-      final at = (y * width + x) * 4;
-      body.add(at);
+      final at = y * stride + x * 4;
+      final alpha = at + 3;
+      if (pixels[alpha] <= 200) continue;
+      body.add(pixels, at);
       final edge =
           x == 0 ||
           y == 0 ||
           x == width - 1 ||
           y == height - 1 ||
-          alpha(x - 1, y) <= 200 ||
-          alpha(x + 1, y) <= 200 ||
-          alpha(x, y - 1) <= 200 ||
-          alpha(x, y + 1) <= 200;
-      if (edge) outline.add(at);
+          pixels[alpha - 4] <= 200 ||
+          pixels[alpha + 4] <= 200 ||
+          pixels[alpha - stride] <= 200 ||
+          pixels[alpha + stride] <= 200;
+      if (edge) outline.add(pixels, at);
     }
   }
-  if (body.isEmpty) return null;
-  final dark = _average(pixels, outline).computeLuminance() < 0.2;
-  final hue = Hct.fromInt(_average(pixels, body).toARGB32());
+  if (body.count == 0) return null;
+  final dark = outline.color.computeLuminance() < 0.2;
+  final hue = Hct.fromInt(body.color.toARGB32());
   final fill = dark
       ? Hct.from(hue.hue, math.min(hue.chroma, 6), 95)
       : Hct.from(hue.hue, math.min(hue.chroma, 24), 20);
   return RadioLogoLook(fill: Color(fill.toInt()), side: side, floats: true);
 }
 
-Color _average(Uint8List pixels, List<int> at) {
-  var red = 0;
-  var green = 0;
-  var blue = 0;
-  for (final index in at) {
+// Sum as the scan passes, without keeping an index for each opaque pixel.
+class _PixelAverage {
+  int count = 0;
+  int red = 0;
+  int green = 0;
+  int blue = 0;
+
+  void add(Uint8List pixels, int index) {
+    count++;
     red += pixels[index];
     green += pixels[index + 1];
     blue += pixels[index + 2];
   }
-  final count = at.length;
-  return Color.fromARGB(
+
+  Color get color => Color.fromARGB(
     255,
     (red / count).round(),
     (green / count).round(),
@@ -196,11 +203,11 @@ abstract final class RadioLogos {
 /// an icon: "Radio Paradise Main Mix (EU) 320k AAC" gives Paradise, Main.
 /// The words of its [place] go too, unless nothing else is left.
 List<String> radioStationMark(String name, {String place = '', int words = 2}) {
-  final places = place.toLowerCase().split(RegExp(r'[\s,]+')).toSet();
-  final plain = name.replaceAll(RegExp(r'[\(\[\{][^\)\]\}]*[\)\]\}]'), ' ');
+  final places = place.toLowerCase().split(_placeBreak).toSet();
+  final plain = name.replaceAll(_brackets, ' ');
   final all = [
-    for (final word in plain.split(RegExp(r'[\s_|/,:~•·]+')))
-      if (RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(word)) word,
+    for (final word in plain.split(_wordBreak))
+      if (_letterOrNumber.hasMatch(word)) word,
   ];
   final telling = [
     for (final word in all)
@@ -210,6 +217,11 @@ List<String> radioStationMark(String name, {String place = '', int words = 2}) {
   final picked = (telling.isEmpty ? all : telling).take(words);
   return [for (final word in picked) _calmCase(word)];
 }
+
+final _placeBreak = RegExp(r'[\s,]+');
+final _brackets = RegExp(r'[\(\[\{][^\)\]\}]*[\)\]\}]');
+final _wordBreak = RegExp(r'[\s_|/,:~•·]+');
+final _letterOrNumber = RegExp(r'[\p{L}\p{N}]', unicode: true);
 
 /// Words any station may carry, frequencies and bit rates.
 final _plainWord = RegExp(
@@ -240,6 +252,9 @@ const _markHues = [
   310.0,
   345.0,
 ];
+final _markColors = [
+  for (final hue in _markHues) Color(Hct.from(hue, 26, 33).toInt()),
+];
 
 /// The fill behind the name of a station or book without a picture, always
 /// the same for one [id].
@@ -250,8 +265,7 @@ Color nameMarkColor(String id) {
     hash = ((hash ^ unit) * 0x01000193) & 0xffffffff;
   }
   hash ^= hash >> 15;
-  final hue = _markHues[(hash ^ (hash >> 7)) % _markHues.length];
-  return Color(Hct.from(hue, 26, 33).toInt());
+  return _markColors[(hash ^ (hash >> 7)) % _markColors.length];
 }
 
 /// A station's icon on a tile of the icon's own colour, or its name on a
@@ -282,17 +296,15 @@ class _RadioStationArtworkState extends State<RadioStationArtwork> {
 
   RadioLogoLook? _look;
 
+  /// Whether the tile was seen blank, so what fills it fades in.
+  bool _late = false;
+
   /// No icon came, or none so far.
   bool _failed = false;
   Timer? _waiting;
 
   /// The icon's address, or null when it has none the app may fetch.
-  String? get _url {
-    final art = Uri.tryParse(widget.station.artUrl);
-    return art != null && art.scheme == 'https' && art.host.isNotEmpty
-        ? widget.station.artUrl
-        : null;
-  }
+  String? _url;
 
   @override
   void initState() {
@@ -313,10 +325,15 @@ class _RadioStationArtworkState extends State<RadioStationArtwork> {
   }
 
   void _read() {
-    final url = _url;
+    final art = Uri.tryParse(widget.station.artUrl);
+    final url = _url =
+        art != null && art.scheme == 'https' && art.host.isNotEmpty
+        ? widget.station.artUrl
+        : null;
     _waiting?.cancel();
     _failed = false;
     _look = url == null ? null : RadioLogos.peek(url);
+    _late = url != null && _look == null;
     if (url == null || _look != null) return;
     _waiting = Timer(_patience, () => setState(() => _failed = true));
     unawaited(
@@ -367,10 +384,32 @@ class _RadioStationArtworkState extends State<RadioStationArtwork> {
         ),
       );
     }
+    final fade = AppMotion.effectsFast(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 150), Curves.easeOut),
+    );
     final radius = widget.borderRadius ?? tokens.borderRadiusThumb;
     final tile = ClipRRect(
       borderRadius: radius,
-      child: SizedBox.square(dimension: dimension, child: child),
+      child: SizedBox.square(
+        dimension: dimension,
+        child: !_late
+            ? child
+            // The blank tile stays whole under what fills it.
+            : AnimatedSwitcher(
+                duration: fade.duration,
+                switchInCurve: fade.curve,
+                switchOutCurve: const Threshold(0),
+                layoutBuilder: (current, previous) => Stack(
+                  fit: StackFit.expand,
+                  children: [...previous, ?current],
+                ),
+                child: KeyedSubtree(
+                  key: ValueKey(look != null || _failed),
+                  child: child,
+                ),
+              ),
+      ),
     );
     if (look == null || child == mark) return tile;
     final colors = Theme.of(context).colorScheme;

@@ -21,6 +21,26 @@ class _OfflineConfig extends AppRemoteConfigService {
       null;
 }
 
+/// Its goal is read while the page is already up.
+class _GoalConfig extends _OfflineConfig {
+  @override
+  Future<RemoteConfigSnapshot?> readCachedConfig() async =>
+      RemoteConfigSnapshot(
+        config: AppRemoteConfig.fromJson(const {
+          'donate': {
+            'monthly_goal': {
+              'enabled': true,
+              'active': true,
+              'title': 'Server costs',
+              'progress_ratio': .4,
+            },
+          },
+        }),
+        rawJson: 'goal',
+        changed: false,
+      );
+}
+
 void main() {
   const browser = MethodChannel('plugins.flutter.io/url_launcher');
   final l10n = lookupAppLocalizations(const Locale('en'));
@@ -62,6 +82,34 @@ void main() {
 
     expect(opened, isNotEmpty);
     expect(find.text(l10n.announcementUnableToOpenLink), findsOneWidget);
+  });
+
+  testWidgets('the goal grows in once and is there on the next visit', (
+    tester,
+  ) async {
+    final service = _GoalConfig();
+    Future<void> visit() => tester.pumpWidget(
+      MaterialApp(
+        key: UniqueKey(),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: DonatePage(remoteConfigService: service),
+      ),
+    );
+    final method = find.text(DonateConfig.fallback().methods.first.title);
+    await visit();
+    final start = tester.getTopLeft(method).dy;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    final early = tester.getTopLeft(method).dy;
+    await tester.pumpAndSettle();
+    final end = tester.getTopLeft(method).dy;
+    expect(find.text('Server costs'), findsOneWidget);
+    expect(early - start, lessThan((end - start) / 2));
+
+    await visit();
+    expect(find.text('Server costs'), findsOneWidget);
+    expect(tester.getTopLeft(method).dy, end);
   });
 
   testWidgets('a copied address says so in the app language', (tester) async {

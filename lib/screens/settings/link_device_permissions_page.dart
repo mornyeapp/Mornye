@@ -76,15 +76,17 @@ bool linkDeviceLimited(
   phone: phone,
 ).any((group) => group.$2.any((permission) => !device.allows(permission)));
 
-/// Asks before removing [device]; true once it is removed.
+/// Asks before removing [device]; true once it is removed. [name] is how the
+/// page around it calls the device.
 Future<bool> linkHostRevoke(
   BuildContext context,
   WidgetRef ref,
   LinkPairedDevice device, {
   bool phone = false,
+  String? name,
 }) async {
   final l10n = context.l10n;
-  final name = device.name.isEmpty ? l10n.linkDeviceUnnamed : device.name;
+  name ??= device.name.isEmpty ? l10n.linkDeviceUnnamed : device.name;
   final confirmed = await showAppConfirmDialog(
     context,
     title: l10n.linkDesktopRevokeTitle(name),
@@ -111,6 +113,54 @@ void _toast(BuildContext context, String message) =>
 
 void _toastError(BuildContext context, Object error) =>
     _toast(context, context.l10n.snackbarError(context.friendlyError(error)));
+
+/// What [device] may do as switches under their headings, and Remove.
+List<Widget> linkDevicePermissionSlivers(
+  BuildContext context,
+  LinkPairedDevice device, {
+  bool phone = false,
+  required VoidCallback onRemove,
+}) {
+  final l10n = context.l10n;
+  final error = Theme.of(context).colorScheme.error;
+  return [
+    for (final (title, permissions) in linkDevicePermissionGroups(
+      l10n,
+      device,
+      phone: phone,
+    ))
+      ...settingsSectionSlivers(
+        title: title,
+        children: [
+          for (final permission in permissions)
+            _PermissionSwitch(
+              device: device,
+              permission: permission,
+              phone: phone,
+              showDivider: permission != permissions.last,
+            ),
+        ],
+      ),
+    const SliverToBoxAdapter(child: SizedBox(height: 16)),
+    SliverToBoxAdapter(
+      child: SettingsGroup(
+        children: [
+          SettingsItem(
+            key: LinkDevicePermissionsPage.removeKey,
+            icon: Icons.delete_outline,
+            iconColor: error,
+            title: l10n.linkDesktopRevoke,
+            titleColor: error,
+            // An action, not a way to another page: no chevron.
+            trailing: const SizedBox.shrink(),
+            onTap: onRemove,
+            showDivider: false,
+          ),
+        ],
+      ),
+    ),
+  ];
+}
 
 /// A paired device's page on its host: its permissions as switches grouped
 /// by what they do, each saying what it allows, and Remove. A change
@@ -162,40 +212,11 @@ class LinkDevicePermissionsPage extends ConsumerWidget {
                 ].join('\n'),
               ),
             ),
-            for (final (title, permissions) in linkDevicePermissionGroups(
-              l10n,
+            ...linkDevicePermissionSlivers(
+              context,
               device,
               phone: phone,
-            ))
-              ...settingsSectionSlivers(
-                title: title,
-                children: [
-                  for (final permission in permissions)
-                    _PermissionSwitch(
-                      device: device,
-                      permission: permission,
-                      phone: phone,
-                      showDivider: permission != permissions.last,
-                    ),
-                ],
-              ),
-            const SliverToBoxAdapter(child: SizedBox(height: 16)),
-            SliverToBoxAdapter(
-              child: SettingsGroup(
-                children: [
-                  SettingsItem(
-                    key: removeKey,
-                    icon: Icons.delete_outline,
-                    iconColor: Theme.of(context).colorScheme.error,
-                    title: l10n.linkDesktopRevoke,
-                    titleColor: Theme.of(context).colorScheme.error,
-                    // An action, not a way to another page: no chevron.
-                    trailing: const SizedBox.shrink(),
-                    onTap: () => unawaited(_remove(context, ref, device!)),
-                    showDivider: false,
-                  ),
-                ],
-              ),
+              onRemove: () => unawaited(_remove(context, ref, device!)),
             ),
           ],
           const SliverToBoxAdapter(child: SizedBox(height: 32)),

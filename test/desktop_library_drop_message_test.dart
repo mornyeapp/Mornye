@@ -53,5 +53,50 @@ void main() {
         mornye ? findsOneWidget : findsNothing,
       );
     });
+
+    testWidgets('files over the window fade the drop page in and out '
+        '(Mornye: $mornye)', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.light)
+                : AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            builder: (context, child) =>
+                DesktopLibraryDropTarget(child: child!),
+            home: const Scaffold(body: SizedBox.expand()),
+          ),
+        ),
+      );
+      final target = tester.widget<DropTarget>(find.byType(DropTarget));
+      final details = DropEventDetails(
+        localPosition: Offset.zero,
+        globalPosition: Offset.zero,
+      );
+      final icon = find.descendant(
+        of: find.byType(DesktopLibraryDropTarget),
+        matching: find.byType(Icon),
+      );
+      double shown() => tester
+          .widget<FadeTransition>(
+            find
+                .ancestor(of: icon, matching: find.byType(FadeTransition))
+                .first,
+          )
+          .opacity
+          .value;
+      target.onDragEntered!(details);
+      await tester.pump();
+      expect(shown(), 0);
+      await tester.pumpAndSettle();
+      expect(shown(), 1);
+      target.onDragExited!(details);
+      await tester.pump();
+      expect(shown(), 1);
+      await tester.pumpAndSettle();
+      expect(icon, findsNothing);
+    });
   }
 }

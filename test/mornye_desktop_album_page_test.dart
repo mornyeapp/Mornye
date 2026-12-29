@@ -152,8 +152,8 @@ void main() {
     expect(tester.widget<Text>(genre).style?.fontSize, 12);
     expect(tester.getCenter(genre).dy, closeTo(164, 2));
     expect(find.text('2024'), findsOneWidget);
-    expect(find.text('3 tracks'), findsNothing);
-    expect(find.text('3 tracks • 10 min'), findsOneWidget);
+    expect(find.text('3 songs'), findsNothing);
+    expect(find.text('3 songs • 10 min'), findsOneWidget);
 
     // Shuffle, then a 130 x 36 Play capsule that inverts the dark page.
     final play = find

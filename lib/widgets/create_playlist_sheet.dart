@@ -24,6 +24,8 @@ import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
+import 'package:mornye/widgets/playlist_pocket/new_playlist_sheet.dart';
+import 'package:mornye/widgets/sheet_pages.dart';
 
 final _log = AppLogger('CreatePlaylist');
 
@@ -36,6 +38,33 @@ Future<void> showCreatePlaylistSheet(
   WidgetRef ref,
 ) async {
   final l10n = context.l10n;
+  if (materialRefreshedLayout(context)) {
+    final answer = await SheetFlow.run(
+      context,
+      (flow) => flow
+          .step<NewPlaylistAnswer>(
+            (_) => AppScrollableSheet(
+              keyboardInside: true,
+              builder: (_, controller) => AppBottomSheet(
+                title: l10n.playlistPocketNew,
+                child: NewPlaylistSheet(
+                  scroll: controller,
+                  onMoreFolders: _chooseFolder,
+                ),
+              ),
+            ),
+          )
+          .ask(),
+      dialogSize: AppDialogSize.wide,
+    );
+    if (answer == null || !context.mounted) return;
+    if (answer.rules) {
+      await openSmartPlaylistEditor(context);
+    } else if (answer.message case final message?) {
+      showAppSnackBar(context, content: Text(message));
+    }
+    return;
+  }
   final sources = [
     (
       _PlaylistSource.empty,
@@ -102,7 +131,7 @@ Future<void> showCreatePlaylistSheet(
     case _PlaylistSource.folder:
       await _createFromFolder(context, ref);
     case _PlaylistSource.file:
-      await _importFile(context, ref);
+      await importPlaylistFile(context, ref);
   }
 }
 
@@ -139,16 +168,35 @@ Future<T?> _guardCreate<T>(
   }
 }
 
+Future<LibraryFolder?> _pickFolder(
+  BuildContext context,
+  Future<List<LibraryFolder>> folders,
+) => showAppScrollableBottomSheet<LibraryFolder>(
+  context: context,
+  title: context.l10n.playlistFolderPickerTitle,
+  builder: (sheetContext, controller) =>
+      _FolderList(folders: folders, controller: controller),
+);
+
+/// As [_pickFolder], over the page [context] is in.
+Future<LibraryFolder?> _chooseFolder(
+  BuildContext context,
+  Future<List<LibraryFolder>> folders,
+) => SheetFlow.choose<LibraryFolder>(
+  context,
+  (page) => AppScrollableSheet(
+    builder: (_, controller) => AppBottomSheet(
+      title: page.l10n.playlistFolderPickerTitle,
+      child: _FolderList(folders: folders, controller: controller),
+    ),
+  ),
+);
+
 Future<void> _createFromFolder(BuildContext context, WidgetRef ref) async {
   final library = LibraryDatabase.instance;
   // The sheet may close before the scan answers; it reports any error.
   final folders = loadLibraryFolders(library)..ignore();
-  final folder = await showAppScrollableBottomSheet<LibraryFolder>(
-    context: context,
-    title: context.l10n.playlistFolderPickerTitle,
-    builder: (sheetContext, controller) =>
-        _FolderList(folders: folders, controller: controller),
-  );
+  final folder = await _pickFolder(context, folders);
   if (folder == null || !context.mounted) return;
   final name = await _promptName(context, folder.name);
   if (name == null || name.isEmpty || !context.mounted) return;
@@ -166,7 +214,9 @@ Future<void> _createFromFolder(BuildContext context, WidgetRef ref) async {
   );
 }
 
-Future<void> _importFile(BuildContext context, WidgetRef ref) async {
+/// Asks for an M3U or CSV file and makes a playlist of its songs that are in
+/// the Library.
+Future<void> importPlaylistFile(BuildContext context, WidgetRef ref) async {
   final l10n = context.l10n;
   final List<PlaylistImportEntry> entries;
   final String fileName;
@@ -315,7 +365,7 @@ class _FolderListState extends State<_FolderList> {
     }
     if (!mounted) return;
     if (folder != null && folder.ids.isNotEmpty) {
-      Navigator.pop(context, folder);
+      SheetFlow.answer(context, folder);
       return;
     }
     setState(() {
@@ -435,7 +485,7 @@ class _FolderListState extends State<_FolderList> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                onTap: () => Navigator.pop(context, folder),
+                onTap: () => SheetFlow.answer(context, folder),
               ),
             );
           },

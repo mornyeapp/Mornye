@@ -10,6 +10,8 @@ import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/history_maintenance.dart';
 
+import 'support/inspection_history.dart';
+
 class _ReloadDatabase implements HistoryDatabase {
   _ReloadDatabase(this.rows);
 
@@ -56,31 +58,31 @@ class _ReloadDatabase implements HistoryDatabase {
 }
 
 class _HistoryNotifier extends DownloadHistoryNotifier {
-  _HistoryNotifier(
-    HistoryDatabase database,
-    Iterable<DownloadHistoryItem> items,
-  ) : _initialItems = items.toList(),
-      super(database: database);
+  _HistoryNotifier(HistoryDatabase database, this._recent)
+    : super(database: database);
 
-  final List<DownloadHistoryItem> _initialItems;
+  final DownloadHistoryItem _recent;
 
   @override
-  DownloadHistoryState build() => DownloadHistoryState(
-    items: _initialItems,
-    totalCount: _initialItems.length,
-  );
+  DownloadHistoryState build() =>
+      DownloadHistoryState(items: [_recent], totalCount: 1);
 }
 
-class _MutationDatabase implements HistoryDatabase {
-  _MutationDatabase(DownloadHistoryItem item) : rows = {item.id: item};
+ProviderContainer _history(HistoryDatabase db, DownloadHistoryItem recent) =>
+    ProviderContainer.test(
+      overrides: [
+        downloadHistoryProvider.overrideWith(
+          () => _HistoryNotifier(db, recent),
+        ),
+      ],
+    );
 
-  final Map<String, DownloadHistoryItem> rows;
+class _MutationDatabase extends InspectionHistory {
+  _MutationDatabase(DownloadHistoryItem item) : super([item]);
+
   final writeStarted = Completer<void>();
   final releaseWrite = Completer<void>();
   bool failWrite = false;
-
-  @override
-  Future<Map<String, dynamic>?> getById(String id) async => rows[id]?.toJson();
 
   @override
   Future<void> upsert(Map<String, dynamic> json) async {
@@ -114,9 +116,6 @@ class _MutationDatabase implements HistoryDatabase {
     }
     return changedIds;
   }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _InspectionDatabase extends _MutationDatabase {
@@ -130,18 +129,10 @@ class _InspectionDatabase extends _MutationDatabase {
     required int limit,
     int offset = 0,
   }) async {
-    final snapshot = [
-      for (final item in rows.values)
-        {
-          'id': item.id,
-          'file_path': item.filePath,
-          'storage_mode': item.storageMode,
-          'download_tree_uri': item.downloadTreeUri,
-          'saf_relative_dir': item.safRelativeDir,
-          'saf_file_name': item.safFileName,
-          'downloaded_at': item.downloadedAt.toUtc().toIso8601String(),
-        },
-    ];
+    final snapshot = await super.getEntriesWithPathsPage(
+      limit: limit,
+      offset: offset,
+    );
     if (!snapshotRead.isCompleted) snapshotRead.complete();
     await releaseSnapshot.future;
     return snapshot;
@@ -229,14 +220,7 @@ void main() {
   test('an older reload cannot restore a deleted physical file', () async {
     final item = _track('removed');
     final db = _ReloadDatabase({item.id: item});
-    final container = ProviderContainer(
-      overrides: [
-        downloadHistoryProvider.overrideWith(
-          () => _HistoryNotifier(db, db.rows.values),
-        ),
-      ],
-    );
-    addTearDown(container.dispose);
+    final container = _history(db, item);
     final notifier = container.read(downloadHistoryProvider.notifier);
     final reload = notifier.reloadFromStorage();
     await db.snapshotRead.future;
@@ -259,14 +243,7 @@ void main() {
     () async {
       final item = _track('retained');
       final db = _ReloadDatabase({item.id: item})..failDeletion = true;
-      final container = ProviderContainer(
-        overrides: [
-          downloadHistoryProvider.overrideWith(
-            () => _HistoryNotifier(db, db.rows.values),
-          ),
-        ],
-      );
-      addTearDown(container.dispose);
+      final container = _history(db, item);
       await expectLater(
         container.read(downloadHistoryProvider.notifier).removePhysicalFiles([
           item.filePath,
@@ -290,14 +267,7 @@ void main() {
     test('$deletion deletion waits for an older reload', () async {
       final item = _track('removed');
       final db = _ReloadDatabase({item.id: item});
-      final container = ProviderContainer(
-        overrides: [
-          downloadHistoryProvider.overrideWith(
-            () => _HistoryNotifier(db, db.rows.values),
-          ),
-        ],
-      );
-      addTearDown(container.dispose);
+      final container = _history(db, item);
       final notifier = container.read(downloadHistoryProvider.notifier);
       final reload = notifier.reloadFromStorage();
       await db.snapshotRead.future;
@@ -316,14 +286,7 @@ void main() {
     test('failed $deletion deletion keeps the visible record', () async {
       final item = _track('retained');
       final db = _ReloadDatabase({item.id: item})..failDeletion = true;
-      final container = ProviderContainer(
-        overrides: [
-          downloadHistoryProvider.overrideWith(
-            () => _HistoryNotifier(db, db.rows.values),
-          ),
-        ],
-      );
-      addTearDown(container.dispose);
+      final container = _history(db, item);
       await remove(container.read(downloadHistoryProvider.notifier), item.id);
       final state = container.read(downloadHistoryProvider);
       expect(db.rows.keys, [item.id]);
@@ -348,14 +311,7 @@ void main() {
       final item = _track('retained');
       final db = _MutationDatabase(item)..failWrite = true;
       db.releaseWrite.complete();
-      final container = ProviderContainer(
-        overrides: [
-          downloadHistoryProvider.overrideWith(
-            () => _HistoryNotifier(db, db.rows.values),
-          ),
-        ],
-      );
-      addTearDown(container.dispose);
+      final container = _history(db, item);
       await expectLater(
         update(container.read(downloadHistoryProvider.notifier), item.id),
         throwsStateError,
@@ -372,14 +328,7 @@ void main() {
       () async {
         final item = _track('removed');
         final db = _MutationDatabase(item);
-        final container = ProviderContainer(
-          overrides: [
-            downloadHistoryProvider.overrideWith(
-              () => _HistoryNotifier(db, db.rows.values),
-            ),
-          ],
-        );
-        addTearDown(container.dispose);
+        final container = _history(db, item);
         final notifier = container.read(downloadHistoryProvider.notifier);
         final updating = update(notifier, item.id);
         await db.writeStarted.future;
@@ -398,20 +347,141 @@ void main() {
     );
   }
 
+  test(
+    'audio inspection returns the stored row and ignores a replaced path',
+    () async {
+      final item = _track('kept');
+      final db = _MutationDatabase(item);
+      db.releaseWrite.complete();
+      final container = _history(db, item);
+      final notifier = container.read(downloadHistoryProvider.notifier);
+      expect(
+        await notifier.updateAudioMetadataForItem(
+          id: item.id,
+          inspectedItem: item.copyWith(filePath: '/different.flac'),
+          bitDepth: 24,
+        ),
+        isNull,
+      );
+      final previousDownload = DownloadHistoryItem.fromJson({
+        ...item.toJson(),
+        'downloadedAt': '2025-12-01T00:00:00Z',
+      });
+      expect(
+        await notifier.updateAudioMetadataForItem(
+          id: item.id,
+          inspectedItem: previousDownload,
+          bitDepth: 24,
+        ),
+        isNull,
+      );
+      expect(db.writeStarted.isCompleted, isFalse);
+      final saved = await notifier.updateAudioMetadataForItem(
+        id: item.id,
+        inspectedItem: item,
+        bitDepth: 24,
+      );
+      expect(saved, same(container.read(downloadHistoryProvider).items.single));
+      expect(saved!.bitDepth, 24);
+      expect(
+        await notifier.updateAudioMetadataForItem(id: item.id, bitDepth: 24),
+        same(saved),
+      );
+    },
+  );
+
+  test('audio inspection fills gaps without reverting a newer edit', () async {
+    final original = _track(
+      'edited',
+    ).copyWith(replayGainMetadataScanVersion: 2);
+    final db = _MutationDatabase(original);
+    final container = _history(db, original);
+    final notifier = container.read(downloadHistoryProvider.notifier);
+    final edit = notifier.updateMetadataForItem(
+      id: original.id,
+      trackName: 'Edited',
+      artistName: original.artistName,
+      albumName: original.albumName,
+      trackNumber: 7,
+      lyricsMetadataScanVersion: 2,
+    );
+    await db.writeStarted.future;
+    final scan = notifier.updateAudioMetadataForItem(
+      id: original.id,
+      inspectedItem: original,
+      bitDepth: 24,
+      trackNumber: 3,
+      hasLyrics: true,
+      lyricsMetadataScanVersion: 1,
+      replayGainMetadataScanVersion: 1,
+    );
+    db.releaseWrite.complete();
+    await edit;
+    final result = await scan;
+    expect(result, same(container.read(downloadHistoryProvider).items.single));
+    for (final item in [result!, db.rows[original.id]!]) {
+      expect(item.trackName, 'Edited');
+      expect(item.trackNumber, 7);
+      expect(item.bitDepth, 24);
+      expect(item.hasLyrics, isFalse);
+      expect(item.lyricsMetadataScanVersion, 2);
+      expect(item.replayGainMetadataScanVersion, 2);
+    }
+  });
+
+  test('inspecting old downloads keeps the recent lookup bounded', () async {
+    final recent = _track('recent');
+    final db = _MutationDatabase(recent)..releaseWrite.complete();
+    final older = List.generate(600, (i) => _track('older-$i'));
+    db.rows.addEntries(older.map((item) => MapEntry(item.id, item)));
+    final container = _history(db, recent);
+    final notifier = container.read(downloadHistoryProvider.notifier);
+    for (final item in older) {
+      await notifier.updateAudioMetadataForItem(
+        id: item.id,
+        inspectedItem: item,
+        bitDepth: 24,
+      );
+    }
+    final history = container.read(downloadHistoryProvider);
+    expect(history.lookupItems.length, lessThan(300));
+    expect(history.items, [recent]);
+    expect(history.getById(recent.id), same(recent));
+    expect(history.getById(older.last.id)?.bitDepth, 24);
+    expect(db.rows.length, 601);
+    expect(db.rows.values.where((row) => row.bitDepth == 24), hasLength(600));
+  });
+
+  test(
+    'independent variants keep separate ids and replace only their own',
+    () async {
+      final original = _track('album');
+      final variant = _track('edition').copyWith(filePath: original.filePath);
+      final db = _MutationDatabase(original)..releaseWrite.complete();
+      final container = _history(db, original);
+      final notifier = container.read(downloadHistoryProvider.notifier);
+      for (final depth in [16, 24]) {
+        await notifier.addToHistory(
+          variant.copyWith(bitDepth: depth),
+          preserveTrackVariant: true,
+        );
+        final state = container.read(downloadHistoryProvider);
+        expect(state.items.map((item) => item.id), ['edition', 'album']);
+        expect(state.lookupItems, state.items);
+        expect(state.getById('album'), same(original));
+        expect(state.getByFilePath(original.filePath)?.bitDepth, depth);
+        expect(state.totalCount, 2);
+      }
+    },
+  );
+
   test('a tag taken out of the file leaves the stored history', () async {
     final item = _track(
       'kept',
     ).copyWith(genre: 'Rock', trackNumber: 3, label: 'Label');
     final db = _MutationDatabase(item);
     db.releaseWrite.complete();
-    final container = ProviderContainer(
-      overrides: [
-        downloadHistoryProvider.overrideWith(
-          () => _HistoryNotifier(db, db.rows.values),
-        ),
-      ],
-    );
-    addTearDown(container.dispose);
+    final container = _history(db, item);
     await container
         .read(downloadHistoryProvider.notifier)
         .updateMetadataForItem(
@@ -436,14 +506,7 @@ void main() {
     final original = _track('kept').copyWith(composer: 'Old composer');
     final db = _MutationDatabase(original);
     db.releaseWrite.complete();
-    final container = ProviderContainer(
-      overrides: [
-        downloadHistoryProvider.overrideWith(
-          () => _HistoryNotifier(db, db.rows.values),
-        ),
-      ],
-    );
-    addTearDown(container.dispose);
+    final container = _history(db, original);
     final notifier = container.read(downloadHistoryProvider.notifier);
     await notifier.updateMetadataForItem(
       id: original.id,
@@ -472,6 +535,47 @@ void main() {
     }
   });
 
+  test('an automatic scan removes a download two runs found missing', () async {
+    final folder = await Directory.systemTemp.createTemp('history_scan');
+    addTearDown(() => folder.delete(recursive: true));
+    final kept = File('${folder.path}/kept.flac')..writeAsStringSync('song');
+    DownloadHistoryItem song(String id, String path) => DownloadHistoryItem(
+      id: id,
+      trackName: id,
+      artistName: 'Artist',
+      albumName: 'Album',
+      filePath: path,
+      service: 'example',
+      downloadedAt: DateTime(2026),
+    );
+    final back = File('${folder.path}/back.flac');
+    final database = InspectionHistory([
+      song('kept', kept.path),
+      song('back', back.path),
+      for (var i = 0; i < 100; i++)
+        song('gone$i', '${folder.path}/gone$i.flac'),
+    ]);
+    SharedPreferences.setMockInitialValues({});
+    Future<int> scan(ProviderContainer run) =>
+        run.read(downloadHistoryProvider.notifier).removeConfirmedOrphans();
+    ProviderContainer start() => _history(database, song('kept', kept.path));
+
+    // However often one run scans, it only notes what is missing.
+    final first = start();
+    expect(await scan(first), 0);
+    expect(await scan(first), 0);
+    expect(database.rows, hasLength(102));
+
+    back.writeAsStringSync('song');
+    expect(await scan(start()), 100);
+    expect(database.rows.keys, {'kept', 'back'});
+
+    // A file that came back starts over.
+    back.deleteSync();
+    expect(await scan(start()), 0);
+    expect(database.rows.keys, {'kept', 'back'});
+  });
+
   test('newer tag scan results survive an older metadata probe', () {
     final original = _track('kept');
     final current = original.copyWith(
@@ -493,33 +597,36 @@ void main() {
     expect(merged.replayGainMetadataScanVersion, 2);
   });
 
-  for (final replacedPath in [false, true]) {
-    test('old orphan inspection keeps a replacement ($replacedPath)', () async {
-      final original = _track('replaced');
+  for (final changed in ['date', 'path', 'directory', 'filename']) {
+    test('old orphan inspection keeps a replacement ($changed)', () async {
+      // The folder must be readable. An unavailable drive proves no absence.
+      final root = await Directory.systemTemp.createTemp('history-snapshot-');
+      addTearDown(() => root.delete(recursive: true));
+      final original = _track(
+        'replaced',
+      ).copyWith(filePath: '${root.path}/old.flac');
       final db = _InspectionDatabase(original);
       db.releaseWrite.complete();
-      final container = ProviderContainer(
-        overrides: [
-          downloadHistoryProvider.overrideWith(
-            () => _HistoryNotifier(db, db.rows.values),
-          ),
-        ],
-      );
-      addTearDown(container.dispose);
+      final container = _history(db, original);
       final notifier = container.read(downloadHistoryProvider.notifier);
       final cleanup = notifier.cleanupOrphanedDownloads();
+      final preview = notifier.findOrphanedDownloads();
       await db.snapshotRead.future;
       final replacement = DownloadHistoryItem.fromJson({
         ...original.toJson(),
-        'filePath': replacedPath ? '/music/new-file.flac' : original.filePath,
-        'downloadedAt': original.downloadedAt
-            .add(const Duration(days: 1))
-            .toUtc()
-            .toIso8601String(),
+        if (changed == 'path') 'filePath': '${root.path}/new.flac',
+        if (changed == 'directory') 'safRelativeDir': 'New album',
+        if (changed == 'filename') 'safFileName': 'Replaced.flac',
+        if (changed == 'date')
+          'downloadedAt': original.downloadedAt
+              .add(const Duration(days: 1))
+              .toUtc()
+              .toIso8601String(),
       });
       await notifier.addToHistory(replacement);
       db.releaseSnapshot.complete();
       expect(await cleanup, 0);
+      expect(await preview, isEmpty);
       expect(db.rows[original.id]!.filePath, replacement.filePath);
       expect(
         container.read(downloadHistoryProvider).items.single.filePath,

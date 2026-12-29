@@ -3,8 +3,9 @@
 use super::{
     UsbHardwareVolume, UsbOutputFormat,
     descriptors::{self, Alternate, Endpoint, PacketClock},
-    framing::{BASE_TRANSFERS, MAX_PACKETS, TransferWindow},
+    framing::{BASE_TRANSFERS, MAX_PACKETS, TRANSFER_MS, TransferWindow},
     losses::{self, Losses, Outcome},
+    pcm_boundary::{Boundary, Stop},
     settle,
     volume::{self, Volume},
 };
@@ -22,9 +23,11 @@ struct State {
     bytes: VecDeque<u8>,
     playing: bool,
     closed: bool,
+    restore_db: Option<f64>,
     frames: u64,
     flush: u64,
     flushed: u64,
+    flushed_frames: u64,
     lost: u64,
     queue_drains: u64,
     error: Option<String>,
@@ -41,10 +44,12 @@ type Shared = Arc<(Mutex<State>, Condvar)>;
 pub struct Output {
     pub format: UsbOutputFormat,
     shared: Shared,
+    queue_ms: u32,
     thread: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl Output {
+    #[allow(clippy::too_many_arguments)]
     pub fn open(
         fd: i32,
         raw: Vec<u8>,
@@ -53,7 +58,19 @@ impl Output {
         bits: u8,
         dsd: bool,
         dop: bool,
+        queue_ms: u32,
+        transfer_ms: u32,
     ) -> Result<Self, String> {
+        let queue_ms = if queue_ms == 0 {
+            descriptors::QUEUE_MS
+        } else {
+            queue_ms
+        };
+        let transfer_ms = if transfer_ms == 0 {
+            TRANSFER_MS
+        } else {
+            transfer_ms
+        };
         let device = descriptors::parse(&raw)?;
         let candidates = descriptors::formats(&device, rate, channels, bits, dsd, dop);
         if fd < 0 || candidates.len() > 32 {
@@ -74,7 +91,7 @@ impl Output {
                 }
                 // SAF/device descriptors are opened by Android and stay owned by
                 // Kotlin until this worker has joined. No device discovery/root.
-                let result = Session::open(fd, candidates, &raw);
+                let result = Session::open(fd, candidates, &raw, transfer_ms);
                 match result {
                     Ok(mut session) => {
                         state.0.lock().unwrap().volume = session
@@ -100,6 +117,7 @@ impl Output {
             Ok(format) => Ok(Self {
                 format,
                 shared,
+                queue_ms,
                 thread: Mutex::new(Some(handle)),
             }),
             Err(e) => {
@@ -108,12 +126,13 @@ impl Output {
             }
         }
     }
-    /// Bytes the queue holds: 1.5 s at any rate, so a stalled source thread
-    /// does not cut a high-rate song sooner than a CD-rate one.
+    /// Bytes the queue holds: the same time at any rate, so a stalled source
+    /// thread does not cut a high-rate song sooner than a CD-rate one.
     fn capacity(&self) -> usize {
         descriptors::queue_bytes(
             self.format.sample_rate,
             self.format.subslot as usize * self.format.channels as usize,
+            self.queue_ms,
         )
     }
     pub fn write(&self, data: Vec<u8>) -> Result<u32, String> {
@@ -160,7 +179,7 @@ impl Output {
         self.shared.1.notify_all();
         Ok(())
     }
-    pub fn flush(&self) -> Result<(), String> {
+    pub fn flush(&self) -> Result<u64, String> {
         let mut s = self.shared.0.lock().unwrap();
         s.playing = false;
         s.flush += 1;
@@ -178,7 +197,7 @@ impl Output {
         if timeout.timed_out() {
             return Err("USB cancellation timed out".into());
         }
-        Ok(())
+        Ok(s.flushed_frames)
     }
     pub fn frames(&self) -> Result<u64, String> {
         let s = self.shared.0.lock().unwrap();
@@ -193,15 +212,25 @@ impl Output {
     pub fn queue_drains(&self) -> u64 {
         self.shared.0.lock().unwrap().queue_drains
     }
-    pub fn close(&self) {
+    pub fn close(&self, restore_db: Option<f64>) -> Result<(), String> {
         {
             let mut s = self.shared.0.lock().unwrap();
-            s.closed = true;
-            self.shared.1.notify_all();
+            if !s.closed {
+                s.closed = true;
+                s.restore_db = restore_db;
+                self.shared.1.notify_all();
+            }
         }
         if let Some(t) = self.thread.lock().unwrap().take() {
-            let _ = t.join();
+            t.join().map_err(|_| "USB worker failed".to_owned())?;
         }
+        self.shared
+            .0
+            .lock()
+            .unwrap()
+            .error
+            .clone()
+            .map_or(Ok(()), Err)
     }
     pub fn volume(&self) -> UsbHardwareVolume {
         self.shared.0.lock().unwrap().volume.clone()
@@ -230,7 +259,7 @@ impl Output {
 }
 impl Drop for Output {
     fn drop(&mut self) {
-        self.close();
+        let _ = self.close(None);
     }
 }
 
@@ -355,6 +384,7 @@ struct Session {
     bus_speed: i32,
     high_speed: bool,
     interval: u32,
+    transfer_ms: u32,
     #[allow(clippy::vec_box)] // libusb user_data must survive Vec moves/reallocation.
     slots: Vec<Box<Slot>>,
     feedback_slot: Option<Box<Slot>>,
@@ -378,6 +408,7 @@ impl Session {
         fd: i32,
         candidates: Vec<(Alternate, UsbOutputFormat)>,
         raw: &[u8],
+        transfer_ms: u32,
     ) -> Result<Self, String> {
         let mut s = Self {
             context: ptr::null_mut(),
@@ -389,6 +420,7 @@ impl Session {
             bus_speed: 0,
             high_speed: false,
             interval: 0,
+            transfer_ms,
             slots: vec![],
             feedback_slot: None,
             format: candidates[0].1.clone(),
@@ -414,7 +446,7 @@ impl Session {
                 s.release();
                 continue;
             }
-            let window = TransferWindow::new(s.interval, s.feedback.is_some());
+            let window = s.window();
             for _ in 0..window.slots {
                 s.slots
                     .push(Slot::new(window.packets, s.endpoint.max_packet)?);
@@ -589,7 +621,12 @@ impl Session {
             tv_sec: 0,
             tv_usec: 1000,
         };
-        check(unsafe { usb::libusb_handle_events_timeout(self.context, &timeout) })
+        // A signal can interrupt poll while the DAC is still connected.
+        // Let the loop check shutdown and flush before polling again.
+        match unsafe { usb::libusb_handle_events_timeout(self.context, &timeout) } {
+            usb::constants::LIBUSB_ERROR_INTERRUPTED => Ok(()),
+            code => check(code),
+        }
     }
     /// Cancels every pending transfer. False when libusb did not confirm them
     /// all within [`settle::LIMIT`]; those transfers are then leaked.
@@ -628,19 +665,25 @@ impl Session {
         }
         settled
     }
+    fn window(&self) -> TransferWindow {
+        TransferWindow::new(self.interval, self.feedback.is_some(), self.transfer_ms)
+    }
     fn run(&mut self, shared: &Shared) -> Result<(), String> {
         let frame = self.format.subslot as usize * self.format.channels as usize;
-        let mut window = TransferWindow::new(self.interval, self.feedback.is_some());
+        let mut window = self.window();
         let mut clock = PacketClock::new(self.format.sample_rate, self.interval);
         let mut marker = 0x05;
+        let pcm = self.format.encoding == "pcm";
+        let mut boundary = Boundary::default();
+        let mut stop = None;
         let mut last_feedback = Instant::now();
         let mut started = false;
         let mut losses = Losses::default();
-        loop {
+        let restore_db = loop {
             self.events()?;
             let mut s = shared.0.lock().unwrap();
             if s.closed {
-                break;
+                break s.restore_db.take();
             }
             if let Some(request) = s.volume_requests.pop_front() {
                 drop(s);
@@ -664,13 +707,36 @@ impl Session {
                 }
                 s = shared.0.lock().unwrap();
             }
-            if s.flush != s.flushed {
+            let flushing = s.flush != s.flushed;
+            if flushing && started && pcm && stop.is_none() {
+                // Drop only the unscheduled backlog. Packets already on the
+                // bus must precede the transition from their last sample.
+                s.bytes.clear();
+                stop = Some(Stop::new(Instant::now()));
+            }
+            if flushing
+                && stop.as_ref().is_none_or(|tail| {
+                    tail.finished(
+                        Instant::now(),
+                        self.slots.iter().filter(|slot| slot.pending).count(),
+                    )
+                })
+            {
+                // The last callbacks may have run during this iteration's
+                // event poll. Do not count transfers we are about to cancel.
+                let completed = self
+                    .slots
+                    .iter()
+                    .filter(|slot| slot.submitted && !slot.pending)
+                    .map(|slot| slot.music_frames)
+                    .sum::<u64>();
                 drop(s);
                 if !self.drain() {
                     return Err("USB cancellation timed out".into());
                 }
                 s = shared.0.lock().unwrap();
                 s.bytes.clear();
+                s.flushed_frames = s.frames + completed;
                 s.frames = 0;
                 s.flushed = s.flush;
                 for slot in &mut self.slots {
@@ -680,14 +746,16 @@ impl Session {
                 if let Some(slot) = &mut self.feedback_slot {
                     slot.submitted = false;
                 }
-                window = TransferWindow::new(self.interval, self.feedback.is_some());
+                window = self.window();
                 clock = PacketClock::new(self.format.sample_rate, self.interval);
                 marker = 0x05;
+                boundary = Boundary::default();
+                stop = None;
                 started = false;
                 losses.sent();
                 shared.1.notify_all();
             }
-            if !s.playing {
+            if !s.playing && stop.is_none() {
                 drop(shared.1.wait_timeout(s, Duration::from_millis(20)).unwrap());
                 continue;
             }
@@ -733,7 +801,7 @@ impl Session {
                         Outcome::Gone => return Err("USB device disconnected".into()),
                         Outcome::Lost => {
                             s.lost += 1;
-                            if losses.lost(Instant::now()) {
+                            if losses.lost(Instant::now(), &mut window) {
                                 return Err("USB audio transfer failed".into());
                             }
                         }
@@ -752,6 +820,9 @@ impl Session {
             let mut packet_lengths = [0usize; MAX_PACKETS];
             let lengths = &mut packet_lengths[..window.packets];
             for slot in self.slots.iter_mut().filter(|slot| !slot.pending) {
+                if stop.as_ref().is_some_and(|tail| !tail.needs_transfer()) {
+                    break;
+                }
                 let Some((total, next_clock)) =
                     window.plan(in_flight, s.bytes.len(), frame, &clock, lengths)
                 else {
@@ -775,6 +846,12 @@ impl Session {
                     &self.format,
                     &mut next_marker,
                 );
+                let mut next_boundary = boundary;
+                let consumed = if pcm {
+                    next_boundary.render(&mut slot.bytes[..total], available, &self.format)
+                } else {
+                    available
+                };
                 if let Err(code) = slot.submit(self.handle, self.endpoint.address, lengths) {
                     // Some controllers cannot queue another transfer. Retry
                     // its exact samples at the old depth, never on detach.
@@ -789,28 +866,48 @@ impl Session {
                     }
                     return Err(usb_error(code));
                 }
-                s.bytes.drain(..available);
+                if let Some(tail) = &mut stop {
+                    tail.submitted();
+                }
+                s.bytes.drain(..consumed);
+                boundary = next_boundary;
                 marker = next_marker;
                 clock = next_clock;
-                slot.music_frames = (available / frame) as u64;
+                slot.music_frames = (consumed / frame) as u64;
                 in_flight += 1;
             }
+        };
+        if !self.drain() {
+            return Err("USB cancellation timed out".into());
         }
-        self.drain();
+        if let Some(db) = restore_db
+            && let Some(volume) = self.volume.take()
+        {
+            volume.restore_after_stop(self, db, Self::deactivate_stream)?;
+        }
         Ok(())
     }
-    fn release(&mut self) {
-        if self.handle.is_null() {
-            return;
-        }
-        unsafe {
-            if self.alternate.alternate > 0 {
+
+    fn deactivate_stream(&mut self) -> Result<(), String> {
+        if self.alternate.alternate > 0 {
+            check(unsafe {
                 usb::libusb_set_interface_alt_setting(
                     self.handle,
                     self.alternate.interface as i32,
                     0,
-                );
-            }
+                )
+            })?;
+            self.alternate.alternate = 0;
+        }
+        Ok(())
+    }
+
+    fn release(&mut self) {
+        if self.handle.is_null() {
+            return;
+        }
+        let _ = self.deactivate_stream();
+        unsafe {
             for interface in self.claimed.drain(..).rev() {
                 usb::libusb_release_interface(self.handle, interface);
             }

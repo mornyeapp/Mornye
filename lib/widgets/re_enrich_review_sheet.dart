@@ -26,6 +26,8 @@ import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/mornye_squircle_border.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sheet_pages.dart'
+    show SheetFlow, SheetPageAnswers;
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
@@ -71,6 +73,55 @@ Future<bool> showReEnrichResultDialog(
       ),
     ) ==
     true;
+
+/// As [showReEnrichResultDialog], as a page of a [SheetFlow]: true to undo
+/// what it reports, false for OK.
+class ReEnrichResultPage extends StatelessWidget {
+  const ReEnrichResultPage({
+    super.key,
+    required this.title,
+    required this.message,
+    this.undoLabel,
+  });
+
+  final String title;
+  final String message;
+  final String? undoLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AppBottomSheet(
+      title: title,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Flexible(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.symmetric(horizontal: context.tokens.gapXl),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  message,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SheetPageAnswers(
+            confirmLabel: MaterialLocalizations.of(context).okButtonLabel,
+            onConfirm: () => SheetFlow.answer(context, false),
+            otherLabel: undoLabel,
+            onOther: () => SheetFlow.answer(context, true),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 /// A song's current cover and the one its result would embed, as local
 /// files with their sizes when those could be read.
@@ -139,11 +190,9 @@ Future<List<BatchReEnrichPreview>?> showReEnrichReviewSheet(
   bool chooseFields = false,
   ReEnrichCoverLoader? loadCovers,
 }) {
-  final reviewable = previews.any(
-    (preview) =>
-        preview.changes.isNotEmpty || (onChoose != null && preview.needsChoice),
-  );
-  if (!reviewable) return Future.value();
+  if (!reEnrichReviewable(previews, canChoose: onChoose != null)) {
+    return Future.value();
+  }
 
   return showAppBottomSheet<List<BatchReEnrichPreview>>(
     context: context,
@@ -151,7 +200,47 @@ Future<List<BatchReEnrichPreview>?> showReEnrichReviewSheet(
     title: context.l10n.trackReEnrichReviewTitle,
     maxHeightFactor: 0.9,
     dialogSize: AppDialogSize.wide,
-    builder: (sheetContext) => _ReEnrichReviewContent(
+    builder: (_) => _ReEnrichReviewContent(
+      previews: previews,
+      onChoose: onChoose,
+      providerName: providerName ?? (providerId) => providerId,
+      chooseFields: chooseFields,
+      loadCovers: chooseFields ? loadCovers : null,
+    ),
+  );
+}
+
+/// Whether [previews] hold a change, or a song still to be matched by hand.
+bool reEnrichReviewable(
+  List<BatchReEnrichPreview> previews, {
+  required bool canChoose,
+}) => previews.any(
+  (preview) => preview.changes.isNotEmpty || (canChoose && preview.needsChoice),
+);
+
+/// [showReEnrichReviewSheet] as a step of a [SheetFlow], for previews that
+/// are [reEnrichReviewable].
+class ReEnrichReviewPage extends StatelessWidget {
+  const ReEnrichReviewPage({
+    super.key,
+    required this.previews,
+    this.onChoose,
+    this.providerName,
+    this.chooseFields = false,
+    this.loadCovers,
+  });
+
+  final List<BatchReEnrichPreview> previews;
+  final ReEnrichChoose? onChoose;
+  final String Function(String providerId)? providerName;
+  final bool chooseFields;
+  final ReEnrichCoverLoader? loadCovers;
+
+  @override
+  Widget build(BuildContext context) => AppBottomSheet(
+    title: context.l10n.trackReEnrichReviewTitle,
+    maxHeightFactor: 0.9,
+    child: _ReEnrichReviewContent(
       previews: previews,
       onChoose: onChoose,
       providerName: providerName ?? (providerId) => providerId,
@@ -183,6 +272,9 @@ class _ReEnrichReviewContent extends StatefulWidget {
 class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
   late final List<BatchReEnrichPreview> _previews = [...widget.previews];
 
+  // Only a new match can change the visible songs and their totals.
+  late var _review = _reviewRows();
+
   /// The song whose picked result is being looked up.
   String? _choosing;
 
@@ -192,6 +284,7 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
   /// The changes switched on for each song, when changes are chosen one by
   /// one.
   final Map<String, Set<String>> _selected = {};
+  final _selectedCount = ValueNotifier(0);
   final Map<String, ReEnrichReviewCovers> _covers = {};
 
   /// The cover comparison loading for each song; a newer pick replaces it.
@@ -203,16 +296,32 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
     if (widget.chooseFields) _previews.forEach(_prepare);
   }
 
+  @override
+  void dispose() {
+    _selectedCount.dispose();
+    super.dispose();
+  }
+
+  void _toggle(String id, String field, bool on) {
+    final fields = _selected[id]!;
+    if (on ? fields.add(field) : fields.remove(field)) {
+      _selectedCount.value += on ? 1 : -1;
+    }
+  }
+
   /// Switches [preview]'s changes to their defaults, then compares its
   /// covers, which can turn the cover change off.
   void _prepare(BatchReEnrichPreview preview) {
     final id = preview.item.id;
     _covers.remove(id);
     _coverLoads.remove(id);
-    _selected[id] = {
+    final fields = {
       for (final change in preview.changes)
         if (!_downgrade(preview, change)) change.field,
     };
+    final previous = _selected[id]?.length ?? 0;
+    _selected[id] = fields;
+    _selectedCount.value += fields.length - previous;
     final load = widget.loadCovers;
     final cover = preview.changes
         .where((change) => change.field == 'cover_url')
@@ -232,7 +341,7 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
         _coverLoads.remove(id);
         if (covers == null) return;
         _covers[id] = covers;
-        if (_downgrade(preview, cover)) _selected[id]?.remove(cover.field);
+        if (_downgrade(preview, cover)) _toggle(id, cover.field, false);
       });
     }());
   }
@@ -259,14 +368,16 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
     final onChoose = widget.onChoose;
     final preview = _previews[index];
     if (onChoose == null || _choosing != null) return;
+    final title = context.l10n.trackReEnrich;
+    final subtitle = [
+      preview.item.trackName,
+      preview.item.artistName,
+    ].where((value) => value.trim().isNotEmpty).join(' · ');
     final candidate = await showReEnrichCandidateSheet(
       context,
       candidates: preview.candidates,
-      title: context.l10n.trackReEnrich,
-      subtitle: [
-        preview.item.trackName,
-        preview.item.artistName,
-      ].where((value) => value.trim().isNotEmpty).join(' · '),
+      title: title,
+      subtitle: subtitle,
       providerName: widget.providerName,
     );
     if (candidate == null || !mounted) return;
@@ -286,6 +397,7 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
           _choosing = null;
           if (picked != null) {
             _previews[index] = picked;
+            _review = _reviewRows();
             if (widget.chooseFields) _prepare(picked);
           } else {
             _failedPicks.add(id);
@@ -304,14 +416,12 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
         (preview.needsChoice ? null : preview.candidates.first);
     final busy = _choosing == preview.item.id;
     final failed = !busy && _failedPicks.contains(preview.item.id);
-    final leading = Icon(
-      preview.needsChoice ? Icons.manage_search : Icons.swap_horiz,
-    );
-    final title = Text(
-      preview.needsChoice
-          ? context.l10n.reEnrichChooseMatch
-          : context.l10n.reEnrichChangeMatch,
-    );
+    final colors = Theme.of(context).colorScheme;
+    final desktop = context.isMornye && isDesktopPlatform;
+    final onTap = _choosing == null ? () => _choose(index) : null;
+    final label = preview.needsChoice
+        ? context.l10n.reEnrichChooseMatch
+        : context.l10n.reEnrichChangeMatch;
     final subtitle = Text(
       failed
           ? context.l10n.reEnrichPickFailed
@@ -323,14 +433,44 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
             ].where((part) => part.isNotEmpty).join(' · '),
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
-      style: failed
-          ? TextStyle(color: Theme.of(context).colorScheme.error)
+      style: desktop
+          ? TextStyle(
+              fontSize: 11,
+              height: 14 / 11,
+              color: failed ? colors.error : colors.onSurfaceVariant,
+            )
+          : failed
+          ? TextStyle(color: colors.error)
           : null,
+    );
+    if (desktop) {
+      return Padding(
+        padding: const EdgeInsetsDirectional.only(start: _desktopTextStart),
+        child: DesktopPlainRow(
+          icon: preview.needsChoice
+              ? CupertinoIcons.search
+              : CupertinoIcons.arrow_2_squarepath,
+          title: label,
+          footer: subtitle,
+          trailing: busy
+              ? const AppLoadingIndicator(size: 12, strokeWidth: 1.5)
+              : Icon(
+                  CupertinoIcons.chevron_right,
+                  size: 12,
+                  color: colors.onSurfaceVariant,
+                ),
+          rule: false,
+          onTap: onTap,
+        ),
+      );
+    }
+    final title = Text(label);
+    final leading = Icon(
+      preview.needsChoice ? Icons.manage_search : Icons.swap_horiz,
     );
     final Widget end = busy
         ? const AppLoadingIndicator(size: 24)
         : const RowChevron(size: 24);
-    final onTap = _choosing == null ? () => _choose(index) : null;
     if (materialRefreshedLayout(context)) {
       // A sheet option whose box gives; the arrow and the spinner that shows
       // the lookup started ease into each other, as a settings row's do.
@@ -365,46 +505,26 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
     );
   }
 
-  String _fieldLabel(BuildContext context, String field) {
-    switch (field) {
-      case 'track_name':
-        return context.l10n.editMetadataFieldTitle;
-      case 'artist_name':
-        return context.l10n.editMetadataFieldArtist;
-      case 'album_name':
-        return context.l10n.editMetadataFieldAlbum;
-      case 'album_artist':
-        return context.l10n.editMetadataFieldAlbumArtist;
-      case 'track_number':
-        return context.l10n.editMetadataFieldTrackNum;
-      case 'total_tracks':
-        return context.l10n.editMetadataFieldTrackTotal;
-      case 'disc_number':
-        return context.l10n.editMetadataFieldDiscNum;
-      case 'total_discs':
-        return context.l10n.editMetadataFieldDiscTotal;
-      case 'release_date':
-        return context.l10n.editMetadataFieldDate;
-      case 'isrc':
-        return context.l10n.editMetadataFieldIsrc;
-      case 'genre':
-        return context.l10n.editMetadataFieldGenre;
-      case 'composer':
-        return context.l10n.editMetadataFieldComposer;
-      case 'label':
-        return context.l10n.editMetadataFieldLabel;
-      case 'copyright':
-        return context.l10n.editMetadataFieldCopyright;
-      case 'cover_url':
-        return context.l10n.editMetadataFieldCover;
-      case 'header_video':
-        return context.l10n.motionArtwork;
-      case 'lyrics':
-        return context.l10n.trackReEnrichFieldLyrics;
-      default:
-        return field;
-    }
-  }
+  String _fieldLabel(AppLocalizations l10n, String field) => switch (field) {
+    'track_name' => l10n.editMetadataFieldTitle,
+    'artist_name' => l10n.editMetadataFieldArtist,
+    'album_name' => l10n.editMetadataFieldAlbum,
+    'album_artist' => l10n.editMetadataFieldAlbumArtist,
+    'track_number' => l10n.editMetadataFieldTrackNum,
+    'total_tracks' => l10n.editMetadataFieldTrackTotal,
+    'disc_number' => l10n.editMetadataFieldDiscNum,
+    'total_discs' => l10n.editMetadataFieldDiscTotal,
+    'release_date' => l10n.editMetadataFieldDate,
+    'isrc' => l10n.editMetadataFieldIsrc,
+    'genre' => l10n.editMetadataFieldGenre,
+    'composer' => l10n.editMetadataFieldComposer,
+    'label' => l10n.editMetadataFieldLabel,
+    'copyright' => l10n.editMetadataFieldCopyright,
+    'cover_url' => l10n.editMetadataFieldCover,
+    'header_video' => l10n.motionArtwork,
+    'lyrics' => l10n.trackReEnrichFieldLyrics,
+    _ => field,
+  };
 
   String _oldValue(BuildContext context, ReEnrichMetadataChange change) {
     if (change.field == 'cover_url' && change.oldValue.isNotEmpty) {
@@ -429,75 +549,167 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
   IconData get _arrow =>
       context.isMornye ? mornyeArrowForward : Icons.arrow_forward_rounded;
 
-  /// A change with its own switch: the current value beside the new one,
-  /// or above it when the row is narrow.
-  Widget _choiceRow(
+  Widget _changeRow(
     BuildContext context,
     BatchReEnrichPreview preview,
     ReEnrichMetadataChange change,
   ) {
     final theme = Theme.of(context);
-    final id = preview.item.id;
-    final on = _selected[id]?.contains(change.field) ?? false;
-    final waiting = change.field == 'cover_url' && _coverLoads.containsKey(id);
-    void toggle(bool value) => setState(() {
-      final selected = _selected.putIfAbsent(id, () => {});
-      value ? selected.add(change.field) : selected.remove(change.field);
-    });
-
-    return MergeSemantics(
-      // In a connected box the box gives under the press, as a switch row's.
-      child: Builder(
-        builder: (context) => InkWell(
-          onTap: waiting ? null : () => toggle(!on),
-          onHighlightChanged: settingsRowPress(context),
-          child: Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(56, 10, 12, 10),
-            child: Row(
+    final colors = theme.colorScheme;
+    final desktop = context.isMornye && isDesktopPlatform;
+    final label = _fieldLabel(context.l10n, change.field);
+    final oldValue = _oldValue(context, change);
+    final newValue = _newValue(context, change);
+    final values = !desktop && !widget.chooseFields
+        ? Text.rich(
+            TextSpan(
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _fieldLabel(context, change.field),
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      if (change.field == 'cover_url')
-                        _coverValues(context, preview, change)
-                      else
-                        _values(context, change),
-                    ],
-                  ),
+                TextSpan(
+                  text: oldValue,
+                  style: TextStyle(color: colors.onSurfaceVariant),
                 ),
-                const SizedBox(width: 12),
-                AppSwitch(value: on, onChanged: waiting ? null : toggle),
+                TextSpan(
+                  text: '  →  ',
+                  style: TextStyle(color: colors.primary),
+                ),
+                TextSpan(
+                  text: newValue,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
               ],
             ),
-          ),
+          )
+        : change.field == 'cover_url'
+        ? _coverValues(context, preview, change, desktop: desktop)
+        : _values(context, oldValue, newValue, desktop: desktop);
+    final details = desktop
+        ? Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: _desktopLabelWidth,
+                child: Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 16 / 12,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: values),
+            ],
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              SizedBox(height: widget.chooseFields ? 4 : 3),
+              values,
+            ],
+          );
+    final padding = desktop
+        ? const EdgeInsetsDirectional.fromSTEB(_desktopTextStart, 7, 0, 7)
+        : EdgeInsetsDirectional.fromSTEB(
+            56,
+            10,
+            widget.chooseFields ? 12 : 16,
+            10,
+          );
+    if (!widget.chooseFields) {
+      return Semantics(
+        label: '$label: $oldValue, $newValue',
+        child: Container(
+          width: double.infinity,
+          padding: padding,
+          child: details,
         ),
-      ),
+      );
+    }
+    final id = preview.item.id;
+    final waiting = change.field == 'cover_url' && _coverLoads.containsKey(id);
+    void toggle(bool value) => _toggle(id, change.field, value);
+    // Keep images and comparisons in place when another field changes.
+    return ListenableBuilder(
+      listenable: _selectedCount,
+      child: Expanded(child: details),
+      builder: (context, child) {
+        final on = _selected[id]!.contains(change.field);
+        final onTap = waiting ? null : () => toggle(!on);
+        final row = Padding(
+          padding: padding,
+          child: Row(
+            crossAxisAlignment: desktop
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.center,
+            children: [
+              child!,
+              const SizedBox(width: 12),
+              if (desktop)
+                DesktopCheckRow(
+                  title: null,
+                  semanticLabel: label,
+                  value: on,
+                  onChanged: waiting ? null : toggle,
+                )
+              else
+                AppSwitch(value: on, onChanged: waiting ? null : toggle),
+            ],
+          ),
+        );
+        if (desktop) {
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: row,
+          );
+        }
+        return MergeSemantics(
+          child: InkWell(
+            onTap: onTap,
+            onHighlightChanged: settingsRowPress(context),
+            child: row,
+          ),
+        );
+      },
     );
   }
 
-  Widget _values(BuildContext context, ReEnrichMetadataChange change) {
+  Widget _values(
+    BuildContext context,
+    String oldValue,
+    String newValue, {
+    required bool desktop,
+  }) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final style = desktop
+        ? TextStyle(fontSize: 13, height: 16 / 13, color: colors.onSurface)
+        : theme.textTheme.bodyMedium;
     final current = Text(
-      _oldValue(context, change),
-      style: theme.textTheme.bodyMedium?.copyWith(
-        color: theme.colorScheme.onSurfaceVariant,
-      ),
+      oldValue,
+      style: style?.copyWith(color: colors.onSurfaceVariant),
     );
     final proposed = Text(
-      _newValue(context, change),
-      style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+      newValue,
+      style: desktop ? style : style?.copyWith(fontWeight: FontWeight.w600),
     );
-    final arrow = AppIcon(_arrow, size: 16, color: theme.colorScheme.primary);
+    final arrow = AppIcon(
+      _arrow,
+      size: desktop ? 12 : 16,
+      color: desktop ? colors.onSurfaceVariant : colors.primary,
+    );
     return LayoutBuilder(
-      builder: (context, constraints) => constraints.maxWidth >= 320
+      builder: (context, constraints) =>
+          constraints.maxWidth >= (desktop ? 300 : 320)
           ? Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -532,36 +744,80 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
   Widget _coverValues(
     BuildContext context,
     BatchReEnrichPreview preview,
-    ReEnrichMetadataChange change,
-  ) {
+    ReEnrichMetadataChange change, {
+    required bool desktop,
+  }) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final covers = _covers[preview.item.id];
+    Widget centered(Widget child) =>
+        SizedBox(height: 48, child: Center(widthFactor: 1, child: child));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // Wraps the new cover below the current one when the row is narrow.
         Wrap(
-          spacing: 8,
+          spacing: desktop ? 10 : 8,
           runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
+          crossAxisAlignment: desktop
+              ? WrapCrossAlignment.start
+              : WrapCrossAlignment.center,
           children: [
-            _thumbnail(context, covers?.current),
-            AppIcon(_arrow, size: 16, color: theme.colorScheme.primary),
-            _thumbnail(context, covers?.proposed, url: change.newValue),
+            _thumbnail(context, covers?.current, desktop: desktop),
+            if (desktop)
+              centered(
+                AppIcon(_arrow, size: 12, color: colors.onSurfaceVariant),
+              )
+            else
+              AppIcon(_arrow, size: 16, color: colors.primary),
+            _thumbnail(
+              context,
+              covers?.proposed,
+              url: change.newValue,
+              desktop: desktop,
+            ),
             if (_coverLoads.containsKey(preview.item.id))
-              const AppLoadingIndicator(size: 20),
+              desktop
+                  ? centered(
+                      const AppLoadingIndicator(size: 12, strokeWidth: 1.5),
+                    )
+                  : const AppLoadingIndicator(size: 20),
           ],
         ),
         if (_downgrade(preview, change))
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Text(
-              context.l10n.trackReEnrichSmallerCover,
-              // A caution, not an error: the change is only off by default.
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.tertiary,
-              ),
-            ),
+            child: desktop
+                ? Row(
+                    children: [
+                      Icon(
+                        CupertinoIcons.exclamationmark_triangle_fill,
+                        size: 11,
+                        color: CupertinoDynamicColor.resolve(
+                          CupertinoColors.systemOrange,
+                          context,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          context.l10n.trackReEnrichSmallerCover,
+                          style: TextStyle(
+                            fontSize: 11,
+                            height: 14 / 11,
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  )
+                : Text(
+                    context.l10n.trackReEnrichSmallerCover,
+                    // A caution, not an error: the change is only off by default.
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.tertiary,
+                    ),
+                  ),
           ),
       ],
     );
@@ -571,7 +827,7 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
     BuildContext context,
     MetadataCoverPreview? cover, {
     String? url,
-    bool desktop = false,
+    required bool desktop,
   }) {
     // A computer panel shows 48 pt squircles with an 11 pt gray size line.
     final size = desktop ? 48.0 : 64.0;
@@ -654,7 +910,7 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
   /// labeled row with the current value in gray beside the new one.
   Widget _desktopReview(
     BuildContext context, {
-    required List<int> visible,
+    required Widget list,
     required String summary,
     required VoidCallback? onApply,
   }) {
@@ -673,18 +929,7 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
           padding: EdgeInsets.symmetric(horizontal: gutter),
           child: const DesktopHairline(),
         ),
-        Flexible(
-          child: ListView.builder(
-            shrinkWrap: visible.length <= 12,
-            padding: EdgeInsets.symmetric(horizontal: gutter),
-            itemCount: visible.length,
-            itemBuilder: (context, index) => _desktopSong(
-              context,
-              visible[index],
-              last: index == visible.length - 1,
-            ),
-          ),
-        ),
+        Flexible(child: list),
         Padding(
           padding: EdgeInsets.symmetric(horizontal: gutter),
           child: Column(
@@ -711,277 +956,74 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
     );
   }
 
-  /// One song and its rows; songs are set apart by a full-width hairline.
-  Widget _desktopSong(BuildContext context, int index, {required bool last}) {
+  Widget _song(BuildContext context, int index, {required bool last}) {
     final preview = _previews[index];
-    final match = _desktopMatchRow(context, index);
-    final rows = <Widget>[
-      ?match,
-      if (widget.chooseFields && preview.changes.isEmpty)
-        Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(
-            _desktopTextStart,
-            8,
-            0,
-            8,
+    final desktop = context.isMornye && isDesktopPlatform;
+    final theme = Theme.of(context);
+    final rows = [
+      if (desktop)
+        _DesktopReviewSong(item: preview.item)
+      else
+        ListTile(
+          leading: const Icon(Icons.audio_file_outlined),
+          title: Text(
+            preview.item.trackName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
+          subtitle: Text(
+            preview.item.artistName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ?_matchRow(context, index),
+      if (widget.chooseFields && preview.changes.isEmpty)
+        Container(
+          width: double.infinity,
+          padding: desktop
+              ? const EdgeInsetsDirectional.fromSTEB(_desktopTextStart, 8, 0, 8)
+              : const EdgeInsetsDirectional.fromSTEB(56, 12, 16, 12),
           child: Text(
             context.l10n.trackReEnrichAlreadyMatches,
-            style: desktopInfoNoteStyle(context),
+            style: desktop
+                ? desktopInfoNoteStyle(context)
+                : theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
           ),
         ),
       for (final change in preview.changes)
-        _desktopChangeRow(context, preview, change),
+        _changeRow(context, preview, change),
     ];
-    Widget ruled(Widget child, {required bool end}) => Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        child,
-        if (!end) const DesktopHairline(indent: _desktopTextStart),
-        if (end && !last) const DesktopHairline(),
-      ],
-    );
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ruled(_DesktopReviewSong(item: preview.item), end: rows.isEmpty),
-        for (var i = 0; i < rows.length; i++)
-          ruled(rows[i], end: i == rows.length - 1),
-      ],
-    );
-  }
-
-  Widget? _desktopMatchRow(BuildContext context, int index) {
-    final preview = _previews[index];
-    if (widget.onChoose == null || preview.candidates.isEmpty) return null;
-    final colors = Theme.of(context).colorScheme;
-    final current =
-        preview.chosen ??
-        (preview.needsChoice ? null : preview.candidates.first);
-    final busy = _choosing == preview.item.id;
-    final failed = !busy && _failedPicks.contains(preview.item.id);
-    final line = failed
-        ? context.l10n.reEnrichPickFailed
-        : current == null
-        ? context.l10n.reEnrichChooseMatchSubtitle
-        : [
-            (current['name'] ?? '').toString().trim(),
-            reEnrichCandidateSource(context, current, widget.providerName),
-          ].where((part) => part.isNotEmpty).join(' · ');
-    return Padding(
-      padding: const EdgeInsetsDirectional.only(start: _desktopTextStart),
-      child: DesktopPlainRow(
-        icon: preview.needsChoice
-            ? CupertinoIcons.search
-            : CupertinoIcons.arrow_2_squarepath,
-        title: preview.needsChoice
-            ? context.l10n.reEnrichChooseMatch
-            : context.l10n.reEnrichChangeMatch,
-        footer: Text(
-          line,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 11,
-            height: 14 / 11,
-            color: failed ? colors.error : colors.onSurfaceVariant,
-          ),
-        ),
-        trailing: busy
-            ? const AppLoadingIndicator(size: 12, strokeWidth: 1.5)
-            : Icon(
-                CupertinoIcons.chevron_right,
-                size: 12,
-                color: colors.onSurfaceVariant,
-              ),
-        rule: false,
-        onTap: _choosing == null ? () => _choose(index) : null,
-      ),
-    );
-  }
-
-  /// A change as a labeled row; with fields to choose, a checkbox at the end
-  /// and a click anywhere on the row toggles it.
-  Widget _desktopChangeRow(
-    BuildContext context,
-    BatchReEnrichPreview preview,
-    ReEnrichMetadataChange change,
-  ) {
-    final colors = Theme.of(context).colorScheme;
-    final label = _fieldLabel(context, change.field);
-    final row = Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(_desktopTextStart, 7, 0, 7),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    if (!context.isMornye) {
+      return SettingsGroup(connected: true, children: rows);
+    }
+    if (desktop) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            width: _desktopLabelWidth,
-            child: Text(
-              label,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                height: 16 / 12,
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: change.field == 'cover_url'
-                ? _desktopCoverValues(context, preview, change)
-                : _desktopValues(context, change),
-          ),
-          if (widget.chooseFields) ...[
-            const SizedBox(width: 12),
-            _desktopCheck(preview, change, label),
+          for (final (i, row) in rows.indexed) ...[
+            if (i > 0) const DesktopHairline(indent: _desktopTextStart),
+            row,
           ],
+          if (!last) const DesktopHairline(),
         ],
-      ),
-    );
-    if (!widget.chooseFields) {
-      return Semantics(
-        label:
-            '$label: ${_oldValue(context, change)}, ${_newValue(context, change)}',
-        child: row,
       );
     }
-    final id = preview.item.id;
-    final on = _selected[id]?.contains(change.field) ?? false;
-    final waiting = change.field == 'cover_url' && _coverLoads.containsKey(id);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: waiting ? null : () => _toggle(id, change.field, !on),
-      child: row,
-    );
-  }
-
-  void _toggle(String id, String field, bool value) => setState(() {
-    final selected = _selected.putIfAbsent(id, () => {});
-    value ? selected.add(field) : selected.remove(field);
-  });
-
-  Widget _desktopCheck(
-    BatchReEnrichPreview preview,
-    ReEnrichMetadataChange change,
-    String label,
-  ) {
-    final id = preview.item.id;
-    final waiting = change.field == 'cover_url' && _coverLoads.containsKey(id);
-    return DesktopCheckRow(
-      title: null,
-      semanticLabel: label,
-      value: _selected[id]?.contains(change.field) ?? false,
-      onChanged: waiting ? null : (value) => _toggle(id, change.field, value),
-    );
-  }
-
-  Widget _desktopValues(BuildContext context, ReEnrichMetadataChange change) {
-    final colors = Theme.of(context).colorScheme;
-    final style = TextStyle(
-      fontSize: 13,
-      height: 16 / 13,
-      color: colors.onSurface,
-    );
-    final current = Text(
-      _oldValue(context, change),
-      style: style.copyWith(color: colors.onSurfaceVariant),
-    );
-    final proposed = Text(_newValue(context, change), style: style);
-    final arrow = AppIcon(_arrow, size: 12, color: colors.onSurfaceVariant);
-    return LayoutBuilder(
-      builder: (context, constraints) => constraints.maxWidth >= 300
-          ? Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: current),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 2, 8, 0),
-                  child: arrow,
-                ),
-                Expanded(child: proposed),
-              ],
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                current,
-                const SizedBox(height: 2),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(top: 2, end: 6),
-                      child: arrow,
-                    ),
-                    Expanded(child: proposed),
-                  ],
-                ),
-              ],
-            ),
-    );
-  }
-
-  Widget _desktopCoverValues(
-    BuildContext context,
-    BatchReEnrichPreview preview,
-    ReEnrichMetadataChange change,
-  ) {
-    final colors = Theme.of(context).colorScheme;
-    final covers = _covers[preview.item.id];
-    Widget centered(Widget child) =>
-        SizedBox(height: 48, child: Center(widthFactor: 1, child: child));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          spacing: 10,
-          runSpacing: 8,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: AppContentCard(
+        child: Column(
           children: [
-            _thumbnail(context, covers?.current, desktop: true),
-            centered(AppIcon(_arrow, size: 12, color: colors.onSurfaceVariant)),
-            _thumbnail(
-              context,
-              covers?.proposed,
-              url: change.newValue,
-              desktop: true,
-            ),
-            if (_coverLoads.containsKey(preview.item.id))
-              centered(const AppLoadingIndicator(size: 12, strokeWidth: 1.5)),
+            for (final (i, row) in rows.indexed) ...[
+              if (i > 0) const Divider(height: 1, indent: 56),
+              row,
+            ],
           ],
         ),
-        if (_downgrade(preview, change))
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Row(
-              children: [
-                // A caution, not an error: the change is only off by default.
-                Icon(
-                  CupertinoIcons.exclamationmark_triangle_fill,
-                  size: 11,
-                  color: CupertinoDynamicColor.resolve(
-                    CupertinoColors.systemOrange,
-                    context,
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Text(
-                    context.l10n.trackReEnrichSmallerCover,
-                    style: TextStyle(
-                      fontSize: 11,
-                      height: 14 / 11,
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ],
+      ),
     );
   }
 
@@ -992,13 +1034,13 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
         ? AppActionButton(
             outlined: true,
             glass: false,
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => SheetFlow.answer(context),
             icon: const SizedBox.shrink(),
             label: Text(l10n.dialogCancel),
           )
         : ExpressiveButton(
             text: true,
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => SheetFlow.answer(context),
             child: Text(l10n.dialogCancel),
           );
     final apply = AppActionButton(
@@ -1018,45 +1060,62 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
     );
   }
 
+  ({List<int> visible, int totalChanges, int songCount}) _reviewRows() {
+    final visible = <int>[];
+    var totalChanges = 0;
+    var songCount = 0;
+    for (final (index, preview) in _previews.indexed) {
+      if (preview.changes.isNotEmpty) {
+        totalChanges += preview.changes.length;
+        songCount++;
+      } else if (!widget.chooseFields &&
+          (widget.onChoose == null || !preview.needsChoice)) {
+        continue;
+      }
+      visible.add(index);
+    }
+    return (visible: visible, totalChanges: totalChanges, songCount: songCount);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final desktop = context.isMornye && isDesktopPlatform;
+    final visible = _review.visible;
+    final list = ListView.builder(
+      shrinkWrap: visible.length <= 12,
+      padding: desktop
+          ? EdgeInsets.symmetric(horizontal: context.tokens.gapXl)
+          : const EdgeInsets.only(bottom: 8),
+      itemCount: visible.length,
+      itemBuilder: (context, index) =>
+          _song(context, visible[index], last: index == visible.length - 1),
+    );
+    if (!widget.chooseFields) {
+      return _reviewBody(context, list, _review.totalChanges);
+    }
+    return ValueListenableBuilder<int>(
+      valueListenable: _selectedCount,
+      child: list,
+      builder: (context, count, child) => _reviewBody(context, child!, count),
+    );
+  }
+
+  Widget _reviewBody(BuildContext context, Widget list, int changeCount) {
     final colorScheme = Theme.of(context).colorScheme;
     final choosing = widget.chooseFields;
-    final visible = [
-      for (var index = 0; index < _previews.length; index++)
-        if (choosing ||
-            _previews[index].changes.isNotEmpty ||
-            (widget.onChoose != null && _previews[index].needsChoice))
-          index,
-    ];
-    final totalChanges = _previews.fold<int>(
-      0,
-      (total, preview) => total + preview.changes.length,
-    );
-    final changeCount = choosing
-        ? _previews.fold<int>(
-            0,
-            (total, preview) =>
-                total +
-                preview.changes
-                    .where(
-                      (change) =>
-                          _selected[preview.item.id]?.contains(change.field) ??
-                          false,
-                    )
-                    .length,
-          )
-        : totalChanges;
-    final songCount = _previews
-        .where((preview) => preview.changes.isNotEmpty)
-        .length;
     final summary = choosing
-        ? context.l10n.trackReEnrichReviewSelected(changeCount, totalChanges)
-        : context.l10n.trackReEnrichReviewSubtitle(changeCount, songCount);
+        ? context.l10n.trackReEnrichReviewSelected(
+            changeCount,
+            _review.totalChanges,
+          )
+        : context.l10n.trackReEnrichReviewSubtitle(
+            changeCount,
+            _review.songCount,
+          );
     final VoidCallback? onApply =
         changeCount == 0 || _choosing != null || _coverLoads.isNotEmpty
         ? null
-        : () => Navigator.pop(
+        : () => SheetFlow.answer(
             context,
             choosing
                 ? [
@@ -1069,7 +1128,7 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
     if (context.isMornye && isDesktopPlatform) {
       return _desktopReview(
         context,
-        visible: visible,
+        list: list,
         summary: summary,
         onApply: onApply,
       );
@@ -1094,134 +1153,7 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
               ),
             ),
           ),
-          Flexible(
-            child: ListView.builder(
-              shrinkWrap: visible.length <= 12,
-              padding: const EdgeInsets.only(bottom: 8),
-              itemCount: visible.length,
-              itemBuilder: (context, index) {
-                final preview = _previews[visible[index]];
-                final matchRow = _matchRow(context, visible[index]);
-                final children = <Widget>[
-                  ListTile(
-                    leading: const Icon(Icons.audio_file_outlined),
-                    title: Text(
-                      preview.item.trackName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    subtitle: Text(
-                      preview.item.artistName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  if (matchRow != null) ...[
-                    const Divider(height: 1, indent: 56),
-                    matchRow,
-                  ],
-                  if (choosing && preview.changes.isEmpty) ...[
-                    const Divider(height: 1, indent: 56),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsetsDirectional.fromSTEB(
-                        56,
-                        12,
-                        16,
-                        12,
-                      ),
-                      child: Text(
-                        context.l10n.trackReEnrichAlreadyMatches,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ],
-                  if (choosing)
-                    for (final change in preview.changes) ...[
-                      const Divider(height: 1, indent: 56),
-                      _choiceRow(context, preview, change),
-                    ],
-                  for (final change
-                      in choosing
-                          ? const <ReEnrichMetadataChange>[]
-                          : preview.changes) ...[
-                    const Divider(height: 1, indent: 56),
-                    // Full width: a connected group centers rows narrower
-                    // than itself.
-                    Semantics(
-                      label:
-                          '${_fieldLabel(context, change.field)}: ${_oldValue(context, change)}, ${_newValue(context, change)}',
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsetsDirectional.fromSTEB(
-                          56,
-                          10,
-                          16,
-                          10,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _fieldLabel(context, change.field),
-                              style: Theme.of(context).textTheme.labelMedium
-                                  ?.copyWith(
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text.rich(
-                              TextSpan(
-                                children: [
-                                  TextSpan(
-                                    text: _oldValue(context, change),
-                                    style: TextStyle(
-                                      color: colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                  TextSpan(
-                                    text: '  →  ',
-                                    style: TextStyle(
-                                      color: colorScheme.primary,
-                                    ),
-                                  ),
-                                  TextSpan(
-                                    text: _newValue(context, change),
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ];
-                return context.isMornye
-                    ? Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 4,
-                        ),
-                        child: AppContentCard(
-                          child: Column(children: children),
-                        ),
-                      )
-                    : SettingsGroup(
-                        connected: true,
-                        children: [
-                          for (final child in children)
-                            if (child is! Divider) child,
-                        ],
-                      );
-              },
-            ),
-          ),
+          Flexible(child: list),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
             child: _footer(context, onApply: onApply),

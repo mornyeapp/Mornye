@@ -70,7 +70,9 @@ final class EqualizerDSP {
   }
 
   private static let maxChannels = 8
-  private static let maxSections = 31
+  /// The filters of a configuration: the listener's own and the headphones'.
+  private static let maxFilters = 32
+  private static let maxSections = 31 + maxFilters
   private static let limiterCeiling = pow(10.0, -0.5 / 20.0)
 
   private let lock = NSLock()
@@ -215,12 +217,13 @@ final class EqualizerDSP {
     var sections = zip(frequencies, gains).map {
       Biquad.peak(frequency: $0.0, gain: $0.1, q: q, rate: rate)
     }
-    // Parametric: the listener's own filters play in place of the bands.
-    if let parametric = configuration["filters"] as? [[String: Any]] {
-      guard parametric.count <= 20 else { return disabled }
-      sections = []
-      sections.reserveCapacity(parametric.count)
-      for filter in parametric {
+    // Parametric: the listener's own filters play in place of the bands. The
+    // headphones' correction comes with either.
+    if let filters = configuration["filters"] as? [[String: Any]] {
+      guard filters.count <= maxFilters else { return disabled }
+      if configuration["parametric"] as? Bool != false { sections = [] }
+      sections.reserveCapacity(sections.count + filters.count)
+      for filter in filters {
         guard let type = filter["type"] as? String,
           let frequency = (filter["frequency"] as? NSNumber)?.doubleValue,
           let gain = (filter["gain"] as? NSNumber)?.doubleValue,

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/services/backend/native_backend_transport.dart';
 import 'package:mornye/services/backend/rust_ffi_backend.dart';
+import 'package:mornye/services/download_request_payload.dart';
 import 'package:mornye/services/native_log_source.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -24,8 +25,9 @@ class _FakeTransport implements NativeBackendTransport {
   @override
   void call(int id, String method, Uint8List argsJson, Uint8List? bytes) {
     methods.add(method);
+    final raw = jsonDecode(utf8.decode(argsJson));
     final arguments =
-        jsonDecode(utf8.decode(argsJson)) as Map<String, dynamic>? ?? {};
+        (raw is String ? jsonDecode(raw) : raw) as Map<String, dynamic>? ?? {};
     calls.add((method, arguments));
     scheduleMicrotask(
       () => listener(
@@ -87,6 +89,46 @@ void main() {
     await const NativeLogSource().clear();
     expect(transport.methods, ['getAllDownloadProgress', 'clearLogs']);
   });
+
+  test(
+    'desktop power saving skips only the optional download action',
+    () async {
+      const channel = MethodChannel('com.zarz.mornye/window');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(channel, null);
+        transport.results.remove('downloadByStrategy');
+        transport.calls.clear();
+      });
+      transport.results['downloadByStrategy'] = {'success': true};
+      const payload = DownloadRequestPayload(
+        trackName: 'Example',
+        artistName: 'Artist',
+        albumName: 'Album',
+        outputDir: '/music',
+        filenameFormat: '{title}',
+        itemId: 'queue-item',
+        downloadAction: '1800000000000.1234567890abcdef1234567890abcdef',
+      );
+      for (final conserve in [true, false, null]) {
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          expect(call.method, 'conservePower');
+          return conserve;
+        });
+        final result = await PlatformBridge.downloadByStrategy(
+          payload: payload,
+        );
+        expect(result['success'], isTrue);
+        final fields = transport.calls.last.$2;
+        expect(fields['item_id'], payload.itemId);
+        expect(
+          fields['download_action'],
+          conserve == false ? payload.downloadAction : null,
+        );
+      }
+    },
+  );
 
   test('progress streams come from native events', () async {
     final events = <Map<String, dynamic>>[];

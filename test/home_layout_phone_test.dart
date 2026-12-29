@@ -69,10 +69,10 @@ void main() {
     final rows = _rows(tester);
     expect(rows, isNotEmpty);
     expect(order.take(rows.length), rows);
-    // Recently added now comes before Mixes, which ships ahead of it.
+    // Recently added now comes before Quick play, which ships ahead of it.
     expect(
       order.indexOf(HomeSection.recentlyAdded),
-      lessThan(order.indexOf(HomeSection.mixes)),
+      lessThan(order.indexOf(HomeSection.quickPlay)),
     );
     expect(order.toSet().length, order.length);
   });

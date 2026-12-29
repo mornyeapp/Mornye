@@ -12,10 +12,12 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/desktop_table_columns.dart';
 import 'package:mornye/widgets/desktop/track_list_table.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
+import 'package:mornye/widgets/track_artwork_thumbnail.dart';
 
 import 'support/fixed_settings.dart';
 import 'support/scroll_rebuilds.dart';
@@ -140,6 +142,25 @@ const _labels = {
   TrackTableColumn.quality: 'Quality',
   TrackTableColumn.duration: 'Duration',
 };
+
+class _PlaylistSong extends Track {
+  _PlaylistSong(String id)
+    : super(
+        id: id,
+        name: 'Song $id',
+        artistName: 'A',
+        albumName: 'B',
+        duration: 9,
+      );
+
+  int rowReads = 0;
+
+  @override
+  int get duration {
+    rowReads++;
+    return super.duration;
+  }
+}
 
 /// A row that counts reads of the value the quality sort uses.
 class _CountingRow extends TrackTableRow {
@@ -393,6 +414,106 @@ void main() {
     expect(identical(tester.widget<Text>(title), text), isTrue);
   });
 
+  for (final album in [false, true]) {
+    final kind = album ? 'album' : 'playlist';
+    testWidgets('a large $kind builds controls only for nearby songs', (
+      tester,
+    ) async {
+      final built = <int>[];
+      final songs = List.generate(
+        4000,
+        (i) => _PlaylistSong(i.toString().padLeft(4, '0')),
+      );
+      Widget table(List<_PlaylistSong> tracks) => _app(
+        CustomScrollView(
+          slivers: [
+            TrackListTable(
+              tracks: tracks,
+              ids: [for (final track in tracks) track.id],
+              albumLayout: album,
+              selectedIds: const {},
+              onSelect: (_, _, _) {},
+              onActivate: (_) {},
+              rowAction: (index) {
+                built.add(index);
+                return const SizedBox.square(dimension: 20);
+              },
+            ),
+          ],
+        ),
+        mornye: album,
+      );
+      await tester.pumpWidget(table(songs));
+      await tester.pumpAndSettle();
+      expect(find.text('Song 0000'), findsOneWidget);
+      expect(built.length, inInclusiveRange(1, 40));
+      final opened = songs.where((song) => song.rowReads != 0).length;
+      expect(opened, inInclusiveRange(1, 40));
+      if (album) {
+        expect(find.text('Disc 1'), findsNothing);
+        return;
+      }
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(find.text('Title'));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Song 3999'), findsOneWidget);
+      expect(built.length, lessThan(80));
+      expect(built.toSet(), hasLength(built.length));
+      // A departing list can finish laying out an unseen row after replacement.
+      final outgoing = tester
+          .widget<SliverTrackTable>(find.byType(SliverTrackTable))
+          .rows;
+      await tester.pumpWidget(table([_PlaylistSong('new')]));
+      await tester.pumpAndSettle();
+      expect(find.text('Song new'), findsOneWidget);
+      expect(outgoing[2000].trailing, isNotNull);
+      expect(built.last, 2000);
+    });
+  }
+
+  testWidgets('filtered playlist artwork follows the original song index', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        CustomScrollView(
+          slivers: [
+            TrackListTable(
+              tracks: const [
+                Track(
+                  id: 'c',
+                  name: 'Three',
+                  artistName: 'A',
+                  albumName: 'B',
+                  duration: 9,
+                ),
+              ],
+              ids: const ['c'],
+              sourceIndexes: const [2],
+              covers: const [null, null, ''],
+              artworkSources: const ['a', 'b', 'c'],
+              showArtwork: true,
+              selectedIds: const {},
+              onSelect: (_, _, _) {},
+              onActivate: (_) {},
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final rows = tester
+        .widget<SliverTrackTable>(find.byType(SliverTrackTable))
+        .rows;
+    expect((rows.single.leading as TrackArtworkThumbnail).source, 'c');
+    final cover = tester.widget<LocalOrNetworkCoverImage>(
+      find.byType(LocalOrNetworkCoverImage),
+    );
+    expect(cover.songFile, 'c');
+    expect(cover.url, '');
+  });
+
   testWidgets('TrackListTable keeps its rows across a selection change', (
     tester,
   ) async {
@@ -400,13 +521,17 @@ void main() {
       Track(id: 'a', name: 'One', artistName: 'A', albumName: 'B', duration: 9),
       Track(id: 'b', name: 'Two', artistName: 'A', albumName: 'B', duration: 9),
     ];
+    final downloaded = Provider((_) => true);
+    final missing = Provider((_) => false);
     Widget table(Set<String> selected, {bool inHistory = false}) => _app(
       CustomScrollView(
         slivers: [
           TrackListTable(
             tracks: [...tracks],
             ids: const ['a', 'b'],
-            isInHistory: [inHistory, false],
+            historyForRow: inHistory
+                ? (i) => i == 0 ? downloaded : missing
+                : null,
             selectedIds: selected,
             onSelect: (_, _, _) {},
             onActivate: (_) {},
@@ -415,8 +540,9 @@ void main() {
       ),
       mornye: true,
     );
-    List<TrackTableRow> rows() =>
-        tester.widget<SliverTrackTable>(find.byType(SliverTrackTable)).rows;
+    TrackTableRows rows() =>
+        tester.widget<SliverTrackTable>(find.byType(SliverTrackTable)).rows
+            as TrackTableRows;
 
     await tester.pumpWidget(table(const {}));
     final first = rows();
@@ -424,6 +550,7 @@ void main() {
     expect(identical(rows(), first), isTrue);
     await tester.pumpWidget(table(const {'a'}, inHistory: true));
     expect(identical(rows(), first), isFalse);
+    expect(rows().order.positions, same(first.order.positions));
     expect(tester.takeException(), isNull);
   });
 }

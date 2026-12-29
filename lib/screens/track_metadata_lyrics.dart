@@ -1,6 +1,57 @@
 part of 'track_metadata_screen.dart';
 
 extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
+  /// Whether the file is still to say what lyrics it has. The page looks by
+  /// itself, so it asks nobody to load them yet.
+  bool get _awaitsLyrics =>
+      _lyricsLoading ||
+      (!_embeddedLyricsChecked &&
+          _lyrics == null &&
+          _lyricsError == null &&
+          (_fileExists || _fileAccess == null));
+
+  /// Only the room of the wheel until the file has been found, which mostly
+  /// takes less than a blink.
+  Widget _lyricsWheel({double size = 32, double strokeWidth = 3}) =>
+      _fileAccess == null && !_lyricsLoading
+      ? SizedBox.square(dimension: size)
+      : AppLoadingIndicator(size: size, strokeWidth: strokeWidth);
+
+  bool _movesLyrics(BuildContext context) =>
+      !MediaQuery.disableAnimationsOf(context) &&
+      (!materialRefreshedLayout(context) ||
+          MaterialMotionScope.allows(context, MaterialMotionTier.mid));
+
+  /// The lyrics come after the page: their box grows to them, so nothing
+  /// below jumps.
+  Widget _lyricsRoom(BuildContext context, Widget child) =>
+      !_movesLyrics(context)
+      ? child
+      : AnimatedSize(
+          duration: MotionPace.duration(const Duration(milliseconds: 320)),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: child,
+        );
+
+  /// Fades in what the lyrics section says next.
+  Widget _lyricsFade(BuildContext context, Widget child) =>
+      !_movesLyrics(context)
+      ? child
+      : TweenAnimationBuilder<double>(
+          key: ValueKey((
+            _awaitsLyrics,
+            _lyricsError,
+            _isInstrumental,
+            _lyrics,
+          )),
+          tween: Tween(begin: 0, end: 1),
+          duration: MotionPace.duration(const Duration(milliseconds: 240)),
+          builder: (context, shown, child) =>
+              Opacity(opacity: shown, child: child),
+          child: child,
+        );
+
   Widget _buildLyricsCard(BuildContext context, ColorScheme colorScheme) {
     final hasDisplayLyrics = _lyrics?.trim().isNotEmpty == true;
     final hasDisplaySource =
@@ -27,188 +78,192 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
       colorScheme,
       child: Padding(
         padding: const EdgeInsets.all(_trackMetadataSectionPadding),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: _buildSectionTitle(context, context.l10n.trackLyrics),
-                ),
-                if (hasDisplayLyrics)
-                  AppIconButton(
-                    icon: Icon(
-                      context.isMornye ? CupertinoIcons.doc_on_doc : Icons.copy,
-                      size: 20,
+        child: _lyricsRoom(
+          context,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildSectionTitle(
+                      context,
+                      context.l10n.trackLyrics,
                     ),
-                    onPressed: () => _copyToClipboard(context, _lyrics!),
-                    tooltip: context.l10n.trackCopyLyrics,
                   ),
-              ],
-            ),
-            if (hasDisplaySource)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  context.l10n.trackLyricsSource(_lyricsSource!),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
+                  if (hasDisplayLyrics)
+                    _lyricsFade(
+                      context,
+                      AppIconButton(
+                        icon: Icon(
+                          context.isMornye
+                              ? CupertinoIcons.doc_on_doc
+                              : Icons.copy,
+                          size: 20,
+                        ),
+                        onPressed: () => _copyToClipboard(context, _lyrics!),
+                        tooltip: context.l10n.trackCopyLyrics,
+                      ),
+                    ),
+                ],
+              ),
+              _lyricsFade(
+                context,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (hasDisplaySource)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          context.l10n.trackLyricsSource(_lyricsSource!),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: colorScheme.onSurfaceVariant),
+                        ),
+                      ),
+                    const SizedBox(height: 12),
+                    _lyricsCardBody(context, colorScheme),
+                  ],
                 ),
               ),
-            const SizedBox(height: 12),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
-            if (_lyricsLoading)
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(20),
-                  child: AppLoadingIndicator(),
+  Widget _lyricsCardBody(BuildContext context, ColorScheme colorScheme) {
+    final hasDisplayLyrics = _lyrics?.trim().isNotEmpty == true;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (_awaitsLyrics)
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: _lyricsWheel(),
+            ),
+          )
+        // Status rows sit flat on the lyrics card instead of a second box.
+        else if (_lyricsError != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              children: [
+                Icon(Icons.error_outline, color: colorScheme.error, size: 20),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    _lyricsError!,
+                    style: TextStyle(color: colorScheme.onSurface),
+                  ),
                 ),
-              )
-            // Status rows sit flat on the lyrics card instead of a second box.
-            else if (_lyricsError != null)
+                ExpressiveButton(
+                  text: true,
+                  onPressed: _fetchLyrics,
+                  child: Text(context.l10n.dialogRetry),
+                ),
+              ],
+            ),
+          )
+        else if (_isInstrumental)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.music_note,
+                  color: colorScheme.onSurfaceVariant,
+                  size: 20,
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  context.l10n.trackInstrumental,
+                  style: TextStyle(
+                    color: colorScheme.onSurfaceVariant,
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else if (hasDisplayLyrics)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // A visible scrollbar and a fade at the cut show that the
+              // box scrolls, instead of a line clipped in half. Full
+              // width keeps the scrollbar at the card's edge rather than
+              // after the longest line.
+              _LyricsBox(
+                _lyrics!,
+                fade: 48,
+                thumbVisibility: isDesktopPlatform,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurface,
+                  height: 1.6,
+                ),
+              ),
+              if (!_lyricsEmbedded && _canEditMetadataFile) ...[
+                const SizedBox(height: 16),
+                Center(
+                  child: ExpressiveButton(
+                    tonal: true,
+                    onPressed: _isEmbedding ? null : _embedLyrics,
+                    icon: _isEmbedding
+                        ? const AppLoadingIndicator(size: 18, strokeWidth: 2)
+                        : const Icon(Icons.save_alt),
+                    child: Text(context.l10n.trackEmbedLyrics),
+                  ),
+                ),
+              ],
+            ],
+          )
+        else if (_embeddedLyricsChecked && _fileExists)
+          Column(
+            children: [
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
                 child: Row(
                   children: [
                     Icon(
-                      Icons.error_outline,
-                      color: colorScheme.error,
+                      Icons.lyrics_outlined,
+                      color: colorScheme.onSurfaceVariant,
                       size: 20,
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        _lyricsError!,
-                        style: TextStyle(color: colorScheme.onSurface),
-                      ),
-                    ),
-                    ExpressiveButton(
-                      text: true,
-                      onPressed: _fetchLyrics,
-                      child: Text(context.l10n.dialogRetry),
-                    ),
-                  ],
-                ),
-              )
-            else if (_isInstrumental)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.music_note,
-                      color: colorScheme.onSurfaceVariant,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 12),
-                    Text(
-                      context.l10n.trackInstrumental,
-                      style: TextStyle(
-                        color: colorScheme.onSurfaceVariant,
-                        fontStyle: FontStyle.italic,
+                        context.l10n.trackLyricsNotInFile,
+                        style: TextStyle(color: colorScheme.onSurfaceVariant),
                       ),
                     ),
                   ],
                 ),
-              )
-            else if (hasDisplayLyrics)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // A visible scrollbar and a fade at the cut show that the
-                  // box scrolls, instead of a line clipped in half. Full
-                  // width keeps the scrollbar at the card's edge rather than
-                  // after the longest line.
-                  Container(
-                    width: double.infinity,
-                    constraints: const BoxConstraints(maxHeight: 300),
-                    child: ScrollEdgeFade(
-                      size: 48,
-                      fadeContent: true,
-                      child: Scrollbar(
-                        controller: _lyricsScrollController,
-                        thumbVisibility: isDesktopPlatform,
-                        child: SingleChildScrollView(
-                          controller: _lyricsScrollController,
-                          child: Text(
-                            _lyrics!,
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(
-                                  color: colorScheme.onSurface,
-                                  height: 1.6,
-                                ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (!_lyricsEmbedded && _canEditMetadataFile) ...[
-                    const SizedBox(height: 16),
-                    Center(
-                      child: ExpressiveButton(
-                        tonal: true,
-                        onPressed: _isEmbedding ? null : _embedLyrics,
-                        icon: _isEmbedding
-                            ? const AppLoadingIndicator(
-                                size: 18,
-                                strokeWidth: 2,
-                              )
-                            : const Icon(Icons.save_alt),
-                        child: Text(context.l10n.trackEmbedLyrics),
-                      ),
-                    ),
-                  ],
-                ],
-              )
-            else if (_embeddedLyricsChecked && _fileExists)
-              Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.lyrics_outlined,
-                          color: colorScheme.onSurfaceVariant,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            context.l10n.trackLyricsNotInFile,
-                            style: TextStyle(
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Center(
-                    child: ExpressiveButton(
-                      tonal: true,
-                      onPressed: _fetchLyrics,
-                      icon: const Icon(Icons.cloud_download_outlined),
-                      child: Text(context.l10n.trackFetchOnlineLyrics),
-                    ),
-                  ),
-                ],
-              )
-            else
+              ),
+              const SizedBox(height: 12),
               Center(
                 child: ExpressiveButton(
                   tonal: true,
-                  onPressed: () => _fetchLyrics(checkEmbedded: true),
-                  icon: const Icon(Icons.download),
-                  child: Text(context.l10n.trackLoadLyrics),
+                  onPressed: _fetchLyrics,
+                  icon: const Icon(Icons.cloud_download_outlined),
+                  child: Text(context.l10n.trackFetchOnlineLyrics),
                 ),
               ),
-          ],
-        ),
-      ),
+            ],
+          )
+        else
+          Center(
+            child: ExpressiveButton(
+              tonal: true,
+              onPressed: () => _fetchLyrics(checkEmbedded: true),
+              icon: const Icon(Icons.download),
+              child: Text(context.l10n.trackLoadLyrics),
+            ),
+          ),
+      ],
     );
   }
 
@@ -228,10 +283,10 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
       vertical: tokens.rowPaddingV,
     );
     final rows = <Widget>[
-      if (_lyricsLoading)
+      if (_awaitsLyrics)
         Padding(
           padding: rowPadding,
-          child: const Center(child: AppLoadingIndicator()),
+          child: Center(child: _lyricsWheel()),
         )
       else if (_lyricsError != null)
         SettingsItem(
@@ -267,26 +322,14 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
                   ),
                 ),
               // The fade at the cut and the scrollbar show that it scrolls.
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 300),
-                child: ScrollEdgeFade(
-                  size: 48,
-                  fadeContent: true,
-                  child: Scrollbar(
-                    controller: _lyricsScrollController,
-                    child: SingleChildScrollView(
-                      controller: _lyricsScrollController,
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: Text(
-                          _lyrics!,
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: colorScheme.onSurface,
-                            height: 1.6,
-                          ),
-                        ),
-                      ),
-                    ),
+              _lyricsFade(
+                context,
+                _LyricsBox(
+                  _lyrics!,
+                  fade: 48,
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: colorScheme.onSurface,
+                    height: 1.6,
                   ),
                 ),
               ),
@@ -328,7 +371,14 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
           onTap: () => _fetchLyrics(checkEmbedded: true),
         ),
     ];
-    return _phoneSection(title: l10n.trackLyrics, rows: rows);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SettingsSectionHeader(title: l10n.trackLyrics),
+        _lyricsRoom(context, SettingsGroup(connected: true, children: rows)),
+      ],
+    );
   }
 
   /// The lyrics group of the desktop info layout: the same states and
@@ -360,52 +410,71 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
             )
           : null,
       children: [
-        if (hasDisplaySource)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(l10n.trackLyricsSource(_lyricsSource!), style: note),
-          ),
-        if (_lyricsLoading)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 8),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: AppLoadingIndicator(size: 16, strokeWidth: 2),
+        _lyricsRoom(
+          context,
+          _lyricsFade(
+            context,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (hasDisplaySource)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      l10n.trackLyricsSource(_lyricsSource!),
+                      style: note,
+                    ),
+                  ),
+                if (_awaitsLyrics)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: _lyricsWheel(size: 16, strokeWidth: 2),
+                    ),
+                  )
+                else if (_lyricsError != null) ...[
+                  Text(
+                    _lyricsError!,
+                    style: body.copyWith(color: colorScheme.error),
+                  ),
+                  button(l10n.dialogRetry, _fetchLyrics),
+                ] else if (_isInstrumental)
+                  Text(
+                    l10n.trackInstrumental,
+                    style: note.copyWith(
+                      fontStyle: FontStyle.italic,
+                      fontSize: 13,
+                    ),
+                  )
+                else if (hasDisplayLyrics) ...[
+                  // The scrollbar and the fade at the cut show that the box scrolls.
+                  _LyricsBox(
+                    _lyrics!,
+                    fade: 40,
+                    thumbVisibility: true,
+                    style: body.copyWith(height: 1.6),
+                  ),
+                  if (!_lyricsEmbedded && _canEditMetadataFile)
+                    button(
+                      l10n.trackEmbedLyrics,
+                      _isEmbedding ? null : _embedLyrics,
+                    ),
+                ] else if (_embeddedLyricsChecked && _fileExists) ...[
+                  Text(
+                    l10n.trackLyricsNotInFile,
+                    style: note.copyWith(fontSize: 13),
+                  ),
+                  button(l10n.trackFetchOnlineLyrics, _fetchLyrics),
+                ] else
+                  button(
+                    l10n.trackLoadLyrics,
+                    () => _fetchLyrics(checkEmbedded: true),
+                  ),
+              ],
             ),
-          )
-        else if (_lyricsError != null) ...[
-          Text(_lyricsError!, style: body.copyWith(color: colorScheme.error)),
-          button(l10n.dialogRetry, _fetchLyrics),
-        ] else if (_isInstrumental)
-          Text(
-            l10n.trackInstrumental,
-            style: note.copyWith(fontStyle: FontStyle.italic, fontSize: 13),
-          )
-        else if (hasDisplayLyrics) ...[
-          // The scrollbar and the fade at the cut show that the box scrolls.
-          Container(
-            width: double.infinity,
-            constraints: const BoxConstraints(maxHeight: 300),
-            child: ScrollEdgeFade(
-              size: 40,
-              fadeContent: true,
-              child: Scrollbar(
-                controller: _lyricsScrollController,
-                thumbVisibility: true,
-                child: SingleChildScrollView(
-                  controller: _lyricsScrollController,
-                  child: Text(_lyrics!, style: body.copyWith(height: 1.6)),
-                ),
-              ),
-            ),
           ),
-          if (!_lyricsEmbedded && _canEditMetadataFile)
-            button(l10n.trackEmbedLyrics, _isEmbedding ? null : _embedLyrics),
-        ] else if (_embeddedLyricsChecked && _fileExists) ...[
-          Text(l10n.trackLyricsNotInFile, style: note.copyWith(fontSize: 13)),
-          button(l10n.trackFetchOnlineLyrics, _fetchLyrics),
-        ] else
-          button(l10n.trackLoadLyrics, () => _fetchLyrics(checkEmbedded: true)),
+        ),
       ],
     );
   }
@@ -413,9 +482,14 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
   /// The lyrics reader can miss files outside the extension file grants.
   /// Fall back to the same local tag reader used by Now Playing before
   /// reporting that a file has no lyrics. Neither call fetches online lyrics.
-  Future<Map<String, dynamic>> _readLocalLyrics(String sourcePath) async {
+  Future<Map<String, dynamic>> _readLocalLyrics(
+    String sourcePath, [
+    _ReadFullTags? readTags,
+  ]) async {
+    Future<Map<String, dynamic>> fullTags() =>
+        readTags?.call() ?? readPlaybackFileMetadataWithRetry(sourcePath);
     if (sourcePath.startsWith('network://')) {
-      final metadata = await readPlaybackFileMetadataWithRetry(sourcePath);
+      final metadata = await fullTags();
       return {'lyrics': metadata['lyrics']?.toString() ?? '', 'source': ''};
     }
     try {
@@ -431,9 +505,7 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
     } catch (e) {
       _log.d('Local lyrics reader failed; trying playback metadata: $e');
     }
-    final metadata = await readPlaybackFileMetadataWithRetry(
-      sourcePath,
-    ).timeout(const Duration(seconds: 5));
+    final metadata = await fullTags().timeout(const Duration(seconds: 5));
     final lyrics = metadata['lyrics']?.toString() ?? '';
     if (hasUsableLyricsContent(lyrics)) return {'lyrics': lyrics, 'source': ''};
     // An Android document's .lrc file is out of the lyrics reader's reach.
@@ -453,58 +525,59 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
 
   /// Check for lyrics embedded in the audio file only (no network requests).
   /// Called automatically when the screen opens.
-  Future<void> _checkEmbeddedLyrics() async {
+  Future<void> _checkEmbeddedLyrics([_ReadFullTags? readTags]) async {
     if (_lyricsLoading || !_fileExists) return;
     final generation = _metadataLoadGeneration;
     final sourcePath = cleanFilePath;
     if (!mounted) return;
 
-    _setState(() {
-      _lyricsLoading = true;
-      _lyricsError = null;
-      _isInstrumental = false;
-      _lyricsSource = null;
-    });
+    // After an edit the card keeps what it says until the file is read again.
+    final again = _embeddedLyricsChecked || _lyrics != null;
+    if (!again) {
+      _setState(() {
+        _lyricsLoading = true;
+        _lyricsError = null;
+        _isInstrumental = false;
+        _lyricsSource = null;
+      });
+    }
+    // An online search that started meanwhile has the last word.
+    bool isWanted() =>
+        _isCurrentSource(generation, sourcePath) && !(again && _lyricsLoading);
 
     try {
-      final embeddedResult = await _readLocalLyrics(sourcePath);
+      final embeddedResult = await _readLocalLyrics(sourcePath, readTags);
 
       final embeddedLyrics = embeddedResult['lyrics']?.toString() ?? '';
       final embeddedSource = embeddedResult['source']?.toString() ?? '';
 
-      if (mounted &&
-          generation == _metadataLoadGeneration &&
-          sourcePath == cleanFilePath) {
-        final instrumental = isInstrumentalLyricsMarker(embeddedLyrics);
-        final cleanLyrics = cleanLyricsForDisplay(embeddedLyrics);
-        if (instrumental || cleanLyrics.isNotEmpty) {
-          _setState(() {
-            _lyrics = instrumental ? null : cleanLyrics;
-            _rawLyrics = instrumental ? null : embeddedLyrics;
-            _lyricsSource = embeddedSource.isNotEmpty
-                ? embeddedSource
-                : context.l10n.trackLyricsEmbeddedSource;
-            _lyricsEmbedded = true;
-            _isInstrumental = instrumental;
-            _lyricsLoading = false;
-            _embeddedLyricsChecked = true;
-          });
-        } else {
-          _setState(() {
-            _lyrics = null;
-            _rawLyrics = null;
-            _lyricsSource = null;
-            _lyricsEmbedded = false;
-            _lyricsLoading = false;
-            _embeddedLyricsChecked = true;
-          });
-        }
-      }
+      if (!isWanted()) return;
+      _lyricsChanged = false;
+      final instrumental = isInstrumentalLyricsMarker(embeddedLyrics);
+      final cleanLyrics = instrumental
+          ? ''
+          : cleanLyricsForDisplay(embeddedLyrics);
+      _setState(() {
+        _lyrics = cleanLyrics.isEmpty ? null : cleanLyrics;
+        _rawLyrics = cleanLyrics.isEmpty ? null : embeddedLyrics;
+        _lyricsEmbedded = instrumental || cleanLyrics.isNotEmpty;
+        _lyricsSource = !_lyricsEmbedded
+            ? null
+            : embeddedSource.isNotEmpty
+            ? embeddedSource
+            : context.l10n.trackLyricsEmbeddedSource;
+        _isInstrumental = instrumental;
+        _lyricsError = null;
+        _lyricsLoading = false;
+        _embeddedLyricsChecked = true;
+      });
     } catch (e) {
-      if (mounted &&
-          generation == _metadataLoadGeneration &&
-          sourcePath == cleanFilePath) {
+      if (isWanted()) {
+        _lyricsChanged = false;
         _setState(() {
+          _lyrics = null;
+          _rawLyrics = null;
+          _isInstrumental = false;
           _lyricsLoading = false;
           _embeddedLyricsChecked = true;
           _lyricsError = context.l10n.trackLyricsLoadFailed;
@@ -620,6 +693,32 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
     }
   }
 
+  /// Looks online for the words. The ones the song has stay where nothing
+  /// better is found.
+  Future<void> _lookForLyrics() async {
+    final (lyrics, raw, source, embedded) = (
+      _lyrics,
+      _rawLyrics,
+      _lyricsSource,
+      _lyricsEmbedded,
+    );
+    final generation = _metadataLoadGeneration;
+    final sourcePath = cleanFilePath;
+    await _fetchLyrics();
+    if (!mounted || !_isCurrentSource(generation, sourcePath)) return;
+    if (lyrics == null || (_lyrics != null && _lyricsError == null)) return;
+    final message = _lyricsError ?? context.l10n.trackLyricsNotAvailable;
+    _setState(() {
+      _lyrics = lyrics;
+      _rawLyrics = raw;
+      _lyricsSource = source;
+      _lyricsEmbedded = embedded;
+      _isInstrumental = false;
+      _lyricsError = null;
+    });
+    _showSnackBarMessage(message);
+  }
+
   Future<void> _embedLyrics() async {
     if (_isEmbedding || _rawLyrics == null || !_fileExists) return;
     if (_isNetworkItem) {
@@ -632,6 +731,9 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
     final sourcePath = cleanFilePath;
     final isSafFile = _isSafFile;
     final fallbackMetadata = _buildFallbackMetadata();
+    final artistTagMode = artistTagModeForExistingTags(
+      ref.read(settingsProvider).artistTagMode,
+    );
 
     final l10nFailedToWriteStorage = context.l10n.snackbarFailedToWriteStorage;
     final l10nFailedToEmbedLyrics = context.l10n.snackbarFailedToEmbedLyrics;
@@ -666,26 +768,28 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
           workingPath,
           rawLyrics,
         );
-        if (result['success'] == true) {
-          if (isSafFile) {
-            final ok = await PlatformBridge.writeTempToSaf(
-              workingPath,
-              sourcePath,
-            );
-            success = ok;
-            if (!ok) {
-              error = l10nFailedToWriteStorage;
-            }
-          } else {
-            success = true;
-          }
-        } else {
+        success = result['success'] == true;
+        if (!success) {
           error = userFacingErrorMessage(
             result['error'],
             fallback: l10nFailedToEmbedLyrics,
           );
         }
-      } else if (isMp3 || isOpus || isM4A) {
+      } else if (isMp3 || isM4A) {
+        // The native editor replaces just the lyrics frame or atom. Rebuilding
+        // all tags from the displayed values would lose unrecognized fields.
+        final saved = await MetadataPersistenceService.saveOnce(
+          MetadataSaveRequest(
+            filePath: workingPath,
+            metadata: {'lyrics': rawLyrics},
+            artistTagMode: artistTagMode,
+            preserveUnspecifiedTags: true,
+          ),
+          stagedCopy: isSafFile,
+        );
+        success = saved.failure == null;
+        if (!success) error = l10nFailedToEmbedLyrics;
+      } else if (isOpus) {
         final metadata = fallbackMetadata;
         try {
           final result = await PlatformBridge.readFileMetadata(workingPath);
@@ -715,49 +819,26 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
           }
         } catch (_) {}
 
-        // Embedding lyrics rewrites the tags read above; it must not drop
-        // existing artist credits, so the primary mode keeps them joined.
-        final artistTagMode = artistTagModeForExistingTags(
-          ref.read(settingsProvider).artistTagMode,
+        final ffmpegResult = await FFmpegMetadata.embedMetadataToOpus(
+          opusPath: workingPath,
+          coverPath: coverPath,
+          metadata: metadata,
+          artistTagMode: artistTagMode,
+          preserveMetadata: true,
         );
-        String? ffmpegResult;
-        if (isMp3) {
-          ffmpegResult = await FFmpegMetadata.embedMetadataToMp3(
-            mp3Path: workingPath,
-            coverPath: coverPath,
-            metadata: metadata,
-          );
-        } else if (isM4A) {
-          ffmpegResult = await FFmpegMetadata.embedMetadataToM4a(
-            m4aPath: workingPath,
-            coverPath: coverPath,
-            metadata: metadata,
-          );
-        } else {
-          ffmpegResult = await FFmpegMetadata.embedMetadataToOpus(
-            opusPath: workingPath,
-            coverPath: coverPath,
-            metadata: metadata,
-            artistTagMode: artistTagMode,
-          );
-        }
-
-        if (ffmpegResult == null) {
-          error = l10nFailedToEmbedLyrics;
-        } else if (isSafFile) {
-          final ok = await PlatformBridge.writeTempToSaf(
-            ffmpegResult,
-            sourcePath,
-          );
-          success = ok;
-          if (!ok) {
-            error = l10nFailedToWriteStorage;
-          }
-        } else {
-          success = true;
-        }
+        success = ffmpegResult != null;
+        if (!success) error = l10nFailedToEmbedLyrics;
       } else {
         error = l10nUnsupportedFormat;
+      }
+
+      if (success && isSafFile) {
+        success = await PlatformBridge.writeTempToSaf(workingPath, sourcePath);
+        if (success) {
+          await SourceMetadataEvents.instance.publish(sourcePath);
+        } else {
+          error = l10nFailedToWriteStorage;
+        }
       }
 
       if (mounted) {
@@ -807,31 +888,32 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
     final artistTagMode = artistTagModeForExistingTags(
       ref.read(settingsProvider).artistTagMode,
     );
-    final covers = MetadataCoverResources();
     _setState(() => _isEmbedding = true);
     try {
-      final current = await readPlaybackFileMetadataWithRetry(sourcePath);
-      if (!mounted || cleanFilePath != sourcePath) return;
-      final fields = _metadataEditorValues(current)..['lyrics'] = lyrics;
-      fields['track_total'] = fields.remove('total_tracks')!;
-      fields['disc_total'] = fields.remove('total_discs')!;
-      fields['compilation'] =
-          fields['album_type']?.toLowerCase() == 'compilation' ? '1' : '0';
-      final saved = await MetadataPersistenceService(covers: covers).save(
+      final before = _reEnrichItem();
+      final saved = await MetadataPersistenceService.saveOnce(
         MetadataSaveRequest(
           filePath: sourcePath,
-          metadata: fields,
+          metadata: {'lyrics': lyrics},
           artistTagMode: artistTagMode,
+          preserveUnspecifiedTags: true,
         ),
       );
       if (saved.failure != null) {
         throw saved.error ??
             StateError('Could not save lyrics to network storage');
       }
-      final refreshed = await readPlaybackFileMetadataWithRetry(sourcePath);
+      final readback = await readPlaybackFileMetadataWithRetry(sourcePath);
       if (!mounted || cleanFilePath != sourcePath) return;
+      final refreshed = partialMetadataReadback(
+        readback,
+        stored: before.toJson(),
+        previousTags: _editedMetadata,
+        edits: {'lyrics': lyrics},
+      );
       _setState(() {
         _editedMetadata = refreshed;
+        _tagsChanged = false;
         _rawLyrics = lyrics;
         _lyrics = cleanLyricsForDisplay(lyrics);
         _lyricsEmbedded = true;
@@ -854,7 +936,6 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
         );
       }
     } finally {
-      await covers.dispose();
       // Also after a swipe: the next song's Embed waits for this flag.
       _setState(() => _isEmbedding = false);
     }
@@ -1219,202 +1300,317 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
 
   Future<void> _reEnrichMetadata() async {
     if (!_fileExists) return;
-
+    final covers = MetadataCoverResources();
     try {
-      final container = ProviderScope.containerOf(context, listen: false);
-      final settings = ref.read(settingsProvider);
-      final artistTagMode = settings.artistTagMode;
-      final messenger = ScaffoldMessenger.of(context);
-      final l10n = context.l10n;
-      final source = cleanFilePath;
-      final item = _reEnrichItem();
-      await ref.read(settingsProvider.notifier).syncLyricsSettingsToBackend();
-      if (!mounted) return;
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.trackReEnrichSearching)),
-      );
+      await SheetFlow.run(context, (flow) async {
+        try {
+          await _reEnrichSteps(flow, covers);
+        } catch (error) {
+          if (!mounted) return;
+          await _reEnrichResult(
+            flow,
+            context.l10n.trackSaveFailed(context.friendlyError(error)),
+          );
+        }
+      }, dialogSize: AppDialogSize.wide);
+    } finally {
+      await covers.dispose();
+    }
+  }
 
-      final durationMs = (duration ?? 0) * 1000;
-      final request = <String, dynamic>{
-        'file_path': source,
-        'cover_url': _coverUrl ?? '',
-        'cover_max_dimension': settings.embeddedCoverMaxDimension,
-        'embed_lyrics': settings.embedLyrics,
-        'lyrics_mode': settings.lyricsMode,
-        'artist_tag_mode': artistTagMode,
-        'spotify_id': _spotifyId ?? '',
-        'track_name': trackName,
-        'artist_name': artistName,
-        'album_name': albumName,
-        'album_artist': albumArtist ?? '',
-        'track_number': trackNumber ?? 0,
-        'total_tracks': totalTracks ?? 0,
-        'disc_number': discNumber ?? 0,
-        'total_discs': totalDiscs ?? 0,
-        'release_date': releaseDate ?? '',
-        'isrc': isrc ?? '',
-        'genre': genre ?? '',
-        'label': label ?? '',
-        'copyright': copyright ?? '',
-        'composer': composer ?? '',
-        'duration_ms': durationMs,
-        'search_online': true,
-        'replace_release_metadata': allowsReleaseIdentityReplacement(
-          ReEnrichOperationScope.singleFile,
-        ),
-      };
+  /// Search, results, review and writing, each with the way back to the one
+  /// before it.
+  Future<void> _reEnrichSteps(
+    SheetFlow flow,
+    MetadataCoverResources covers,
+  ) async {
+    final container = ProviderScope.containerOf(context, listen: false);
+    final settings = ref.read(settingsProvider);
+    final artistTagMode = settings.artistTagMode;
+    final l10n = context.l10n;
+    final source = cleanFilePath;
+    final item = _reEnrichItem();
+    final title = l10n.trackReEnrich;
+    final song = [
+      trackName,
+      artistName,
+    ].where((value) => value.trim().isNotEmpty).join(' · ');
 
-      // A common title also finds other songs, so the person picks the
-      // result instead of the search guessing for them. The list comes from
-      // every provider, unlike a batch, which stops at the first confident
-      // one.
-      final preview = await PlatformBridge.reEnrichFile({
-        ...request,
-        'preview_only': true,
-        'include_candidates': true,
-      });
-      if (!mounted) return;
-      messenger.hideCurrentSnackBar();
-      final candidates = reEnrichCandidates(preview['candidates']);
-      if (candidates.isEmpty) {
-        await showReEnrichResultDialog(
-          context,
-          message: l10n.reEnrichNoResults,
-        );
-        return;
-      }
-      final chosen = await showReEnrichCandidateSheet(
+    final durationMs = (duration ?? 0) * 1000;
+    final request = <String, dynamic>{
+      'file_path': source,
+      'cover_url': _coverUrl ?? '',
+      'cover_max_dimension': settings.embeddedCoverMaxDimension,
+      'embed_lyrics': settings.embedLyrics,
+      'lyrics_mode': settings.lyricsMode,
+      'artist_tag_mode': artistTagMode,
+      'spotify_id': _spotifyId ?? '',
+      'track_name': trackName,
+      'artist_name': artistName,
+      'album_name': albumName,
+      'album_artist': albumArtist ?? '',
+      'track_number': trackNumber ?? 0,
+      'total_tracks': totalTracks ?? 0,
+      'disc_number': discNumber ?? 0,
+      'total_discs': totalDiscs ?? 0,
+      'release_date': releaseDate ?? '',
+      'isrc': isrc ?? '',
+      'genre': genre ?? '',
+      'label': label ?? '',
+      'copyright': copyright ?? '',
+      'composer': composer ?? '',
+      'duration_ms': durationMs,
+      'search_online': true,
+      'replace_release_metadata': allowsReleaseIdentityReplacement(
+        ReEnrichOperationScope.singleFile,
+      ),
+    };
+
+    // A common title also finds other songs, so the person picks the result
+    // instead of the search guessing for them. The list comes from every
+    // provider, unlike a batch, which stops at the first confident one.
+    final preview = await flow.wait(
+      ref
+          .read(settingsProvider.notifier)
+          .syncLyricsSettingsToBackend()
+          .then(
+            (_) => PlatformBridge.reEnrichFile({
+              ...request,
+              'preview_only': true,
+              'include_candidates': true,
+            }),
+          ),
+      title: title,
+      subtitle: song,
+      label: l10n.trackReEnrichSearching,
+    );
+    if (preview == null || !mounted) return;
+    final candidates = reEnrichCandidates(preview['candidates']);
+    if (candidates.isEmpty) {
+      await _reEnrichResult(flow, l10n.reEnrichNoResults);
+      return;
+    }
+
+    // The pick is previewed, reviewed change by change and written through
+    // the Library's re-enrich path, which saves the song's previous state.
+    final runner = BatchReEnrichRunner(
+      sourceTrackIds: {item.id: ?_spotifyId},
+      saveMotionArtwork: (item, metadata) => saveReEnrichedMotionArtwork(
+        container,
+        metadata: metadata,
+        albumName: item.albumName,
+        artistName: item.artistName,
+      ),
+      beginPhase: () async {
+        final settings = ref.read(settingsProvider);
+        await ref
+            .read(settingsProvider.notifier)
+            .syncLyricsSettingsToBackend(settings: settings);
+        return settings;
+      },
+    );
+    final providerName = reEnrichProviderNames(ref.read(extensionProvider));
+    final results = flow.step<Map<String, dynamic>>(
+      (_) => reEnrichCandidatePage(
+        candidates: candidates,
+        title: title,
+        subtitle: song,
+        providerName: providerName,
+      ),
+      otherwise: () => showReEnrichCandidateSheet(
         context,
         candidates: candidates,
-        title: l10n.trackReEnrich,
-        subtitle: [
-          trackName,
-          artistName,
-        ].where((value) => value.trim().isNotEmpty).join(' · '),
-        providerName: reEnrichProviderNames(ref.read(extensionProvider)),
-      );
+        title: title,
+        subtitle: song,
+        providerName: providerName,
+      ),
+    );
+    while (true) {
+      final chosen = await results.ask();
       if (chosen == null || !mounted) return;
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.trackReEnrichSearching)),
-      );
-
-      // The pick is previewed, reviewed change by change and written through
-      // the Library's re-enrich path, which saves the song's previous state.
-      final runner = BatchReEnrichRunner(
-        sourceTrackIds: {item.id: ?_spotifyId},
-        saveMotionArtwork: (item, metadata) => saveReEnrichedMotionArtwork(
-          container,
-          metadata: metadata,
-          albumName: item.albumName,
-          artistName: item.artistName,
-        ),
-        beginPhase: () async {
-          final settings = ref.read(settingsProvider);
-          await ref
-              .read(settingsProvider.notifier)
-              .syncLyricsSettingsToBackend(settings: settings);
-          return settings;
-        },
-      );
-      final picked = await runner.choose(
-        BatchReEnrichPreview(
-          item: item,
-          updateFields: ReEnrichFields.all,
-          enrichedMetadata: const {},
-          changes: const [],
-          candidates: candidates,
-        ),
-        chosen,
+      final looked = await flow.wait(
+        runner
+            .choose(
+              BatchReEnrichPreview(
+                item: item,
+                updateFields: ReEnrichFields.all,
+                enrichedMetadata: const {},
+                changes: const [],
+                candidates: candidates,
+              ),
+              chosen,
+            )
+            .then<({BatchReEnrichPreview? picked, Object? error})>(
+              (picked) => (picked: picked, error: null),
+              onError: (Object error) => (picked: null, error: error),
+            ),
+        title: title,
+        subtitle: song,
+        label: l10n.trackReEnrichSearching,
       );
       if (!mounted) return;
-      messenger.hideCurrentSnackBar();
+      // Given up: the results again.
+      if (looked == null) continue;
+      final picked = looked.picked;
       if (picked == null || picked.changes.isEmpty) {
-        await showReEnrichResultDialog(
-          context,
-          message: picked == null
-              ? l10n.trackSaveFailed(context.friendlyError(null))
+        final answer = await _reEnrichResult(
+          flow,
+          picked == null
+              ? l10n.trackSaveFailed(context.friendlyError(looked.error))
               : l10n.trackReEnrichAlreadyMatches,
         );
+        if (answer == null) continue;
         return;
       }
-
-      final covers = MetadataCoverResources();
-      final List<BatchReEnrichPreview>? approved;
-      try {
-        approved = await showReEnrichReviewSheet(
-          context,
-          previews: [picked],
-          onChoose: runner.choose,
-          providerName: reEnrichProviderNames(ref.read(extensionProvider)),
-          chooseFields: true,
-          loadCovers: (preview) => loadReEnrichReviewCovers(
-            covers,
-            preview,
-            maxDimension: settings.embeddedCoverMaxDimension,
-          ),
-        );
-      } finally {
-        await covers.dispose();
+      if (await _reviewReEnrich(
+        flow,
+        runner,
+        picked,
+        source: source,
+        subtitle: song,
+        loadCovers: (preview) => loadReEnrichReviewCovers(
+          covers,
+          preview,
+          maxDimension: settings.embeddedCoverMaxDimension,
+        ),
+      )) {
+        return;
       }
-      final reviewed = approved?.singleOrNull;
-      if (reviewed == null || reviewed.changes.isEmpty || !mounted) return;
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.trackReEnrichProgress)),
-      );
+    }
+  }
+
+  /// Shows what [picked] changes and writes it. False when the person went
+  /// back to the results.
+  Future<bool> _reviewReEnrich(
+    SheetFlow flow,
+    BatchReEnrichRunner runner,
+    BatchReEnrichPreview picked, {
+    required String source,
+    required String subtitle,
+    required ReEnrichCoverLoader loadCovers,
+  }) async {
+    final l10n = context.l10n;
+    final providerName = reEnrichProviderNames(ref.read(extensionProvider));
+    final review = flow.step<List<BatchReEnrichPreview>>(
+      (_) => ReEnrichReviewPage(
+        previews: [picked],
+        onChoose: runner.choose,
+        providerName: providerName,
+        chooseFields: true,
+        loadCovers: loadCovers,
+      ),
+      otherwise: () => showReEnrichReviewSheet(
+        context,
+        previews: [picked],
+        onChoose: runner.choose,
+        providerName: providerName,
+        chooseFields: true,
+        loadCovers: loadCovers,
+      ),
+    );
+    while (true) {
+      final reviewed = (await review.ask())?.singleOrNull;
+      if (!mounted) return true;
+      if (reviewed == null) return false;
+      if (reviewed.changes.isEmpty) return true;
 
       var result = const <String, dynamic>{};
       Object? failure;
-      final written = await runner.apply(
-        [reviewed],
-        shouldStop: () => !mounted,
-        onProgress: (_, _) {},
-        onResult: (value) => result = value,
-        onFailed: (_, error) => failure = error,
+      Future<int> write() async {
+        final written = await runner.apply(
+          [reviewed],
+          shouldStop: () => !mounted,
+          onProgress: (_, _) {},
+          onResult: (value) => result = value,
+          onFailed: (_, error) => failure = error,
+        );
+        if (written == 0 || !mounted) return written;
+        await _reloadAfterReEnrichWrite(
+          source,
+          beforeApply: reviewed.item,
+          hasLyrics:
+              hasUsableLyricsContent(
+                (result['lyrics'] ?? result['lyrics_lrc'])?.toString() ?? '',
+              )
+              ? true
+              : null,
+        );
+        return written;
+      }
+
+      final written = await flow.work(
+        write(),
+        title: l10n.trackReEnrich,
+        subtitle: subtitle,
+        label: l10n.trackReEnrichProgress,
       );
-      if (!mounted) return;
+      if (!mounted) return true;
       if (written == 0) {
-        messenger.hideCurrentSnackBar();
-        await showReEnrichResultDialog(
-          context,
-          message: l10n.trackSaveFailed(
+        final answer = await _reEnrichResult(
+          flow,
+          l10n.trackSaveFailed(
             context.friendlyError(
               failure,
               fallback: l10n.metadataSaveFailedFfmpeg,
             ),
           ),
         );
-        return;
+        if (answer == null) continue;
+        return true;
       }
-      await _reloadAfterReEnrichWrite(
-        source,
-        hasLyrics:
-            hasUsableLyricsContent(
-              (result['lyrics'] ?? result['lyrics_lrc'])?.toString() ?? '',
-            )
-            ? true
-            : null,
+      final message = reEnrichCompletionMessage(l10n, result);
+      if (runner.undoSources.isEmpty) {
+        await _reEnrichDone(flow, message);
+        return true;
+      }
+      final undo = await _reEnrichResult(
+        flow,
+        message,
+        undoLabel: l10n.trackReEnrichUndoAction,
+        last: true,
       );
-      if (!mounted) return;
-      messenger.hideCurrentSnackBar();
-      final undo = await showReEnrichResultDialog(
-        context,
-        message: reEnrichCompletionMessage(l10n, result),
-        undoLabel: runner.undoSources.isEmpty
-            ? null
-            : l10n.trackReEnrichUndoAction,
-      );
-      if (undo && mounted && source == cleanFilePath) {
-        await _undoReEnrich(batch: runner.undoBatch, confirm: false);
+      if (undo == true && mounted && source == cleanFilePath) {
+        await _restoreReEnrich(flow, batch: runner.undoBatch);
       }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
-        await showReEnrichResultDialog(
-          context,
-          message: context.l10n.trackSaveFailed(context.friendlyError(e)),
-        );
-      }
+      return true;
     }
+  }
+
+  /// Says how a re-enrich ended, over the menus: true to undo it, null to
+  /// go back a page. A dialog once its sheet is closed.
+  Future<bool?> _reEnrichResult(
+    SheetFlow flow,
+    String message, {
+    String? undoLabel,
+    bool last = false,
+  }) {
+    Future<bool> dialog() => showReEnrichResultDialog(
+      context,
+      message: message,
+      undoLabel: undoLabel,
+    );
+    if (!flow.isOpen) return dialog();
+    return flow
+        .step<bool>(
+          (context) => ReEnrichResultPage(
+            title: context.l10n.trackReEnrich,
+            message: message,
+            undoLabel: undoLabel,
+          ),
+          otherwise: dialog,
+          last: last,
+        )
+        .ask();
+  }
+
+  /// Says what is done and leaves nothing to do.
+  Future<void> _reEnrichDone(SheetFlow flow, String message) async {
+    if (!flow.hasPages) {
+      await showReEnrichResultDialog(context, message: message);
+      return;
+    }
+    flow.close();
+    showAppSnackBar(context, content: Text(message));
   }
 
   /// The song as re-enrich compares and writes it: what this page shows.
@@ -1438,38 +1634,55 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
     composer: composer,
     label: label,
     copyright: copyright,
+    explicit: isExplicit,
     hasLyrics: _lyricsEmbedded,
     format: _storedAudioFormat,
   );
 
   Future<void> _reloadAfterReEnrichWrite(
     String sourcePath, {
+    LocalLibraryItem? beforeApply,
     bool? hasLyrics,
     Map<String, dynamic>? previous,
   }) async {
+    final generation = _metadataLoadGeneration;
+    if (!_isCurrentSource(generation, sourcePath)) return;
     Map<String, dynamic>? tags;
     try {
       final refreshed = await readPlaybackFileMetadataWithRetry(sourcePath);
-      if (!mounted || sourcePath != cleanFilePath) return;
+      if (!_isCurrentSource(generation, sourcePath)) return;
       if (refreshed['error'] == null) {
-        tags = refreshed;
-        _setState(() => _editedMetadata = refreshed);
-        if (_isNetworkItem) await _syncNetworkLibraryMetadata(refreshed);
+        // Undo can intentionally remove a newly added tag. Only merge when
+        // applying changes, where an empty value never requests deletion.
+        final updated = beforeApply == null
+            ? refreshed
+            : partialMetadataReadback(
+                refreshed,
+                stored: beforeApply.toJson(),
+                previousTags: _editedMetadata,
+              );
+        tags = updated;
+        _setState(() {
+          _editedMetadata = updated;
+          _tagsChanged = false;
+        });
+        if (_isNetworkItem) await _syncNetworkLibraryMetadata(updated);
       }
     } catch (error) {
       _log.w('Could not read the song after re-enrich: $error');
     }
-    if (!mounted || sourcePath != cleanFilePath) return;
+    if (!_isCurrentSource(generation, sourcePath)) return;
     if (!_isNetworkItem) await _refreshEmbeddedCoverPreview(force: true);
-    if (!mounted || sourcePath != cleanFilePath) return;
+    if (!_isCurrentSource(generation, sourcePath)) return;
     _markMetadataChanged();
-    await _checkEmbeddedLyrics();
+    await _checkEmbeddedLyrics(tags == null ? null : () async => tags!);
+    if (!_isCurrentSource(generation, sourcePath)) return;
     await _syncDownloadHistoryMetadata(
       tags: tags,
       previous: previous,
       hasLyrics: hasLyrics,
     );
-    await _refreshReEnrichUndo();
+    if (_isCurrentSource(generation, sourcePath)) await _refreshReEnrichUndo();
   }
 
   /// Whether this song has a state saved before its last re-enrich.
@@ -1484,45 +1697,55 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
     }
   }
 
-  /// Restores the song's metadata from before its last re-enrich. With
-  /// [batch], only a state that run saved is restored.
-  Future<void> _undoReEnrich({String? batch, bool confirm = true}) async {
-    final l10n = context.l10n;
-    if (confirm &&
-        !await showAppConfirmDialog(
-          context,
+  /// Restores the song's metadata from before its last re-enrich.
+  Future<void> _undoReEnrich({bool confirm = true}) =>
+      SheetFlow.run(context, (flow) async {
+        final l10n = context.l10n;
+        final question = flow.question(
           title: l10n.trackReEnrichUndoConfirmTitle,
           message: l10n.trackReEnrichUndoConfirmMessage,
           confirmLabel: l10n.trackReEnrichUndoAction,
-        )) {
-      return;
-    }
-    if (!mounted) return;
+        );
+        if (confirm && !(await question.ask() ?? false)) return;
+        if (mounted) await _restoreReEnrich(flow);
+      });
+
+  /// With [batch], only a state that run saved is restored.
+  Future<void> _restoreReEnrich(SheetFlow flow, {String? batch}) async {
+    final l10n = context.l10n;
     final source = cleanFilePath;
     final previous = _editedMetadata;
-    final result = await ReEnrichUndo.instance.restore(
-      source,
-      artistTagMode: artistTagModeForExistingTags(
-        ref.read(settingsProvider).artistTagMode,
-      ),
-      batch: batch,
-    );
-    if (!mounted) return;
-    if (result.restored) {
-      await _reloadAfterReEnrichWrite(source, previous: previous);
-    } else {
-      await _refreshReEnrichUndo();
+    Future<ReEnrichUndoResult> restore() async {
+      final result = await ReEnrichUndo.instance.restore(
+        source,
+        artistTagMode: artistTagModeForExistingTags(
+          ref.read(settingsProvider).artistTagMode,
+        ),
+        batch: batch,
+      );
+      if (!mounted) return result;
+      if (result.restored) {
+        await _reloadAfterReEnrichWrite(source, previous: previous);
+      } else {
+        await _refreshReEnrichUndo();
+      }
+      return result;
     }
+
+    final result = flow.hasPages
+        ? await flow.work(
+            restore(),
+            title: l10n.trackReEnrichUndo,
+            label: l10n.trackReEnrichUndoProgress,
+          )
+        : await restore();
     if (!mounted) return;
-    await showReEnrichResultDialog(
-      context,
-      message: switch (result.outcome) {
-        ReEnrichUndoOutcome.restored => l10n.trackReEnrichUndoDone,
-        ReEnrichUndoOutcome.coverKept =>
-          '${l10n.trackReEnrichUndoDone}\n${l10n.trackReEnrichUndoCoverKept}',
-        _ => l10n.trackSaveFailed(context.friendlyError(result.error)),
-      },
-    );
+    await _reEnrichDone(flow, switch (result.outcome) {
+      ReEnrichUndoOutcome.restored => l10n.trackReEnrichUndoDone,
+      ReEnrichUndoOutcome.coverKept =>
+        '${l10n.trackReEnrichUndoDone}\n${l10n.trackReEnrichUndoCoverKept}',
+      _ => l10n.trackSaveFailed(context.friendlyError(result.error)),
+    });
   }
 
   /// Stores what the file now says: [tags] were read back from it, and
@@ -1534,41 +1757,43 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
   }) async {
     final resolvedHasLyrics =
         hasLyrics ?? (_embeddedLyricsChecked ? _lyricsEmbedded : null);
-    if (_isLocalItem) {
-      final item = _localLibraryItem;
-      if (item == null) return;
+    if (_localLibraryItem case final item?) {
+      final generation = _metadataLoadGeneration;
+      final path = cleanFilePath;
+      final library = ref.read(localLibraryProvider.notifier);
       try {
-        if (tags != null && !_isNetworkItem && !_isCueVirtualTrack) {
-          final edited = item
-              .withFileTags(
-                tags,
-                fileName: _extractFileNameFromPathOrUri(item.filePath),
-              )
-              .withAudioMetadata(
-                explicit: isExplicit,
-                hasLyrics: resolvedHasLyrics,
-              );
+        final hasTags = tags != null && !_isNetworkItem && !_isCueVirtualTrack;
+        final edited =
+            (hasTags
+                    ? item.withFileTags(
+                        tags,
+                        fileName: _extractFileNameFromPathOrUri(item.filePath),
+                      )
+                    : item)
+                .withAudioMetadata(
+                  explicit: isExplicit,
+                  hasLyrics: resolvedHasLyrics,
+                );
+        if (hasTags) {
           await LibraryDatabase.instance.upsertBatchExcludingHistory([
             edited.toJson(),
           ], sourceId: item.sourceId);
+        } else {
+          await LibraryDatabase.instance.updateAudioMetadata(
+            item.id,
+            explicit: edited.explicit,
+            hasLyrics: resolvedHasLyrics,
+          );
+        }
+        if (_isCurrentSource(generation, path) &&
+            identical(item, _localLibraryItem)) {
           _setState(() => _currentLocalLibraryItem = edited);
-          await ref.read(localLibraryProvider.notifier).reloadFromStorage();
-          return;
         }
-        await LibraryDatabase.instance.updateAudioMetadata(
-          item.id,
-          explicit: isExplicit,
-          hasLyrics: resolvedHasLyrics,
-        );
-        if (mounted) {
-          _setState(() {
-            _currentLocalLibraryItem = item.withAudioMetadata(
-              explicit: isExplicit,
-              hasLyrics: resolvedHasLyrics,
-            );
-          });
+        if (hasTags) {
+          await library.reloadFromStorage();
+        } else {
+          library.notifyTrackMetadataChanged();
         }
-        ref.read(localLibraryProvider.notifier).notifyTrackMetadataChanged();
       } catch (e) {
         _log.w('Failed to sync local library metadata: $e');
       }
@@ -1628,4 +1853,53 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
       _log.w('Failed to sync download history metadata: $e');
     }
   }
+}
+
+/// The lyrics in a box that scrolls. It scrolls on its own: while the page
+/// turns, the song before still shows its words.
+class _LyricsBox extends StatefulWidget {
+  const _LyricsBox(
+    this.words, {
+    required this.fade,
+    this.thumbVisibility,
+    this.style,
+  });
+
+  final String words;
+  final double fade;
+  final bool? thumbVisibility;
+  final TextStyle? style;
+
+  @override
+  State<_LyricsBox> createState() => _LyricsBoxState();
+}
+
+class _LyricsBoxState extends State<_LyricsBox> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(maxHeight: 300),
+    child: ScrollEdgeFade(
+      size: widget.fade,
+      fadeContent: true,
+      child: Scrollbar(
+        controller: _scroll,
+        thumbVisibility: widget.thumbVisibility,
+        child: SingleChildScrollView(
+          controller: _scroll,
+          child: SizedBox(
+            width: double.infinity,
+            child: Text(widget.words, style: widget.style),
+          ),
+        ),
+      ),
+    ),
+  );
 }

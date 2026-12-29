@@ -7,6 +7,7 @@ import 'package:flutter/gestures.dart'
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart' show WidgetRef;
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -15,7 +16,6 @@ import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/android_tv.dart';
-import 'package:mornye/widgets/action_menu_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart';
@@ -25,6 +25,11 @@ import 'package:mornye/widgets/desktop/desktop_window.dart'
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialPhoneLayout, materialWideLayout;
+import 'package:mornye/widgets/song_menu/menu_kind.dart';
+import 'package:mornye/widgets/song_menu/song_menu_sheet.dart';
+
+export 'package:mornye/widgets/song_menu/menu_kind.dart' show MenuKind;
+export 'package:mornye/widgets/song_menu/song_menu_sheet.dart' show MenuSubject;
 
 /// One row of a desktop context menu. Use `Icons.*`; Mornye swaps in the
 /// Cupertino glyph.
@@ -35,6 +40,14 @@ class ContextMenuAction {
     required this.onSelected,
     this.destructive = false,
     this.checked = false,
+    this.kind,
+    this.hosted,
+    this.short,
+    this.value,
+    this.art,
+    this.progress,
+    this.stays = false,
+    this.live,
   });
 
   final IconData icon;
@@ -43,12 +56,62 @@ class ContextMenuAction {
   /// Runs after the menu has closed. Null shows the row disabled.
   final VoidCallback? onSelected;
 
+  /// What the row does, which places it on Material's song menu. The fields
+  /// under it are for that menu too; other menus leave them out.
+  final MenuKind? kind;
+
+  /// Whether what it asks and its steps are pages of the menu; null for what
+  /// its [kind] says. [onSelected] then hands back the future of its work.
+  final bool? hosted;
+
+  /// The label where the row is a button, when [label] is a sentence.
+  final String? short;
+
+  /// What it is set to or leads to, under the label: "1.25x", "FLAC".
+  final String? value;
+
+  /// The cover shown in place of the icon, as `PlayerArtwork` takes it.
+  final String? art;
+
+  /// How far the work it started is, which fills its button.
+  final double? progress;
+
+  /// Whether the menu stays open and shows the change in place, as a heart
+  /// that fills. Its new state comes from [live].
+  final bool stays;
+
+  /// The action as it is now, built again when what it watches changes.
+  final ContextMenuAction Function(WidgetRef ref)? live;
+
   /// Draws the row in the error color. Put destructive rows in the last
   /// group, where the divider sets them apart.
   final bool destructive;
 
   /// Marks the active choice of a toggle, such as Favorite.
   final bool checked;
+
+  /// The same row, which only runs while [allowed].
+  ContextMenuAction when(bool Function() allowed) {
+    final (run, live) = (onSelected, this.live);
+    return ContextMenuAction(
+      icon: icon,
+      label: label,
+      kind: kind,
+      hosted: hosted,
+      short: short,
+      value: value,
+      art: art,
+      progress: progress,
+      stays: stays,
+      live: live == null ? null : (ref) => live(ref).when(allowed),
+      destructive: destructive,
+      checked: checked,
+      onSelected: run == null
+          ? null
+          // A menu waits for the future of a hosted row.
+          : () => allowed() ? Function.apply(run, const []) : null,
+    );
+  }
 }
 
 /// Mornye menus are as wide as the iOS popover, minus its touch padding.
@@ -56,11 +119,13 @@ const double _mornyeMenuWidth = 280;
 
 /// Shows [groups] as a context menu at [position], in global coordinates.
 ///
-/// A Material phone opens the rows as a bottom sheet
-/// ([showActionMenuSheet]), where [position] plays no part. A Material
-/// tablet or computer opens the M3E menu popup of More buttons, or under
-/// reduced motion a [MenuAnchor] with the M3 Expressive menu container;
-/// Mornye opens the dense [MornyeContextMenu]. Empty groups are dropped and a
+/// Material opens the rows with [showSongMenu], each in the place its kind
+/// asks for: a bottom sheet on a phone, where [position] plays no part, a
+/// card on a tablet and a menu with pages beside it on a computer. Rows that
+/// have no kind, about nothing with a [subject], open on a tablet or a
+/// computer as the M3E menu popup of More buttons, or under reduced motion a
+/// [MenuAnchor] with the M3 Expressive menu container. Mornye opens the dense
+/// [MornyeContextMenu]. Empty groups are dropped and a
 /// divider sets the remaining ones apart, inside the one menu surface. The
 /// chosen action runs once the menu has been dismissed, so it can open its
 /// own dialog or sheet. The future completes after that action has started,
@@ -77,7 +142,9 @@ const double _mornyeMenuWidth = 280;
 /// trailing edge there, as a docked bar's More does, whatever its height.
 ///
 /// [title] and [subtitle] name the item a held finger chose, one of many on
-/// its page; only the phone's sheet shows them, as it covers the item.
+/// its page. [subject] says more about it: its cover, which comes out of the
+/// row [context] or [coverFrom] is in, and a third line. [flat] is as in
+/// [MenuLayout.of].
 /// [keepAnchored] keeps the menu at [position] on a phone too, for a row of
 /// an editor whose keyboard a sheet would close.
 Future<bool> showContextMenu(
@@ -91,6 +158,9 @@ Future<bool> showContextMenu(
   String? title,
   String? subtitle,
   bool keepAnchored = false,
+  MenuSubject? subject,
+  BuildContext? coverFrom,
+  bool flat = false,
 }) async {
   final mornye = context.isMornye;
   final visible = [
@@ -149,13 +219,33 @@ Future<bool> showContextMenu(
     chosen?.onSelected?.call();
     return chosen != null;
   }
-  // A phone has no pointer to anchor a menu to: its rows come up as a sheet.
-  if (!keepAnchored && materialPhoneLayout(context)) {
-    return showActionMenuSheet(
+  final named =
+      subject ??
+      (title == null || title.isEmpty
+          ? null
+          : MenuSubject(title: title, subtitle: subtitle));
+  // A wide menu of plain rows about nothing named, such as a sort order,
+  // stays the popup of More.
+  final placed =
+      named != null ||
+      visible.any((group) => group.any((action) => action.kind != null));
+  if (!keepAnchored &&
+      (materialPhoneLayout(context) || placed && materialWideLayout(context))) {
+    return showSongMenu(
       context,
-      groups: visible,
-      title: title,
-      subtitle: subtitle,
+      at: position,
+      aboveEnd: aboveEnd,
+      from: coverFrom,
+      row: DesktopContextMenuRegion._rowAt(position),
+      lifts: named != null && named.arts.length < 2,
+      menu: (_, ref) => SongMenu(
+        subject: named,
+        flat: flat,
+        groups: [
+          for (final group in visible)
+            [for (final action in group) action.live?.call(ref) ?? action],
+        ],
+      ),
     );
   }
   if (materialExpressiveEnabled(context)) {
@@ -181,6 +271,12 @@ Future<bool> showContextMenu(
   return chosen;
 }
 
+/// Whether the rows' icons say anything: the values of one setting, such as
+/// speeds, share one icon and go without it.
+bool menuIconsDiffer(List<ContextMenuAction> actions) =>
+    !actions.any((action) => action.checked) ||
+    actions.any((action) => action.icon != actions.first.icon);
+
 /// The expressive Material context menu: the M3E menu popup that More
 /// buttons open (`AppMenuButton`), anchored at [position], so right-click
 /// and More menus share one skin and one spring. It grows from the pointer
@@ -202,6 +298,7 @@ Future<bool> _showExpressiveContextMenu(
   final themes = InheritedTheme.capture(from: context, to: overlay.context);
   final route = ModalRoute.of(context);
   final actions = groups.expand((group) => group).toList(growable: false);
+  final icons = menuIconsDiffer(actions);
   final result = Completer<bool>();
   void finish(bool chosen) {
     if (!result.isCompleted) result.complete(chosen);
@@ -218,7 +315,7 @@ Future<bool> _showExpressiveContextMenu(
           M3EMenuSelectable(
             label: action.label,
             value: index++,
-            leading: AppIcon(action.icon, size: 20),
+            leading: icons ? AppIcon(action.icon, size: 20) : null,
             // A wide menu also marks the choice at the row's end, as a
             // phone picker does.
             trailing: wide ? const AppIcon(Icons.check, size: 20) : null,
@@ -229,7 +326,7 @@ Future<bool> _showExpressiveContextMenu(
           M3EMenuEntry(
             label: action.label,
             value: index++,
-            leading: AppIcon(action.icon, size: 20),
+            leading: icons ? AppIcon(action.icon, size: 20) : null,
             isDestructive: action.destructive,
             enabled: action.onSelected != null,
           ),
@@ -238,7 +335,7 @@ Future<bool> _showExpressiveContextMenu(
   final anchor = Rect.fromLTWH(point.dx, point.dy, 0, 0);
   // A point anchor gives the narrowest menu, which cuts longer labels.
   final fit = menuFittingLabels(context, [
-    for (final action in actions) (label: action.label, leading: true),
+    for (final action in actions) (label: action.label, leading: icons),
   ], anchor);
   var width = fit.width;
   var fitted = fit.theme;
@@ -263,7 +360,7 @@ Future<bool> _showExpressiveContextMenu(
           menuTheme,
           Directionality.of(context),
           aboveEnd: aboveEnd,
-          topRow: _windowButtonRow(context),
+          topRow: menuWindowButtonRow(context),
         )
       : (position: M3EMenuAnchorPosition.bottomStart, anchor: point);
   late final OverlayEntry entry;
@@ -332,7 +429,7 @@ Future<bool> _showExpressiveContextMenu(
 
 /// The row a menu leaves to the app's own window buttons, which stay above
 /// every menu.
-double _windowButtonRow(BuildContext context) =>
+double menuWindowButtonRow(BuildContext context) =>
     desktopOwnTitleBarFor(context) ? desktopTitleBarHeightFor(context) : 0;
 
 /// Height of a row of a Material menu on a computer, sized for a pointer.
@@ -367,7 +464,7 @@ M3EMenuTheme? wideMaterialMenuTheme(
         base.maxHeight,
         MediaQuery.sizeOf(context).height -
             2 * edge -
-            _windowButtonRow(context),
+            menuWindowButtonRow(context),
       ),
       screenEdgePadding: edge,
       // The package's own opening stretches the text; WideMenuTransition
@@ -411,6 +508,8 @@ class _WideMenuTransitionState extends State<WideMenuTransition>
   AppMotionSpec _grow = _still;
   AppMotionSpec _fade = _still;
   double _closedScale = 1;
+  double _closedOpacity = 1;
+  double _closedFrom = 1;
   bool _started = false;
 
   @override
@@ -439,7 +538,9 @@ class _WideMenuTransitionState extends State<WideMenuTransition>
   }
 
   void _close() {
-    _closedScale = _scale(_controller.value);
+    _closedFrom = _controller.value;
+    _closedScale = _scale(_closedFrom);
+    _closedOpacity = _opacity(_closedFrom);
     _controller.reverse().then((_) {
       if (mounted) widget.onClosed();
     });
@@ -447,6 +548,16 @@ class _WideMenuTransitionState extends State<WideMenuTransition>
 
   double _scale(double t) =>
       _startScale + (1 - _startScale) * _grow.curve.transform(t);
+
+  double _opacity(double t) {
+    final share = _grow.duration == Duration.zero
+        ? 1.0
+        : (_fade.duration.inMicroseconds / _grow.duration.inMicroseconds).clamp(
+            0.0,
+            1.0,
+          );
+    return share == 0 ? 1 : _fade.curve.transform((t / share).clamp(0.0, 1.0));
+  }
 
   @override
   void dispose() {
@@ -463,16 +574,16 @@ class _WideMenuTransitionState extends State<WideMenuTransition>
       final double scale;
       if (widget.closing) {
         // Leaving is a fade alone, fastest at the end, from where it stood.
-        opacity = 1 - Easing.standardAccelerate.transform(1 - t);
+        opacity = _closedFrom <= 0
+            ? 0
+            : _closedOpacity *
+                  (1 -
+                      Easing.standardAccelerate.transform(
+                        (1 - t / _closedFrom).clamp(0.0, 1.0),
+                      ));
         scale = _closedScale;
       } else {
-        final share = _grow.duration == Duration.zero
-            ? 1.0
-            : (_fade.duration.inMicroseconds / _grow.duration.inMicroseconds)
-                  .clamp(0.0, 1.0);
-        opacity = share == 0
-            ? 1.0
-            : _fade.curve.transform((t / share).clamp(0.0, 1.0));
+        opacity = _opacity(t);
         scale = _scale(t);
       }
       return Opacity(
@@ -645,6 +756,28 @@ class DesktopContextMenuRegion extends StatefulWidget {
   final bool touch;
   final Widget child;
 
+  static (WeakReference<BuildContext>, Offset)? _asked;
+
+  /// Opens the menu of [row] at [position]. The page that builds the menu
+  /// often knows only the position: [showContextMenu] takes the cover from
+  /// the row remembered here.
+  static void open(
+    BuildContext row,
+    Offset position,
+    ValueChanged<Offset>? onContextMenu,
+  ) {
+    _asked = (WeakReference(row), position);
+    onContextMenu?.call(position);
+  }
+
+  /// The row whose menu was asked for at [position].
+  static BuildContext? _rowAt(Offset position) {
+    final asked = _asked;
+    if (asked == null || asked.$2 != position) return null;
+    final row = asked.$1.target;
+    return row != null && row.mounted ? row : null;
+  }
+
   @override
   State<DesktopContextMenuRegion> createState() =>
       _DesktopContextMenuRegionState();
@@ -655,8 +788,11 @@ class _DesktopContextMenuRegionState extends State<DesktopContextMenuRegion>
   @override
   void openContextMenuFromKeyboard() {
     final origin = contextMenuOriginOf(context);
-    if (origin != null) widget.onContextMenu?.call(origin);
+    if (origin != null) _open(origin);
   }
+
+  void _open(Offset position) =>
+      DesktopContextMenuRegion.open(context, position, widget.onContextMenu);
 
   /// The press a region nearer the pointer already opened a menu for.
   static int? _openedFor;
@@ -670,7 +806,7 @@ class _DesktopContextMenuRegionState extends State<DesktopContextMenuRegion>
     if (controlClick) {
       // The release must not click the row as well.
       GestureBinding.instance.cancelPointer(event.pointer);
-      widget.onContextMenu?.call(event.position);
+      _open(event.position);
     }
     // As in the reference app, a Mornye menu opens on the right press
     // itself, from the innermost region under it.
@@ -679,19 +815,19 @@ class _DesktopContextMenuRegionState extends State<DesktopContextMenuRegion>
         event.buttons == kSecondaryButton &&
         _openedFor != event.pointer) {
       _openedFor = event.pointer;
-      widget.onContextMenu?.call(event.position);
+      _open(event.position);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final onContextMenu = widget.onContextMenu;
-    if ((!isDesktopPlatform && !isAndroidTv) || onContextMenu == null) {
-      if (!widget.touch || onContextMenu == null) return widget.child;
+    final active = widget.onContextMenu != null;
+    if ((!isDesktopPlatform && !isAndroidTv) || !active) {
+      if (!widget.touch || !active) return widget.child;
       return GestureDetector(
         onLongPressStart: (details) {
           HapticFeedback.mediumImpact();
-          onContextMenu(details.globalPosition);
+          _open(details.globalPosition);
         },
         child: widget.child,
       );
@@ -709,7 +845,7 @@ class _DesktopContextMenuRegionState extends State<DesktopContextMenuRegion>
         child: GestureDetector(
           onSecondaryTapUp: context.isMornye
               ? null
-              : (details) => onContextMenu(details.globalPosition),
+              : (details) => _open(details.globalPosition),
           child: widget.child,
         ),
       ),

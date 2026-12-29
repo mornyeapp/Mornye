@@ -7,15 +7,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/settings/desk/desk_devices_options.dart';
 import 'package:mornye/screens/settings/link_device_permissions_page.dart';
 import 'package:mornye/services/link/desktop/link_desktop_backend.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/theme/app_tokens.dart';
-import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
-import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/beta_badge.dart';
 import 'package:mornye/widgets/desktop/link_text_input_dialog.dart';
@@ -25,6 +24,8 @@ import 'package:mornye/widgets/link/link_row_action.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_page_frame.dart';
+import 'package:mornye/widgets/settings_reveal_group.dart';
 
 /// The username third-party Subsonic apps enter; the server accepts any.
 const linkSubsonicUsername = 'mornye';
@@ -37,6 +38,7 @@ class LinkDesktopSettingsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (materialRefreshedLayout(context)) return const DeskDevicesOptions();
     final l10n = context.l10n;
     final host = ref.watch(linkDesktopHostProvider);
     final notifier = ref.read(linkDesktopHostProvider.notifier);
@@ -50,118 +52,116 @@ class LinkDesktopSettingsPage extends ConsumerWidget {
         if (device.isSubsonicApp) device,
     ];
 
-    return Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          AppSliverHeader.page(title: l10n.linkDesktopSettingsTitle),
-          SliverToBoxAdapter(
-            child: SettingsGroup(
-              children: [
-                SettingsSwitchItem(
-                  key: const ValueKey('link-enable'),
-                  icon: Icons.phone_android,
-                  title: l10n.linkDesktopEnableTitle,
-                  titleTrailing: const BetaBadge(),
-                  subtitle: _status(context, host),
-                  value: host.enabled,
-                  onChanged: (enabled) =>
-                      unawaited(notifier.setEnabled(enabled)),
-                  showDivider: false,
-                ),
-              ],
-            ),
-          ),
-          if (host.phase == LinkHostPhase.failed)
-            SliverToBoxAdapter(
-              child: SettingsInfoCard(
-                tone: SettingsInfoTone.error,
-                icon: Icons.error_outline,
-                message: l10n.linkDesktopStatusFailed(
-                  l10n.errorMessage(host.error),
-                ),
-                action: MornyeSettingsForm.of(context)
-                    ? SettingsFormPushButton(
-                        title: l10n.dialogRetry,
-                        onPressed: () => unawaited(notifier.retry()),
-                      )
-                    : TextButton(
-                        onPressed: () => unawaited(notifier.retry()),
-                        child: Text(l10n.dialogRetry),
-                      ),
+    return SettingsPageFrame(
+      title: l10n.linkDesktopSettingsTitle,
+      slivers: [
+        SliverToBoxAdapter(
+          child: SettingsGroup(
+            children: [
+              SettingsSwitchItem(
+                key: const ValueKey('link-enable'),
+                icon: Icons.phone_android,
+                title: l10n.linkDesktopEnableTitle,
+                titleTrailing: const BetaBadge(),
+                subtitle: _status(context, host),
+                value: host.enabled,
+                onChanged: (enabled) => unawaited(notifier.setEnabled(enabled)),
+                showDivider: false,
               ),
-            )
-          else if (host.enabled)
-            SliverToBoxAdapter(
-              child: SettingsInfoCard(
-                key: const ValueKey('link-firewall-hint'),
-                icon: Icons.security_outlined,
-                message: l10n.linkDesktopFirewallHint,
-              ),
-            ),
-          ...settingsSectionSlivers(
-            title: l10n.linkDesktopSectionComputer,
-            children: linkHostInfoRows(context, ref, host),
+            ],
           ),
-          // Paired devices stay listed, and removable, while the server is
-          // off; pairing and new keys need it running.
-          if (server != null || phones.isNotEmpty)
-            ...settingsSectionSlivers(
-              title: l10n.linkDesktopSectionPhones,
-              children: linkHostPhoneRows(
-                context,
-                ref,
-                host,
-                pairing: [
-                  SettingsSwitchItem(
-                    key: const ValueKey('link-trust-network'),
-                    icon: Icons.wifi_lock,
-                    title: l10n.linkDesktopTrustNetworkTitle,
-                    subtitle: l10n.linkDesktopTrustNetworkSubtitle,
-                    value: host.trustNetwork,
-                    onChanged: (trust) =>
-                        unawaited(notifier.setTrustNetwork(trust)),
-                  ),
-                ],
-                more: [
-                  SettingsSwitchItem(
-                    key: const ValueKey('link-hide-disconnected'),
-                    icon: Icons.visibility_off,
-                    title: l10n.linkHideDisconnectedTitle,
-                    subtitle: l10n.linkHideDisconnectedSubtitle,
-                    value: ref.watch(
-                      settingsProvider.select(
-                        (s) => s.linkHideDisconnectedSongs,
-                      ),
+        ),
+        SliverToBoxAdapter(
+          child: SettingsRevealSlot(
+            child: host.phase == LinkHostPhase.failed
+                ? SettingsInfoCard(
+                    tone: SettingsInfoTone.error,
+                    icon: Icons.error_outline,
+                    message: l10n.linkDesktopStatusFailed(
+                      l10n.errorMessage(host.error),
                     ),
-                    onChanged: ref
-                        .read(settingsProvider.notifier)
-                        .setLinkHideDisconnectedSongs,
+                    action: SettingsFormPushButton(
+                      title: l10n.dialogRetry,
+                      onPressed: () => unawaited(notifier.retry()),
+                    ),
+                  )
+                : null,
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: SettingsRevealSlot(
+            child: host.enabled && host.phase != LinkHostPhase.failed
+                ? SettingsInfoCard(
+                    key: const ValueKey('link-firewall-hint'),
+                    icon: Icons.security_outlined,
+                    message: l10n.linkDesktopFirewallHint,
+                  )
+                : null,
+          ),
+        ),
+        ...settingsSectionSlivers(
+          title: l10n.linkDesktopSectionComputer,
+          children: linkHostInfoRows(context, ref, host),
+        ),
+        // Paired devices stay listed, and removable, while the server is
+        // off; pairing and new keys need it running.
+        SliverToBoxAdapter(
+          child: SettingsRevealSlot.section(
+            visible: server != null || phones.isNotEmpty,
+            title: l10n.linkDesktopSectionPhones,
+            children: linkHostPhoneRows(
+              context,
+              ref,
+              host,
+              pairing: [
+                SettingsSwitchItem(
+                  key: const ValueKey('link-trust-network'),
+                  icon: Icons.wifi_lock,
+                  title: l10n.linkDesktopTrustNetworkTitle,
+                  subtitle: l10n.linkDesktopTrustNetworkSubtitle,
+                  value: host.trustNetwork,
+                  onChanged: (trust) =>
+                      unawaited(notifier.setTrustNetwork(trust)),
+                ),
+              ],
+              more: [
+                SettingsSwitchItem(
+                  key: const ValueKey('link-hide-disconnected'),
+                  icon: Icons.visibility_off,
+                  title: l10n.linkHideDisconnectedTitle,
+                  subtitle: l10n.linkHideDisconnectedSubtitle,
+                  value: ref.watch(
+                    settingsProvider.select((s) => s.linkHideDisconnectedSongs),
                   ),
-                  const LinkTransfersSettingsItem(),
-                ],
-              ),
-            ),
-          if (server != null || apps.isNotEmpty)
-            ...settingsSectionSlivers(
-              title: l10n.linkDesktopSectionOtherApps,
-              children: [
-                if (server != null)
-                  SettingsItem(
-                    key: const ValueKey('link-add-app'),
-                    icon: Icons.vpn_key_outlined,
-                    title: l10n.linkDesktopAddSubsonicApp,
-                    subtitle: l10n.linkDesktopAddSubsonicAppSubtitle,
-                    onTap: () => unawaited(_addApp(context, ref)),
-                    showDivider: apps.isNotEmpty,
-                  ),
-                for (final device in apps)
-                  _DeviceRow(device: device, showDivider: device != apps.last),
+                  onChanged: ref
+                      .read(settingsProvider.notifier)
+                      .setLinkHideDisconnectedSongs,
+                ),
+                const LinkTransfersSettingsItem(),
               ],
             ),
-          const SliverToBoxAdapter(child: SizedBox(height: 32)),
-          const NavBarSliverSpacer(),
-        ],
-      ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: SettingsRevealSlot.section(
+            visible: server != null || apps.isNotEmpty,
+            title: l10n.linkDesktopSectionOtherApps,
+            children: [
+              if (server != null)
+                SettingsItem(
+                  key: const ValueKey('link-add-app'),
+                  icon: Icons.vpn_key_outlined,
+                  title: l10n.linkDesktopAddSubsonicApp,
+                  subtitle: l10n.linkDesktopAddSubsonicAppSubtitle,
+                  onTap: () => unawaited(linkHostAddApp(context, ref)),
+                  showDivider: apps.isNotEmpty,
+                ),
+              for (final device in apps)
+                _DeviceRow(device: device, showDivider: device != apps.last),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -169,32 +169,33 @@ class LinkDesktopSettingsPage extends ConsumerWidget {
       host.enabled
       ? linkHostStatus(context, host)
       : context.l10n.linkDesktopEnableSubtitle;
+}
 
-  Future<void> _addApp(BuildContext context, WidgetRef ref) async {
-    final l10n = context.l10n;
-    final name = await showLinkTextInputDialog(
-      context,
-      title: l10n.linkDesktopAddSubsonicApp,
-      label: l10n.linkDesktopAppName,
-      confirmLabel: l10n.linkDesktopCreateKey,
-      maxLength: 63,
-    );
-    if (name == null || !context.mounted) return;
-    final LinkAppKey key;
-    try {
-      key = await ref.read(linkDesktopHostProvider.notifier).createAppKey(name);
-    } on Object catch (error) {
-      if (context.mounted) _toastError(context, error);
-      return;
-    }
-    if (!context.mounted) return;
-    final urls = ref.read(linkDesktopHostProvider).server?.urls ?? const [];
-    await showAppDialog<void>(
-      context: context,
-      builder: (context) =>
-          _AppKeyDialog(name: name, urls: urls, apiKey: key.apiKey),
-    );
+/// Asks for a name and shows the key a Subsonic app of that name gets.
+Future<void> linkHostAddApp(BuildContext context, WidgetRef ref) async {
+  final l10n = context.l10n;
+  final name = await showLinkTextInputDialog(
+    context,
+    title: l10n.linkDesktopAddSubsonicApp,
+    label: l10n.linkDesktopAppName,
+    confirmLabel: l10n.linkDesktopCreateKey,
+    maxLength: 63,
+  );
+  if (name == null || !context.mounted) return;
+  final LinkAppKey key;
+  try {
+    key = await ref.read(linkDesktopHostProvider.notifier).createAppKey(name);
+  } on Object catch (error) {
+    if (context.mounted) _toastError(context, error);
+    return;
   }
+  if (!context.mounted) return;
+  final urls = ref.read(linkDesktopHostProvider).server?.urls ?? const [];
+  await showAppDialog<void>(
+    context: context,
+    builder: (context) =>
+        _AppKeyDialog(name: name, urls: urls, apiKey: key.apiKey),
+  );
 }
 
 /// The running host's state for its switch: on with the phones connected,
@@ -211,6 +212,26 @@ String linkHostStatus(BuildContext context, LinkDesktopHostState host) {
   };
 }
 
+/// A USB adapter can appear without changing the default network. Only
+/// follow addresses while the host page or its pairing dialog is in use.
+final linkHostAddressesProvider = Provider.autoDispose<void>((ref) {
+  final host = ref.watch(linkDesktopHostProvider.notifier);
+  Timer? timer;
+  Future<void> refresh() async {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    // A desktop window can stay visible when system settings take focus.
+    if (lifecycle == null ||
+        lifecycle == AppLifecycleState.resumed ||
+        lifecycle == AppLifecycleState.inactive) {
+      await host.refreshAddresses();
+    }
+    if (ref.mounted) timer = Timer(const Duration(seconds: 5), refresh);
+  }
+
+  unawaited(refresh());
+  ref.onDispose(() => timer?.cancel());
+});
+
 /// This device's rows on a Link host page: its name, and while the server
 /// runs its address, security code and the songs it shares. [phone] words
 /// them for a phone shared with other phones.
@@ -222,6 +243,7 @@ List<Widget> linkHostInfoRows(
 }) {
   final l10n = context.l10n;
   final server = host.server;
+  if (server != null) ref.watch(linkHostAddressesProvider);
   return [
     SettingsItem(
       key: const ValueKey('link-name'),
@@ -373,6 +395,33 @@ Future<void> linkHostPair(
   if (message != null && context.mounted) _toast(context, message);
 }
 
+/// Whether [device] is connected, or when it last was, and whether it may
+/// do less than all.
+String linkHostDeviceStatus(
+  BuildContext context,
+  LinkPairedDevice device, {
+  bool phone = false,
+  bool? connected,
+}) {
+  final l10n = context.l10n;
+  final locale = Localizations.localeOf(context).toLanguageTag();
+  final status = connected ?? device.connected
+      ? l10n.linkDesktopDeviceConnected
+      : device.lastSeenMs > 0
+      ? l10n.linkDesktopDeviceLastSeen(
+          DateFormat.yMMMd(locale).add_jm().format(
+            DateTime.fromMillisecondsSinceEpoch(device.lastSeenMs),
+          ),
+        )
+      : l10n.linkDesktopDeviceNeverSeen;
+  return [
+    if (device.isSubsonicApp) l10n.linkDesktopSubsonicApp,
+    status,
+    if (linkDeviceLimited(l10n, device, phone: phone))
+      l10n.linkPermissionsLimited,
+  ].join(' · ');
+}
+
 /// A paired phone or Subsonic app with its status and a remove button. On a
 /// phone the button matches the other device rows of its Link page.
 class _DeviceRow extends ConsumerWidget {
@@ -389,16 +438,6 @@ class _DeviceRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final locale = Localizations.localeOf(context).toLanguageTag();
-    final status = device.connected
-        ? l10n.linkDesktopDeviceConnected
-        : device.lastSeenMs > 0
-        ? l10n.linkDesktopDeviceLastSeen(
-            DateFormat.yMMMd(locale).add_jm().format(
-              DateTime.fromMillisecondsSinceEpoch(device.lastSeenMs),
-            ),
-          )
-        : l10n.linkDesktopDeviceNeverSeen;
     final name = device.name.isEmpty ? l10n.linkDeviceUnnamed : device.name;
     void revoke() =>
         unawaited(linkHostRevoke(context, ref, device, phone: phone));
@@ -407,12 +446,7 @@ class _DeviceRow extends ConsumerWidget {
       icon: device.isSubsonicApp ? Icons.vpn_key_outlined : Icons.phone_android,
       showIconInMornye: phone,
       title: name,
-      subtitle: [
-        if (device.isSubsonicApp) l10n.linkDesktopSubsonicApp,
-        status,
-        if (linkDeviceLimited(l10n, device, phone: phone))
-          l10n.linkPermissionsLimited,
-      ].join(' · '),
+      subtitle: linkHostDeviceStatus(context, device, phone: phone),
       showDivider: showDivider,
       // The device's page holds its permissions and Remove.
       onTap: () =>
@@ -444,7 +478,7 @@ void _toastError(BuildContext context, Object error) =>
 /// Shows the pairing PIN, a code to scan instead and a countdown until a phone
 /// pairs or the window closes. Pops the [LinkPairingEvent] that ended it,
 /// or null when the owner cancels.
-class LinkDesktopPairingDialog extends StatefulWidget {
+class LinkDesktopPairingDialog extends ConsumerStatefulWidget {
   const LinkDesktopPairingDialog({
     super.key,
     required this.window,
@@ -463,16 +497,18 @@ class LinkDesktopPairingDialog extends StatefulWidget {
   final int Function()? nowMs;
 
   @override
-  State<LinkDesktopPairingDialog> createState() =>
+  ConsumerState<LinkDesktopPairingDialog> createState() =>
       _LinkDesktopPairingDialogState();
 }
 
-class _LinkDesktopPairingDialogState extends State<LinkDesktopPairingDialog> {
+class _LinkDesktopPairingDialogState
+    extends ConsumerState<LinkDesktopPairingDialog> {
   late final StreamSubscription<LinkPairingEvent> _events;
   Timer? _ticker;
   Timer? _pairedFallback;
   bool _closed = false;
   late int _remainingMs = _remaining();
+  late String? _scanText = widget.window.scanText;
 
   int _now() => widget.nowMs?.call() ?? DateTime.now().millisecondsSinceEpoch;
 
@@ -527,7 +563,18 @@ class _LinkDesktopPairingDialogState extends State<LinkDesktopPairingDialog> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
-    final scanText = widget.window.scanText;
+    ref.watch(linkHostAddressesProvider);
+    ref.listen(linkDesktopHostProvider.select((s) => s.server), (_, server) {
+      final window = widget.window;
+      final text =
+          server != null &&
+              server.serverId == window.serverId &&
+              server.fingerprint == window.fingerprint
+          ? window.scanTextFor(server.urls)
+          : null;
+      if (text != _scanText) setState(() => _scanText = text);
+    });
+    final scanText = _scanText;
     final seconds = (_remainingMs / 1000).ceil();
     final countdown =
         '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';

@@ -24,11 +24,13 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
+import 'package:mornye/widgets/home_stage/home_stage.dart';
 import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/mini_player_handoff.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/tooltip_finder.dart';
 
 const _song = MediaItem(
   id: 'network://nas/Album/song.flac',
@@ -176,8 +178,10 @@ Future<void> _open(
 
 final _play = find.descendant(
   of: find.byType(HomeTab),
-  matching: find.byTooltip('Play'),
+  matching: findByTooltip('Play'),
 );
+
+final _stage = find.byType(HomeStage);
 
 final _miniCover = find.byWidgetPredicate(
   (widget) => widget is Hero && widget.tag == kNowPlayingArtworkHeroTag,
@@ -203,23 +207,20 @@ double _miniCoverOpacity(WidgetTester tester) => tester
     .opacity;
 
 void main() {
-  testWidgets('Play on the card carries its cover into the mini player', (
+  testWidgets('Play on the stage carries its cover into the mini player', (
     tester,
   ) async {
     final player = _Player();
     await _open(tester, player);
     expect(tester.takeException(), isNull);
     final source = tester.getRect(
-      find.descendant(
-        of: find.byType(HomeTab),
-        matching: find.byType(PlayerArtwork),
-      ),
+      find.descendant(of: _stage, matching: find.byType(PlayerArtwork)).first,
     );
-    expect(source.size, const Size(64, 64));
+    expect(source.width, greaterThan(200));
     final carriedBefore = _carried.evaluate().length;
 
     await tester.tap(_play);
-    // Playback starts in the tap itself; the cover waits on its card.
+    // Playback starts in the tap itself; the cover waits on its picture.
     expect(player.resumes, 1);
     final handoff = MiniPlayerHandoff.active;
     expect(handoff, isNotNull);
@@ -227,12 +228,8 @@ void main() {
 
     final rects = <Rect>[];
     var opacityWhileFlying = 1.0;
-    var cardGoneWhileFlying = false;
-    var cardFoldingWhileFlying = false;
-    final cardCover = find.descendant(
-      of: find.byType(HomeTab),
-      matching: find.byType(PlayerArtwork),
-    );
+    var stageGoneWhileFlying = false;
+    var stageFoldingWhileFlying = false;
     for (
       var frame = 0;
       frame < 60 && MiniPlayerHandoff.active != null;
@@ -242,19 +239,18 @@ void main() {
       if (MiniPlayerHandoff.active?.flying ?? false) {
         rects.add(MiniPlayerHandoff.active!.rect);
         opacityWhileFlying = _miniCoverOpacity(tester);
-        final card = find.text('Continue listening').evaluate().isNotEmpty;
-        if (rects.length == 1) cardFoldingWhileFlying = card;
-        cardGoneWhileFlying = !card;
-        // One cover: the card's own leaves as the carried one shows.
-        expect(cardCover, findsNothing);
+        final stage = _stage.evaluate().isNotEmpty;
+        if (rects.length == 1) stageFoldingWhileFlying = stage;
+        stageGoneWhileFlying = !stage;
       }
     }
     expect(MiniPlayerHandoff.active, isNull);
     expect(rects.length, greaterThan(10));
-    // It leaves from the card's cover, while the card folds away.
-    expect(rects.first, source);
-    expect(cardFoldingWhileFlying, isTrue);
-    expect(cardGoneWhileFlying, isTrue);
+    // It leaves from the stage's cover, while the stage folds away.
+    expect((rects.first.center - source.center).distance, lessThan(1));
+    expect(rects.first.width, inInclusiveRange(200, source.width));
+    expect(stageFoldingWhileFlying, isTrue);
+    expect(stageGoneWhileFlying, isTrue);
     // The mini player's own cover stays out until this one lands on it.
     expect(opacityWhileFlying, 0);
     final slot = tester.getRect(_miniCover);
@@ -289,7 +285,7 @@ void main() {
     expect(slowed, closeTo(designed * 2, 2));
   });
 
-  testWidgets('the card body opens the player without a hand-off', (
+  testWidgets('the picture opens the player without a hand-off', (
     tester,
   ) async {
     final player = _Player(gate: Completer<void>());
@@ -299,7 +295,7 @@ void main() {
     expect(MiniPlayerHandoff.active, isNull);
   });
 
-  testWidgets('a start that fails leaves the card as it was', (tester) async {
+  testWidgets('a start that fails leaves the stage as it was', (tester) async {
     final gate = Completer<void>();
     final player = _Player(started: false, gate: gate);
     await _open(tester, player);
@@ -310,7 +306,8 @@ void main() {
     gate.complete();
     await tester.pump(const Duration(milliseconds: 16));
     expect(MiniPlayerHandoff.active, isNull);
-    expect(find.text('Continue listening'), findsOneWidget);
+    expect(_stage, findsOneWidget);
+    expect(find.text('Saved song'), findsOneWidget);
     expect(_carried.evaluate().length, carriedBefore);
     expect(tester.takeException(), isNull);
   });
@@ -435,6 +432,56 @@ void main() {
     handoff!.cancel();
     expect(MiniPlayerHandoff.active, isNull);
     expect(MiniPlayerHandoff.coverAway.value, isFalse);
+  });
+
+  testWidgets('a player bar takes only covers sent to it, once they play', (
+    tester,
+  ) async {
+    const bar = Rect.fromLTWH(500, 540, 44, 44);
+    final owner = Object();
+    MiniPlayerHandoff.attachSlot(owner, (
+      bounds: () => bar,
+      radius: 12,
+    ), stays: true);
+    addTearDown(() => MiniPlayerHandoff.detachSlot(owner));
+    final source = GlobalKey();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox.square(key: source, dimension: 34),
+        ),
+      ),
+    );
+    MiniPlayerHandoff? begin({required bool toBar}) => MiniPlayerHandoff.begin(
+      source.currentContext!,
+      source: source,
+      radius: 8,
+      cover: const ColoredBox(color: Colors.red),
+      toBar: toBar,
+    );
+    // The phone's cards ask for a card that floats in, not for a bar.
+    expect(MiniPlayerHandoff.slotOnScreen(), isNull);
+    expect(begin(toBar: false), isNull);
+
+    final handoff = begin(toBar: true)!;
+    await tester.pump(const Duration(milliseconds: 50));
+    // The bar keeps the cover it has until the song has started.
+    expect(handoff.flying, isFalse);
+    expect(MiniPlayerHandoff.coverAway.value, isFalse);
+    handoff.settle(started: true);
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(handoff.flying, isTrue);
+    expect(MiniPlayerHandoff.coverAway.value, isTrue);
+    expect(handoff.rect.left, inExclusiveRange(0, bar.left + 60));
+    await tester.pumpAndSettle();
+    expect(MiniPlayerHandoff.active, isNull);
+    expect(MiniPlayerHandoff.coverAway.value, isFalse);
+
+    begin(toBar: true)!.settle(started: false);
+    expect(MiniPlayerHandoff.active, isNull);
   });
 }
 

@@ -1145,6 +1145,91 @@ void main() {
     );
   });
 
+  test(
+    'discovery pairs only at an address with the announced identity',
+    () async {
+      final harness = await _started();
+      final release = harness.controller.acquireDiscovery();
+      addTearDown(release);
+      await pumpEventQueue();
+      const usb = '192.168.42.8';
+      harness.browser.resolve('a', '10.0.0.4', otherHosts: ['10.0.0.5', usb]);
+      await pumpEventQueue();
+      final server = harness.state.unpaired.single;
+      harness.pairing.targets['10.0.0.5'] = linkTestTarget(
+        'b',
+        host: '10.0.0.5',
+      );
+      await expectLater(
+        harness.controller.probeDiscovered(server),
+        throwsA(
+          isA<LinkPairingException>().having(
+            (e) => e.error,
+            'error',
+            LinkPairingError.certificateMismatch,
+          ),
+        ),
+      );
+      expect(harness.pairing.pins, isEmpty);
+      harness.pairing.targets[usb] = linkTestTarget('a', host: usb);
+      final target = await harness.controller.probeDiscovered(server);
+      final paired = await harness.controller.pair(target, '123456');
+      expect(paired.address, 'https://$usb:47710');
+      expect(harness.pairing.pins, ['123456']);
+      for (final probe in harness.pairing.probes) {
+        expect(probe.expectedFingerprint, server.fingerprint);
+      }
+    },
+  );
+
+  test('a paired computer can move from Wi-Fi to its USB address', () async {
+    final harness = await _started();
+    final record = await harness.controller.pair(linkTestTarget('a'), '123456');
+    await pumpEventQueue();
+    harness.impostors.add(record.address);
+    harness.browser.resolve('a', '10.0.0.2', otherHosts: ['192.168.42.8']);
+    await pumpEventQueue();
+    final session = harness.sessions.single;
+    expect(session.server.address, 'https://192.168.42.8:47710');
+    expect(
+      harness.bridge.calls.last,
+      'address ${record.connectionId} ${session.server.address}',
+    );
+    expect(
+      (await LinkClientStore().servers()).single.address,
+      session.server.address,
+    );
+    expect(harness.pairing.pins, ['123456']);
+    expect(session.server.connectionId, record.connectionId);
+
+    final release = harness.controller.acquireDiscovery();
+    addTearDown(release);
+    session.emit(LinkConnectionState.connected);
+    await pumpEventQueue();
+    harness.browser.resolve('a', '10.0.0.6', otherHosts: ['192.168.42.8']);
+    await pumpEventQueue();
+    expect(session.server.address, 'https://192.168.42.8:47710');
+  });
+
+  test('a late USB address check cannot undo a move to a hotspot', () async {
+    final harness = await _started();
+    await harness.controller.pair(linkTestTarget('a'), '123456');
+    await pumpEventQueue();
+    final delayed = harness.proof = Completer<void>();
+    harness.browser.resolve('a', '192.168.42.8', otherHosts: ['10.0.0.8']);
+    await pumpEventQueue();
+    harness.proof = null;
+    harness.browser.resolve('a', '172.20.10.2');
+    await pumpEventQueue();
+    delayed.complete();
+    await pumpEventQueue();
+    expect(harness.sessions.single.server.address, 'https://172.20.10.2:47710');
+    expect(
+      harness.bridge.calls.where((call) => call.startsWith('address ')),
+      hasLength(1),
+    );
+  });
+
   test('an address typed during the check wins over a found one', () async {
     final harness = await _started();
     await harness.controller.pair(linkTestTarget('a'), '123456');

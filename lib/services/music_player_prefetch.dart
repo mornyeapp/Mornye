@@ -98,18 +98,22 @@ class _MusicPrefetch {
     final cache = _cache;
     if (cache == null || !source.startsWith('network://')) return false;
     try {
-      if (await cache.lookup(source) != null) return true;
+      if (await cache.lookup(source, forPlayback: true) != null) return true;
       if (!current()) return false;
       // Drops a pending neighbour update; the next position asks again.
       _revision++;
       _key = null;
-      cache.want([source]);
+      cache.want([source], forPlayback: true);
       final watch = Stopwatch()..start();
       while (current() && watch.elapsed < within) {
         if (await cache.ready(source, _wholePoll)) return true;
         if (!cache.arriving(source)) return false;
       }
-    } catch (_) {}
+    } catch (_) {
+      return false;
+    } finally {
+      cache.finishPlaybackWait(source);
+    }
     return false;
   }
 

@@ -1,4 +1,4 @@
-import 'dart:math' show Random;
+import 'dart:math' show Random, max, min;
 
 import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:material_ui/material_ui.dart';
@@ -297,11 +297,13 @@ Future<List<Track>> savedPlaylistTracks(WidgetRef ref, String? id) async {
 }
 
 /// Plays the playlist [id], or Loved without one, in the order its page
-/// lists it. Does nothing while it holds no songs.
+/// lists it, from its first song or [from]. Does nothing while it holds no
+/// songs.
 Future<void> playSavedPlaylist(
   WidgetRef ref,
   String? id, {
   bool shuffle = false,
+  Track? from,
 }) async {
   final tracks = await savedPlaylistTracks(ref, id);
   if (tracks.isEmpty) return;
@@ -310,7 +312,11 @@ Future<void> playSavedPlaylist(
   final playing = ref.read(playingPlaylistProvider.notifier);
   if (!shuffle) {
     await player.setShuffle(false);
-    return playing.follow(id, () => playback.playTrackList(tracks));
+    final at = tracks.indexWhere((track) => track.id == from?.id);
+    return playing.follow(
+      id,
+      () => playback.playTrackList(tracks, startIndex: max(0, at)),
+    );
   }
   // Shuffle turns on after a song starts, as on the playlist's page.
   await playing.follow(
@@ -323,11 +329,13 @@ Future<void> playSavedPlaylist(
   await player.setShuffle(true);
 }
 
-/// Plays one album whose tracks come from both Library sources.
+/// Plays one album whose tracks come from both Library sources, starting at
+/// the song [from] on it.
 Future<void> playMixedAlbum(
   WidgetRef ref,
   String key, {
   bool shuffle = false,
+  int from = 0,
 }) async {
   final controller = ref.read(musicPlayerControllerProvider);
   final items = await ref.read(libraryAlbumSongsProvider(key).future);
@@ -341,7 +349,9 @@ Future<void> playMixedAlbum(
   if (media.isEmpty) return;
   await controller.playAll(
     media,
-    initialIndex: shuffle ? Random().nextInt(media.length) : 0,
+    initialIndex: shuffle
+        ? Random().nextInt(media.length)
+        : min(from, media.length - 1),
   );
   if (shuffle) await controller.setShuffle(true);
 }

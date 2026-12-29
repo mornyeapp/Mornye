@@ -26,6 +26,14 @@ final class ArtCopies<T> {
         this.usable = usable;
     }
 
+    /**
+     * Where to keep the copies of source: here while it is the same cover, else
+     * in a new place, so a cover still shown keeps its copies meanwhile.
+     */
+    synchronized ArtCopies<T> forSource(T source) {
+        return source == this.source ? this : new ArtCopies<>(usable);
+    }
+
     /** The copy of source for key: a kept one while it is intact, else a new one. */
     synchronized T get(T source, String key, Copier<T> copier) {
         if (source == null || !usable.usable(source)) return null;

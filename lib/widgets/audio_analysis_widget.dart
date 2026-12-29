@@ -63,11 +63,18 @@ class AudioAnalysisCard extends StatefulWidget {
   /// it the name comes from [filePath].
   final String? exportName;
 
+  /// A finished analysis of [filePath] and its spectrogram, where the caller
+  /// has them: shown at once instead of after a look at the kept results.
+  final AudioAnalysisData? data;
+  final ui.Image? image;
+
   const AudioAnalysisCard({
     super.key,
     required this.filePath,
     this.codecHint,
     this.exportName,
+    this.data,
+    this.image,
   });
 
   @override
@@ -77,7 +84,6 @@ class AudioAnalysisCard extends StatefulWidget {
 class _AudioAnalysisCardState extends State<AudioAnalysisCard> {
   AudioAnalysisData? _data;
   bool _analyzing = false;
-  bool _checkingCache = true;
   String? _error;
   ui.Image? _spectrogramImage;
   int _spectrogramChannel = -1;
@@ -125,12 +131,12 @@ class _AudioAnalysisCardState extends State<AudioAnalysisCard> {
   void initState() {
     super.initState();
     _unsupportedCodec = unsupportedAudioAnalysisCodecLabel(widget.codecHint);
-    if (_isSupported) {
-      if (_unsupportedCodec == null) {
-        _tryLoadFromCache();
-      } else {
-        _checkingCache = false;
-      }
+    if (!_isSupported || _unsupportedCodec != null) return;
+    if ((widget.data, widget.image) case (final data?, final image?)) {
+      _data = data;
+      _spectrogramImage = image.clone();
+    } else {
+      unawaited(_tryLoadFromCache());
     }
   }
 
@@ -152,9 +158,8 @@ class _AudioAnalysisCardState extends State<AudioAnalysisCard> {
     _error = null;
     _analyzing = false;
     _unsupportedCodec = unsupportedAudioAnalysisCodecLabel(widget.codecHint);
-    _checkingCache = _isSupported && _unsupportedCodec == null;
 
-    if (_checkingCache) {
+    if (_isSupported && _unsupportedCodec == null) {
       unawaited(_tryLoadFromCache());
     }
   }
@@ -188,26 +193,25 @@ class _AudioAnalysisCardState extends State<AudioAnalysisCard> {
         if (unsupported != null) {
           await AudioAnalysisDiskCache.clearCache(expectedPath);
           if (isCurrentRequest()) {
-            setState(() {
-              _unsupportedCodec = unsupported;
-              _checkingCache = false;
-            });
+            setState(() => _unsupportedCodec = unsupported);
           }
           return;
         }
-        setState(() {
-          _data = cached;
-          _checkingCache = false;
-        });
         var image = await AudioAnalysisDiskCache.loadSpectrogramFromCache(
           expectedPath,
           channel: _spectrogramChannel,
         );
-        if (image == null &&
-            NetworkAudioAnalysisInput.isNetwork(expectedPath)) {
+        if (!isCurrentRequest()) return image?.dispose();
+        // A kept picture comes with its numbers, in one piece.
+        setState(() {
+          _data = cached;
+          _spectrogramImage = image;
+        });
+        if (image != null) return;
+        if (NetworkAudioAnalysisInput.isNetwork(expectedPath)) {
           return; // Opening metadata must not fetch the complete remote audio.
         }
-        image ??= await _generateAndCacheSpectrogram(
+        image = await _generateAndCacheSpectrogram(
           filePath: expectedPath,
           analysisData: cached,
           requestId: requestId,
@@ -227,9 +231,6 @@ class _AudioAnalysisCardState extends State<AudioAnalysisCard> {
     } finally {
       releaseCache();
       unawaited(AudioAnalysisDiskCache.trimCache());
-    }
-    if (isCurrentRequest()) {
-      setState(() => _checkingCache = false);
     }
   }
 
@@ -425,61 +426,20 @@ class _AudioAnalysisCardState extends State<AudioAnalysisCard> {
     }
   }
 
-  /// Renders the spectrogram with its axes and legend, then asks where to
-  /// save it: the save panel on desktop, the system file picker on mobile.
   Future<void> _saveSpectrogram() async {
     final data = _data;
     final shown = _spectrogramImage;
     if (data == null || shown == null || _savingSpectrogram) return;
-    final l10n = context.l10n;
-    final channel = _spectrogramChannel;
-    final baseName = audioSpectrogramExportBaseName(
-      widget.filePath,
-      exportName: widget.exportName,
-    );
-    final fileName = channel < 0
-        ? '${baseName}_spectrogram.png'
-        : '${baseName}_spectrogram_ch${channel + 1}.png';
-    // A channel switch disposes the shown image while this still renders.
-    final image = shown.clone();
     setState(() => _savingSpectrogram = true);
-    try {
-      final bytes = await renderAudioSpectrogramPng(
-        image: image,
-        title: baseName,
-        sampleRate: data.sampleRate,
-        duration: data.duration,
-        details: [
-          '${l10n.audioAnalysisSampleRate}: ${data.sampleRate} Hz',
-          '${l10n.audioAnalysisNyquist}: '
-              '${(data.sampleRate / 2000).toStringAsFixed(1)} kHz',
-          if (channel >= 0) l10n.audioAnalysisChannelNumber(channel + 1),
-        ],
-      );
-      final saved = await FilePicker.saveFile(
-        fileName: fileName,
-        bytes: bytes,
-        mimeType: 'image/png',
-        dialogTitle: l10n.audioAnalysisSaveSpectrogram,
-      );
-      if (saved == null || !mounted) return;
-      final savedName = saved.scheme == 'file'
-          ? p.basename(saved.toFilePath())
-          : fileName;
-      showAppSnackBar(
-        context,
-        content: Text(l10n.audioAnalysisSpectrogramSaved(savedName)),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      showAppSnackBar(
-        context,
-        content: Text(l10n.trackSaveFailed(context.friendlyError(e))),
-      );
-    } finally {
-      image.dispose();
-      if (mounted) setState(() => _savingSpectrogram = false);
-    }
+    await saveAudioSpectrogram(
+      context,
+      image: shown,
+      data: data,
+      filePath: widget.filePath,
+      exportName: widget.exportName,
+      channel: _spectrogramChannel,
+    );
+    if (mounted) setState(() => _savingSpectrogram = false);
   }
 
   /// The desktop info layout's group before a result: its title as a link
@@ -536,8 +496,6 @@ class _AudioAnalysisCardState extends State<AudioAnalysisCard> {
     final cs = Theme.of(context).colorScheme;
     final l10n = context.l10n;
 
-    if (_checkingCache) return const SizedBox.shrink();
-
     final info = desktopInfoLayout(context);
     if (info &&
         (_unsupportedCodec != null ||
@@ -547,12 +505,12 @@ class _AudioAnalysisCardState extends State<AudioAnalysisCard> {
       return _buildDesktopEntry(context);
     }
     final card = _buildCard(context, cs, l10n, info);
-    if (!materialRefreshedLayout(context)) return card;
-    // A Material card eases between idle, working and its result.
+    // The card eases between idle, working and its result.
     final resize = AppMotion.surface(context);
     final fade = AppMotion.effects(
       context,
       const AppMotionSpec(Duration.zero, Curves.linear),
+      mornye: MornyeMotion.effects,
     );
     final swap = AnimatedSwitcher(
       duration: fade.duration,

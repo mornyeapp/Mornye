@@ -1,22 +1,30 @@
 part of 'home_tab.dart';
 
-class _RecentAccessView {
-  final List<RecentAccessItem> uniqueItems;
-  final Map<String, String> downloadFilePathByRecentKey;
-  final bool hasHiddenDownloads;
+Future<void> _openExtensions(BuildContext context) => openSettingsPart(
+  context,
+  SettingsPart.extensions,
+  page: (_) => const ExtensionsPage(),
+);
 
-  const _RecentAccessView({
-    required this.uniqueItems,
-    required this.downloadFilePathByRecentKey,
-    required this.hasHiddenDownloads,
-  });
-}
+/// The settings of the other side: the computer's from a phone, the phones'
+/// from a computer.
+Future<void> _openDevices(BuildContext context) => openSettingsPart(
+  context,
+  SettingsPart.devices,
+  page: (_) => isDesktopPlatform
+      ? const LinkDesktopSettingsPage()
+      : const LinkSettingsPage(),
+);
 
-class _RecentAlbumAggregate {
-  int count;
-  DownloadHistoryItem mostRecent;
+typedef _RecentAccessView = ({
+  List<RecentAccessItem> uniqueItems,
+  Map<String, String> downloadFilePathByRecentKey,
+  bool hasHiddenDownloads,
+});
 
-  _RecentAlbumAggregate({required this.count, required this.mostRecent});
+extension _RecentKey on RecentAccessItem {
+  // The same song can be visited and downloaded through different sources.
+  String get recentKey => '${type.name}:$id';
 }
 
 class _CsvImportOptions {
@@ -45,7 +53,8 @@ class _HomeHistoryPreview {
   int get hashCode => Object.hashAll(items);
 }
 
-final _homeHistoryPreviewProvider = Provider<List<DownloadHistoryItem>>((ref) {
+/// Only a new preview or a change to the clear boundary can regroup songs.
+final _recentDownloadsProvider = Provider((ref) {
   final preview = ref.watch(
     downloadHistoryProvider.select((s) {
       final items = s.items;
@@ -57,110 +66,84 @@ final _homeHistoryPreviewProvider = Provider<List<DownloadHistoryItem>>((ref) {
       );
     }),
   );
-  return preview.items;
-});
-
-_RecentAccessView _buildRecentAccessViewData(
-  List<RecentAccessItem> items,
-  List<DownloadHistoryItem> historyItems,
-  Set<String> hiddenIds,
-  DateTime? downloadsClearedAt,
-) {
-  final albumGroups = <String, _RecentAlbumAggregate>{};
-  for (final h in historyItems) {
-    if (!isRecentDownloadAfterClear(h.downloadedAt, downloadsClearedAt)) {
-      continue;
-    }
-    final artistForKey = (h.albumArtist != null && h.albumArtist!.isNotEmpty)
-        ? h.albumArtist!
-        : h.artistName;
-    final albumKey = '${h.albumName}|$artistForKey';
-    final existing = albumGroups[albumKey];
-    if (existing == null) {
-      albumGroups[albumKey] = _RecentAlbumAggregate(count: 1, mostRecent: h);
-    } else {
-      existing.count++;
-      if (h.downloadedAt.isAfter(existing.mostRecent.downloadedAt)) {
-        existing.mostRecent = h;
-      }
-    }
+  final (loaded, clearedAt) = ref.watch(
+    recentAccessProvider.select((s) => (s.isLoaded, s.downloadsClearedAt)),
+  );
+  if (!loaded) {
+    return (items: const <RecentAccessItem>[], paths: const <String, String>{});
   }
 
-  final visibleDownloads = <RecentAccessItem>[];
-  final downloadFilePathByRecentKey = <String, String>{};
-  for (final aggregate in albumGroups.values) {
-    final mostRecent = aggregate.mostRecent;
-    final artistForKey =
-        (mostRecent.albumArtist != null && mostRecent.albumArtist!.isNotEmpty)
-        ? mostRecent.albumArtist!
-        : mostRecent.artistName;
+  String artist(DownloadHistoryItem item) =>
+      (item.albumArtist?.isNotEmpty ?? false)
+      ? item.albumArtist!
+      : item.artistName;
 
-    final isSingleTrack = aggregate.count == 1;
-    final recentId = isSingleTrack
-        ? (mostRecent.spotifyId ?? mostRecent.id)
-        : '${mostRecent.albumName}|$artistForKey';
+  final albumGroups = <String, ({DownloadHistoryItem latest, bool single})>{};
+  for (final h in preview.items) {
+    if (!isRecentDownloadAfterClear(h.downloadedAt, clearedAt)) {
+      continue;
+    }
+    final albumKey = '${h.albumName}|${artist(h)}';
+    final previous = albumGroups[albumKey]?.latest;
+    albumGroups[albumKey] = (
+      latest: previous == null || h.downloadedAt.isAfter(previous.downloadedAt)
+          ? h
+          : previous,
+      single: previous == null,
+    );
+  }
+
+  final items = <RecentAccessItem>[];
+  final paths = <String, String>{};
+  for (final MapEntry(key: albumKey, value: (:latest, :single))
+      in albumGroups.entries) {
     final recent = RecentAccessItem(
-      id: recentId,
-      name: isSingleTrack ? mostRecent.trackName : mostRecent.albumName,
-      subtitle: isSingleTrack ? mostRecent.artistName : artistForKey,
-      imageUrl: mostRecent.coverUrl,
-      type: isSingleTrack ? RecentAccessType.track : RecentAccessType.album,
-      accessedAt: mostRecent.downloadedAt,
+      id: single ? (latest.spotifyId ?? latest.id) : albumKey,
+      name: single ? latest.trackName : latest.albumName,
+      subtitle: single ? latest.artistName : artist(latest),
+      imageUrl: latest.coverUrl,
+      type: single ? RecentAccessType.track : RecentAccessType.album,
+      accessedAt: latest.downloadedAt,
       providerId: 'download',
     );
 
-    downloadFilePathByRecentKey['${recent.type.name}:${recent.id}'] =
-        mostRecent.filePath;
-    if (!hiddenIds.contains(recentId)) {
-      visibleDownloads.add(recent);
-    }
+    paths[recent.recentKey] = latest.filePath;
+    items.add(recent);
   }
+  return (items: items, paths: paths);
+});
 
-  visibleDownloads.sort((a, b) => b.accessedAt.compareTo(a.accessedAt));
-  if (visibleDownloads.length > 10) {
-    visibleDownloads.removeRange(10, visibleDownloads.length);
-  }
+const _recentLimit = 10;
 
-  final allItems = <RecentAccessItem>[...items, ...visibleDownloads];
-  allItems.sort((a, b) => b.accessedAt.compareTo(a.accessedAt));
-
-  final seen = <String>{};
-  final uniqueItems = <RecentAccessItem>[];
-  for (final item in allItems) {
-    final key = '${item.type.name}:${item.id}';
-    if (seen.add(key)) {
-      uniqueItems.add(item);
-      if (uniqueItems.length >= 10) {
-        break;
-      }
-    }
-  }
-
-  return _RecentAccessView(
-    uniqueItems: uniqueItems,
-    downloadFilePathByRecentKey: downloadFilePathByRecentKey,
-    hasHiddenDownloads: hiddenIds.isNotEmpty,
-  );
-}
-
-final recentAccessViewProvider = Provider<_RecentAccessView>((ref) {
-  final historyItems = ref.watch(_homeHistoryPreviewProvider);
-  final recentAccessItems = ref.watch(
-    recentAccessProvider.select((s) => s.items),
-  );
-  final hiddenDownloadIds = ref.watch(
+final _visibleRecentDownloadsProvider = Provider((ref) {
+  final downloads = ref.watch(_recentDownloadsProvider);
+  final hiddenIds = ref.watch(
     recentAccessProvider.select((s) => s.hiddenDownloadIds),
   );
-  final downloadsClearedAt = ref.watch(
-    recentAccessProvider.select((s) => s.downloadsClearedAt),
+  final visibleDownloads = [
+    for (final item in downloads.items)
+      if (!hiddenIds.contains(item.id)) item,
+  ];
+  visibleDownloads.sort((a, b) => b.accessedAt.compareTo(a.accessedAt));
+  return (
+    items: visibleDownloads.take(_recentLimit),
+    paths: downloads.paths,
+    hidden: hiddenIds.isNotEmpty,
   );
-  final recentAccessLoaded = ref.watch(
-    recentAccessProvider.select((s) => s.isLoaded),
-  );
-  return _buildRecentAccessViewData(
-    recentAccessItems,
-    recentAccessLoaded ? historyItems : const [],
-    hiddenDownloadIds,
-    downloadsClearedAt,
+});
+
+final recentAccessViewProvider = Provider<_RecentAccessView>((ref) {
+  final downloads = ref.watch(_visibleRecentDownloadsProvider);
+  final visits = ref.watch(recentAccessProvider.select((s) => s.items));
+  final allItems = [...visits, ...downloads.items];
+  allItems.sort((a, b) => b.accessedAt.compareTo(a.accessedAt));
+  final seen = <String>{};
+  return (
+    uniqueItems: allItems
+        .where((item) => seen.add(item.recentKey))
+        .take(_recentLimit)
+        .toList(),
+    downloadFilePathByRecentKey: downloads.paths,
+    hasHiddenDownloads: downloads.hidden,
   );
 });

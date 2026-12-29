@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:audio_service/audio_service.dart';
@@ -19,7 +20,10 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/lossless_mark.dart';
 import 'package:mornye/widgets/mornye_playback_time.dart';
 import 'package:mornye/widgets/mornye_player_slider.dart';
+import 'package:mornye/widgets/playback_seek_slider.dart';
+import 'package:mornye/widgets/playback_time_builder.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
+import 'package:mornye/widgets/slider_hold.dart' show ScrubTime;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/empty_lyrics_sidecar.dart';
@@ -33,6 +37,7 @@ void main() {
     required bool mornye,
     bool phoneLayout = false,
     MediaItem? playing,
+    Stream<PlaybackState> states = const Stream.empty(),
   }) async {
     SharedPreferences.setMockInitialValues({});
     final metadata = PlayerMetadataController(
@@ -60,7 +65,7 @@ void main() {
               AppSettings(libraryQualityLabelMode: mode),
             ),
           ),
-          playbackStateProvider.overrideWith((ref) => const Stream.empty()),
+          playbackStateProvider.overrideWith((ref) => states),
           if (playing != null) ...[
             currentMediaItemProvider.overrideWithBuild(
               (ref, notifier) => Stream.value(playing),
@@ -93,6 +98,93 @@ void main() {
   const opus = {'format': 'opus', 'sample_rate': 48000, 'bitrate': 375};
   const cd = {'format': 'flac', 'bit_depth': 16, 'sample_rate': 44100};
   const hiRes = {'format': 'flac', 'bit_depth': 24, 'sample_rate': 96000};
+
+  testWidgets('position reports move the slider but keep unchanged times', (
+    tester,
+  ) async {
+    final states = StreamController<PlaybackState>();
+    addTearDown(states.close);
+    await pumpControls(
+      tester,
+      file: cd,
+      mode: AppSettings.libraryQualityLabelBitDepthOnly,
+      mornye: false,
+      phoneLayout: true,
+      states: states.stream,
+    );
+    Future<void> report(int milliseconds) async {
+      final position = Duration(milliseconds: milliseconds);
+      states.add(
+        PlaybackState(
+          processingState: AudioProcessingState.ready,
+          updatePosition: position,
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      final slider = tester.widget<PlaybackSeekSlider>(
+        find.byType(PlaybackSeekSlider),
+      );
+      expect(slider.position, position);
+    }
+
+    await report(10000);
+    final elapsed = find.byType(ScrubTime).first;
+    final total = find.byType(ScrubTime).last;
+    final elapsedWidgets = <Widget>{tester.widget(elapsed)};
+    final totalWidgets = <Widget>{tester.widget(total)};
+    final sliderTheme = find
+        .ancestor(
+          of: find.byType(PlaybackSeekSlider),
+          matching: find.byType(SliderTheme),
+        )
+        .first;
+    final themes = <Widget>{tester.widget(sliderTheme)};
+    for (final ms in [10200, 10400, 10600, 10800]) {
+      await report(ms);
+      elapsedWidgets.add(tester.widget(elapsed));
+      totalWidgets.add(tester.widget(total));
+      themes.add(tester.widget(sliderTheme));
+    }
+    expect(themes, hasLength(1));
+    expect(elapsedWidgets, hasLength(1));
+    expect(totalWidgets, hasLength(1));
+    await report(11000);
+    expect(find.text('0:11'), findsOneWidget);
+    expect(tester.widget(total), same(totalWidgets.single));
+
+    // Beginning a drag changes both labels, even within the same second.
+    final preview = tester
+        .widget<PlayerPlaybackControls>(find.byType(PlayerPlaybackControls))
+        .seekPreview;
+    final slider = tester.widget(find.byType(PlaybackSeekSlider));
+    final session = preview.begin(const Duration(milliseconds: 11100));
+    await tester.pump();
+    final held = tester.widget<ScrubTime>(elapsed);
+    expect(held.scrubbing, isTrue);
+    expect(tester.widget<ScrubTime>(total).scrubbing, isTrue);
+    final clocks = find.byType(PlaybackTimeBuilder);
+    final inputs = <Widget>{};
+    for (var i = 0; i < 24; i++) {
+      preview.update(session, Duration(milliseconds: 11125 + i * 32));
+      await tester.pump(const Duration(microseconds: 8333));
+      inputs.add(tester.widget(clocks));
+    }
+    expect(inputs, hasLength(1));
+    expect(tester.widget(elapsed), same(held));
+    expect(tester.widget(find.byType(PlaybackSeekSlider)), same(slider));
+    preview.update(session, const Duration(milliseconds: 12000));
+    await tester.pump();
+    expect(find.text('0:12'), findsOneWidget);
+    preview.update(session, const Duration(milliseconds: 10850));
+    await tester.pump();
+    expect(find.text('0:10'), findsOneWidget);
+    preview.end(session);
+    await tester.pump();
+    expect(find.text('0:11'), findsOneWidget);
+    expect(tester.widget<ScrubTime>(elapsed).scrubbing, isFalse);
+    expect(tester.widget<ScrubTime>(total).scrubbing, isFalse);
+  });
 
   testWidgets('Mornye names a lossless tier in a plate, whatever the label '
       'mode', (tester) async {

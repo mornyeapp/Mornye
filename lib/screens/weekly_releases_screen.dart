@@ -71,9 +71,18 @@ class _WeeklyReleasesScreenState extends ConsumerState<WeeklyReleasesScreen> {
     ),
   );
 
+  /// The last releases found, which stay while a refresh looks for more.
+  AsyncValue<WeeklyReleaseFeed>? _found;
+
+  AsyncValue<WeeklyReleaseFeed> _watchFeed() {
+    final feed = ref.watch(weeklyReleasesProvider(_refresh));
+    if (feed.hasValue) return _found = feed;
+    return feed.isLoading || _refresh ? _found ?? feed : feed;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final feed = ref.watch(weeklyReleasesProvider(_refresh));
+    final feed = _watchFeed();
     if (context.isMornye && isDesktopPlatform) {
       return _buildDesktop(context, feed);
     }
@@ -136,6 +145,7 @@ class _WeeklyReleasesScreenState extends ConsumerState<WeeklyReleasesScreen> {
                   ...fadeLoadedState(
                     context,
                     loading: !feed.hasValue && !feed.hasError,
+                    delayLoading: true,
                     key: const ValueKey('weekly-releases-state'),
                     feed.when(
                       loading: () => [

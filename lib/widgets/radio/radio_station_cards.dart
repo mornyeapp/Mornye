@@ -16,6 +16,7 @@ import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart'
     show DesktopCoverHover;
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/radio/media_wall.dart' show mediaMarkShade;
 import 'package:mornye/widgets/radio/radio_common.dart';
@@ -126,11 +127,13 @@ class RadioPresetTile extends ConsumerWidget {
       current: current,
     );
     void hold() => menu(contextMenuOriginOf(context) ?? Offset.zero);
+    // The preset's animated foreground changes every frame, its logo stays.
+    final artwork = RadioStationArtwork(station: station, size: _presetArt);
     Widget content(Color foreground) => Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(8, 8, 12, 8),
       child: Row(
         children: [
-          RadioStationArtwork(station: station, size: _presetArt),
+          artwork,
           const SizedBox(width: 12),
           Expanded(
             child: Text(
@@ -346,12 +349,27 @@ class RadioStationShelf extends StatelessWidget {
 }
 
 /// One station of a shelf: its icon, its name and where it broadcasts from.
-class RadioStationCard extends ConsumerWidget {
+class RadioStationCard extends _StationTile {
   const RadioStationCard({
+    super.key,
+    required super.station,
+    required super.among,
+    required super.size,
+    super.inRecents,
+  }) : super(caption: _Caption.details);
+}
+
+enum _Caption { details, name, none }
+
+/// A station's shelf card and logo tiles use the same playback and menu
+/// gestures. Keep the picture outside the press builder.
+abstract class _StationTile extends ConsumerWidget {
+  const _StationTile({
     super.key,
     required this.station,
     required this.among,
     required this.size,
+    required this.caption,
     this.inRecents = false,
   });
 
@@ -359,6 +377,14 @@ class RadioStationCard extends ConsumerWidget {
   final List<RadioStation> among;
   final double size;
   final bool inRecents;
+  final _Caption caption;
+
+  String _place(BuildContext context) {
+    final about = station.country.isNotEmpty
+        ? station.country
+        : radioTagLabel(radioStationGenres(station).firstOrNull ?? '');
+    return about.isEmpty ? context.l10n.libraryLiveRadio : about;
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -366,11 +392,20 @@ class RadioStationCard extends ConsumerWidget {
     final colors = theme.colorScheme;
     final playback = ref.watch(radioStationPlaybackProvider(station.id));
     final current = playback.isCurrent;
-    final about = station.country.isNotEmpty
-        ? station.country
-        : radioTagLabel(radioStationGenres(station).firstOrNull ?? '');
-    final subtitle = about.isEmpty ? context.l10n.libraryLiveRadio : about;
-    final radius = _cardRadius(context);
+    final details = caption == _Caption.details;
+    final subtitle = details
+        ? _place(context)
+        : radioStationDetails(context, station);
+    final radius = details
+        ? _cardRadius(context)
+        : radioLogoRadius(context, size);
+    void play() => playOrToggleRadioStation(
+      context,
+      ref,
+      station,
+      among: among,
+      current: current,
+    );
     void menu(Offset position) => showRadioStationMenu(
       context,
       ref,
@@ -378,73 +413,56 @@ class RadioStationCard extends ConsumerWidget {
       position: position,
       inRecents: inRecents,
     );
-    return Semantics(
-      button: true,
-      selected: current,
-      label: '${station.name}, $subtitle',
-      excludeSemantics: true,
-      child: RadioStationMenuRegion(
-        menu: menu,
-        child: PhonePressable(
-          builder: (_, pressed) => ShelfTileInk(
-            onHighlightChanged: pressed,
+    final logo = Stack(
+      children: [
+        RadioStationArtwork(station: station, size: size, borderRadius: radius),
+        // A Material computer's pointer finds Play over the
+        // cover, as on Home's shelves.
+        if (details && materialWideLayout(context) && !current)
+          DesktopCoverHover(
             borderRadius: radius,
-            onTap: () => playOrToggleRadioStation(
-              context,
-              ref,
-              station,
-              among: among,
-              current: current,
-            ),
-            onLongPress: () =>
-                menu(contextMenuOriginOf(context) ?? Offset.zero),
-            child: SizedBox(
-              width: size,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Stack(
-                    children: [
-                      RadioStationArtwork(
-                        station: station,
-                        size: size,
-                        borderRadius: radius,
+            playTooltip: context.l10n.tooltipPlay,
+            onPlay: play,
+          ),
+        PositionedDirectional(
+          start: details ? 8 : 6,
+          bottom: details ? 8 : 6,
+          child: GlyphSwap(
+            value: current,
+            child: !current
+                ? const SizedBox.shrink()
+                : !details
+                ? RadioOnAirMark(playing: playback.isPlaying)
+                : DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colors.surface.withValues(alpha: 0.9),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: NowPlayingIndicator(
+                        playing: playback.isPlaying,
+                        color: colors.primary,
                       ),
-                      // A Material computer's pointer finds Play over the
-                      // cover, as on Home's shelves.
-                      if (materialWideLayout(context) && !current)
-                        DesktopCoverHover(
-                          borderRadius: radius,
-                          playTooltip: context.l10n.tooltipPlay,
-                          onPlay: () => playOrToggleRadioStation(
-                            context,
-                            ref,
-                            station,
-                            among: among,
-                            current: current,
-                          ),
-                        ),
-                      if (current)
-                        PositionedDirectional(
-                          start: 8,
-                          bottom: 8,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: colors.surface.withValues(alpha: 0.9),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.all(8),
-                              child: NowPlayingIndicator(
-                                playing: playback.isPlaying,
-                                color: colors.primary,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
+                    ),
                   ),
+          ),
+        ),
+      ],
+    );
+    final titleColor = current ? colors.primary : colors.onSurface;
+    final child = caption == _Caption.none
+        ? logo
+        : SizedBox(
+            width: size,
+            child: Column(
+              crossAxisAlignment: details
+                  ? CrossAxisAlignment.start
+                  : CrossAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                logo,
+                if (details) ...[
                   SizedBox(height: coverCaptionGap(context)),
                   Text(
                     station.name,
@@ -455,15 +473,11 @@ class RadioStationCard extends ConsumerWidget {
                       materialRefreshedLayout(context)
                           // Home's phone caption.
                           ? theme.textTheme.bodyMedium?.copyWith(
-                              color: current
-                                  ? colors.primary
-                                  : colors.onSurface,
+                              color: titleColor,
                               fontWeight: FontWeight.w600,
                             )
                           : theme.textTheme.labelLarge?.copyWith(
-                              color: current
-                                  ? colors.primary
-                                  : colors.onSurface,
+                              color: titleColor,
                               // Small regular type under a cover in Mornye, as
                               // on Home.
                               fontSize: context.isMornye ? 13 : null,
@@ -486,9 +500,36 @@ class RadioStationCard extends ConsumerWidget {
                       ),
                     ),
                   ),
+                ] else ...[
+                  const SizedBox(height: RadioLogoTile._nameGap),
+                  Text(
+                    station.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: RadioLogoTile._nameStyle(
+                      context,
+                    )?.copyWith(color: titleColor),
+                  ),
                 ],
-              ),
+              ],
             ),
+          );
+    return Semantics(
+      button: true,
+      selected: current,
+      label: '${station.name}, $subtitle',
+      excludeSemantics: true,
+      child: RadioStationMenuRegion(
+        menu: menu,
+        child: PhonePressable(
+          builder: (_, pressed) => ShelfTileInk(
+            onHighlightChanged: pressed,
+            borderRadius: radius,
+            onTap: play,
+            onLongPress: () =>
+                menu(contextMenuOriginOf(context) ?? Offset.zero),
+            child: child,
           ),
         ),
       ),
@@ -569,21 +610,17 @@ BorderRadius radioLogoRadius(BuildContext context, double size) =>
 
 /// A station as its logo, with the name under it when [named]. A tap tunes
 /// in with [among] as the queue.
-class RadioLogoTile extends ConsumerWidget {
+class RadioLogoTile extends _StationTile {
   const RadioLogoTile({
     super.key,
-    required this.station,
-    required this.among,
-    required this.size,
-    this.named = false,
-    this.inRecents = false,
-  });
+    required super.station,
+    required super.among,
+    required super.size,
+    bool named = false,
+    super.inRecents,
+  }) : super(caption: named ? _Caption.name : _Caption.none);
 
-  final RadioStation station;
-  final List<RadioStation> among;
-  final double size;
-  final bool named;
-  final bool inRecents;
+  bool get named => caption == _Caption.name;
 
   static const double _nameGap = 6;
 
@@ -599,77 +636,6 @@ class RadioLogoTile extends ConsumerWidget {
   /// The height of a named tile [size] wide.
   static double heightOf(BuildContext context, double size) =>
       size + _nameGap + MediaQuery.textScalerOf(context).scale(13) * 1.3 + 2;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colors = Theme.of(context).colorScheme;
-    final playback = ref.watch(radioStationPlaybackProvider(station.id));
-    final current = playback.isCurrent;
-    final radius = radioLogoRadius(context, size);
-    void menu(Offset position) => showRadioStationMenu(
-      context,
-      ref,
-      station,
-      position: position,
-      inRecents: inRecents,
-    );
-    final logo = Stack(
-      children: [
-        RadioStationArtwork(station: station, size: size, borderRadius: radius),
-        if (current)
-          PositionedDirectional(
-            start: 6,
-            bottom: 6,
-            child: RadioOnAirMark(playing: playback.isPlaying),
-          ),
-      ],
-    );
-    return Semantics(
-      button: true,
-      selected: current,
-      label: '${station.name}, ${radioStationDetails(context, station)}',
-      excludeSemantics: true,
-      child: RadioStationMenuRegion(
-        menu: menu,
-        child: PhonePressable(
-          builder: (_, pressed) => ShelfTileInk(
-            onHighlightChanged: pressed,
-            borderRadius: radius,
-            onTap: () => playOrToggleRadioStation(
-              context,
-              ref,
-              station,
-              among: among,
-              current: current,
-            ),
-            onLongPress: () =>
-                menu(contextMenuOriginOf(context) ?? Offset.zero),
-            child: !named
-                ? logo
-                : SizedBox(
-                    width: size,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        logo,
-                        const SizedBox(height: _nameGap),
-                        Text(
-                          station.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: _nameStyle(context)?.copyWith(
-                            color: current ? colors.primary : colors.onSurface,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// The moving bars on the logo of the station in the player.

@@ -4,6 +4,53 @@ import 'package:mornye/models/download_result.dart';
 import 'package:mornye/services/download_saf_file_replacer.dart';
 import 'package:mornye/utils/audio_format_utils.dart';
 import 'package:mornye/utils/file_access.dart';
+import 'package:mornye/utils/string_utils.dart';
+
+/// The requested extension and conversion flag belong to the first provider.
+/// After fallback, extract FLAC from MP4 but keep other native streams unless
+/// the provider that delivered the file explicitly asks for conversion.
+class DownloadContainerPolicy {
+  factory DownloadContainerPolicy({
+    required String requestedService,
+    required String requestedExtension,
+    required DownloadResult result,
+    required bool requestRequiresConversion,
+  }) {
+    final requested = normalizeOptionalString(requestedService)?.toLowerCase();
+    final actual = normalizeOptionalString(result.service)?.toLowerCase();
+    final providerChanged =
+        requested != null && actual != null && actual != requested;
+    final resultRequiresConversion = result.requiresContainerConversion;
+    return DownloadContainerPolicy._(
+      shouldProbe:
+          providerChanged ||
+          resultRequiresConversion ||
+          requestedExtension == '.flac',
+      forceConversion:
+          resultRequiresConversion ||
+          (!providerChanged && requestRequiresConversion),
+      flacOnly: providerChanged && !resultRequiresConversion,
+    );
+  }
+
+  const DownloadContainerPolicy._({
+    required this.shouldProbe,
+    required this.forceConversion,
+    required bool flacOnly,
+  }) : _flacOnly = flacOnly;
+
+  final bool shouldProbe;
+  final bool forceConversion;
+  final bool _flacOnly;
+
+  bool shouldConvert(String? codec) {
+    if (_flacOnly) return normalizeAudioFormatValue(codec) == 'flac';
+    return shouldAttemptLosslessContainerConversion(
+      forceConversion: forceConversion,
+      probedCodec: codec,
+    );
+  }
+}
 
 /// Finalizes a requested lossless container using the measured audio stream.
 /// Native FLAC bytes can be renamed; FLAC-in-MP4 still needs remuxing.
@@ -27,6 +74,7 @@ class DownloadContainerFinalizer {
   Future<String?> finalize({
     required DownloadResult result,
     required String filePath,
+    required String requestedService,
     required String requestedExtension,
     required bool forceConversion,
     required bool useSaf,
@@ -35,8 +83,13 @@ class DownloadContainerFinalizer {
     String? fallbackFileName,
     Future<void> Function(String path)? embedMetadata,
   }) async {
-    if (requestedExtension != '.flac') return filePath;
-    forceConversion = forceConversion || result.requiresContainerConversion;
+    final policy = DownloadContainerPolicy(
+      requestedService: requestedService,
+      requestedExtension: requestedExtension,
+      result: result,
+      requestRequiresConversion: forceConversion,
+    );
+    if (!policy.shouldProbe) return filePath;
     final outputExtension = result.outputExtension(path: filePath);
     final lowerPath = filePath.toLowerCase();
     final isSafSource = isContentUri(filePath);
@@ -45,16 +98,13 @@ class DownloadContainerFinalizer {
         lowerPath.endsWith('.mp4') ||
         outputExtension == '.m4a' ||
         outputExtension == '.mp4';
-    if (!forceConversion && !pathLooksLikeM4a && !isSafSource) return filePath;
+    if (!policy.forceConversion && !pathLooksLikeM4a && !isSafSource) {
+      return filePath;
+    }
     // Provider/decryption extensions describe the input container, not its
     // audio codec. Inspect the stream before preserving an M4A/MP4 download.
     bool shouldConvert(String? codec) {
-      if (shouldAttemptLosslessContainerConversion(
-        forceConversion: forceConversion,
-        probedCodec: codec,
-      )) {
-        return true;
-      }
+      if (policy.shouldConvert(codec)) return true;
       debug(
         'Preserving native container; audio codec is ${codec ?? 'unknown'}, no FLAC container conversion needed.',
       );

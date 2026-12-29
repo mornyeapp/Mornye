@@ -1,3 +1,5 @@
+import 'package:mornye/models/song_shape.dart';
+
 /// A song the recognition service identified from the microphone.
 ///
 /// Holds only display metadata and links; the service's lyrics are never
@@ -14,6 +16,7 @@ class RecognizedSong {
     this.label,
     this.isrc,
     this.webUrl,
+    this.shape,
     required this.recognizedAt,
   });
 
@@ -31,7 +34,28 @@ class RecognizedSong {
   final String? isrc;
 
   final String? webUrl;
+
+  /// What the song drew as it was heard, null for an older entry.
+  final SongShape? shape;
   final DateTime recognizedAt;
+
+  /// Its own shape, or one that always goes with this song.
+  SongShape get outline => shape ?? SongShape.fromKey(historyKey);
+
+  RecognizedSong withShape(SongShape shape) => RecognizedSong(
+    key: key,
+    title: title,
+    artist: artist,
+    album: album,
+    coverUrl: coverUrl,
+    release: release,
+    genre: genre,
+    label: label,
+    isrc: isrc,
+    webUrl: webUrl,
+    shape: shape,
+    recognizedAt: recognizedAt,
+  );
 
   /// The native job's `song` object (snake case).
   static RecognizedSong? fromNative(Object? value, DateTime recognizedAt) {
@@ -74,6 +98,7 @@ class RecognizedSong {
       label: _text(value['label']),
       isrc: _text(value['isrc']),
       webUrl: _webLink(value['webUrl']),
+      shape: SongShape.fromJson(value['shape']),
       recognizedAt: recognizedAt,
     );
   }
@@ -89,6 +114,7 @@ class RecognizedSong {
     'label': label,
     'isrc': isrc,
     'webUrl': webUrl,
+    'shape': ?shape?.toJson(),
     'recognizedAt': recognizedAt.toUtc().toIso8601String(),
   };
 

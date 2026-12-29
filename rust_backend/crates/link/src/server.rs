@@ -304,15 +304,49 @@ pub(crate) async fn serve(state: Arc<State>, listener: TcpListener, acceptor: Tl
     }
 }
 
-/// Non-loopback, non-link-local interface addresses, IPv4 first.
+/// A QR carries at most six addresses. Put active LAN adapters ahead of
+/// tunnels and inactive adapters, keeping every address for manual entry.
 fn interface_addresses() -> Vec<IpAddr> {
-    let mut ips: Vec<IpAddr> = if_addrs::get_if_addrs()
-        .unwrap_or_default()
+    let interfaces = if_addrs::get_if_addrs().unwrap_or_default();
+    ordered_addresses(
+        interfaces
+            .iter()
+            .filter(|it| !it.is_loopback() && !it.is_link_local())
+            .map(|it| (it.ip(), it.is_oper_up() && !it.is_p2p())),
+    )
+}
+
+fn ordered_addresses(addresses: impl Iterator<Item = (IpAddr, bool)>) -> Vec<IpAddr> {
+    let mut ranked: Vec<_> = addresses.collect();
+    ranked.sort_unstable_by_key(|&(ip, active)| {
+        let lan = crate::pair_requests::is_local_address(ip);
+        (!active, !lan, ip.is_ipv6(), ip)
+    });
+    let mut seen = std::collections::HashSet::new();
+    ranked
         .into_iter()
-        .filter(|interface| !interface.is_loopback() && !interface.is_link_local())
-        .map(|interface| interface.ip())
-        .collect();
-    ips.sort_by_key(|ip| (ip.is_ipv6(), *ip));
-    ips.dedup();
-    ips
+        .map(|(ip, _)| ip)
+        .filter(|ip| seen.insert(*ip))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn active_lan_addresses_fit_the_pairing_code_before_tunnels() {
+        let usb = IpAddr::from([192, 168, 42, 27]);
+        let hotspot = IpAddr::from([172, 20, 10, 3]);
+        let other = IpAddr::from([203, 0, 113, 9]);
+        let tunnels = (1..=7).map(|n| (IpAddr::from([10, 0, 0, n]), false));
+        let ips = ordered_addresses(tunnels.chain([
+            (other, true),
+            (usb, false),
+            (hotspot, true),
+            (usb, true),
+        ]));
+        assert_eq!(&ips[..3], &[hotspot, usb, other]);
+        assert_eq!(ips.len(), 10);
+    }
 }

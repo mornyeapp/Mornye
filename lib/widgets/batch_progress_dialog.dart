@@ -1,15 +1,17 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/batch_work.dart';
-import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
-import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/picture_sheet/picture_sheet.dart';
+import 'package:mornye/widgets/picture_sheet/songs_picture.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sheet_pages.dart' show SheetFlow, SheetPageScope;
 
 class _BatchProgress {
   final int current;
@@ -140,6 +142,7 @@ class _BatchRowProgress extends StatelessWidget {
 
 /// Each run owns its dialog and progress. A job finishing in the background
 /// must never dismiss another screen or change another job's counter.
+/// Material shows a [PictureSheet] instead of this dialog.
 class BatchProgressDialog extends StatefulWidget {
   final String title;
   final int total;
@@ -158,6 +161,13 @@ class BatchProgressDialog extends StatefulWidget {
     required ValueNotifier<_BatchProgress> progressNotifier,
   }) : _progressNotifier = progressNotifier;
 
+  /// Runs [action] behind the dialog. With a [flow] it is a page of its sheet
+  /// instead, and closing that sheet leaves the work running, which [onHide]
+  /// hears once.
+  ///
+  /// With [onTold] a Material sheet still open at the end says itself how it
+  /// went, from the work's summary, and this completes once it was read. The
+  /// caller then has no message to show, which is what [onTold] is told.
   static Future<T> run<T>({
     required BuildContext context,
     required String title,
@@ -167,84 +177,84 @@ class BatchProgressDialog extends StatefulWidget {
     bool canMinimize = false,
     bool single = false,
     IconData icon = Icons.transform,
-  }) async {
-    final navigator = Navigator.of(context, rootNavigator: true);
-    final l10n = context.l10n;
-    final notifier = ValueNotifier(const _BatchProgress());
-    Route<void>? dialog;
-    var finished = false;
-    void close() {
-      final route = dialog;
-      dialog = null;
-      if (route == null || !navigator.mounted || !route.isActive) return;
-      if (route.isCurrent) {
-        navigator.pop();
-      } else {
-        navigator.removeRoute(route);
-      }
-    }
-
-    final work = BatchWork(
+    SheetFlow? flow,
+    VoidCallback? onHide,
+    VoidCallback? onTold,
+  }) {
+    final job = _BatchJob(
+      context,
       title: title,
       total: total,
+      icon: icon,
       single: single,
-      l10n: l10n,
-      onProgress: (current, detail) =>
-          notifier.value = _BatchProgress(current: current, detail: detail),
-      onCancel: () {
-        close();
-        onCancel?.call();
-      },
+      canMinimize: canMinimize,
+      onCancel: onCancel,
+      onHide: onHide,
+      onTold: onTold,
     );
-
-    void forget() {
-      if (_minimized.value.containsKey(work)) {
-        _minimized.value = {..._minimized.value}..remove(work);
-      }
+    if (flow == null || !materialRefreshedLayout(context)) {
+      job.open();
+      return job.start(action);
     }
+    final result = job.start(action);
+    if (!flow.isOpen) job.minimize();
+    return flow.work(
+      result,
+      title: title,
+      label: title,
+      page: (_) => _BatchProgressPage(job: job, flow: flow, lookup: false),
+    );
+  }
 
-    void open() {
-      if (work.cancelled || finished || !navigator.mounted || dialog != null) {
-        return;
-      }
-      forget();
-      void minimize() {
-        if (finished || work.cancelled) return;
-        close();
-        _minimized.value = {
-          ..._minimized.value,
-          work: (progress: notifier, open: open, icon: icon),
-        };
-      }
-
-      final route = appDialogRoute<void>(
-        context: navigator.context,
-        navigator: navigator,
-        barrierDismissible: false,
-        builder: (_) => PopScope(
-          canPop: false,
-          child: BatchProgressDialog._(
-            title: title,
-            total: total,
-            icon: icon,
-            onCancel: work.cancel,
-            onMinimize: canMinimize ? minimize : null,
-            progressNotifier: notifier,
-          ),
-        ),
+  /// As [run], for a search the next page of [flow] shows. Null once it was
+  /// given up: Cancel and Back both lead to the page before. With the sheet
+  /// closed the search goes on, and [flow] is no longer open with its result.
+  static Future<T?> find<T extends Object>({
+    required BuildContext context,
+    required SheetFlow flow,
+    required String title,
+    required int total,
+    required Future<T?> Function(BatchWork work) action,
+    VoidCallback? onCancel,
+    VoidCallback? onHide,
+    IconData icon = Icons.manage_search,
+  }) async {
+    if (!materialRefreshedLayout(context)) {
+      return run<T?>(
+        context: context,
+        title: title,
+        total: total,
+        action: action,
+        onCancel: onCancel,
+        icon: icon,
       );
-      dialog = route;
-      unawaited(navigator.push(route));
     }
-
-    open();
-    try {
-      return await work.run(() => action(work));
-    } finally {
-      finished = true;
-      forget();
-      close();
+    final job = _BatchJob(
+      context,
+      title: title,
+      total: total,
+      icon: icon,
+      canMinimize: true,
+      onCancel: onCancel,
+      onHide: onHide,
+    );
+    final result = job.start(action);
+    final found = await flow.wait<T?>(
+      Future.any([result, job.stopped.then((_) => null)]),
+      title: title,
+      label: title,
+      page: (_) => _BatchProgressPage(job: job, flow: flow, lookup: true),
+    );
+    if (found != null || job.over) return found;
+    if (flow.isOpen) {
+      job
+        ..leave = null
+        ..work.cancel();
+      result.ignore();
+      return null;
     }
+    job.minimize();
+    return result;
   }
 
   @override
@@ -274,7 +284,9 @@ class _BatchProgressDialogState extends State<BatchProgressDialog> {
     final textTheme = Theme.of(context).textTheme;
 
     final current = widget._progressNotifier.value.current;
-    final detail = widget._progressNotifier.value.detail;
+    final item = widget._progressNotifier.value.detail ?? '';
+    // Its line keeps its room until the first item starts.
+    final detail = item.isEmpty ? ' ' : item;
     final progress = _fraction(current, widget.total);
     // Running on is the expected choice, so it takes the confirm emphasis:
     // the end of a Material dialog, first in a Mornye alert.
@@ -290,25 +302,6 @@ class _BatchProgressDialogState extends State<BatchProgressDialog> {
           child: Text(context.l10n.batchRunInBackground),
         ),
     ];
-
-    // A Material phone prompt: the badge, the title, the flat bar with the
-    // count and percent, and the actions stacked at the foot.
-    if (materialPhoneLayout(context)) {
-      return AppAlertDialog(
-        icon: AppIcon(widget.icon),
-        title: Text(widget.title),
-        content: Padding(
-          padding: EdgeInsets.only(top: context.tokens.gapSm),
-          child: PromptProgress(
-            value: progress,
-            label: '$current / ${widget.total}',
-            detail: detail,
-            semanticsLabel: widget.title,
-          ),
-        ),
-        actions: actions,
-      );
-    }
 
     if (context.isMornye) {
       // An alert, on a phone and a computer: the title, a thin bar, then the
@@ -333,13 +326,12 @@ class _BatchProgressDialogState extends State<BatchProgressDialog> {
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
-            if (detail != null && detail.isNotEmpty)
-              Text(
-                detail,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: gray,
-              ),
+            Text(
+              detail,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: gray,
+            ),
           ],
         ),
         actions: actions,
@@ -381,23 +373,346 @@ class _BatchProgressDialogState extends State<BatchProgressDialog> {
               color: colorScheme.onSurfaceVariant,
             ),
           ),
-          if (detail != null && detail.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              detail,
-              style: textTheme.bodySmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
+          const SizedBox(height: 4),
+          Text(
+            detail,
+            style: textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
             ),
-          ],
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+          ),
           const SizedBox(height: 12),
           _bar(context, progress),
         ],
       ),
       actions: actions,
+    );
+  }
+}
+
+/// One run: its work, what shows it now, and its row in the Library while
+/// nothing else does.
+class _BatchJob {
+  _BatchJob(
+    BuildContext context, {
+    required this.title,
+    required this.total,
+    required this.icon,
+    this.canMinimize = false,
+    bool single = false,
+    VoidCallback? onCancel,
+    this.onHide,
+    this.onTold,
+  }) : _navigator = Navigator.of(context, rootNavigator: true) {
+    work = BatchWork(
+      title: title,
+      total: total,
+      single: single,
+      l10n: context.l10n,
+      onProgress: (current, detail) =>
+          progress.value = _BatchProgress(current: current, detail: detail),
+      onCancel: () {
+        close();
+        leave?.call();
+        _stopped.complete();
+        onCancel?.call();
+      },
+    );
+  }
+
+  final NavigatorState _navigator;
+  final String title;
+  final int total;
+  final IconData icon;
+  final bool canMinimize;
+
+  /// Told when the work first goes on without its sheet.
+  VoidCallback? onHide;
+  final VoidCallback? onTold;
+  final progress = ValueNotifier(const _BatchProgress());
+
+  /// How it went, once the sheet that is still open says so.
+  final outcome = ValueNotifier<String?>(null);
+  final _read = Completer<void>();
+
+  /// Whether a [_BatchSheet] shows it.
+  bool shown = false;
+  late final BatchWork work;
+
+  /// Set by the page of a sheet: the way out of it after Cancel.
+  VoidCallback? leave;
+  final _stopped = Completer<void>();
+  Route<Object?>? _dialog;
+  bool _opened = false;
+  bool _finished = false;
+
+  Future<void> get stopped => _stopped.future;
+  bool get over => _finished || work.cancelled;
+
+  Future<T> start<T>(Future<T> Function(BatchWork work) action) async {
+    try {
+      final result = await work.run(() => action(work));
+      _finished = true;
+      _forget();
+      await _tell();
+      return result;
+    } finally {
+      _finished = true;
+      _forget();
+      close();
+    }
+  }
+
+  /// Leaves the word to the sheet, if one is open and all went well.
+  Future<void> _tell() async {
+    final summary = work.summary;
+    final onTold = this.onTold;
+    if (onTold == null ||
+        summary == null ||
+        !shown ||
+        work.cancelled ||
+        work.failed ||
+        work.incomplete) {
+      return;
+    }
+    onTold();
+    outcome.value = summary;
+    await _read.future;
+  }
+
+  /// Its outcome was read, or the sheet is gone.
+  void read() {
+    if (_finished && !_read.isCompleted) _read.complete();
+  }
+
+  void close() {
+    final route = _dialog;
+    _dialog = null;
+    if (route == null || !_navigator.mounted || !route.isActive) return;
+    if (route.isCurrent) {
+      _navigator.pop();
+    } else {
+      _navigator.removeRoute(route);
+    }
+  }
+
+  void _forget() {
+    if (_minimized.value.containsKey(work)) {
+      _minimized.value = {..._minimized.value}..remove(work);
+    }
+  }
+
+  void minimize() {
+    if (over || _minimized.value.containsKey(work)) return;
+    close();
+    onHide?.call();
+    onHide = null;
+    _minimized.value = {
+      ..._minimized.value,
+      work: (progress: progress, open: open, icon: icon),
+    };
+  }
+
+  void open() {
+    if (over || !_navigator.mounted || _dialog != null || _opened) return;
+    _forget();
+    if (materialRefreshedLayout(_navigator.context)) {
+      _opened = true;
+      unawaited(
+        showPictureSheet<void>(
+          context: _navigator.context,
+          dismissible: canMinimize,
+          builder: (context) {
+            _dialog = ModalRoute.of(context);
+            // It was over before the sheet could open.
+            if (over && outcome.value == null) {
+              WidgetsBinding.instance.addPostFrameCallback((_) => close());
+            }
+            return _BatchSheet(
+              job: this,
+              onHide: canMinimize ? minimize : null,
+            );
+          },
+        ).then((_) {
+          _dialog = null;
+          _opened = false;
+          read();
+          if (canMinimize) minimize();
+        }),
+      );
+      return;
+    }
+    final route = appDialogRoute<void>(
+      context: _navigator.context,
+      navigator: _navigator,
+      barrierDismissible: false,
+      builder: (_) => PopScope(
+        canPop: false,
+        child: BatchProgressDialog._(
+          title: title,
+          total: total,
+          icon: icon,
+          onCancel: work.cancel,
+          onMinimize: canMinimize ? minimize : null,
+          progressNotifier: progress,
+        ),
+      ),
+    );
+    _dialog = route;
+    unawaited(_navigator.push(route));
+  }
+}
+
+/// A batch as a page of a [SheetFlow].
+class _BatchProgressPage extends StatefulWidget {
+  const _BatchProgressPage({
+    required this.job,
+    required this.flow,
+    required this.lookup,
+  });
+
+  final _BatchJob job;
+  final SheetFlow flow;
+
+  /// Whether Back gives it up. What is written has no way back.
+  final bool lookup;
+
+  @override
+  State<_BatchProgressPage> createState() => _BatchProgressPageState();
+}
+
+class _BatchProgressPageState extends State<_BatchProgressPage> {
+  SheetPageScope? _scope;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.job.leave = _leave;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _scope = SheetPageScope.of(context);
+  }
+
+  @override
+  void dispose() {
+    final job = widget.job;
+    if (job.leave == _leave) job.leave = null;
+    // The sheet was closed over it: the Library keeps the way back.
+    WidgetsBinding.instance.addPostFrameCallback((_) => job.minimize());
+    super.dispose();
+  }
+
+  void _leave() {
+    if (!mounted || !widget.flow.isOpen) return;
+    final scope = _scope;
+    if (widget.lookup && scope != null && scope.depth > 0) {
+      scope.pages.back();
+    } else {
+      widget.flow.close();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _BatchSheet(
+      job: widget.job,
+      lookup: widget.lookup,
+      onHide: widget.flow.close,
+    );
+  }
+}
+
+/// The songs of a [_BatchJob] going by, with the count, the one in hand and
+/// the ways out: letting it go on without the sheet, or stopping it. At the
+/// end it may say how it went.
+class _BatchSheet extends StatefulWidget {
+  const _BatchSheet({
+    required this.job,
+    required this.onHide,
+    this.lookup = false,
+  });
+
+  final _BatchJob job;
+
+  /// Null keeps the sheet until the work is over.
+  final VoidCallback? onHide;
+  final bool lookup;
+
+  @override
+  State<_BatchSheet> createState() => _BatchSheetState();
+}
+
+class _BatchSheetState extends State<_BatchSheet> {
+  @override
+  void initState() {
+    super.initState();
+    widget.job.shown = true;
+  }
+
+  @override
+  void dispose() {
+    widget.job
+      ..shown = false
+      ..read();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final job = widget.job;
+    return ListenableBuilder(
+      listenable: Listenable.merge([job.progress, job.outcome]),
+      builder: (context, _) {
+        final l10n = context.l10n;
+        final onHide = widget.onHide;
+        final outcome = job.outcome.value;
+        final now = job.progress.value;
+        final done = math.max(0, now.current - 1);
+        final detail = now.detail ?? '';
+        return PictureSheet(
+          canClose: onHide != null,
+          picture: SongsPicture(current: done, total: job.total),
+          moment: outcome == null ? SheetMoment.working : SheetMoment.done,
+          words: outcome == null
+              ? SheetWords(
+                  id: job,
+                  title: job.title,
+                  // Its line keeps its room until the first item starts.
+                  text: detail.isEmpty ? ' ' : detail,
+                  textLines: 1,
+                  body: SheetProgress(
+                    value: _fraction(now.current, job.total),
+                    label: job.total > 1
+                        ? l10n.liveActivityOf('$done', '${job.total}')
+                        : null,
+                    semanticsLabel: job.title,
+                  ),
+                  actions: [
+                    if (onHide != null)
+                      SheetAction(
+                        l10n.batchRunInBackground,
+                        onHide,
+                        tone: SheetActionTone.tonal,
+                      ),
+                    SheetAction.quiet(
+                      widget.lookup ? l10n.dialogCancel : l10n.actionStop,
+                      job.work.cancel,
+                    ),
+                  ],
+                )
+              : SheetWords(
+                  id: outcome,
+                  title: l10n.batchAllDone,
+                  text: outcome,
+                  actions: [SheetAction(l10n.dialogDone, job.read)],
+                ),
+        );
+      },
     );
   }
 }

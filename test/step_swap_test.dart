@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/motion/step_swap.dart';
@@ -164,14 +165,142 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('a cold label keeps its first visible step at 120 Hz', (
+      tester,
+    ) async {
+      final value = await _pump(tester, _line);
+      tester.view.display.refreshRate = 120;
+      addTearDown(tester.view.display.resetRefreshRate);
+      value.value = 1;
+      await tester.pump();
+      await tester.pump(const Duration(microseconds: 8333));
+      final first = _motion(tester)!.first;
+      expect(first.alpha, inExclusiveRange(0, 1));
+      await _settle(tester);
+
+      value.value = 2;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 72));
+      final late = _motion(tester)!.first;
+      expect(late.alpha, closeTo(first.alpha, .001));
+      expect(late.along, closeTo(first.along, .001));
+      await _settle(tester);
+      expect(find.text('Third'), findsOneWidget);
+      expect(_motion(tester), isNull);
+    });
+
+    testWidgets('a transparent replacement cannot take the old button tap', (
+      tester,
+    ) async {
+      final pressed = <int>[];
+      final value = await _pump(
+        tester,
+        (i) => StepSwap(
+          value: i,
+          step: 0,
+          child: TextButton(
+            onPressed: () => pressed.add(i),
+            child: Text(_words[i]),
+          ),
+        ),
+      );
+      final spot = tester.getCenter(find.text('First'));
+      value.value = 1;
+      await tester.pump();
+      expect(_motion(tester)!.last.alpha, 0);
+      await tester.tapAt(spot);
+      expect(pressed, isEmpty);
+      await _settle(tester);
+      await tester.tapAt(spot);
+      expect(pressed, [1]);
+    });
+
+    testWidgets('a held button loses its action when the sheet steps on', (
+      tester,
+    ) async {
+      final pressed = <int>[];
+      final value = await _pump(
+        tester,
+        (i) => StepSwap(
+          value: i,
+          step: 0,
+          child: TextButton(
+            onPressed: () => pressed.add(i),
+            child: Text(_words[i]),
+          ),
+        ),
+      );
+      final tap = await tester.startGesture(
+        tester.getCenter(find.text('First')),
+      );
+      value.value = 1;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      await tap.up();
+      expect(pressed, isEmpty);
+      await _settle(tester);
+      await tester.tap(find.text('Second'));
+      expect(pressed, [1]);
+    });
+
+    testWidgets('an outgoing button stops taking keyboard actions', (
+      tester,
+    ) async {
+      final node = FocusNode();
+      addTearDown(node.dispose);
+      final value = await _pump(
+        tester,
+        (i) => StepSwap(
+          value: i,
+          step: 0,
+          child: TextButton(
+            focusNode: i == 0 ? node : null,
+            onPressed: () {},
+            child: Text(_words[i]),
+          ),
+        ),
+      );
+      node.requestFocus();
+      await tester.pump();
+      expect(node.hasFocus, isTrue);
+      value.value = 1;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(find.text('First'), findsOneWidget);
+      expect(node.canRequestFocus, isFalse);
+      expect(node.hasFocus, isFalse);
+      await _settle(tester);
+    });
+
+    testWidgets(
+      'a second tap before the new label arrives keeps the visible line',
+      (tester) async {
+        final value = await _pump(tester, _line);
+        value.value = 1;
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 8));
+        final before = _motion(tester)!;
+        expect(before.last.alpha, 0);
+        value.value = 2;
+        await tester.pump();
+        expect(find.text('Second'), findsNothing);
+        expect(_motion(tester)!.first, before.first);
+        await _settle(tester);
+        expect(find.text('Third'), findsOneWidget);
+      },
+    );
+
     testWidgets('a change mid-step goes on from where the lines stand', (
       tester,
     ) async {
       final value = await _pump(tester, _line);
       value.value = 1;
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 48));
+      for (var frame = 0; frame < 3; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
       final before = _motion(tester)!.last;
+      expect(before.alpha, greaterThan(.02));
 
       value.value = 2;
       await tester.pump();
@@ -279,7 +408,27 @@ void main() {
       });
     }
 
-    for (final stop in ['reduced motion', 'off screen']) {
+    testWidgets('a low budget never keeps outgoing track labels alive', (
+      tester,
+    ) async {
+      final value = await _pump(
+        tester,
+        (n) => MaterialMotionScope(
+          tier: MaterialMotionTier.low,
+          child: _line(n, clip: true),
+        ),
+      );
+      for (final index in [1, 2, 1, 0]) {
+        value.value = index;
+        await tester.pump();
+        expect(find.byType(Text), findsOneWidget);
+        expect(find.text(_words[index]), findsOneWidget);
+        expect(_motion(tester), isNull);
+        expect(tester.binding.transientCallbackCount, 0);
+      }
+    });
+
+    for (final stop in ['reduced motion', 'off screen', 'low budget']) {
       testWidgets('a step interrupted by $stop drops the old line at once', (
         tester,
       ) async {
@@ -295,7 +444,12 @@ void main() {
               ),
               child: TickerMode(
                 enabled: !(stopped && stop == 'off screen'),
-                child: child!,
+                child: MaterialMotionScope(
+                  tier: stopped && stop == 'low budget'
+                      ? MaterialMotionTier.low
+                      : MaterialMotionTier.mid,
+                  child: child!,
+                ),
               ),
             ),
             child: _line(value, clip: true),

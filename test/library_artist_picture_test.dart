@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,6 +26,7 @@ void main() {
   late ArtistPictureStore store;
   late Map<String, String> saved;
   late List<String> searches;
+  late List<String> checks;
   var readable = true;
   var resizes = 0;
 
@@ -35,6 +38,7 @@ void main() {
     ],
     bool offline = false,
     Future<List<Map<String, dynamic>>> Function(String query)? search,
+    bool? Function(String url)? standIn,
   }) {
     final container = ProviderContainer(
       overrides: [
@@ -51,6 +55,10 @@ void main() {
               Future.value([
                 {'name': query, 'item_type': 'artist', 'images': _found},
               ]);
+        }),
+        artistPictureStandInProvider.overrideWithValue((url) async {
+          checks.add(url);
+          return standIn == null ? false : standIn(url);
         }),
         artistPictureLookupProvider.overrideWith(
           (ref) => ArtistPictureLookup(ref, pause: Duration.zero),
@@ -85,6 +93,7 @@ void main() {
     );
     saved = {};
     searches = [];
+    checks = [];
   });
 
   tearDown(() async {
@@ -104,6 +113,7 @@ void main() {
     expect(await shown(pictures), (uri: _saved, custom: false));
     saved.clear();
     expect(await shown(pictures), (uri: _found, custom: false));
+    await pictures.read(artistPictureLookupProvider).idle;
     expect(searches, isEmpty, reason: 'an artist with a picture is not asked');
   });
 
@@ -148,6 +158,61 @@ void main() {
     expect(searches, hasLength(1));
   });
 
+  test('a picture kept earlier is checked once, and a stand-in gives way to '
+      'a cover', () async {
+    final pictures = container(
+      search: (_) async => const [],
+      standIn: (url) => url == _saved,
+    );
+    final lookup = pictures.read(artistPictureLookupProvider);
+    await store.saveLookup(_artist, _found);
+    saved[_artist] = _saved;
+    expect(await shown(pictures), (uri: _saved, custom: false));
+    await lookup.idle;
+    // The saved page showed a stand-in; the one found by name is real.
+    expect(await shown(pictures), (uri: _found, custom: false));
+    await lookup.idle;
+    expect(await shown(pictures), (uri: _found, custom: false));
+    await lookup.idle;
+    expect(checks, [_saved, _found]);
+
+    // Another start knows both answers.
+    final later = container();
+    expect(await shown(later), (uri: _found, custom: false));
+    await later.read(artistPictureLookupProvider).idle;
+    expect(checks, hasLength(2));
+    expect(searches, isEmpty);
+  });
+
+  test('a stand-in found by name is dropped, and the name is looked up '
+      'again', () async {
+    final pictures = container(standIn: (_) => true);
+    final lookup = pictures.read(artistPictureLookupProvider);
+    await store.saveLookup(_artist, _found);
+    await shown(pictures);
+    await lookup.idle;
+    expect(await shown(pictures), isNull);
+    await lookup.idle;
+    expect(searches, hasLength(1));
+    expect((await store.read(_artist))?.found, isNull);
+    expect(await shown(pictures), isNull);
+    await lookup.idle;
+    expect(searches, hasLength(1), reason: 'not asked again for a month');
+  });
+
+  test('a server that does not answer keeps the picture and is not asked '
+      'again in this run', () async {
+    final pictures = container(standIn: (_) => null);
+    final lookup = pictures.read(artistPictureLookupProvider);
+    await store.saveLookup(_artist, _found);
+    for (var i = 0; i < 2; i++) {
+      expect(await shown(pictures), (uri: _found, custom: false));
+      await lookup.idle;
+    }
+    expect(checks, [_found]);
+    expect((await store.read(_artist))?.checked, isNull);
+  });
+
   test('nothing is asked while turned off, offline or without an '
       'extension, and the name stays to be asked later', () async {
     for (final pictures in [
@@ -175,6 +240,60 @@ void main() {
     },
   );
 
+  testWidgets('an artist page opens with the picture of the list', (
+    tester,
+  ) async {
+    final file = File(p.join(root.path, 'portrait.png'))
+      ..writeAsBytesSync(
+        base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8A'
+          'AwMCAO+aRZkAAAAASUVORK5CYII=',
+        ),
+      );
+    final answer = Completer<ArtistPortrait?>();
+    addTearDown(
+      () => imageCache
+        ..clear()
+        ..clearLiveImages(),
+    );
+    Widget picture(int width) => SizedBox.square(
+      dimension: 100,
+      child: LibraryArtistPicture(
+        artist: _artist,
+        cacheWidth: width,
+        fallback: (_) => const Text('own cover'),
+      ),
+    );
+    Future<void> pump(List<int> widths) => tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          libraryArtistPictureProvider.overrideWith((_, _) => answer.future),
+        ],
+        child: MaterialApp(
+          home: Column(children: [for (final width in widths) picture(width)]),
+        ),
+      ),
+    );
+    List<int?> shown() => [
+      for (final image in tester.widgetList<Image>(find.byType(Image)))
+        (image.image as ResizeImage).width,
+    ];
+
+    await pump(const [104]);
+    expect(find.text('own cover'), findsNothing, reason: 'still reading');
+    answer.complete((uri: file.path, custom: false));
+    await tester.pump();
+    await tester.pump();
+    expect(shown(), [104]);
+    await pump(const [104, 640]);
+    expect(find.text('own cover'), findsNothing);
+    expect(
+      shown(),
+      unorderedEquals([104, 104, 640]),
+      reason: 'the small one until 640 is read',
+    );
+  });
+
   testWidgets('an artist menu chooses a picture and removes it again', (
     tester,
   ) async {
@@ -190,7 +309,11 @@ void main() {
       await tester.pump();
     }
 
-    pictures.listen(libraryArtistPictureProvider(_artist), (_, _) {});
+    // Started on the test clock, the first read would never end.
+    await tester.runAsync(
+      () async =>
+          pictures.listen(libraryArtistPictureProvider(_artist), (_, _) {}),
+    );
     await settle();
     await tester.pumpWidget(
       UncontrolledProviderScope(

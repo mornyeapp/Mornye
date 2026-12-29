@@ -28,19 +28,8 @@ const List<String> losslessDitherOptions = [
 
 const List<String> losslessResamplerOptions = ['swr', 'soxr'];
 
-/// Resampler quality levels, lowest first. Each step up costs conversion
-/// time; none changes the output format.
-const List<String> losslessResamplerQualityOptions = [
-  'fast',
-  'medium',
-  'high',
-  'very_high',
-  'ultra',
-  'best',
-];
-
-/// The levels [resampler] offers. SoXR starts at Medium, as FFmpeg does not
-/// reach its two quickest recipes, and alone has Ultra; SWR has no Ultra.
+/// The levels [resampler] offers, lowest first. SoXR starts at Medium, as
+/// FFmpeg does not reach its two quickest recipes. Only SoXR offers Ultra.
 List<String> losslessResamplerQualityOptionsFor(String resampler) =>
     resampler == 'soxr'
     ? const ['medium', 'high', 'very_high', 'ultra', 'best']
@@ -86,8 +75,7 @@ class LosslessConversionProcessing {
   final String dither;
   final String resampler;
 
-  /// One of [losslessResamplerQualityOptions]; null means the resampler's
-  /// default level.
+  /// One of [losslessResamplerQualityOptionsFor] or null for the default.
   final String? resamplerQuality;
 
   /// Smart dither ('auto') applies high-pass TPDF instead of plain TPDF.

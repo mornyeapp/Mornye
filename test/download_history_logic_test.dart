@@ -29,6 +29,18 @@ class _CountingHistoryItem extends Fake implements DownloadHistoryItem {
   int keyReads = 0;
 
   @override
+  String get id {
+    keyReads++;
+    return item.id;
+  }
+
+  @override
+  String get filePath {
+    keyReads++;
+    return item.filePath;
+  }
+
+  @override
   String? get spotifyId {
     keyReads++;
     return item.spotifyId;
@@ -63,38 +75,6 @@ void main() {
       );
 
       expect(item.toJson()['downloadedAt'], endsWith('Z'));
-    });
-
-    test('same track metadata does not merge files from different albums', () {
-      final first = _historyItem(
-        id: 'first',
-        filePath: '/music/First Album/Same Song.flac',
-        downloadedAt: DateTime.utc(2026, 7, 22),
-        albumName: 'First Album',
-      );
-      final second = _historyItem(
-        id: 'second',
-        filePath: '/music/Second Album/Same Song.flac',
-        downloadedAt: DateTime.utc(2026, 7, 23),
-        albumName: 'Second Album',
-      );
-
-      expect(historyItemsReferToSameStoredFile(first, second), isFalse);
-    });
-
-    test('equivalent paths still update one stored file record', () {
-      final original = _historyItem(
-        id: 'original',
-        filePath: '/music/Album/Same Song.flac',
-        downloadedAt: DateTime.utc(2026, 7, 22),
-      );
-      final converted = _historyItem(
-        id: 'converted',
-        filePath: '/music/Album/Same Song.opus',
-        downloadedAt: DateTime.utc(2026, 7, 23),
-      );
-
-      expect(historyItemsReferToSameStoredFile(original, converted), isTrue);
     });
 
     test('duplicate track identities keep the first lookup item', () {
@@ -133,41 +113,6 @@ void main() {
         same(older),
       );
       expect(state.items, hasLength(2));
-    });
-
-    test('recent in-memory completion is visible during batch reload', () {
-      final completed = _historyItem(
-        id: 'completed',
-        filePath: '/music/Album/Same Song.flac',
-        downloadedAt: DateTime.utc(2026, 8, 27),
-      );
-      final state = DownloadHistoryState(
-        items: [completed],
-        lookupItems: [completed],
-        totalCount: 1,
-      );
-      const completedLookup = HistoryLookupRequest(
-        spotifyId: 'same',
-        isrc: 'SAME-ISRC',
-        trackName: 'Same Song',
-        artistName: 'Same Artist',
-      );
-      const olderLookup = HistoryLookupRequest(
-        spotifyId: 'older',
-        trackName: 'Older Song',
-        artistName: 'Same Artist',
-      );
-
-      final visible = mergeVisibleHistoryLookupKeys(
-        state: state,
-        request: const HistoryBatchLookupRequest([
-          completedLookup,
-          olderLookup,
-        ]),
-        persistedKeys: {olderLookup.lookupKey},
-      );
-
-      expect(visible, {completedLookup.lookupKey, olderLookup.lookupKey});
     });
 
     test('actual audio quality survives history serialization', () {
@@ -220,6 +165,37 @@ void main() {
   });
 
   group('download history state copies', () {
+    test('metadata writes index only the requested history keys', () {
+      final rows = [
+        for (var i = 0; i < 200; i++)
+          _CountingHistoryItem(
+            _historyItem(
+              id: 'id-$i',
+              filePath: '/music/$i.flac',
+              downloadedAt: DateTime.utc(2026, 7, 23),
+            ),
+          ),
+      ];
+      int reads() => rows.fold(0, (sum, row) => sum + row.keyReads);
+      final first = DownloadHistoryState(lookupItems: rows);
+      final revised = first.copyWith(loadedIndexVersion: 1);
+      final visible = first.copyWith(items: [rows.first]);
+      expect(reads(), 0);
+      expect(revised.getByIsrc('SAMEISRC'), same(rows.first));
+      expect(reads(), rows.length);
+      expect(visible.getByIsrc('SAMEISRC'), same(rows.first));
+      expect(reads(), rows.length);
+
+      final updated = rows.first.item.copyWith(albumName: 'Changed');
+      final changed = first.copyWith(lookupItems: [updated, ...rows.skip(1)]);
+      expect(reads(), rows.length);
+      expect(changed.getById('id-0'), same(updated));
+      expect(reads(), 2 * rows.length - 1);
+      expect(first.getByIsrc('SAMEISRC'), same(rows.first));
+      expect(changed.getByIsrc('SAMEISRC'), same(updated));
+      expect(reads(), 3 * rows.length - 2);
+    });
+
     test('unchanged lookup snapshots do not reread index keys', () {
       final item = _CountingHistoryItem(
         _historyItem(
@@ -229,8 +205,14 @@ void main() {
         ),
       );
       final state = DownloadHistoryState(items: [item], totalCount: 1);
+      expect(state.getBySpotifyId('source-track-same'), same(item));
+      expect(state.getByIsrc('SAMEISRC'), same(item));
+      expect(
+        state.findByTrackAndArtist('Same Song', 'Same Artist'),
+        same(item),
+      );
       final initialReads = item.keyReads;
-      expect(initialReads, greaterThan(0));
+      expect(initialReads, 4);
 
       final revisionOnly = state.copyWith(loadedIndexVersion: 2);
       final countOnly = revisionOnly.copyWith(totalCount: 10);
@@ -366,6 +348,12 @@ void main() {
         ),
       );
       final state = DownloadHistoryState(items: [existing], totalCount: 1);
+      expect(state.getBySpotifyId('source-track-same'), same(existing));
+      expect(state.getByIsrc('SAMEISRC'), same(existing));
+      expect(
+        state.findByTrackAndArtist('Same Song', 'Same Artist'),
+        same(existing),
+      );
       final initialReads = existing.keyReads;
       final added = _historyItem(
         id: 'added',
@@ -395,7 +383,41 @@ void main() {
       expect(state.lookupItems, [existing]);
       expect(state.getBySpotifyId('source-track-same'), same(existing));
       expect(state.getByIsrc('OTHERISRC'), isNull);
+      expect(existing.keyReads, initialReads);
     });
+
+    test(
+      'prepends update shared ID and path indexes without changing older snapshots',
+      () {
+        final original = _CountingHistoryItem(
+          _historyItem(
+            id: 'song',
+            filePath: '/music/song.flac',
+            downloadedAt: DateTime.utc(2026, 7, 22),
+          ),
+        );
+        final state = DownloadHistoryState(items: [original]);
+        final copy = state.copyWith(totalCount: 1);
+        expect(copy.getById('song'), same(original));
+        expect(copy.getByFilePath('/music/song.mp3'), same(original));
+        final added = _CountingHistoryItem(
+          original.item.copyWith(filePath: '/music/song.opus'),
+        );
+        final next = state.copyWithPrependedLookup(
+          added,
+          items: [added],
+          totalCount: 2,
+        );
+        expect(added.keyReads, 2);
+        expect(next.getById('song'), same(added));
+        expect(next.getByFilePath('/music/song.mp3'), same(added));
+        expect(next.getByFilePath('/music/song.flac'), same(original));
+        expect(state.getById('song'), same(original));
+        expect(state.getByFilePath('/music/song.mp3'), same(original));
+        expect(original.keyReads, 2);
+        expect(added.keyReads, 2);
+      },
+    );
 
     test('incremental lookups match a full rebuild after mixed edits', () {
       final random = Random(20261023);

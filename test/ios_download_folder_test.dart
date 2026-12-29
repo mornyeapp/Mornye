@@ -213,7 +213,7 @@ void main() {
     );
     messenger.setMockMethodCallHandler(permissions, (_) async => 1);
     addTearDown(() => messenger.setMockMethodCallHandler(permissions, null));
-    await prefs.setString('setup_progress_v1', '{"step":3}');
+    await prefs.setString('setup_progress_v1', '{"page":"folder"}');
     tester.view.physicalSize = const Size(820, 1180);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -228,23 +228,22 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpFrames(tester, 30);
     expect(find.text('Select Folder'), findsOneWidget);
     await tester.tap(find.text('Select Folder'));
-    // Setup keeps its loading indicator active while the options sheet is open.
+    // Setup never stands still.
     await pumpFrames(tester);
     await tester.tap(find.text('Choose from Files'));
-    // The indicator turns until the picker answers, so this never settles.
     await pumpFrames(tester);
     expect(pickerCalls, 1);
     const path =
         '/private/var/mobile/Library/Mobile Documents/com~apple~CloudDocs/Music';
     picker.complete({'path': path, 'bookmark': 'native-access-bookmark'});
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     final draft = jsonDecode(prefs.getString('setup_progress_v1')!) as Map;
     expect(draft['directory'], path);
     expect(draft['bookmark'], 'native-access-bookmark');
-    expect(draft['step'], 3);
+    expect(draft['page'], 'folder');
     expect(tester.takeException(), isNull);
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 }

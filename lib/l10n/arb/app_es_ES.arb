@@ -328,7 +328,7 @@
       }
     }
   },
-  "linkFileActionsDescription": "Los cambios se aplican a los archivos de música en {name}. El trabajo realizado se conservará aunque este teléfono se desconecte.",
+  "linkFileActionsDescription": "Los cambios se aplican a los archivos de música en {name}. Las tareas aceptadas continúan aunque este teléfono se desconecte.",
   "@linkFileActionsDescription": {
     "placeholders": {
       "name": {
@@ -336,7 +336,7 @@
       }
     }
   },
-  "linkFileDeleteConfirm": "¿Deseas eliminar {count} {count, plural, =1{archivo de música} other{archivos de música}} de {name}? Esto eliminará los archivos del almacenamiento de esa computadora.",
+  "linkFileDeleteConfirm": "¿Deseas eliminar {count} {count, plural, =1{archivo de música} other{archivos de música}} de {name}? Esto eliminará los archivos del almacenamiento de ese ordenador.",
   "@linkFileDeleteConfirm": {
     "placeholders": {
       "count": {
@@ -360,9 +360,9 @@
     }
   },
   "linkFileJobsEmpty": "Aún no se han realizado cambios en los archivos",
-  "linkFileJobsEmptyMessage": "Las modificaciones, conversiones y eliminaciones que realices en las canciones de la computadora desde este teléfono aparecerán aquí.",
-  "linkDesktopFileJobsSubtitle": "Cambios solicitados desde sus teléfonos",
-  "linkDesktopFileJobsEmptyMessage": "Aquí aparecen las modificaciones, conversiones y eliminaciones solicitadas desde sus teléfonos.",
+  "linkFileJobsEmptyMessage": "Las modificaciones, conversiones y eliminaciones que realices en las canciones del ordenador desde este teléfono aparecerán aquí.",
+  "linkDesktopFileJobsSubtitle": "Cambios solicitados desde tus teléfonos",
+  "linkDesktopFileJobsEmptyMessage": "Aquí aparecen las modificaciones, conversiones y eliminaciones solicitadas desde tus teléfonos.",
   "linkFileJobRequestedBy": "De {name}",
   "@linkFileJobRequestedBy": {
     "placeholders": {
@@ -375,8 +375,8 @@
   "@linkFileJobsView": {
     "description": "Snackbar action that opens the file changes list to see which songs failed"
   },
-  "linkFileJobsUnsupported": "Actualiza Mornye en tu computadora para administrar los archivos de música desde este celular.",
-  "linkFileSelectionOneDevice": "Selecciona canciones de una computadora conectada a la vez (hasta 100 canciones).",
+  "linkFileJobsUnsupported": "Actualiza Mornye en tu ordenador para gestionar sus archivos de música desde este teléfono.",
+  "linkFileSelectionOneDevice": "Selecciona canciones de un solo ordenador conectado a la vez (hasta 100 canciones).",
   "linkFileJobProgress": "{finished} de {total} {total, plural, =1{canción} other{canciones}}",
   "@linkFileJobProgress": {
     "placeholders": {
@@ -388,7 +388,7 @@
       }
     }
   },
-  "linkFileJobFailedCount": "{count} falló",
+  "linkFileJobFailedCount": "Fallidas: {count}",
   "@linkFileJobFailedCount": {
     "placeholders": {
       "count": {
@@ -396,7 +396,7 @@
       }
     }
   },
-  "linkFileJobFinished": "{action} finalizó el {name}",
+  "linkFileJobFinished": "{action} finalizó en {name}",
   "@linkFileJobFinished": {
     "placeholders": {
       "action": {
@@ -415,7 +415,7 @@
   "linkFileJobQueued": "En cola",
   "linkFileJobCompleted": "Terminado",
   "linkFileChanged": "El archivo ha cambiado desde la vista previa. Vuelve a ver la vista previa antes de guardarlo.",
-  "linkFileOperationFailed": "No se pudo completar la operación. Revisa los registros de la computadora para obtener más detalles.",
+  "linkFileOperationFailed": "No se pudo completar la operación. Revisa los registros del ordenador para obtener más detalles.",
   "trackBpm": "BPM",
   "trackMood": "Estado de ánimo",
   "subsonicAddToLibrary": "Añadir servidor a la Biblioteca",
@@ -1421,6 +1421,8 @@
   "@setupFolderDescription": {
     "description": "Explanation for folder selection"
   },
+  "setupRestoreBackup": "Restaurar copia de seguridad",
+  "setupBackupRestored": "Tu copia de seguridad se ha restaurado. En los siguientes pasos configurarás este dispositivo.",
   "setupSelectFolder": "Seleccionar Carpeta",
   "@setupSelectFolder": {
     "description": "Button to select folder"
@@ -3033,6 +3035,8 @@
   "@appearanceHeroAnimationsSubtitle": {
     "description": "Subtitle for the Hero animations toggle"
   },
+  "appearancePerformanceMode": "Modo de rendimiento",
+  "appearancePerformanceModeSubtitle": "Pide más velocidad al dispositivo mientras algo se mueve. Se pausa con el ahorro de batería.",
   "appearanceForceBlur": "Siempre use efecto desenfoque",
   "@appearanceForceBlur": {
     "description": "Toggle that forces backdrop blur on even when the device profile disabled it"
@@ -3495,7 +3499,7 @@
   "@libraryAutoScan": {
     "description": "Setting for automatic library scanning"
   },
-  "libraryAutoScanSubtitle": "Escanear automáticamente tu librería por nuevos archivos",
+  "libraryAutoScanSubtitle": "Añade las canciones nuevas y quita las que ya no tienen archivo",
   "@libraryAutoScanSubtitle": {
     "description": "Subtitle for auto scan setting"
   },
@@ -4618,6 +4622,12 @@
   "@collectionWishlist": {
     "description": "Custom folder for saved tracks to download later"
   },
+  "songMenuLove": "Me gusta",
+  "songMenuLoved": "Te gusta",
+  "songMenuTools": "Editar y convertir",
+  "songMenuSend": "Enviar y compartir",
+  "convertSizeNow": "Ahora",
+  "convertSizeAbout": "Unos {size}",
   "collectionLoved": "Me gusta",
   "@collectionLoved": {
     "description": "Custom folder for favorite tracks"
@@ -4638,6 +4648,15 @@
   "@collectionCreatePlaylist": {
     "description": "Action to create a new playlist"
   },
+  "playlistPocketNew": "Nueva lista",
+  "playlistPocketFind": "Buscar una lista",
+  "playlistPocketFindOrName": "Buscar o nombrar una lista",
+  "playlistPocketHeld": "{held} de {total} ya están",
+  "playlistSourceEmpty": "Vacía",
+  "playlistSourceRules": "Con reglas",
+  "playlistSourceFolder": "Una carpeta",
+  "playlistSourceFile": "Un archivo",
+  "playlistSourceMoreFolders": "Más carpetas",
   "collectionNoPlaylistsYet": "Aún no hay listas de reproducción",
   "@collectionNoPlaylistsYet": {
     "description": "Empty state title when user has no playlists"
@@ -4645,6 +4664,15 @@
   "collectionPlaylistTracks": "{count, plural, =1{1 pista} other{{count} pistas}}",
   "@collectionPlaylistTracks": {
     "description": "Track count label for custom playlists",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryGenreCount": "{count, plural, =1{1 género} other{{count} géneros}}",
+  "@libraryGenreCount": {
+    "description": "How many genres the Library has",
     "placeholders": {
       "count": {
         "type": "int"
@@ -4958,23 +4986,15 @@
   "@lyricsProviderLrclibDesc": {
     "description": "Description for LRCLIB provider"
   },
-  "lyricsProviderNeteaseDesc": "NetEase Cloud Music (buena para canciones asiáticas)",
-  "@lyricsProviderNeteaseDesc": {
-    "description": "Description for Netease provider"
-  },
-  "lyricsProviderMusixmatchDesc": "La base de datos de letras más grande (multilingüe)",
-  "@lyricsProviderMusixmatchDesc": {
-    "description": "Description for Musixmatch provider"
-  },
-  "lyricsProviderAppleMusicDesc": "Letras sincronizadas palabra por palabra (a través de proxy)",
-  "@lyricsProviderAppleMusicDesc": {
-    "description": "Description for Apple Music provider"
+  "lyricsProviderPaxsenixDesc": "Letras de Apple Music palabra por palabra de Paxsenix",
+  "@lyricsProviderPaxsenixDesc": {
+    "description": "Description for the Paxsenix provider, which sends Apple Music lyrics"
   },
   "lyricsProviderQqMusicDesc": "QQ Music (ideal para canciones chinas, API directa)",
   "@lyricsProviderQqMusicDesc": {
     "description": "Description for QQ Music provider"
   },
-  "lyricsProviderLyricsPlusDesc": "Letras tipo karaoke palabra por palabra (Apple/ Musixmatch/Spotify/QQ, a través de proxy)",
+  "lyricsProviderLyricsPlusDesc": "Letras tipo karaoke palabra por palabra (Apple/ Musixmatch/Spotify/QQ)",
   "@lyricsProviderLyricsPlusDesc": {
     "description": "Description for LyricsPlus provider"
   },
@@ -5357,30 +5377,6 @@
   "@downloadEmbedLyricsDisabled": {
     "description": "Subtitle when lyrics embedding is blocked by metadata toggle"
   },
-  "downloadNeteaseIncludeTranslation": "Netease: Incluir traducción",
-  "@downloadNeteaseIncludeTranslation": {
-    "description": "Setting to include translated lyrics from Netease"
-  },
-  "downloadNeteaseIncludeTranslationEnabled": "Líneas de traducción chinas incluyeron",
-  "@downloadNeteaseIncludeTranslationEnabled": {
-    "description": "Subtitle when Netease translation is on"
-  },
-  "downloadNeteaseIncludeTranslationDisabled": "Solo letras originales",
-  "@downloadNeteaseIncludeTranslationDisabled": {
-    "description": "Subtitle when Netease translation is off"
-  },
-  "downloadNeteaseIncludeRomanization": "Netease: Incluir la romanización",
-  "@downloadNeteaseIncludeRomanization": {
-    "description": "Setting to include romanized lyrics from Netease"
-  },
-  "downloadNeteaseIncludeRomanizationEnabled": "Las líneas de romanización incluían",
-  "@downloadNeteaseIncludeRomanizationEnabled": {
-    "description": "Subtitle when Netease romanization is on"
-  },
-  "downloadNeteaseIncludeRomanizationDisabled": "Sin romanización",
-  "@downloadNeteaseIncludeRomanizationDisabled": {
-    "description": "Subtitle when Netease romanization is off"
-  },
   "downloadAppleQqMultiPerson": "Apple / QQ: Letras de varias personas",
   "@downloadAppleQqMultiPerson": {
     "description": "Setting for word-by-word multi-person lyrics from Apple Music and QQ Music"
@@ -5405,14 +5401,6 @@
   "@downloadAppleElrcWordSyncDisabled": {
     "description": "Subtitle when Apple Music eLRC word sync is disabled"
   },
-  "downloadMusixmatchLanguage": "Idioma de Musixmatch",
-  "@downloadMusixmatchLanguage": {
-    "description": "Setting for Musixmatch lyrics translation language"
-  },
-  "downloadMusixmatchLanguageAuto": "Auto (idioma original)",
-  "@downloadMusixmatchLanguageAuto": {
-    "description": "Subtitle when no language is set"
-  },
   "downloadFilterContributing": "Filtra a los artistas colaboradores",
   "@downloadFilterContributing": {
     "description": "Setting to strip contributing artists from Album Artist folder name"
@@ -5428,22 +5416,6 @@
   "downloadProvidersNoneEnabled": "No hay proveedores activos",
   "@downloadProvidersNoneEnabled": {
     "description": "Shown when no lyrics providers are active"
-  },
-  "downloadMusixmatchLanguageCode": "Código de idioma",
-  "@downloadMusixmatchLanguageCode": {
-    "description": "Label for Musixmatch language input field"
-  },
-  "downloadMusixmatchLanguageHint": "por ejemplo, en, de, ja",
-  "@downloadMusixmatchLanguageHint": {
-    "description": "Placeholder for Musixmatch language input"
-  },
-  "downloadMusixmatchLanguageDesc": "Introduce un código de idioma BCP-47 (por ejemplo, en, de, ja) para solicitar letras traducidas desde Musixmatch.",
-  "@downloadMusixmatchLanguageDesc": {
-    "description": "Description in Musixmatch language picker"
-  },
-  "downloadMusixmatchAuto": "Automático",
-  "@downloadMusixmatchAuto": {
-    "description": "Button to clear Musixmatch language (use auto)"
   },
   "downloadNetworkAnySubtitle": "Usar Wi-Fi o datos móviles",
   "@downloadNetworkAnySubtitle": {
@@ -7379,6 +7351,31 @@
   "@nowPlayingSleepTimerCancelled": {
     "description": "Confirmation after cancelling the playback sleep timer"
   },
+  "nowPlayingSleepTimerEndOfSong": "Final de la canción",
+  "nowPlayingSleepTimerEndOfSongActive": "Termina después de esta canción",
+  "nowPlayingSleepTimerEndOfSongSet": "La reproducción se pausa cuando termine esta canción",
+  "playerSleepEndOfEpisode": "Final del episodio",
+  "playerSleepEndOfPart": "Final de esta parte",
+  "playerSleepEndOfChapter": "Final del capítulo",
+  "playerSleepEndOfEpisodeActive": "Termina después de este episodio",
+  "playerSleepEndOfPartActive": "Termina después de esta parte",
+  "playerSleepEndOfChapterActive": "Termina después de este capítulo",
+  "playerSleepEndOfEpisodeSet": "La reproducción se pausa cuando termine este episodio",
+  "playerSleepEndOfPartSet": "La reproducción se pausa cuando termine esta parte",
+  "playerSleepEndOfChapterSet": "La reproducción se pausa cuando termine este capítulo",
+  "nowPlayingSleepTimerTurnHint": "Gira la flor o elige un tiempo",
+  "nowPlayingSleepTimerWheelHint": "Usa la rueda sobre la flor o escribe los minutos",
+  "nowPlayingSleepTimerPreview": "{minutes} min, hasta las {time}",
+  "nowPlayingSleepTimerMusicStopsAt": "La música se detiene a las {time}",
+  "nowPlayingSleepTimerStopsAt": "La reproducción se detiene a las {time}",
+  "nowPlayingSleepTimerShortMinutes": "{minutes} min",
+  "nowPlayingSleepTimerAddMinutes": "+{minutes} min",
+  "nowPlayingSleepTimerTurnOff": "Desactivar",
+  "nowPlayingSleepTimerUnitMinutes": "{minutes, plural, =1{minuto} other{minutos}}",
+  "nowPlayingSleepTimerUnitOff": "apagado",
+  "nowPlayingSleepTimerUnitLeft": "restante",
+  "nowPlayingSleepTimerGoodNight": "Buenas noches",
+  "nowPlayingSleepTimerPaused": "En pausa por el temporizador",
   "nowPlayingOpenInExternalPlayer": "Abrir en un reproductor externo",
   "@nowPlayingOpenInExternalPlayer": {
     "description": "Menu item to open the current track in an external player"
@@ -7431,6 +7428,10 @@
   },
   "nowPlayingHidePronunciation": "Ocultar pronunciación",
   "nowPlayingShowPronunciation": "Mostrar pronunciación",
+  "lyricsRomanizedMainLine": "Romanización como línea principal",
+  "lyricsOriginalMainLine": "Original como línea principal",
+  "nowPlayingHideOriginal": "Ocultar original",
+  "nowPlayingShowOriginal": "Mostrar original",
   "nowPlayingHideTranslation": "Ocultar traducción",
   "nowPlayingShowTranslation": "Mostrar traducción",
   "@nowPlayingNoLyrics": {
@@ -7779,7 +7780,7 @@
       }
     }
   },
-  "linkDesktopDownloads": "Descargas de {name}",
+  "linkDesktopDownloads": "Descargas en {name}",
   "@linkDesktopDownloads": {
     "description": "Mornye Link: heading of the paired desktop's download queue",
     "placeholders": {
@@ -7797,7 +7798,7 @@
       }
     }
   },
-  "linkHandoffSending": "Le envío esta canción a {name}...",
+  "linkHandoffSending": "Enviando esta canción a {name}...",
   "@linkHandoffSending": {
     "description": "Mornye Link: the phone uploads the current song, which the paired desktop lacks, before it plays there",
     "placeholders": {
@@ -7827,7 +7828,7 @@
       }
     }
   },
-  "linkHandoffNothingPlaying": "No se reproduce nada en este celular",
+  "linkHandoffNothingPlaying": "No se está reproduciendo nada en este teléfono",
   "@linkHandoffNothingPlaying": {
     "description": "Mornye Link: Play on desktop needs a track playing on the phone"
   },
@@ -7840,7 +7841,7 @@
       }
     }
   },
-  "linkContinueNotFound": "Ninguna de estas canciones está en este celular",
+  "linkContinueNotFound": "Ninguna de estas canciones está en este teléfono",
   "@linkContinueNotFound": {
     "description": "Mornye Link: the phone has none of the tracks of the desktop queue"
   },
@@ -7862,7 +7863,7 @@
       }
     }
   },
-  "linkDownloadQueuedOnDesktop": "{count, plural, =1{1 pista en cola en {name}} other{{count} pistas en cola en {name}}}",
+  "linkDownloadQueuedOnDesktop": "{count, plural, =1{{count} canción en cola en {name}} other{{count} canciones en cola en {name}}}",
   "@linkDownloadQueuedOnDesktop": {
     "description": "Mornye Link: the paired desktop queued downloads",
     "placeholders": {
@@ -7883,7 +7884,7 @@
       }
     }
   },
-  "linkOpenedOnDesktop": "Abriendo en {name}",
+  "linkOpenedOnDesktop": "Abierto en {name}",
   "@linkOpenedOnDesktop": {
     "description": "Mornye Link: the paired desktop opened the link",
     "placeholders": {
@@ -7909,7 +7910,7 @@
   "@linkSavingToPhone": {
     "description": "Mornye Link: title of the progress dialog while desktop songs are saved to the phone"
   },
-  "linkSavedToPhone": "{count, plural, =1{Se guardó 1 canción en este celular} other{Se guardaron {count} canciones en este celular}}",
+  "linkSavedToPhone": "{count, plural, =1{Se guardó {count} canción en este teléfono} other{Se guardaron {count} canciones en este teléfono}}",
   "@linkSavedToPhone": {
     "description": "Mornye Link: desktop songs were saved to the phone",
     "placeholders": {
@@ -7946,7 +7947,7 @@
       }
     }
   },
-  "linkTransferPhoneOffered": "{count, plural, =1{{name} está enviando {title} a este celular} other{{name} está enviando {count} canciones a este celular}}",
+  "linkTransferPhoneOffered": "{count, plural, =1{{name} está enviando {title} a este teléfono} other{{name} está enviando {count} canciones a este teléfono}}",
   "@linkTransferPhoneOffered": {
     "description": "Mornye Link: snackbar when the paired computer starts sending songs to the phone; title is the song's title when there is one song",
     "placeholders": {
@@ -8095,10 +8096,6 @@
         "type": "String"
       }
     }
-  },
-  "aboutPaxsenixSubtitle": "Servicio de letras de canciones para Musixmatch, Netease, Apple Music, QQ Music, Spotify, Deezer, YouTube, Kugou y Genius",
-  "@aboutPaxsenixSubtitle": {
-    "description": "Subtitle for Paxsenix special thanks entry on the about page"
   },
   "snackbarPlayingNext": "Próxima reproducción",
   "@snackbarPlayingNext": {
@@ -8369,6 +8366,31 @@
   "@extensionVerificationOpenBrowser": {
     "description": "Button to open the extension verification URL in a browser"
   },
+  "settingsPartReading": "Lectura",
+  "settingsPartSpoken": "Pódcasts y libros",
+  "settingsPartFiles": "Archivos",
+  "settingsPartTags": "Etiquetas",
+  "settingsPartStorage": "Almacenamiento",
+  "settingsPartGeneral": "General",
+  "settingsPartBackup": "Copia de seguridad",
+  "settingsPartAccounts": "Cuentas",
+  "settingsFactThemeSystem": "Como el dispositivo",
+  "settingsFactWallpaper": "Colores del fondo",
+  "settingsFactGapless": "Sin pausas",
+  "settingsFactPause": "Pausa entre canciones",
+  "settingsFactTranslated": "Traducidas: {language}",
+  "settingsFactRomanized": "Con romanización",
+  "settingsFactAsSung": "Tal como se cantan",
+  "settingsFactNoSongs": "Aún no hay canciones",
+  "settingsUseLight": "Usar el tema claro",
+  "settingsUseDark": "Usar el tema oscuro",
+  "settingsSearchMostChanged": "Lo que más se cambia",
+  "settingsPictureMixer": "Mezclador",
+  "settingsPictureOutput": "Entra a {input} kHz, sale a {output} kHz",
+  "settingsPictureSongSize": "{format}, {size} MB por canción",
+  "settingsPictureAskedFirst": "Primero se pregunta a {name}",
+  "settingsPictureYourSongs": "tus canciones",
+  "settingsPictureNoBackup": "Aún no hay copias",
   "settingsSearchHint": "Configuración de búsqueda",
   "@settingsSearchHint": {
     "description": "Placeholder of the search field on the Settings tab"
@@ -8453,6 +8475,10 @@
   },
   "mornyeFavorite": "Favorito",
   "mornyeGoToArtist": "Ir a Artista",
+  "artistInYourLibrary": "En tu biblioteca",
+  "artistOnline": "En línea",
+  "artistOnlineHint": "Buscar todos los álbumes y canciones",
+  "artistOnlineSavedHint": "La página tal como la viste por última vez",
   "@mornyeFavorite": {
     "description": "Compact context menu action that adds a track to Loved"
   },
@@ -9078,6 +9104,19 @@
       }
     }
   },
+  "listeningRewindYearReady": "Tu año en música ya está aquí",
+  "listeningRewindAgain": "Verlo otra vez",
+  "listeningRewindMusicOn": "Activar la música",
+  "listeningRewindMusicOff": "Desactivar la música",
+  "listeningRewindWeeksOfMusic": "semanas de música",
+  "listeningRewindReady": "Listas para revivir",
+  "listeningRewindWeeksWord": "{weeks, plural, =1{semana} other{semanas}}",
+  "listeningRewindMonthsWord": "{months, plural, =1{mes} other{meses}}",
+  "listeningRewindYearWord": "este año",
+  "listeningRewindYearHeadline": "Tu año en música",
+  "listeningRewindFullDays": "{days, plural, =1{Cerca de 1 día sin parar} other{Cerca de {days} días sin parar}}",
+  "listeningRewindRings": "Un anillo por cada reproducción",
+  "listeningRewindFavoriteDayTitle": "Tu día es el {day}",
   "listeningRewindYearOutroTitle": "Ese fue tu {year}",
   "@listeningRewindYearOutroTitle": {
     "placeholders": {
@@ -9157,6 +9196,48 @@
   "equalizerRatio": "Proporción",
   "equalizerAttack": "Ataque",
   "equalizerRelease": "Lanzamiento",
+  "equalizerShapeHint": "Tira de la forma para cambiar el sonido",
+  "equalizerCompare": "Mantén para comparar",
+  "equalizerWithout": "Sin el ecualizador",
+  "equalizerKeyWith": "Con ecualizador",
+  "equalizerKeyWithout": "Sin él",
+  "equalizerInput": "Entrada {gain}",
+  "equalizerUntouched": "Sin cambios",
+  "equalizerZoneDeep": "Subgraves",
+  "equalizerZoneBass": "Graves",
+  "equalizerZoneWarmth": "Calidez",
+  "equalizerZoneVoices": "Voces",
+  "equalizerZoneClarity": "Claridad",
+  "equalizerZoneAir": "Aire",
+  "equalizerShapeEmpty": "Aún no hay filtros. Toca la forma para añadir uno o importa una lista de filtros.",
+  "equalizerOutputEvery": "En todas las salidas",
+  "equalizerOutputThis": "Solo en esta salida",
+  "equalizerOutputOthers": "Todas las demás salidas",
+  "equalizerSavedSounds": "Sonidos guardados",
+  "equalizerDirectUsb": "Direct USB no pasa por el ecualizador",
+  "equalizerDirectUsbNote": "Direct USB envía la música intacta al DAC, así que el ecualizador descansa. Vuelve en cuanto suene otra salida.",
+  "headphonesTitle": "Ajustar a tus auriculares",
+  "headphonesMatchThis": "Ajustar a estos",
+  "headphonesMatch": "Elegir auriculares",
+  "headphonesOnly": "Para auriculares",
+  "headphonesRests": "Descansa con Direct USB",
+  "headphonesConnectFirst": "Conecta primero tus auriculares",
+  "headphonesSearch": "Marca o modelo",
+  "headphonesConnected": "Conectados ahora",
+  "headphonesAll": "Todos los modelos",
+  "headphonesAnother": "Otros auriculares",
+  "headphonesFound": "{count, plural, =1{1 modelo} other{{count} modelos}}",
+  "headphonesNone": "Aún no hay mediciones de «{query}». AutoEq solo conoce los modelos que alguien ha medido.",
+  "headphonesMeasuredBy": "Medidos por",
+  "headphonesMeasuredByOne": "Medidos por {source}",
+  "headphonesMeasuredByMore": "Medidos por {source} y {count} más",
+  "headphonesEvened": "Equilibrados",
+  "headphonesEvenedFor": "Equilibrado para {model}",
+  "headphonesSoundNow": "Así suenan ahora",
+  "headphonesOffline": "La lista de modelos necesita conexión a internet una vez.",
+  "headphonesUnavailable": "AutoEq no ha respondido. Inténtalo de nuevo más tarde.",
+  "headphonesData": "Datos de AutoEq",
+  "aboutAutoEqDesc": "Correcciones para auriculares de Jaakko Pasanen, licencia MIT, medidas por oratory1990, crinacle, Rtings, Innerfidelity, Super Review y otros.",
   "equalizerPresets": "Configuraciones predefinidas",
   "equalizerSavePreset": "Guardar configuración preestablecida",
   "equalizerPresetName": "Nombre del preajuste",
@@ -9478,6 +9559,18 @@
   "desktopTitleBarNever": "Nunca",
   "desktopTitleBarNowPlaying": "Solo en «Ahora en pantalla»",
   "desktopTitleBarAlways": "Siempre",
+  "desktopPlayerExpanded": "Mantener el reproductor desplegado",
+  "desktopPlayerExpandedHint": "El reproductor de la parte inferior muestra siempre sus controles, también al desplazarte",
+  "librarySongsShowCovers": "Mostrar portadas",
+  "librarySongsShowTable": "Mostrar como tabla",
+  "searchPasteLink": "Pegar un enlace",
+  "searchImportList": "Importar una lista",
+  "searchTryProvider": "Probar con {name}",
+  "searchHoldToTake": "Mantén pulsada una canción y desliza para elegir varias",
+  "searchDragToTake": "Arrastra sobre las canciones para elegir varias",
+  "searchKeyChoose": "Elegir",
+  "appearanceCoverSearch": "Búsqueda con carátulas",
+  "appearanceCoverSearchHint": "Mostrar los resultados como una pila de carátulas en lugar de una lista",
   "desktopExitFullscreen": "Salir de pantalla completa",
   "desktopMinimizeWindow": "Minimizar ventana",
   "desktopZoomWindow": "Maximizar o restaurar la ventana",
@@ -9514,7 +9607,7 @@
   "@desktopDownloadsCancel": {
     "description": "Tooltip of the button that cancels one download in the desktop downloads popover"
   },
-  "linkDesktopSettingsTitle": "Mornye en tu celular",
+  "linkDesktopSettingsTitle": "Mornye en tu teléfono",
   "@linkDesktopSettingsTitle": {
     "description": "Desktop Settings page that shares this computer's library with the Mornye phone app over the local network"
   },
@@ -9522,11 +9615,11 @@
   "@linkDesktopSettingsSubtitle": {
     "description": "Subtitle of the Mornye on your phone entry in desktop Settings"
   },
-  "linkDesktopEnableTitle": "Compártelo con Mornye desde tu celular",
+  "linkDesktopEnableTitle": "Compartir con Mornye en tu teléfono",
   "@linkDesktopEnableTitle": {
     "description": "Switch that turns on the local server phones connect to"
   },
-  "linkDesktopEnableSubtitle": "Tu teléfono puede navegar, reproducir y descargar a través de esta computadora en tu red local",
+  "linkDesktopEnableSubtitle": "Tu teléfono puede explorar, reproducir y descargar a través de este ordenador en tu red local",
   "@linkDesktopEnableSubtitle": {
     "description": "Subtitle of the switch that shares the library with phones, while it is off"
   },
@@ -9534,7 +9627,7 @@
   "@linkDesktopStatusStarting": {
     "description": "Status of the phone link server while it starts"
   },
-  "linkDesktopStatusRunning": "En, {count, plural, =0{ningún teléfono conectado} =1{1 teléfono conectado} other{{count} teléfonos conectados}}",
+  "linkDesktopStatusRunning": "Activo, {count, plural, =0{ningún teléfono conectado} =1{1 teléfono conectado} other{{count} teléfonos conectados}}",
   "@linkDesktopStatusRunning": {
     "description": "Status of the phone link server while it runs, with the number of connected phones",
     "placeholders": {
@@ -9552,19 +9645,28 @@
       }
     }
   },
-  "linkDesktopFirewallHint": "Es posible que tu computadora te pregunte si Mornye puede aceptar conexiones de red entrantes. Permítelo para que tu teléfono pueda conectarse.",
+  "linkDesktopFirewallHint": "Es posible que tu ordenador te pregunte si Mornye puede aceptar conexiones de red entrantes. Permítelo para que tu teléfono pueda conectarse.",
   "@linkDesktopFirewallHint": {
     "description": "Hint shown while the phone link server is on, about the operating system firewall prompt"
   },
-  "linkDesktopSectionComputer": "Esta computadora",
+  "linkDesktopSectionComputer": "Este ordenador",
   "@linkDesktopSectionComputer": {
     "description": "Section of the phone link settings about this computer's name and address"
   },
+  "linkDesktopCouldNotStart": "No se pudo iniciar",
+  "linkDesktopTurnOnSharing": "Activar el uso compartido",
+  "linkDesktopClickToPlay": "Haz clic para reproducir aquí",
+  "linkDesktopTogetherHint": "Reproducir juntos se inicia en el teléfono",
+  "linkDesktopRenameComputer": "Cambiar el nombre",
+  "linkDesktopTrustNetworkShort": "Los teléfonos nuevos de esta red se emparejan sin PIN y sin preguntar. En cualquier otra red se te seguirá preguntando.",
+  "linkDesktopWhatItMayDo": "Qué puede hacer",
+  "linkDesktopBackToDevices": "Volver a Dispositivos",
+  "linkDesktopPairCompareShapes": "Está en {address} y quiere emparejarse con este ordenador. Permítelo solo si muestra las mismas formas.",
   "linkDesktopDeviceName": "Nombre",
   "@linkDesktopDeviceName": {
     "description": "Row and field label for the name phones see for this computer"
   },
-  "linkDesktopDeviceNameHint": "Los teléfonos muestran este nombre cuando detectan esta computadora",
+  "linkDesktopDeviceNameHint": "Los teléfonos muestran este nombre cuando encuentran este ordenador",
   "@linkDesktopDeviceNameHint": {
     "description": "Helper text of the field that renames this computer for phones"
   },
@@ -9576,7 +9678,7 @@
   "@linkDesktopSecurityCode": {
     "description": "Row that shows the short certificate fingerprint phones compare while pairing"
   },
-  "linkDesktopSecurityCodeHint": "Tu celular muestra el mismo código cuando se empareja",
+  "linkDesktopSecurityCodeHint": "Tu teléfono muestra el mismo código al emparejarse",
   "@linkDesktopSecurityCodeHint": {
     "description": "Subtitle explaining the security code row"
   },
@@ -9597,7 +9699,7 @@
   "@linkDesktopPairPhone": {
     "description": "Row and dialog title that shows a code to pair a phone with this computer"
   },
-  "linkDesktopPairPhoneSubtitle": "Mostrar un código para ingresar en tu celular",
+  "linkDesktopPairPhoneSubtitle": "Mostrar un código para introducirlo en tu teléfono",
   "@linkDesktopPairPhoneSubtitle": {
     "description": "Subtitle of the Pair a phone row"
   },
@@ -9609,7 +9711,7 @@
   "@linkDesktopDeviceConnected": {
     "description": "Status of a paired phone that is connected now"
   },
-  "linkDesktopDeviceLastSeen": "Visto por última vez el {date}",
+  "linkDesktopDeviceLastSeen": "Última conexión: {date}",
   "@linkDesktopDeviceLastSeen": {
     "description": "Status of a paired phone that is not connected",
     "placeholders": {
@@ -9630,7 +9732,7 @@
   "@linkDesktopRevoke": {
     "description": "Tooltip and confirm button that removes a paired phone or Subsonic app"
   },
-  "linkDesktopRevokeTitle": "¿Desea eliminar a {name}?",
+  "linkDesktopRevokeTitle": "¿Eliminar {name}?",
   "@linkDesktopRevokeTitle": {
     "description": "Title of the dialog that confirms removing a paired device",
     "placeholders": {
@@ -9639,7 +9741,7 @@
       }
     }
   },
-  "linkDesktopRevokeMessage": "Tiene que emparejarse de nuevo antes de poder conectarse a esta computadora.",
+  "linkDesktopRevokeMessage": "Tendrá que emparejarse de nuevo para poder conectarse a este ordenador.",
   "@linkDesktopRevokeMessage": {
     "description": "Message of the dialog that confirms removing a paired device"
   },
@@ -9656,7 +9758,7 @@
   "@linkDesktopSectionOtherApps": {
     "description": "Section of the phone link settings for third-party Subsonic apps"
   },
-  "linkDesktopAddSubsonicApp": "Agrega otra aplicación de Subsonic",
+  "linkDesktopAddSubsonicApp": "Añadir otra aplicación Subsonic",
   "@linkDesktopAddSubsonicApp": {
     "description": "Row and dialog title that creates a key for a third-party Subsonic app"
   },
@@ -9672,7 +9774,7 @@
   "@linkDesktopCreateKey": {
     "description": "Button that creates a key for a third-party Subsonic app"
   },
-  "linkDesktopAppKeyTitle": "Conectar a {name}",
+  "linkDesktopAppKeyTitle": "Conectar {name}",
   "@linkDesktopAppKeyTitle": {
     "description": "Title of the dialog that shows the details for a new Subsonic app key",
     "placeholders": {
@@ -9681,7 +9783,7 @@
       }
     }
   },
-  "linkDesktopAppKeyMessage": "Ingresa estos datos en la app. La clave se muestra recién ahora.",
+  "linkDesktopAppKeyMessage": "Introduce estos datos en la aplicación. La clave solo se muestra ahora.",
   "@linkDesktopAppKeyMessage": {
     "description": "Message of the dialog that shows a new Subsonic app key"
   },
@@ -9706,11 +9808,11 @@
       }
     }
   },
-  "linkDesktopPairInstructions": "Abre Mornye en tu celular, selecciona esta computadora e ingresa este código.",
+  "linkDesktopPairInstructions": "Abre Mornye en tu teléfono, elige este ordenador e introduce este código.",
   "@linkDesktopPairInstructions": {
     "description": "Instructions in the pairing dialog above the code"
   },
-  "linkDesktopPairCheckCode": "Verifica que tu celular muestre el código de seguridad {code}.",
+  "linkDesktopPairCheckCode": "Comprueba que tu teléfono muestra el código de seguridad {code}.",
   "@linkDesktopPairCheckCode": {
     "description": "Line in the pairing dialog asking to compare the short certificate fingerprint",
     "placeholders": {
@@ -9728,7 +9830,7 @@
       }
     }
   },
-  "linkDesktopPaired": "En combinación con {name}",
+  "linkDesktopPaired": "Emparejado con {name}",
   "@linkDesktopPaired": {
     "description": "Snackbar after a phone paired",
     "placeholders": {
@@ -9757,11 +9859,11 @@
   "@linkDesktopPhoneNothingPlaying": {
     "description": "Shown for a connected phone that plays nothing"
   },
-  "linkDesktopContinueOnPhone": "Continuar en el celular",
+  "linkDesktopContinueOnPhone": "Continuar en el teléfono",
   "@linkDesktopContinueOnPhone": {
     "description": "Button that moves the desktop queue and position to a phone and pauses the desktop"
   },
-  "linkDesktopOpenOnPhone": "Abrir un enlace en el celular",
+  "linkDesktopOpenOnPhone": "Abrir un enlace en el teléfono",
   "@linkDesktopOpenOnPhone": {
     "description": "Button that sends a link to a phone to open"
   },
@@ -9795,7 +9897,7 @@
   "@linkDesktopNotDelivered": {
     "description": "Snackbar when a message could not reach a phone"
   },
-  "linkDesktopNothingToContinue": "No se está reproduciendo nada en esta computadora",
+  "linkDesktopNothingToContinue": "No se está reproduciendo nada en este ordenador",
   "@linkDesktopNothingToContinue": {
     "description": "Snackbar when Continue on phone is used without a current song"
   },
@@ -9808,7 +9910,7 @@
       }
     }
   },
-  "linkTransferDesktopSaveHere": "Guardar en esta computadora",
+  "linkTransferDesktopSaveHere": "Guardar en este ordenador",
   "@linkTransferDesktopSaveHere": {
     "description": "Mornye Link desktop: song menu action that copies a connected phone's songs into this computer's download folder"
   },
@@ -9900,23 +10002,23 @@
   "@desktopShortcutToggleSidebar": {
     "description": "Keyboard Shortcuts row for the shortcut that collapses or expands the desktop sidebar"
   },
-  "linkSettingsTitle": "Mornye on other devices",
+  "linkSettingsTitle": "Mornye en otros dispositivos",
   "@linkSettingsTitle": {
     "description": "Phone Settings entry that pairs the phone with the Mornye desktop app on the local network"
   },
-  "linkSettingsSubtitle": "Play and control the library of a computer or another phone",
+  "linkSettingsSubtitle": "Reproduce y controla la biblioteca de un ordenador u otro teléfono",
   "@linkSettingsSubtitle": {
     "description": "Subtitle of the Mornye on your computer entry in phone Settings"
   },
-  "linkPageTitle": "Computers",
+  "linkPageTitle": "Dispositivos",
   "@linkPageTitle": {
     "description": "Title of the page listing computers running Mornye that the phone can pair with; kept short for the large title"
   },
-  "linkPageDescription": "Pair with Mornye on a computer or another phone to play its library on this phone and control what it plays. Both devices need to be on the same network.",
+  "linkPageDescription": "Empareja con Mornye en un ordenador u otro teléfono para escuchar su biblioteca en este teléfono y controlar lo que reproduce. Los dos dispositivos deben estar en la misma red.",
   "@linkPageDescription": {
     "description": "Introduction at the top of the computers page"
   },
-  "linkPairedSection": "Paired devices",
+  "linkPairedSection": "Dispositivos emparejados",
   "@linkPairedSection": {
     "description": "Section header for computers this phone is paired with"
   },
@@ -9924,19 +10026,19 @@
   "@linkPhoneSection": {
     "description": "Section header for what this phone shares with and how it follows its paired computer"
   },
-  "linkShareSongsTitle": "Show songs on the other device",
+  "linkShareSongsTitle": "Mostrar canciones en el otro dispositivo",
   "@linkShareSongsTitle": {
     "description": "Switch title: this phone's songs appear in the paired computer's Library"
   },
-  "linkShareSongsSubtitle": "Songs on this phone appear in the other device's Library and play there while this phone is connected",
+  "linkShareSongsSubtitle": "Las canciones de este teléfono aparecen en la biblioteca del otro dispositivo y se pueden reproducir allí mientras este teléfono está conectado",
   "@linkShareSongsSubtitle": {
     "description": "Switch subtitle for showing this phone's songs on the computer"
   },
-  "linkFollowDesktopTitle": "Follow the other device's playback",
+  "linkFollowDesktopTitle": "Seguir la reproducción del otro dispositivo",
   "@linkFollowDesktopTitle": {
     "description": "Switch title: the phone's player shows the computer when the computer starts playing"
   },
-  "linkFollowDesktopSubtitle": "Show and control what the other device starts playing",
+  "linkFollowDesktopSubtitle": "Muestra y controla lo que empieza a reproducir el otro dispositivo",
   "@linkFollowDesktopSubtitle": {
     "description": "Switch subtitle for following the computer's playback"
   },
@@ -9944,15 +10046,15 @@
   "@linkNearbySection": {
     "description": "Section header for computers running Mornye found on the local network"
   },
-  "linkSearching": "Looking for devices...",
+  "linkSearching": "Buscando dispositivos...",
   "@linkSearching": {
     "description": "Row shown while the phone searches the local network for computers"
   },
-  "linkNoneFoundTitle": "No devices found",
+  "linkNoneFoundTitle": "No se han encontrado dispositivos",
   "@linkNoneFoundTitle": {
     "description": "Row shown when the phone is not searching and found no computer"
   },
-  "linkNoneFound": "Open Mornye on your computer and turn on Share with Mornye on your phone in its settings, or turn on Share with other phones on another phone.",
+  "linkNoneFound": "Activa la opción de compartir en Mornye Link en el otro dispositivo. Si no aparece, escanea su código QR o introduce su dirección local y su puerto.",
   "@linkNoneFound": {
     "description": "Hint under the search row when no computer was found yet; Share with Mornye on your phone is the name of the desktop setting"
   },
@@ -9960,7 +10062,7 @@
   "@linkAddManually": {
     "description": "Button and dialog title for pairing with a computer by typing its address and port"
   },
-  "linkManualHost": "Device address",
+  "linkManualHost": "Dirección del dispositivo",
   "@linkManualHost": {
     "description": "Field label for the computer's IP address or host name"
   },
@@ -9968,7 +10070,7 @@
   "@linkManualPort": {
     "description": "Field label for the network port of the Mornye desktop server"
   },
-  "linkManualMessage": "Mornye on the other device shows its address and port where you turn on sharing.",
+  "linkManualMessage": "En el otro dispositivo, Mornye muestra la dirección y el puerto donde activas la opción de compartir.",
   "@linkManualMessage": {
     "description": "Explains where to find the address and port to type"
   },
@@ -9988,11 +10090,11 @@
   "@linkStateDisconnected": {
     "description": "Status of the paired computer when it cannot be reached"
   },
-  "linkForget": "Olvídalo",
+  "linkForget": "Olvidar",
   "@linkForget": {
     "description": "Action that unpairs a computer from this phone"
   },
-  "linkForgetTitle": "¿Te olvidaste de {name}?",
+  "linkForgetTitle": "¿Olvidar {name}?",
   "@linkForgetTitle": {
     "description": "Title of the dialog confirming that a paired computer is forgotten",
     "placeholders": {
@@ -10005,11 +10107,11 @@
   "@linkForgetMessage": {
     "description": "Explanation in the forget computer dialog"
   },
-  "linkForgetRemoveLibrary": "También elimina su música de la biblioteca",
+  "linkForgetRemoveLibrary": "Eliminar también su música de la biblioteca",
   "@linkForgetRemoveLibrary": {
     "description": "Switch in the forget computer dialog that also removes the computer's network connection and Library source"
   },
-  "linkPinTitle": "Combínalo con {name}",
+  "linkPinTitle": "Emparejar con {name}",
   "@linkPinTitle": {
     "description": "Title of the dialog asking for the pairing PIN",
     "placeholders": {
@@ -10018,7 +10120,7 @@
       }
     }
   },
-  "linkPinMessage": "Enter the 6-digit PIN shown on the other device.",
+  "linkPinMessage": "Escribe el PIN de 6 dígitos que muestra el otro dispositivo.",
   "@linkPinMessage": {
     "description": "Instruction in the pairing PIN dialog"
   },
@@ -10026,7 +10128,7 @@
   "@linkPinField": {
     "description": "Label of the pairing PIN field"
   },
-  "linkPinCode": "The other device shows the code {code} next to the PIN. Pair only if it matches.",
+  "linkPinCode": "El otro dispositivo muestra el código {code} junto al PIN. Empareja solo si coincide.",
   "@linkPinCode": {
     "description": "Security check in the PIN dialog; the placeholder is 8 hexadecimal characters of the computer's certificate fingerprint, grouped as 'ab12 cd34'",
     "placeholders": {
@@ -10035,7 +10137,7 @@
       }
     }
   },
-  "linkPinNotOpen": "Pairing is not open yet. Start pairing in Mornye on the other device to show a PIN.",
+  "linkPinNotOpen": "El emparejamiento aún no está abierto. Inícialo en Mornye en el otro dispositivo para ver un PIN.",
   "@linkPinNotOpen": {
     "description": "Note in the PIN dialog when the computer reports that no pairing window is open"
   },
@@ -10056,7 +10158,7 @@
   "@linkPairAgain": {
     "description": "Action that repeats pairing with a computer that no longer accepts this phone"
   },
-  "linkTransfersTitle": "Traspasos",
+  "linkTransfersTitle": "Transferencias",
   "@linkTransfersTitle": {
     "description": "Mornye Link: title of the list of songs copied between this device and a linked phone or computer, and of the rows that open it"
   },
@@ -10064,11 +10166,11 @@
   "@linkTransfersInProgress": {
     "description": "Section of the Transfers list for transfers that are running or waiting their turn"
   },
-  "linkTransfersFinished": "Terminado",
+  "linkTransfersFinished": "Terminadas",
   "@linkTransfersFinished": {
     "description": "Section of the Transfers list for transfers that stopped: done, stopped by someone or failed"
   },
-  "linkTransfersClearFinished": "Eliminación finalizada",
+  "linkTransfersClearFinished": "Borrar terminadas",
   "@linkTransfersClearFinished": {
     "description": "Action that removes the finished transfers from the Transfers list; the copied songs stay"
   },
@@ -10128,7 +10230,7 @@
       }
     }
   },
-  "linkTransfersSongsTo": "{count, plural, =1{1 canción} other{{count} canciones}} para {name}",
+  "linkTransfersSongsTo": "{count, plural, =1{{count} canción} other{{count} canciones}} a {name}",
   "@linkTransfersSongsTo": {
     "description": "Title of a finished transfer from this device to a linked one; its outcome shows below",
     "placeholders": {
@@ -10152,7 +10254,7 @@
       }
     }
   },
-  "linkTransfersSongTo": "{title} A {name}",
+  "linkTransfersSongTo": "{title} a {name}",
   "@linkTransfersSongTo": {
     "description": "Title of a finished transfer of one song from this device; the placeholder is the song's title",
     "placeholders": {
@@ -10164,7 +10266,7 @@
       }
     }
   },
-  "linkTransfersSongFrom": "{title} De {name}",
+  "linkTransfersSongFrom": "{title} de {name}",
   "@linkTransfersSongFrom": {
     "description": "Title of a finished transfer of one song to this device; the placeholder is the song's title",
     "placeholders": {
@@ -10176,7 +10278,7 @@
       }
     }
   },
-  "linkTransfersPosition": "{position} De {total}",
+  "linkTransfersPosition": "{position} de {total}",
   "@linkTransfersPosition": {
     "description": "Which song of a running transfer is being copied, for example '3 of 12'",
     "placeholders": {
@@ -10201,7 +10303,7 @@
   "@linkTransfersWaiting": {
     "description": "Status of a transfer or song that waits for the ones before it"
   },
-  "linkTransfersSavedCount": "{count, plural, other{{count} guardados}}",
+  "linkTransfersSavedCount": "{count, plural, =1{{count} guardada} other{{count} guardadas}}",
   "@linkTransfersSavedCount": {
     "description": "Outcome of a finished transfer: how many songs were copied",
     "placeholders": {
@@ -10210,7 +10312,7 @@
       }
     }
   },
-  "linkTransfersAlreadyThereCount": "{count, plural, other{{count} ya está ahí}}",
+  "linkTransfersAlreadyThereCount": "{count, plural, =1{{count} ya estaba} other{{count} ya estaban}}",
   "@linkTransfersAlreadyThereCount": {
     "description": "Outcome of a finished transfer: how many songs the receiving device already had, so they were not copied again",
     "placeholders": {
@@ -10219,7 +10321,7 @@
       }
     }
   },
-  "linkTransfersFailedCount": "{count, plural, other{{count} falló}}",
+  "linkTransfersFailedCount": "{count, plural, =1{{count} fallida} other{{count} fallidas}}",
   "@linkTransfersFailedCount": {
     "description": "Outcome of a finished transfer: how many songs could not be copied",
     "placeholders": {
@@ -10307,11 +10409,11 @@
       }
     }
   },
-  "linkErrorBadPin": "That PIN is not right. Check the PIN on the other device and try again.",
+  "linkErrorBadPin": "Ese PIN no es correcto. Míralo en el otro dispositivo y vuelve a intentarlo.",
   "@linkErrorBadPin": {
     "description": "Pairing error when the PIN is wrong"
   },
-  "linkErrorPairingClosed": "Pairing is not open on the other device. Start pairing there, then try again.",
+  "linkErrorPairingClosed": "El emparejamiento no está abierto en el otro dispositivo. Inícialo allí y vuelve a intentarlo.",
   "@linkErrorPairingClosed": {
     "description": "Pairing error when the computer has no pairing window open"
   },
@@ -10319,23 +10421,23 @@
   "@linkErrorTooManyAttempts": {
     "description": "Pairing error when the computer rate limits pairing attempts"
   },
-  "linkErrorCertificateTitle": "Device not verified",
+  "linkErrorCertificateTitle": "Dispositivo no verificado",
   "@linkErrorCertificateTitle": {
     "description": "Title of the warning shown when the computer's certificate does not match what it reported"
   },
-  "linkErrorCertificate": "The device's security certificate does not match what it reported. Someone on this network may be intercepting the connection, so pairing stopped.",
+  "linkErrorCertificate": "El certificado de seguridad del dispositivo no coincide con el que ha indicado. Puede que alguien en esta red esté interceptando la conexión, así que se ha detenido el emparejamiento.",
   "@linkErrorCertificate": {
     "description": "Warning shown when the certificate seen during the connection differs from the computer's reported fingerprint"
   },
-  "linkErrorIncompatible": "That device runs a Mornye version that cannot pair with this phone. Update Mornye on both devices.",
+  "linkErrorIncompatible": "Ese dispositivo tiene una versión de Mornye que no se puede emparejar con este teléfono. Actualiza Mornye en ambos dispositivos.",
   "@linkErrorIncompatible": {
     "description": "Pairing error when the computer is not a compatible Mornye desktop"
   },
-  "linkErrorUnreachable": "The device could not be reached. Check that Mornye is open on it and that both devices are on the same network.",
+  "linkErrorUnreachable": "No se ha podido contactar con el dispositivo. Comprueba que Mornye está abierto en él y que ambos están en la misma red.",
   "@linkErrorUnreachable": {
     "description": "Pairing error when the computer cannot be reached"
   },
-  "linkErrorTimeout": "The device did not answer in time. Try again.",
+  "linkErrorTimeout": "El dispositivo no ha respondido a tiempo. Vuelve a intentarlo.",
   "@linkErrorTimeout": {
     "description": "Pairing error when the computer does not answer"
   },
@@ -10351,7 +10453,7 @@
   "@linkLocalNetworkTitle": {
     "description": "Title of the notice shown when the phone is not allowed to use the local network"
   },
-  "linkLocalNetworkMessage": "Mornye needs local network access to find your other devices and connect to them.",
+  "linkLocalNetworkMessage": "Mornye necesita acceso a la red local para encontrar tus otros dispositivos y conectarse a ellos.",
   "@linkLocalNetworkMessage": {
     "description": "Explains why local network access is needed"
   },
@@ -10359,11 +10461,11 @@
   "@linkLocalNetworkAllow": {
     "description": "Button that asks for local network access again"
   },
-  "linkWifiOffTitle": "Sin conexión Wi-Fi",
+  "linkWifiOffTitle": "No se detecta ninguna red local",
   "@linkWifiOffTitle": {
     "description": "Title of the notice shown when the phone is not connected to Wi-Fi or Ethernet"
   },
-  "linkWifiOffMessage": "Connect this phone to the same Wi-Fi network as the other device.",
+  "linkWifiOffMessage": "Conecta ambos dispositivos a la misma red o comparte la conexión mediante un punto de acceso o por USB.",
   "@linkWifiOffMessage": {
     "description": "Explains that the phone must join the computer's Wi-Fi network"
   },
@@ -10376,7 +10478,7 @@
       }
     }
   },
-  "linkIssueCertificate": "{name} presented a different security certificate. Pair again only if you reinstalled or reset Mornye on that device.",
+  "linkIssueCertificate": "{name} ha presentado un certificado de seguridad distinto. Vuelve a emparejar solo si has reinstalado o restablecido Mornye en ese dispositivo.",
   "@linkIssueCertificate": {
     "description": "Warning when a paired computer's certificate changed",
     "placeholders": {
@@ -10608,6 +10710,25 @@
   "@recognizeClearHistoryMessage": {
     "description": "Confirmation message before clearing the identification history"
   },
+  "recognizeCloserTitle": "Acércate más",
+  "recognizeCloserMessage": "Desde aquí la música se oye mal.",
+  "recognizeCloserThanks": "Mucho mejor. Quédate ahí.",
+  "recognizeStillListening": "Escuchando todavía…",
+  "recognizeStillListeningMessage": "Esta tarda un poco más.",
+  "recognizeKeptMessage": "El sonido se guarda mientras esta página esté abierta. Envíalo de nuevo cuando vuelvas a tener conexión.",
+  "recognizeSendAgain": "Enviar de nuevo",
+  "recognizeInLibrary": "En tu Biblioteca",
+  "recognizeNotInLibrary": "Aún no está en tu Biblioteca",
+  "recognizeSaved": "Guardada en Identificadas recientemente",
+  "recognizeComputerIdleMessage": "Reproduce la música donde el micrófono pueda oírla.",
+  "recognizeComputerServiceNote": "Se envía una huella acústica a Shazam para identificar la canción. La grabación permanece en tu ordenador.",
+  "recognizeComputerListeningMessage": "Mantén la música sonando cerca del ordenador.",
+  "recognizeComputerNoMatchMessage": "Vuelve a intentarlo cuando la música suene más alto o en otra parte de la canción.",
+  "recognizeLouderTitle": "Sube un poco el volumen",
+  "recognizeLouderThanks": "Mucho mejor. Deja que siga sonando.",
+  "recognizeLouderMessage": "Sube el volumen de la música y vuelve a intentarlo.",
+  "recognizeMicrophonePathMac": "Ajustes del Sistema › Privacidad y seguridad › Micrófono",
+  "recognizeMicrophonePathWindows": "Configuración › Privacidad y seguridad › Micrófono",
   "collectionSuggestionsTitle": "Canciones sugeridas",
   "@collectionSuggestionsTitle": {
     "description": "Heading of the songs suggested below an album, single or playlist"
@@ -10816,5 +10937,696 @@
   "homeAllHiddenTitle": "Inicio está vacío",
   "homeAllHiddenMessage": "Las secciones con contenido para mostrar están desactivadas.",
   "homeNothingYetMessageNoPlayer": "Aquí aparecerán las canciones que añadas a tu Biblioteca.",
-  "homeContinueListeningGone": "Las canciones de tu última sesión ya no están disponibles."
+  "homeContinueListeningGone": "Las canciones de tu última sesión ya no están disponibles.",
+  "onboardingWelcomeTitle": "Mornye te da\nla bienvenida",
+  "onboardingWelcomeMessage": "Vamos a preparar tu música.",
+  "onboardingLanguageTitle": "Elige tu idioma",
+  "onboardingLanguageMessage": "Puedes cambiarlo luego en Ajustes.",
+  "onboardingPermissionsTitle": "{count, plural, =1{Solo un permiso} =2{Solo dos permisos} other{Solo tres permisos}}",
+  "onboardingPermissionsMessage": "Toca un ticket para dar el permiso.",
+  "onboardingTicketStorageNote": "Guarda música en el móvil",
+  "onboardingTicketNotifications": "Notificaciones",
+  "onboardingTicketNotificationsNote": "Cuando la música esté lista",
+  "onboardingTicketNearbyNote": "Encuentra tu ordenador o TV",
+  "onboardingTicketAllowed": "Permitido",
+  "onboardingFolderTitle": "Un hogar\npara tu música",
+  "onboardingFolderMessage": "Las canciones que ya hay aquí pasan a tu Biblioteca.",
+  "onboardingFolderChosen": "Lo nuevo se guarda aquí",
+  "onboardingExtensionsTitle": "Añade lo que\nnecesites",
+  "onboardingExtensionsMessage": "Las extensiones traen búsqueda, fuentes y letras. Añádelas en {tab}.",
+  "onboardingExtensionSongInfo": "Detalles",
+  "onboardingExtensionSources": "Fuentes",
+  "onboardingFindTitle": "Busca una\ncanción",
+  "onboardingFindMessage": "Escribe un nombre o pega un enlace.",
+  "onboardingFindHint": "Canción o enlace",
+  "onboardingSaveTitle": "Guárdala y\nllévatela",
+  "onboardingSaveMessage": "Elige la calidad. Suena sin internet.",
+  "onboardingQualitySmall": "Ligera",
+  "onboardingPlaysOffline": "Suena sin conexión",
+  "onboardingLibraryTitle": "Todo vive\naquí",
+  "onboardingLibraryMessage": "Canciones, álbumes, artistas y listas de reproducción.",
+  "onboardingSongCount": "{count, plural, =1{1 canción} other{{count} canciones}}",
+  "onboardingLookTitle": "Hazla\ntuya",
+  "onboardingLookMessage": "Elige un color. Toda la app lo sigue.",
+  "onboardingReadyTitle": "Cuando tú\nquieras",
+  "onboardingReadyMessage": "Ya está todo preparado.",
+  "onboardingOpenApp": "Abrir Mornye",
+  "onboardingSkip": "Omitir",
+  "onboardingFolderChange": "Cambiar",
+  "onboardingFolderDropHint": "O suelta una carpeta en esta ventana.",
+  "onboardingFolderDrop": "Suéltala aquí",
+  "onboardingFolderJoins": "Se añade a tu Biblioteca",
+  "onboardingFolderReady": "Lista para tus canciones",
+  "onboardingFolderSongs": "{count, plural, =1{1 canción encontrada} other{{count} canciones encontradas}}",
+  "onboardingSampleFolder": "Mis álbumes",
+  "onboardingExtensionSearchNote": "Busca canciones, álbumes y artistas",
+  "onboardingExtensionSongInfoNote": "Nombres, portadas y años",
+  "onboardingExtensionSourcesNote": "De dónde viene una canción",
+  "onboardingExtensionLyricsNote": "Palabras que siguen la canción",
+  "onboardingQualityHiResNote": "24 bits",
+  "onboardingQualityLosslessNote": "Calidad de CD",
+  "onboardingQualitySmallNote": "Caben más",
+  "onboardingKeyboardTitle": "Tócala con\nel teclado",
+  "onboardingKeyboardMessage": "Espacio reproduce y pausa. Con {key} y las flechas cambias de canción o de volumen.",
+  "onboardingVolume": "Volumen {percent} %",
+  "radioTitle": "Radio en directo",
+  "podcastTitle": "Pódcasts",
+  "audiobookTitle": "Audiolibros",
+  "homeFirstTitle": "Tu música empieza aquí",
+  "homeFirstWayPhone": "Canciones de este teléfono",
+  "homeFirstWayTablet": "Canciones de esta tableta",
+  "homeFirstWayExtensions": "Búsqueda, con una extensión",
+  "homeFirstWaySearch": "Buscar una canción",
+  "homeFirstWayComputer": "Canciones de tu ordenador",
+  "homeFirstWayServer": "Canciones de tu servidor o NAS",
+  "homeFirstWayThisComputer": "Canciones de este ordenador",
+  "homeFirstWayDevices": "Canciones de tus otros dispositivos",
+  "homeFirstWayPlaylist": "Un archivo de lista (M3U, CSV)",
+  "homeFirstAddFolder": "Añadir una carpeta",
+  "homeFirstPlayRadio": "Poner la radio",
+  "homeFirstFindSong": "Buscar una canción",
+  "homeFirstPlayedSong": "Tu primera canción",
+  "homeFirstPlayedStation": "Tu primera emisora",
+  "homeFirstPlayedPodcast": "Tu primer pódcast",
+  "homeFirstPlayedBook": "Tu primer audiolibro",
+  "homeFirstTitleByArtist": "{title} de {artist}",
+  "homeFirstFillingUp": "Tu inicio se va llenando",
+  "homeFirstFilled": "{count} de {total}",
+  "homeFirstSongs": "{count, plural, =1{1 canción} other{{count} canciones}}",
+  "homeFirstAddingFolder": "Añadiendo tu carpeta {folder}",
+  "homeFirstFromFolder": "De tu carpeta {folder}",
+  "homeFirstNoSongs": "No hay canciones en {folder}",
+  "homeFirstStartListening": "Empezar a escuchar",
+  "homeFirstAdding": "{count, plural, =1{Añadiendo 1 canción} other{Añadiendo {count} canciones}}",
+  "homeFirstAdded": "{count, plural, =1{1 canción añadida} other{{count} canciones añadidas}}",
+  "listeningStatsHoursMinutes": "{hours} h {minutes} min",
+  "listeningStatsChart": "Tiempo de escucha",
+  "listeningStatsLastDays": "Últimos {days} días",
+  "listeningStatsThisYear": "Este año",
+  "listeningStatsSame": "Más o menos como antes",
+  "listeningStatsMoreDays": "{time} más que en los {days} días anteriores",
+  "listeningStatsLessDays": "{time} menos que en los {days} días anteriores",
+  "listeningStatsMoreMonth": "{time} más que el mes anterior",
+  "listeningStatsLessMonth": "{time} menos que el mes anterior",
+  "listeningStatsMoreMonthSoFar": "{time} más que el mes pasado a estas alturas",
+  "listeningStatsLessMonthSoFar": "{time} menos que el mes pasado a estas alturas",
+  "listeningStatsMoreYear": "{time} más que el año anterior",
+  "listeningStatsLessYear": "{time} menos que el año anterior",
+  "listeningStatsMoreYearSoFar": "{time} más que el año pasado a estas alturas",
+  "listeningStatsLessYearSoFar": "{time} menos que el año pasado a estas alturas",
+  "listeningStatsNoMusic": "Sin música",
+  "listeningStatsMostly": "Sobre todo {title} de {artist}",
+  "listeningStatsFirstDay": "Tu primer día",
+  "listeningStatsSeeMonth": "Ver {month}",
+  "listeningStatsWholePeriod": "Mostrar todo el periodo",
+  "listeningStatsEarlier": "Antes",
+  "listeningStatsLater": "Después",
+  "listeningStatsShowLess": "Mostrar menos",
+  "listeningStatsFirstBar": "Pon una canción y hoy tendrá su primera barra.",
+  "listeningStatsTurnOnHint": "Actívalo y lo que escuches a partir de ahora aparecerá aquí.",
+  "listeningStatsTurnOn": "Activar el registro",
+  "listeningStatsRange": "{from} a {to}",
+  "listeningStatsRangeToday": "{from} a hoy",
+  "listeningStatsPlaysOnDays": "{plays, plural, =1{1 reproducción} other{{plays} reproducciones}} en {days, plural, =1{1 día} other{{days} días}}",
+  "listeningStatsPlayToday": "Reproducir lo de hoy",
+  "listeningStatsPlayDay": "Reproducir este día",
+  "listeningStatsPlayDays": "Reproducir estos días",
+  "listeningStatsPlayMonth": "Reproducir {month}",
+  "listeningStatsPlayMonths": "Reproducir estos meses",
+  "listeningStatsRewindHint": "Reproduce tu año como una historia",
+  "listeningStatsRecordShort": "Solo se guarda en este dispositivo. Una canción cuenta a los 30 segundos.",
+  "linkPairFindTitle": "Busca tu otro\ndispositivo",
+  "linkPairFindMessage": "Abre Mornye en ambos dispositivos en la misma red local.",
+  "linkPairTapDevice": "Toca un dispositivo para conectarlo.",
+  "linkPairFailedTitle": "No ha\nfuncionado",
+  "linkPairAskingTitle": "Un\nmomento",
+  "linkPairCompareTitle": "¿El mismo código\nen ambos?",
+  "linkPairCompareDiffers": "No es el mismo",
+  "linkPairWaitingTitle": "Ya casi\nestá",
+  "linkPairDeniedTitle": "Esta vez\nno",
+  "linkPairDiffersTitle": "Bien por\nfijarte",
+  "linkPairDiffersMessage": "Otro código significa otro dispositivo. No se ha compartido nada.",
+  "linkPairPinTitle": "Escribe el PIN\ndel otro",
+  "linkPairPinWrongTitle": "Ese no\nera",
+  "linkPairConnectedTitle": "Ya estáis\nconectados",
+  "linkPairSongs": "{count, plural, =1{1 canción se está sumando a tu biblioteca.} other{{count} canciones se están sumando a tu biblioteca.}}",
+  "linkConnectDevice": "Conectar un dispositivo",
+  "linkConnectDeviceSubtitle": "Ordenador, teléfono o tableta",
+  "linkDevicePlaying": "Reproduciendo",
+  "linkDevicePaused": "En pausa",
+  "linkDeviceTapToPlay": "Toca para reproducir aquí",
+  "linkDeviceKindComputer": "Ordenador",
+  "linkDeviceKindPhone": "Teléfono",
+  "linkErrorCodeExpired": "Este código ya no es válido. Muestra uno nuevo en el otro dispositivo y escanéalo.",
+  "linkErrorHostOutdated": "Para emparejar, el otro dispositivo necesita la versión actual de Mornye. Actualízala allí y vuelve a intentarlo.",
+  "linkPairCompareAsking": "Preguntando a {name}...",
+  "linkPairCompareMatch": "Es el mismo código",
+  "linkPairCompareMessage": "Comprueba que {name} también muestra este código y permite este teléfono allí.",
+  "linkPairCompareWaiting": "Ahora permite este teléfono en {name}.",
+  "linkPairRequestCancelled": "Se ha cancelado la solicitud.",
+  "linkPairRequestDenied": "El otro dispositivo ha rechazado la solicitud.",
+  "linkPairRequestExpired": "La solicitud ha caducado. Vuelve a intentarlo.",
+  "linkPairUncompared": "{name} ha aceptado este teléfono sin preguntar, así que no se ha comparado ningún código. Empareja solo si «Confiar en esta red» está activado allí.",
+  "linkPairUsePin": "Usar el PIN",
+  "linkPairedWithoutLibrary": "Emparejado con {name}. Sus canciones siguen ocultas en la biblioteca.",
+  "linkScanCode": "Escanear código",
+  "linkScanFailed": "No se ha abierto el escáner. Vuelve a intentarlo o empareja con el PIN.",
+  "linkScanPermission": "Mornye no puede usar la cámara. Permítelo en los ajustes del sistema o empareja con el PIN.",
+  "linkScanUnknown": "Este no es un código para emparejar, o es de otra versión de Mornye.",
+  "linkScanHint": "Apunta la cámara al código que muestra Mornye en el otro dispositivo",
+  "upNextSongCount": "{count, plural, =1{1 canción} other{{count} canciones}}",
+  "upNextEndsAt": "{songs}, termina a las {time}",
+  "upNextStopsAt": "{songs}, se detiene a las {time}",
+  "upNextThenRepeats": "{songs}, luego desde el principio",
+  "upNextThenSimilar": "{songs}, luego canciones similares",
+  "upNextLastSong": "Última canción",
+  "upNextLastSongEndsAt": "Última canción, termina a las {time}",
+  "upNextMusicStopsAt": "La música se detiene a las {time}",
+  "upNextPlaysAt": "Suena a las {time}",
+  "upNextStartsIn": "en {time}",
+  "upNextSwipeHint": "Desliza hacia arriba para ver qué suena después",
+  "upNextPlayed": "Escuchadas",
+  "upNextHidePlayed": "Ocultar",
+  "upNextEmptyTitle": "Nada después de esta canción",
+  "upNextEmptyMessage": "La música se detiene cuando termine.",
+  "upNextSimilarFollow": "Siguen canciones similares",
+  "upNextSimilarAfterLast": "Canciones similares después de la última",
+  "upNextSimilarWaits": "Espera mientras se repite la cola",
+  "upNextRemoved": "Se quitó {title}",
+  "upNextMovedNext": "{title} suena a continuación",
+  "songSound": "Sonido",
+  "songAbout": "Acerca de",
+  "songFile": "Archivo",
+  "songChecking": "Comprobando…",
+  "songChecked": "Comprobado",
+  "songCheckAgain": "Comprobar de nuevo",
+  "songReaches": "Hasta {frequency}",
+  "songNothingAbove": "Nada por encima de {frequency}",
+  "songNothingAboveReason": "Así suenan las tasas de bits bajas y las grabaciones antiguas.",
+  "songNormalFor": "Normal en {format}",
+  "songLeavesOut": "{format} descarta lo que supera los {frequency}.",
+  "songLoudness": "Sonoridad",
+  "songDynamicRange": "Rango dinámico",
+  "songHighestPeak": "Pico más alto",
+  "songNoClipping": "Ninguno",
+  "songClippedSamples": "{count, plural, =1{1 muestra} other{{count} muestras}}",
+  "songTruePeak": "Pico real",
+  "songAverageLevel": "Nivel medio (RMS)",
+  "songHighestSound": "Sonido más agudo",
+  "songHighestPossible": "Máximo posible",
+  "songChannelPeaks": "Pico por canal",
+  "songBitsInUse": "Bits en uso",
+  "songNumberOfTotal": "{number} de {total}",
+  "songIntact": "Intacto",
+  "songMatchesChecksum": "Coincide con su suma de verificación",
+  "songAllNumbers": "Todos los datos",
+  "songFewerNumbers": "Menos datos",
+  "songSavePicture": "Guardar imagen",
+  "songCompare": "Comparar",
+  "songLyricsLookHint": "Mornye puede buscarla en línea.",
+  "songLyricsLook": "Buscar en línea",
+  "songLooking": "Buscando…",
+  "songNoWords": "Esta canción no tiene letra.",
+  "songLyricsGone": "La letra estaba en el archivo",
+  "songLyricsGoneHint": "Vuelve con él, o búscala en línea.",
+  "songLyricsInFile": "En el archivo",
+  "songLyricsSave": "Guardar en el archivo",
+  "songPlaceOfTotal": "Canción {number} de {total}",
+  "songPlace": "Canción {number}",
+  "songTempo": "Tempo",
+  "songMissing": "Falta: {details}",
+  "songFindDetails": "Buscar",
+  "songDetailsAdded": "Datos añadidos",
+  "songCopied": "Copiado",
+  "songDownloadedFrom": "Descargado de",
+  "songPageOnline": "La página de la canción en línea",
+  "songFileGone": "El archivo ya no está aquí",
+  "songFileGoneHint": "Se movió o se eliminó. El botón de la portada lo descarga de nuevo.",
+  "songDownloadingAgain": "Descargándolo de nuevo",
+  "songDownloadingAgainHint": "Ocupará su lugar en la biblioteca cuando termine.",
+  "linkHideDisconnectedNeedsSongs": "Para usarlo, activa «Mostrar canciones de dispositivos emparejados».",
+  "linkForgotten": "{name} olvidado",
+  "linkFileChangesUnavailable": "Las canciones de {name} no se pueden modificar desde este teléfono.",
+  "linkFileJobNotAllowed": "No permitido",
+  "dialogClose": "Cerrar",
+  "selectionButtonLinkSend": "Enviar a un dispositivo emparejado",
+  "linkPartSharing": "Compartir y sincronizar",
+  "linkPartSharingHint": "Qué mostrar, qué compartir y qué se mantiene sincronizado",
+  "linkPartTheirSongs": "Canciones de otros dispositivos",
+  "linkPartYourSongs": "Tus canciones en otros dispositivos",
+  "linkPartKeepInSync": "Mantener sincronizado",
+  "linkShowComputerSongsHint": "Al desactivarlo se conservan la conexión y las canciones guardadas",
+  "linkDeviceKindBrowser": "Navegador web",
+  "linkDeviceKindSpeaker": "Altavoz",
+  "linkDeviceKindCast": "Dispositivo Cast",
+  "linkDeviceUnnamed": "Dispositivo sin nombre",
+  "linkDeviceCannotPlay": "Ahora no puede reproducir",
+  "linkDeviceMoveFailed": "No se ha podido pasar la reproducción a {name}.",
+  "linkDeviceWhyUpdate": "Necesita una versión más reciente",
+  "linkDeviceWhyNotAllowed": "No permite el control",
+  "linkDeviceWhyOffHere": "{name} no le permite reproducir",
+  "linkDeviceWhyTogether": "«Reproducir juntos» está en curso",
+  "linkDeviceMoveWaiting": "Esperando a que empiece",
+  "linkDeviceMoveNoAnswer": "{name} no ha respondido, así que la reproducción sigue donde estaba.",
+  "linkDeviceMoveRefused": "{name} no lo permite. Se puede permitir en Mornye Link en {name}.",
+  "linkDeviceMoveSourceRefused": "{name} no permite pasar su música a otro dispositivo. Se puede permitir en Mornye Link en {name}.",
+  "linkDeviceMoveLocked": "La cola de {name} está bloqueada, así que no se ha pasado nada.",
+  "linkDeviceMoveAway": "{name} no está conectado en este momento.",
+  "linkDeviceTakesOver": "Toma el relevo de {name}",
+  "linkDeviceMoveBusy": "La reproducción todavía está pasando a otro dispositivo. Vuelve a intentarlo en un momento.",
+  "linkDeviceMoveNothing": "No se está reproduciendo nada que se pueda pasar.",
+  "linkDeviceMoveSkipped": "{count, plural, =1{Reproduciendo en {name}. {count} canción no está allí y se ha omitido.} other{Reproduciendo en {name}. {count} canciones no están allí y se han omitido.}}",
+  "linkPlayTogetherSubtitle": "Este teléfono y {name}",
+  "linkDesktopPlayTogetherSubtitle": "Este ordenador y {name}",
+  "linkPlayTogetherTiming": "Sincronía del teléfono",
+  "linkPlayTogetherEarlier": "Antes",
+  "linkPlayTogetherLater": "Después",
+  "linkPlayTogetherTimingHint": "Muévelo hacia «Antes» si este teléfono suena con retraso, como ocurre con Bluetooth",
+  "linkPlayTogetherFailed": "No se ha podido reproducir junto con {name}",
+  "linkPlayTogetherNeedsUpdate": "Actualiza Mornye en {name} para reproducir juntos",
+  "linkRefusedPlayer": "{name} no permite que este dispositivo controle su reproductor. Puedes permitirlo en Mornye Link en {name}.",
+  "linkRefusedCatalog": "{name} no permite que este dispositivo explore su biblioteca. Puedes permitirlo en Mornye Link en {name}.",
+  "linkRefusedStream": "{name} no permite que este dispositivo reproduzca sus canciones. Puedes permitirlo en Mornye Link en {name}.",
+  "linkRefusedTransfers": "{name} no permite que este dispositivo copie canciones. Puedes permitirlo en Mornye Link en {name}.",
+  "linkRefusedCollections": "{name} no permite que este dispositivo sincronice las listas de reproducción, «Me gusta» y el historial. Puedes permitirlo en Mornye Link en {name}.",
+  "linkRefusedSettings": "{name} no permite que este dispositivo sincronice los ajustes. Puedes permitirlo en Mornye Link en {name}.",
+  "linkRefusedFiles": "{name} no permite que este dispositivo modifique ni elimine sus archivos. Puedes permitirlo en Mornye Link en {name}.",
+  "linkRefusedOther": "{name} no permite que este dispositivo haga eso. Puedes permitirlo en Mornye Link en {name}.",
+  "linkRefusedHereTransfers": "Este dispositivo no permite que {name} copie canciones aquí. Puedes permitirlo en Mornye Link, en la página de {name}.",
+  "linkRefusedHereOther": "Este dispositivo no permite que {name} haga eso. Puedes permitirlo en Mornye Link, en la página de {name}.",
+  "linkKeepOnPhone": "Conservar en este teléfono",
+  "linkKeepOnPhoneStop": "Dejar de conservar en este teléfono",
+  "linkKeptOnPhone": "Se conserva en este teléfono",
+  "homeSectionLink": "Dispositivo conectado",
+  "homeSectionAboutLink": "Aparece mientras hay otro dispositivo conectado a este",
+  "linkPermissionsIntro": "Lo que {name} puede hacer aquí. Los cambios se aplican al momento, también mientras está conectado.",
+  "linkPermissionsLimited": "Acceso limitado",
+  "linkPermissionsSubsonicOnly": "Una aplicación Subsonic solo llega a la música de aquí. Controlar el reproductor, copiar canciones y sincronizar queda reservado a la aplicación Mornye.",
+  "linkPermissionsSectionPlayback": "Reproducción",
+  "linkPermissionsSectionLibrary": "Biblioteca",
+  "linkPermissionsSectionSync": "Sincronización",
+  "linkPermissionsSectionFiles": "Archivos",
+  "linkPermissionPlayerTitle": "Controlar el reproductor",
+  "linkPermissionPlayerSubtitle": "Ver lo que suena aquí, reproducir, pausar, saltar, cambiar la cola y reproducir juntos",
+  "linkPermissionPlayQueueTitle": "Recordar la cola",
+  "linkPermissionPlayQueueSubtitle": "Guardar dónde se quedó la aplicación y seguir desde ahí",
+  "linkPermissionCatalogTitle": "Explorar la biblioteca",
+  "linkPermissionCatalogSubtitle": "Explorar y buscar las canciones de aquí, con sus portadas y letras",
+  "linkPermissionStreamTitle": "Reproducir canciones",
+  "linkPermissionStreamSubtitle": "Reproducir y descargar las canciones de aquí",
+  "linkPermissionCatalogDeviceSubtitle": "Explorar y buscar las canciones de aquí, con sus portadas y letras. Si lo desactivas, sus propias canciones también desaparecen de la biblioteca de este ordenador hasta que lo vuelvas a activar",
+  "linkPermissionStreamDeviceSubtitle": "Reproducir y descargar las canciones de aquí. Si lo desactivas, sus propias canciones también desaparecen de la biblioteca de este ordenador hasta que lo vuelvas a activar",
+  "linkPermissionTransfersTitle": "Copiar canciones",
+  "linkPermissionTransfersSubtitle": "Copiar canciones entre los dispositivos, mostrar aquí las suyas y enviar aquí enlaces para descargar o abrir",
+  "linkPermissionTransfersPhoneSubtitle": "Copiar canciones entre los dispositivos y mostrar aquí las suyas",
+  "linkPermissionCollectionsTitle": "Listas, «Me gusta» e historial",
+  "linkPermissionCollectionsSubtitle": "Mantener iguales en ambos las listas de reproducción, «Me gusta», los artistas favoritos y el historial de escucha",
+  "linkPermissionCollectionsAppSubtitle": "Leer y cambiar las listas de reproducción y «Me gusta», y registrar lo que se ha reproducido",
+  "linkPermissionSettingsTitle": "Perfil y ajustes",
+  "linkPermissionSettingsSubtitle": "Mantener iguales en ambos el nombre, la imagen y los ajustes de sonido y de la aplicación",
+  "linkPermissionFilesTitle": "Modificar y eliminar archivos",
+  "linkPermissionFilesSubtitle": "Editar etiquetas, convertir, renombrar y eliminar los archivos de canciones de aquí",
+  "linkPermissionNeeds": "Activa primero «{name}»",
+  "linkComputerPermissionsTitle": "Lo que {name} puede hacer",
+  "linkComputerPermissionsSubtitle": "Elige lo que puede hacer en este teléfono",
+  "linkComputerPermissionsIntro": "Lo que {name} puede hacer en este teléfono. Los cambios se aplican al momento, también mientras está conectado. Los interruptores de la página de Mornye Link se siguen aplicando.",
+  "linkComputerPermissionsSectionSongs": "Canciones de este teléfono",
+  "linkComputerPermissionsUnreadable": "No se han podido leer las opciones de {name}, así que no puede hacer nada en este teléfono. Vuelve a elegirlas abajo.",
+  "linkComputerPermissionsNotSaved": "El cambio no se ha guardado. {name} puede hacer lo mismo que antes.",
+  "linkComputerPermissionPlayerTitle": "Controlar el reproductor de este teléfono",
+  "linkComputerPermissionPlayerSubtitle": "Reproducir, pausar, saltar y cambiar la cola aquí desde {name}",
+  "linkComputerPermissionRelayTitle": "Dejar que otros teléfonos pasen la música",
+  "linkComputerPermissionRelaySubtitle": "Los teléfonos conectados a {name} pueden controlar el reproductor de este teléfono, llevarse lo que suena y pasar música aquí",
+  "linkPermissionRelaySubtitle": "Los demás teléfonos conectados pueden controlar el reproductor de este teléfono, llevarse lo que suena y pasar música aquí",
+  "linkComputerPermissionCatalogTitle": "Mostrar canciones de este teléfono",
+  "linkComputerPermissionCatalogSubtitle": "Incluir las canciones de este teléfono en la biblioteca de {name}, con sus letras",
+  "linkComputerPermissionStreamTitle": "Reproducir canciones de este teléfono",
+  "linkComputerPermissionStreamSubtitle": "Enviar una canción a {name} cuando se reproduce allí",
+  "linkComputerPermissionFilesTitle": "Eliminar canciones de este teléfono",
+  "linkComputerPermissionFilesSubtitle": "Eliminar desde {name} canciones de este teléfono",
+  "linkComputerPermissionTransfersTitle": "Enviar aquí canciones y enlaces",
+  "linkComputerPermissionTransfersSubtitle": "Guardar en este teléfono canciones de {name} y abrir los enlaces que envía",
+  "linkComputerPermissionCollectionsSubtitle": "Mantener iguales en este teléfono y en {name} las listas de reproducción, «Me gusta», los artistas favoritos y el historial de escucha",
+  "linkComputerPermissionSettingsSubtitle": "Mantener iguales en este teléfono y en {name} el nombre, la imagen y los ajustes de sonido y de la aplicación",
+  "linkDesktopPairScan": "O toca «Escanear código» en Mornye Link en el teléfono que quieras emparejar.",
+  "linkDesktopPairQrLabel": "Código de emparejamiento para escanear",
+  "linkPhoneQueueChanged": "La cola de {name} ha cambiado. Vuelve a intentarlo.",
+  "linkPhoneNoAnswer": "{name} todavía no ha respondido",
+  "linkPhoneRefused": "{name} no ha podido hacer ese cambio",
+  "linkPhoneAway": "{name} no está conectado",
+  "linkPhoneSongsMissing": "No se ha encontrado en {name}: {titles}",
+  "linkDesktopPhoneChosen": "Reproduce lo que elijas aquí",
+  "linkDesktopPhoneMayNotPlay": "Para reproducir en él, activa «Controlar el reproductor»",
+  "linkDesktopPhoneAwayWaiting": "No conectado. Tu elección está en espera",
+  "linkDesktopPhoneNoAnswerWaiting": "Todavía no ha respondido. Tu elección está en espera",
+  "linkDesktopContinueHere": "Continuar la canción aquí",
+  "linkDesktopTryAgain": "Volver a intentar",
+  "linkDesktopPlayHere": "Reproducir aquí",
+  "linkCompressUploadsTitle": "Enviar copias más pequeñas de canciones sin pérdida",
+  "linkCompressUploadsSubtitle": "Las canciones FLAC, ALAC, WAV y AIFF llegan al ordenador como copias AAC de 256 kbps: archivos más pequeños y menos datos, a cambio de un poco de calidad de sonido. Una canción puede tardar más en empezar mientras este teléfono la convierte",
+  "linkShowComputerSongsTitle": "Mostrar canciones de dispositivos emparejados",
+  "linkShowComputerSongsSubtitle": "Oculta las canciones de dispositivos emparejados sin desconectar Mornye Link. Las canciones guardadas en este teléfono siguen en la biblioteca.",
+  "linkHideDisconnectedTitle": "Ocultar canciones sin conexión",
+  "linkHideDisconnectedSubtitle": "Las canciones de un dispositivo emparejado desaparecen de la biblioteca mientras no está conectado y vuelven cuando se conecta",
+  "linkSyncLibraryTitle": "Listas y favoritos sincronizados",
+  "linkSyncLibrarySubtitle": "Siempre activo para las listas de reproducción, «Me gusta», la lista de deseos, los artistas favoritos y el historial de escucha",
+  "linkSyncSoundTitle": "Sincronizar ajustes de sonido",
+  "linkSyncSoundSubtitle": "Preajustes del ecualizador, nivel de normalización y transiciones de las mezclas",
+  "linkSyncProfileTitle": "Sincronizar perfil",
+  "linkSyncProfileSubtitle": "Tu nombre y tu imagen",
+  "linkSyncSettingsTitle": "Sincronizar ajustes",
+  "linkSyncSettingsSubtitle": "Idioma, traducción de letras, botones de salto y reproducción automática, pero no pantalla, almacenamiento ni salida de audio",
+  "linkTransfersReasonForbidden": "No permitido en {name}",
+  "linkTransfersReasonForbiddenHere": "No permitido en este dispositivo",
+  "linkTransfersWaitingForConnection": "Esperando la conexión",
+  "linkTransfersReasonNoSpace": "No hay espacio suficiente",
+  "linkTransfersRetryFailed": "Reintentar las canciones fallidas",
+  "linkTransfersRetrySong": "Reintentar esta canción",
+  "linkTransfersRetryUnavailable": "Conecta {name} para reintentarlo",
+  "linkTransfersRetryRefused": "{name} no ha aceptado estas canciones. Vuelve a intentarlo más tarde.",
+  "linkTransfersRetryGone": "Esta transferencia ya no se puede reintentar",
+  "linkPlayTogetherNothingPlaying": "Primero reproduce una canción en uno de los dos dispositivos",
+  "dlnaLinkSubtitle": "Conéctate a un ordenador o teléfono, o comparte las descargas con un televisor",
+  "linkPhoneHostSection": "Compartir este teléfono",
+  "linkPhoneHostTitle": "Compartir con otros teléfonos",
+  "linkPhoneHostSubtitle": "Otros teléfonos pueden explorar y reproducir tus canciones mientras Mornye está abierto o reproduciendo",
+  "linkPhoneHostAndroidSubtitle": "Los teléfonos vinculados pueden explorar y reproducir tus canciones incluso con esta pantalla apagada",
+  "linkPhoneHostActive": "Compartiendo con otros teléfonos",
+  "linkPhoneHostNameHint": "Los demás teléfonos muestran este nombre cuando encuentran este teléfono",
+  "linkPhoneHostSecurityCodeHint": "El otro teléfono muestra el mismo código al emparejarse",
+  "linkPhoneHostPairSubtitle": "Mostrar un código para introducirlo en el otro teléfono",
+  "linkPhoneHostPairInstructions": "Abre Mornye en el otro teléfono, elige este teléfono e introduce este código.",
+  "linkPhoneHostPairCheckCode": "Comprueba que el otro teléfono muestra el código de seguridad {code}.",
+  "linkPhoneHostRevokeMessage": "Tendrá que emparejarse de nuevo para poder conectarse a este teléfono.",
+  "linkMetadataUpdateTitle": "Actualizar metadatos",
+  "linkKeepComputerDownloads": "Guardar descargas de {name}",
+  "linkKeepComputerDownloadsSubtitle": "Copia en este teléfono todas las descargas que faltan, ahora y cada vez que te conectes. Puede ocupar mucho espacio. Al desactivarlo se conservan las canciones guardadas.",
+  "linkCompareLyrics": "Comparar también las letras incrustadas",
+  "linkMetadataUpdateSubtitle": "Pasa los cambios de etiquetas y letras de {name} a las canciones guardadas desde allí",
+  "linkMetadataUpdateDescription": "Canciones guardadas en este teléfono cuyos datos son distintos en {name}. Elige qué quieres traer. Nada cambia hasta que actualices.",
+  "linkMetadataUpdateComparing": "Comparando con {name}…",
+  "linkMetadataUpdateFailedTitle": "No se ha podido comparar con {name}",
+  "linkMetadataUpdateFailedMessage": "Comprueba que {name} sigue conectado y vuelve a intentarlo.",
+  "linkMetadataUpdateNoneTitle": "Todo coincide",
+  "linkMetadataUpdateNoneMessage": "Las canciones guardadas desde {name} tienen los mismos datos que en {name}.",
+  "linkMetadataUpdateDiffers": "{count, plural, =1{{count} dato distinto} other{{count} datos distintos}}",
+  "linkMetadataUpdateChosen": "{chosen} de {count} seleccionados",
+  "linkMetadataUpdateApply": "{count, plural, =1{Actualizar {count} canción} other{Actualizar {count} canciones}}",
+  "linkMetadataUpdateUpdating": "Actualizando {done} de {total}…",
+  "linkMetadataUpdateResult": "{count, plural, =0{No se ha actualizado ninguna canción} =1{{count} canción actualizada} other{{count} canciones actualizadas}}",
+  "linkMetadataUpdateResultFailed": "{count, plural, =1{No se ha podido actualizar {count} canción} other{No se han podido actualizar {count} canciones}}",
+  "linkMetadataUpdateSelectAll": "Seleccionar todo",
+  "linkMetadataUpdateSelectNone": "Deseleccionar todo",
+  "linkMetadataUpdateOnPhone": "En este teléfono: {value}",
+  "linkMetadataUpdateOnHost": "En {name}: {value}",
+  "linkMetadataUpdateEmpty": "Vacío",
+  "linkMetadataFieldYear": "Año",
+  "linkPublicUrlTitle": "Dirección pública",
+  "linkPublicUrlNotSet": "Sin configurar",
+  "linkPublicUrlSuggested": "Sugerida por el otro dispositivo: {url}",
+  "linkPublicUrlError": "Introduce una dirección que empiece por https://, sin nada después del nombre.",
+  "linkStateConnectedInternet": "Conectado por internet",
+  "linkPublicIdentityTitle": "La dirección pública lleva a otro sitio",
+  "linkPublicIdentityMessage": "En la dirección pública de {name} ahora responde otro dispositivo, así que Mornye usa tu red doméstica. Cambia o elimina la dirección.",
+  "linkPublicUrlChange": "Cambiar dirección",
+  "linkDesktopTrustNetworkTitle": "Confiar en esta red",
+  "linkDesktopTrustNetworkSubtitle": "Los teléfonos nuevos de esta red se emparejan sin PIN y sin preguntar. Solo se confía en la red en la que está este ordenador cuando lo activas; en cualquier otra se te preguntará. Desactívalo y vuelve a activarlo para confiar en otra red.",
+  "linkDesktopPairRequestTitle": "¿Permitir {name}?",
+  "linkDesktopPairCompareMessage": "{name}, con la dirección {address}, quiere emparejarse con este ordenador. Permítelo solo si tu teléfono muestra este código.",
+  "linkDesktopPairRequestReplaces": "{name} ya está emparejado con este ID. Si lo permites, se sustituye su emparejamiento; si la solicitud viene de otro dispositivo, {name} tendrá que emparejarse de nuevo.",
+  "linkDesktopPairRequestAllow": "Permitir",
+  "linkDesktopPairRequestDeny": "Rechazar",
+  "linkDesktopPairRequestGone": "La solicitud ya no está pendiente.",
+  "audiobookTimeLong": "Dura {time}",
+  "audiobookTimeInAll": "{time} en total",
+  "audiobookChapterOf": "Capítulo {number} de {count}",
+  "audiobookChapterCount": "{count, plural, =1{1 capítulo} other{{count} capítulos}}",
+  "audiobookChaptersTo": "Capítulos 1 a {number}",
+  "audiobookBackTo": "Volver a {time}",
+  "audiobookAuthorReads": "{author}, en su propia voz",
+  "audiobookAuthorReadBy": "{author}, narrado por {name}",
+  "audiobookAlreadyMarked": "Ya hay un marcador aquí",
+  "audiobookBookmarksHint": "Toca el botón de marcador para guardar un punto de este libro.",
+  "podcastNewEpisodesCount": "{count, plural, =1{1 episodio nuevo} other{{count} episodios nuevos}}",
+  "podcastGoOnWith": "Sigue con {title}",
+  "podcastNextEpisode": "Siguiente: {title}",
+  "podcastNothingNew": "Nada nuevo. Lo has escuchado todo.",
+  "podcastDownloadsHere": "Los episodios que descargues aparecerán aquí.",
+  "libraryNewSongs": "{count, plural, =1{1 canción nueva} other{{count} canciones nuevas}}",
+  "libraryNoNewSongs": "No hay canciones nuevas",
+  "profileFaceDay": "Día",
+  "profileFaceWeek": "Semana",
+  "profilePart": "{amount}, el {percent} de lo que escuchas",
+  "profileQuietDay": "Un día tranquilo",
+  "profileMostlyDecade": "Sobre todo {decade}",
+  "profileGoalTo": "hacia {goal}",
+  "profileGoalLeft": "Faltan {left} para {goal}",
+  "profileFirstSteps": "Tus primeros pasos",
+  "profileHalfArtists": "{count, plural, =1{1 artista es la mitad} other{{count} artistas son la mitad}}",
+  "profileReturnTo": "Canciones a las que vuelves",
+  "profileNewTitle": "Encantado de conocerte",
+  "profileNewNote": "Tu anillo crece a medida que escuchas",
+  "shelfTabSongs": "Canciones",
+  "shelfTabLyrics": "Letras",
+  "shelfTabNewMusic": "Novedades",
+  "shelfTabCovers": "Portadas",
+  "shelfTabPlaylists": "Listas",
+  "shelfSongsLine": "Encuentra canciones y descárgalas",
+  "shelfLyricsLine": "Palabra por palabra, mientras suena una canción",
+  "shelfNewMusicLine": "Lo nuevo y lo que todos escuchan",
+  "shelfCoversLine": "El nombre y la portada correctos en cada archivo",
+  "shelfPlaylistsLine": "Tus listas, traídas aquí",
+  "shelfSongsMissing": "Aún nada encuentra canciones",
+  "shelfLyricsMissing": "Aún nada trae letras",
+  "shelfNewMusicMissing": "Aún nada trae listas de éxitos",
+  "shelfCoversMissing": "Aún nada corrige nombres y portadas",
+  "shelfPlaylistsMissing": "Aún nada trae tus listas",
+  "shelfBringsDownloads": "Encuentra y descarga canciones",
+  "shelfBringsSongs": "Encuentra canciones",
+  "shelfBringsLyrics": "Trae las letras de tus canciones",
+  "shelfBringsNewMusic": "Muestra novedades y listas de éxitos",
+  "shelfBringsCovers": "Completa títulos y portadas",
+  "shelfBringsPlaylists": "Trae tus listas",
+  "shelfOnPhone": "En este teléfono",
+  "shelfOnTablet": "En esta tableta",
+  "shelfOnComputer": "En este ordenador",
+  "shelfToAdd": "Para añadir",
+  "shelfUpdatesReady": "{count, plural, =1{1 actualización lista} other{{count} actualizaciones listas}}",
+  "shelfUpdateAll": "Actualizar todo",
+  "shelfInstalledCount": "{count, plural, =1{1 extensión instalada} other{{count} extensiones instaladas}}",
+  "shelfPickFirst": "Elige la primera",
+  "shelfInstalling": "Instalando",
+  "shelfUpdating": "Actualizando",
+  "shelfGetting": "Descargando la versión {version}",
+  "shelfVersionReady": "La versión {version} está lista",
+  "shelfVersionAndReady": "Versión {version}, y la {newest} está lista",
+  "shelfNotAnswering": "No responde",
+  "shelfServiceSilent": "Su servicio no responde",
+  "shelfAsking": "Preguntando a su servicio",
+  "shelfCheck": "Comprobar",
+  "shelfCheckAgain": "Comprobar de nuevo",
+  "shelfNotStarting": "No se pudo iniciar",
+  "shelfNeedsApp": "Necesita la versión {version} de la app",
+  "shelfUpdateTo": "Actualizar a la {version}",
+  "shelfWhatItBrings": "Lo que aporta",
+  "shelfSongsFromHere": "{count, plural, =1{1 canción vino de aquí} other{{count} canciones vinieron de aquí}}",
+  "shelfConnection": "Conexión",
+  "shelfAnswersIn": "Responde en {milliseconds} ms",
+  "shelfSwitchedOff": "Desactivada",
+  "shelfMayReach": "Puede conectarse a {address}",
+  "shelfMayReachCount": "{count, plural, other{Puede conectarse a {count} direcciones}}",
+  "shelfMayReachAll": "Puede conectarse a cualquier dirección",
+  "shelfMayKeepData": "Puede guardar sus propios datos",
+  "shelfMaySaveFiles": "Puede guardar archivos en su propia carpeta",
+  "shelfWorksWith": "Funciona con",
+  "shelfWorksWithVersion": "Versión {version} y posteriores",
+  "shelfAdd": "Añadir",
+  "shelfRepoNote": "Las extensiones vienen de repositorios. Pega la dirección de uno en el que confíes y todo lo que ofrece aparecerá aquí.",
+  "shelfOpen": "Abrir",
+  "shelfNobodyBrings": "Tus repositorios aún no tienen nada para esto",
+  "downloadFromAddFirst": "Añade una extensión para descargar",
+  "downloadFromSilent": "{name} no responde",
+  "downloadFromNamed": "Descargar desde {name}",
+  "downloadFromAdd": "Añadir una extensión",
+  "downloadFromAll": "Todas las extensiones",
+  "settingsPodcastNotice": "Episodios nuevos",
+  "noticeVersionOut": "Ya está aquí Mornye {version}",
+  "noticeVersionText": "Ábrelo para ver qué ha cambiado",
+  "noticeVersionSkip": "Omitir esta",
+  "noticeNewEpisode": "Episodio nuevo",
+  "noticeMoreSongs": "{count, plural, =1{1 canción nueva en tu biblioteca} other{{count} canciones nuevas en tu biblioteca}}",
+  "liveActivityOf": "{done} de {total}",
+  "outsideTitle": "Notificaciones y widgets",
+  "outsideSubtitle": "Qué aspecto tienen y cuáles recibes",
+  "outsideShape": "Forma de las portadas",
+  "outsideShapeShapes": "Formas",
+  "outsideShapeRounded": "Redondeada",
+  "outsideShapeCircle": "Círculo",
+  "outsideCoverColors": "Colores de las portadas",
+  "outsideCoverColorsSubtitle": "El progreso toma los colores de las canciones",
+  "outsidePictures": "Portadas en las notificaciones",
+  "outsidePicturesSubtitle": "Las descargas terminadas muestran lo que han guardado",
+  "outsideCount": "Contador durante la descarga",
+  "outsideCountStatusBar": "En la barra de estado, desde Android 16",
+  "outsideCountIsland": "En la Dynamic Island",
+  "outsideCountPercent": "Porcentaje",
+  "outsideNotices": "Avisarme de",
+  "outsideNoticeDownloads": "Descargas terminadas",
+  "outsideNoticeLibrary": "Canciones nuevas en la biblioteca",
+  "outsideNoticeVersions": "Versiones nuevas de Mornye",
+  "outsideNoticeVersionsOff": "Activa antes «{setting}»",
+  "outsideWidgets": "Widgets",
+  "outsideDownloadsWidget": "Personalizar el widget de descargas",
+  "outsideDownloadsWidgetSubtitle": "Cambia el tema, los colores y la transparencia",
+  "updateYouHave": "Tienes la {current}.",
+  "updateYouHaveSize": "Tienes la {current}. La descarga ocupa {size} MB.",
+  "updateAllChanges": "{count, plural, =1{Ver el cambio} other{Ver los {count} cambios}}",
+  "updateVersionChanges": "{count, plural, =1{{version}, 1 cambio} other{{version}, {count} cambios}}",
+  "updateSkipVersion": "Omitir esta versión",
+  "updateDownloadingVersion": "Descargando {version}",
+  "updateReceived": "{received} de {total} MB",
+  "updateReceivedLeft": "{received} de {total} MB, {left}",
+  "updateLeftMinutes": "{count, plural, =1{queda 1 minuto aproximadamente} other{quedan unos {count} minutos}}",
+  "updateLeftSeconds": "{count, plural, other{quedan unos {count} segundos}}",
+  "updateLeftMoment": "quedan unos segundos",
+  "updateStoppedTitle": "La descarga se detuvo",
+  "updateStoppedKept": "No llegó completa. Ya hay {received} de {total} MB y el próximo intento sigue desde ahí.",
+  "updateStoppedAnew": "No llegó completa. El próximo intento empieza desde el principio.",
+  "updateReadyTitle": "Lista para instalar",
+  "updateReadyAndroid": "Android te preguntará una vez más. Tus canciones, listas y ajustes se quedan como están.",
+  "updateReadyComputer": "Mornye se cierra un momento y vuelve a abrirse. Tus canciones, listas y ajustes se quedan como están.",
+  "updateReadyMac": "Mornye se cierra y muestra la nueva versión en su propia ventana. Arrástrala a Aplicaciones y abre Mornye de nuevo.",
+  "updateCloseAndInstall": "Cerrar e instalar",
+  "updateNotInstalled": "La instalación no empezó. Inténtalo otra vez.",
+  "updateCatchUpTitle": "Hora de ponerse al día",
+  "updateCatchUpText": "{count, plural, other{Mornye {current} ya no tiene soporte. Una sola actualización te lleva {count} versiones adelante, y tus canciones y listas se quedan como están.}}",
+  "updateNewIn": "Novedades de {version}",
+  "updateMissed": "Lo que te has perdido",
+  "updateMore": "Más",
+  "folderLostTitle": "No se puede acceder a tu carpeta",
+  "folderLostText": "Mornye ya no puede guardar en {folder}. Elige la carpeta de nuevo o deja que Mornye use una propia.",
+  "folderChoose": "Elegir la carpeta",
+  "folderLetChoose": "Que elija Mornye",
+  "folderBackTitle": "De nuevo en su sitio",
+  "folderBackText": "Las descargas van a {folder}.",
+  "folderAgainTitle": "Elige tu carpeta una vez más",
+  "folderAgainText": "Android quiere que le digas qué carpeta puede usar Mornye. Elige tu carpeta de música una vez y las descargas seguirán funcionando.",
+  "folderAgainDone": "Eso era todo",
+  "announcementGotIt": "Entendido",
+  "verificationTitle": "Termina en tu navegador",
+  "verificationText": "{extension} quiere saber que no eres un robot. La página está abierta en tu navegador y Mornye espera aquí.",
+  "verificationTextClosed": "{extension} quiere saber que no eres un robot. La página no se abrió sola: ábrela aquí o copia su enlace.",
+  "verificationPaste": "Pegar la respuesta del navegador",
+  "verificationOpen": "Abrir la página",
+  "verificationAgain": "Abrir la página otra vez",
+  "verificationDoneTitle": "Confirmado",
+  "verificationDoneText": "Mornye sigue por su cuenta.",
+  "batchAllDone": "Todo listo",
+  "updateInstall": "Instalar",
+  "extensionVerificationFailed": "La verificación falló",
+  "offlineAlreadySaving": "Todavía se está guardando algo. Guarda estas canciones cuando termine.",
+  "outputPlayThrough": "Reproducir por",
+  "outputAutomatic": "Automático",
+  "outputAutomaticHint": "El mezclador compartido de Android (AudioTrack), para cualquier salida",
+  "outputAutomaticComputerHint": "El mezclador del sistema, compartido con tus otras apps",
+  "outputUsbDac": "DAC USB",
+  "outputUsbDacHint": "El modo bit-perfect del mezclador de Android: sin remuestreo ni mezcla",
+  "outputUsbDacNeedsAndroid": "Necesita Android 14 o posterior",
+  "outputUsbDirect": "DAC USB, directo",
+  "outputUsbDirectHint": "El controlador USB propio de Mornye: PCM, DoP y DSD nativo",
+  "outputHiResPlayer": "Reproductor hi-res",
+  "outputHiResPlayerHint": "AAudio, abierto a la frecuencia de cada canción",
+  "outputConnected": "{name} está conectado",
+  "outputRests": "El ecualizador, AutoMix y la normalización de volumen se omiten en esta salida.",
+  "outputExclusive": "Exclusivo",
+  "outputExclusiveHint": "{driver} en modo exclusivo, a la frecuencia de cada canción. Las demás apps quedan en silencio.",
+  "outputExclusiveRests": "AutoMix y las vistas previas están desactivados. Para un sonido bit-perfect, deja el volumen al máximo y apaga el ecualizador y la normalización de volumen.",
+  "outputHeadphones": "Auriculares y altavoces",
+  "outputVolumeTitle": "Baja primero el volumen",
+  "outputVolumeMessage": "Un DAC puede sonar mucho más fuerte que tu teléfono, y puede que sus botones no lo controlen.",
+  "outputVolumeDown": "Ya está bajo",
+  "outputNotNow": "Ahora no",
+  "settingsPicturePlugIn": "Conecta tu DAC",
+  "outputBitDepthHint": "El tamaño de muestra mínimo que recibe el DAC. Las canciones se rellenan, nunca se recortan.",
+  "outputAtLeastBits": "Al menos {bits} bits",
+  "outputSampleFormat": "Formato de muestra",
+  "outputTrackFormatHint": "En automático, 16 bits para canciones de hasta 16 bits y coma flotante de 32 bits por encima.",
+  "outputAaudioFormatHint": "En automático se usa el menor que admita la canción. Un formato demasiado pequeño se omite.",
+  "outputBuffer": "Búfer",
+  "outputBufferHint": "Más largo aguanta un dispositivo ocupado, más corto responde antes.",
+  "outputBursts": "Búfer en ráfagas",
+  "outputBurstsHint": "Una ráfaga es lo que el hardware de audio toma de una vez.",
+  "outputSharing": "Modo de uso compartido",
+  "outputSharingExclusiveHint": "Sin pasar por el mezclador de Android. Se rechaza si el dispositivo no puede.",
+  "outputShared": "Compartido",
+  "outputSharedHint": "Pasa por el mezclador de Android, así que no es bit-perfect. Funciona en todos los dispositivos.",
+  "outputPerformance": "Modo de rendimiento",
+  "outputPerformanceLow": "Baja latencia",
+  "outputPerformanceNone": "Ninguno",
+  "outputPerformancePower": "Ahorro de energía",
+  "outputFilter": "Filtro de remuestreo",
+  "outputFilterHint": "Solo para canciones cuya frecuencia rechaza el DAC.",
+  "outputFilterSharp": "Abrupto",
+  "outputFilterSharpHint": "Plano hasta 20 kHz a 44,1 kHz",
+  "outputFilterGentle": "Suave",
+  "outputFilterGentleHint": "Plano hasta 17,6 kHz a 44,1 kHz, con menos oscilación",
+  "outputUsbTransfers": "Audio en el bus USB",
+  "outputUsbTransfersHint": "Se entrega por adelantado. Súbelo si el sonido cruje.",
+  "outputRateHint": "Una frecuencia fija remuestrea las canciones que tengan otra.",
+  "outputFilterLength": "Longitud del filtro de remuestreo",
+  "outputFilterLengthHint": "En coeficientes. Más largo es más limpio y usa más procesador.",
+  "outputDeviceBuffer": "Búfer del dispositivo",
+  "outputDeviceBufferHint": "Se pide a la tarjeta de sonido por {driver}.",
+  "outputNextSong": "Los formatos, frecuencias y búferes se aplican desde la siguiente canción.",
+  "outputReset": "Restablecer ajustes manuales",
+  "outputResetHint": "Todo lo ajustado a mano vuelve a automático.",
+  "outputBitPerfectModes": "Formatos bit-perfect",
+  "outputThisDevice": "Este dispositivo",
+  "outputPerformanceHint": "Para qué ajusta Android el flujo.",
+  "outputFormat16Loss": "Las canciones hi-res pierden sus bits adicionales",
+  "outputComputerFormatHint": "En automático se conserva el formato de cada canción.",
+  "playbackGainTitle": "Ganancia",
+  "playbackGainDescription": "Reproduce más alto las canciones bajas o más bajo las fuertes",
+  "playbackGainRememberDescription": "Desactivado, usa la ganancia fijada para todo",
+  "playbackGainPeaksNote": "Por encima de 0 dB, los momentos más fuertes pueden sonar comprimidos o saturados.",
+  "playbackGainLowerOnly": "En esta salida la ganancia solo puede bajar el volumen de las canciones.",
+  "playbackGainUnavailable": "Esta salida reproduce las canciones sin cambios, por ejemplo al enviar a otro dispositivo, con USB directo o bit-perfect, así que la ganancia no actúa aquí.",
+  "playbackTempoRememberSong": "Recordar para esta canción",
+  "playbackTempoRememberShow": "Recordar para este programa",
+  "playbackTempoRememberBook": "Recordar para este libro",
+  "playbackTempoReset": "Restablecer",
+  "playbackBpmSong": "Esta canción tiene {bpm} BPM",
+  "playbackBpmFinding": "Buscando el ritmo…",
+  "playbackBpmUnknown": "No se encontró un ritmo estable. Toca al compás para fijarlo.",
+  "playbackBpmRange": "Esta canción puede sonar de {slowest} a {fastest} BPM",
+  "playbackBpmTap": "Marcar el ritmo",
+  "playbackBpmKeepTapping": "Sigue tocando",
+  "playbackBpmSlower": "1 BPM más lento",
+  "playbackBpmFaster": "1 BPM más rápido",
+  "playbackBpmHalve": "Reducir a la mitad los BPM de la canción",
+  "playbackBpmDouble": "Duplicar los BPM de la canción",
+  "lockPlayerTitle": "Pantalla de bloqueo",
+  "lockPlayerSubtitle": "La canción que suena sobre tu pantalla de bloqueo",
+  "lockPlayerShow": "Mostrar en la pantalla de bloqueo",
+  "lockPlayerShowSubtitle": "Desliza hacia arriba para desbloquear, hacia abajo para la pantalla de bloqueo del teléfono",
+  "lockPlayerLook": "Estilo",
+  "lockPlayerLookClock": "Reloj",
+  "lockPlayerLookCover": "Portada",
+  "lockPlayerMovingCovers": "Portadas en movimiento",
+  "lockPlayerMovingCoversSubtitle": "El estilo Portada reproduce el vídeo de la portada, si lo tiene",
+  "lockPlayerWhilePaused": "Mostrar también en pausa",
+  "lockPlayerSwipe": "Saltar deslizando",
+  "lockPlayerUnlock": "Desbloquear",
+  "lockPlayerAllowTitle": "¿Mostrar Mornye en la pantalla de bloqueo?",
+  "lockPlayerAllowMessage": "Android pide un permiso: «Mostrar sobre otras aplicaciones». En la página siguiente, busca Mornye y actívalo. Mornye solo lo usa para este reproductor.",
+  "lockPlayerNotAllowed": "Falta un permiso",
+  "lockPlayerNotAllowedMessage": "Activa «Mostrar sobre otras aplicaciones» para Mornye. Hasta entonces el reproductor no aparece en la pantalla de bloqueo.",
+  "lockPlayerMaker": "¿No aparece?",
+  "lockPlayerMakerAllow": "Permitir «Mostrar en pantalla de bloqueo»",
+  "lockPlayerMakerAllowSubtitle": "Este teléfono tiene otro permiso para ello, entre los permisos de la aplicación",
+  "lockPlayerIdleTitle": "Pantalla en reposo",
+  "lockPlayerIdleSubtitle": "La canción que suena mientras nadie usa el ordenador",
+  "lockPlayerIdleShow": "Mostrar cuando el ordenador está en reposo",
+  "lockPlayerIdleShowSubtitle": "Mientras suena una canción en la ventana de Mornye. Cualquier movimiento la cierra.",
+  "lockPlayerIdleAfter": "Mostrar después de"
 }

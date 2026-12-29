@@ -27,6 +27,7 @@ import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 
 import 'support/pump_frames.dart';
+import 'support/tooltip_finder.dart';
 
 String _definition(String file, String table) => RegExp(
   'CREATE TABLE $table\\s*\\([\\s\\S]*?\\n\\s*\\)',
@@ -368,7 +369,9 @@ void main() {
       );
       await _waitFor(tester, _tool('Filters'));
       await _waitFor(tester, find.text('Song 1').hitTestable());
-      await tester.tap(_tool('Sort'));
+      // The name of the order is what opens the choices.
+      final order = findByTooltip('Sort').hitTestable();
+      await tester.tap(order);
       await pumpFrames(tester);
       expect(find.text('Shell navigation').hitTestable(), findsNothing);
       final sortSheet = find.byType(AppBottomSheet);
@@ -384,20 +387,16 @@ void main() {
       await tester.drag(sheetScroll, const Offset(0, 450));
       await pumpFrames(tester);
       expect(sortSheet, findsNothing);
-      await tester.tap(_tool('Sort'));
+      await tester.tap(order);
       await pumpFrames(tester);
       await tester.ensureVisible(find.text('Genre (Z-A)'));
       await tester.pump(const Duration(milliseconds: 400));
       await tester.tap(find.text('Genre (Z-A)').hitTestable());
       await tester.pump(const Duration(milliseconds: 400));
       await _waitFor(tester, find.text('Shell navigation').hitTestable());
-      // The Sort tool is an icon on a phone; it says the order to a reader.
-      expect(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is Semantics && widget.properties.value == 'Genre (Z-A)',
-        ),
-        findsOneWidget,
+      await _waitFor(
+        tester,
+        find.descendant(of: order, matching: find.text('Genre (Z-A)')),
       );
       await tester.tap(_tool('Filters'));
       await pumpFrames(tester);
@@ -473,7 +472,9 @@ void main() {
       expect(find.text('No download history'), findsNothing);
       expect(find.text('Song 1'), findsNothing);
       // Clear filters brings the songs back and keeps the chosen sort.
-      await tester.tap(find.text('Clear filters').hitTestable());
+      final clear = find.text('Clear filters').hitTestable();
+      await _waitFor(tester, clear);
+      await tester.tap(clear);
       await tester.pump(const Duration(milliseconds: 400));
       await _waitFor(tester, find.text('Song 1').hitTestable());
       final sortContainer = ProviderScope.containerOf(
@@ -502,15 +503,13 @@ void main() {
       expect(find.textContaining('2/3'), findsOneWidget);
       expect(find.text('complete'), findsNothing);
       // With this filter on, one tap looks up what they all miss.
-      expect(find.byType(AlbumGapFillButton).hitTestable(), findsOneWidget);
+      await _waitFor(tester, find.byType(AlbumGapFillButton).hitTestable());
       // The cell has no badge to hold a tooltip; its label says the rest.
       expect(
         find.byWidgetPredicate(
           (widget) =>
               widget is Semantics &&
-              (widget.properties.label ?? '').contains(
-                '2/4 tracks · 2 missing',
-              ),
+              (widget.properties.label ?? '').contains('2/4 songs · 2 missing'),
         ),
         findsOneWidget,
       );
@@ -538,18 +537,22 @@ void main() {
       expect(container.read(settingsProvider).historyFilterMode, 'albums');
       await _waitFor(tester, find.textContaining('1/12'));
 
+      await tester.tap(_tool('Search'));
+      await pumpFrames(tester);
       await tester.enterText(find.byType(TextField), 'one-track');
       await tester.pump(const Duration(milliseconds: 400));
       await _waitFor(tester, find.text('1 album'));
-      expect(find.textContaining('1/12'), findsOneWidget);
+      await _waitFor(tester, find.textContaining('1/12'));
       expect(find.textContaining('2/4'), findsNothing);
-      // Even an empty matching result must retain the filter controls.
+      // Even with an empty result the filters are a tap away.
       await tester.enterText(find.byType(TextField), 'no-such-album');
       await tester.pump(const Duration(milliseconds: 400));
       await _waitFor(tester, find.text('Nothing matches these filters'));
-      expect(_tool('Filters'), findsOneWidget);
+      await _waitFor(tester, clear);
       await tester.enterText(find.byType(TextField), '');
-      await tester.pump(const Duration(milliseconds: 400));
+      // An empty field that is left gives the tools back.
+      FocusManager.instance.primaryFocus?.unfocus();
+      await pumpFrames(tester);
       await _waitFor(tester, find.textContaining('1/12'));
       await tester.tap(_tool('Filters'));
       await tester.pump(const Duration(milliseconds: 400));

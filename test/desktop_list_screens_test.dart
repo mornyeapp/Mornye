@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/library_album_artwork_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
@@ -22,6 +21,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
@@ -176,13 +176,13 @@ void main() {
     );
     int decodeWidth() =>
         (tester.widget<Image>(cover).image as ResizeImage).width!;
-    // 300 dp at 2x, wide enough for a 16:9 cover to fill the square.
-    expect(decodeWidth(), 1067);
+    // 412 dp at 2x, wide enough for a 16:9 cover to fill the square.
+    expect(decodeWidth(), 1465);
     // A pane that narrows, as when a panel opens beside it, keeps the decode.
     for (final width in [1180.0, 1060.0, 940.0]) {
       tester.view.physicalSize = Size(width, 900) * 2;
       await tester.pump();
-      expect(decodeWidth(), 1067, reason: '$width');
+      expect(decodeWidth(), 1465, reason: '$width');
     }
   });
 
@@ -261,7 +261,9 @@ void main() {
       // a menu on the row, without the bar under it.
       await _click(tester, find.text('Charlie'), buttons: kSecondaryButton);
       await tester.pumpAndSettle();
-      final menu = find.byType(mornye ? MornyeContextMenu : M3EMenuPopup<int>);
+      final menu = mornye
+          ? find.byType(MornyeContextMenu)
+          : find.byKey(const ValueKey('song-menu'));
       expect(menu, findsOneWidget);
       expect(
         find.descendant(of: menu, matching: find.text('Play next')),
@@ -292,7 +294,11 @@ void main() {
 
       await _click(tester, find.text('Charlie'), buttons: kSecondaryButton);
       await tester.pumpAndSettle();
-      await tester.tap(find.descendant(of: menu, matching: find.text('Play')));
+      await tester.tap(
+        mornye
+            ? find.descendant(of: menu, matching: find.text('Play'))
+            : find.byKey(const ValueKey('song-menu-play')),
+      );
       await tester.pumpAndSettle();
       expect(playback.started, ['2', '3']);
       expect(find.byType(SelectionBottomBar), findsNothing);
@@ -348,6 +354,28 @@ void main() {
       final back = findByTooltip(RegExp(r'^Back( \(.+\))?$'));
       expect(back, findsOneWidget);
       expect(tester.getTopLeft(back).dy, lessThan(52));
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      if (!mornye) {
+        // Material keeps the cover in a column beside the songs, with Play in
+        // its corner. A song's number turns into Play under the pointer.
+        final song = find.text('Alpha');
+        final play = tester.getRect(find.byType(HeroMainButton));
+        expect(play.right, lessThan(tester.getTopLeft(song).dx));
+        expect(play.bottom, greaterThan(tester.getBottomLeft(song).dy));
+        expect(find.byKey(const ValueKey('row-number-play')), findsNothing);
+        await mouse.addPointer(location: tester.getCenter(song));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('row-number-play')),
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pumpAndSettle();
+        expect(playback.started, ['2']);
+        return;
+      }
+
       final row = find
           .ancestor(of: find.text('Alpha'), matching: find.byType(InkWell))
           .first;
@@ -372,63 +400,32 @@ void main() {
           .first;
       expect(tester.getSize(playButton).width, lessThan(200));
 
-      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      addTearDown(mouse.removePointer);
-      if (mornye) {
-        // Compact album rows: 46pt, no column headers, "More" always shown,
-        // and the number stays under the pointer; a double click plays.
-        expect(find.text('#'), findsNothing);
-        expect(tester.getSize(row).height, 46);
-        expect(
-          find.descendant(
-            of: row,
-            matching: findByTooltip(
-              const DefaultMaterialLocalizations().showMenuTooltip,
-            ),
+      // Compact album rows: 46pt, no column headers, "More" always shown,
+      // and the number stays under the pointer; a double click plays.
+      expect(find.text('#'), findsNothing);
+      expect(tester.getSize(row).height, 46);
+      expect(
+        find.descendant(
+          of: row,
+          matching: findByTooltip(
+            const DefaultMaterialLocalizations().showMenuTooltip,
           ),
-          findsOne,
-        );
-        expect(find.descendant(of: row, matching: find.text('2')), findsOne);
-        await mouse.addPointer(location: tester.getCenter(find.text('Alpha')));
-        await tester.pumpAndSettle();
-        expect(find.descendant(of: row, matching: find.text('2')), findsOne);
-        expect(
-          find.descendant(of: row, matching: findByTooltip('Play')),
-          findsNothing,
-        );
-        await tester.tap(find.text('Alpha'), kind: PointerDeviceKind.mouse);
-        await tester.pump(const Duration(milliseconds: 50));
-        await tester.tap(find.text('Alpha'), kind: PointerDeviceKind.mouse);
-        await tester.pumpAndSettle();
-        expect(playback.started, ['2']);
-        return;
-      }
-
-      // Material desktop table density (compact, below the touch row), with
-      // the row's play button shown on hover.
-      expect(tester.getSize(row).height, 44);
-      final rowY = tester.getCenter(row).dy;
-      final rowPlay = find.ancestor(
-        of: find.byWidgetPredicate(
-          (widget) => widget is AlbumTrackPlayButton,
-          skipOffstage: true,
         ),
-        matching: find.byType(AnimatedOpacity),
+        findsOne,
       );
-      final alphaButton = rowPlay.evaluate().firstWhere(
-        (element) =>
-            ((element.renderObject! as RenderBox)
-                        .localToGlobal(Offset.zero)
-                        .dy -
-                    rowY)
-                .abs() <
-            30,
-      );
-      double opacity() => (alphaButton.widget as AnimatedOpacity).opacity;
-      expect(opacity(), 0);
+      expect(find.descendant(of: row, matching: find.text('2')), findsOne);
       await mouse.addPointer(location: tester.getCenter(find.text('Alpha')));
       await tester.pumpAndSettle();
-      expect(opacity(), 1);
+      expect(find.descendant(of: row, matching: find.text('2')), findsOne);
+      expect(
+        find.descendant(of: row, matching: findByTooltip('Play')),
+        findsNothing,
+      );
+      await tester.tap(find.text('Alpha'), kind: PointerDeviceKind.mouse);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(find.text('Alpha'), kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      expect(playback.started, ['2']);
     });
   }
 }

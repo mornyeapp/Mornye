@@ -76,7 +76,30 @@ class MetadataPersistenceService {
     this.networkEditor,
   });
 
+  /// A single edit outside the editor, with its own temporary artwork.
+  /// For a staged copy the caller publishes changes after writing it back.
+  static Future<MetadataSaveResult> saveOnce(
+    MetadataSaveRequest request, {
+    bool stagedCopy = false,
+  }) async {
+    final covers = MetadataCoverResources();
+    try {
+      final service = MetadataPersistenceService(covers: covers);
+      if (stagedCopy) return await service._saveLocal(request);
+      return await service.save(request);
+    } finally {
+      await covers.dispose();
+    }
+  }
+
   Future<MetadataSaveResult> save(MetadataSaveRequest request) async {
+    if (request.preserveUnspecifiedTags &&
+        request.metadata.isEmpty &&
+        request.selectedCoverPath == null &&
+        request.coverMaxDimension == null) {
+      // A motion artwork change alone does not touch the audio file.
+      return const MetadataSaveResult.saved();
+    }
     final releaseLease = covers.retain();
     try {
       if (request.filePath.startsWith('network://')) {
@@ -146,32 +169,50 @@ class MetadataPersistenceService {
       }
 
       final target = stagedPath ?? request.filePath;
+      final codec = _codec(target) ?? _codec(request.filePath);
+      // Remuxing an MP4 after the native editor declined it can strip
+      // freeform atoms even when FFmpeg copies the standard tags.
+      if (request.preserveUnspecifiedTags &&
+          (target.toLowerCase().endsWith('.m4a') ||
+              request.filePath.toLowerCase().endsWith('.m4a'))) {
+        return const MetadataSaveResult.failed(MetadataSaveFailure.ffmpeg);
+      }
+      Map<String, dynamic> existing = const {};
+      try {
+        final values = await read(target);
+        if (values['error'] != null) throw StateError('Could not read tags');
+        existing = values;
+      } catch (error) {
+        if (request.preserveUnspecifiedTags) {
+          return MetadataSaveResult.failed(MetadataSaveFailure.backend, error);
+        }
+      }
       final tags = _fallbackTags(
         metadata,
         preserveUnspecified: request.preserveUnspecifiedTags,
+        existing: existing,
       );
-      try {
-        final existing = await read(target);
-        for (final key in const [
-          'REPLAYGAIN_TRACK_GAIN',
-          'REPLAYGAIN_TRACK_PEAK',
-          'REPLAYGAIN_ALBUM_GAIN',
-          'REPLAYGAIN_ALBUM_PEAK',
-        ]) {
-          final value = existing[key.toLowerCase()]?.toString() ?? '';
-          if (value.isNotEmpty) tags[key] = value;
-        }
-      } catch (_) {
-        // Computed ReplayGain tags are preserved when the reader is available.
+      for (final key in const [
+        'REPLAYGAIN_TRACK_GAIN',
+        'REPLAYGAIN_TRACK_PEAK',
+        'REPLAYGAIN_ALBUM_GAIN',
+        'REPLAYGAIN_ALBUM_PEAK',
+      ]) {
+        final value = existing[key.toLowerCase()]?.toString() ?? '';
+        if (value.isNotEmpty) tags[key] = value;
       }
-      var existingCover = coverPath ?? request.currentCoverPath;
-      if (existingCover == null || existingCover.isEmpty) {
+      // When no replacement was chosen, keep every attached picture in
+      // the MP3 instead of replacing them with the editor's preview.
+      final copyPictures =
+          request.preserveUnspecifiedTags && codec == MetadataSaveCodec.mp3;
+      var existingCover =
+          coverPath ?? (copyPictures ? null : request.currentCoverPath);
+      if (!copyPictures && (existingCover == null || existingCover.isEmpty)) {
         final extracted = await covers.extract(target);
         existingCover = extracted?.path;
         extractedCoverDir = extracted?.tempDir;
       }
 
-      final codec = _codec(request.filePath);
       final output = codec == null
           ? null
           : await embed(
@@ -222,10 +263,18 @@ class MetadataPersistenceService {
   static Map<String, String> _fallbackTags(
     Map<String, String> metadata, {
     required bool preserveUnspecified,
+    required Map<String, dynamic> existing,
   }) {
+    // FFmpeg writes a number and its total as one tag. An omitted half
+    // must come from the file, while an explicit empty string clears it.
+    String value(String key, String sourceKey) =>
+        metadata[key] ??
+        (preserveUnspecified ? existing[sourceKey]?.toString() : null) ??
+        '';
+
     String index(String key) {
-      final number = metadata['${key}_number'] ?? '';
-      final total = metadata['${key}_total'] ?? '';
+      final number = value('${key}_number', '${key}_number');
+      final total = value('${key}_total', 'total_${key}s');
       if (number.isEmpty || number == '0') return '';
       return total.isEmpty || total == '0' ? number : '$number/$total';
     }
@@ -253,9 +302,13 @@ class MetadataPersistenceService {
       }.entries)
         if (!preserveUnspecified || metadata.containsKey(entry.value))
           entry.key: metadata[entry.value] ?? '',
-      if (!preserveUnspecified || metadata.containsKey('track_number'))
+      if (!preserveUnspecified ||
+          metadata.containsKey('track_number') ||
+          metadata.containsKey('track_total'))
         'TRACKNUMBER': index('track'),
-      if (!preserveUnspecified || metadata.containsKey('disc_number'))
+      if (!preserveUnspecified ||
+          metadata.containsKey('disc_number') ||
+          metadata.containsKey('disc_total'))
         'DISCNUMBER': index('disc'),
     };
   }

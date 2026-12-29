@@ -298,8 +298,8 @@ void main() {
         ..set('content-encoding', 'gzip');
       request.response.add(gzip.encode(utf8.encode('<feed>ünïcode</feed>')));
     });
-    final text = await OpenHttp().getText(local(server.port, '/feed'));
-    expect(text, '<feed>ünïcode</feed>');
+    final body = await OpenHttp().fetch(local(server.port, '/feed'));
+    expect(body.text, '<feed>ünïcode</feed>');
     expect(acceptEncoding, contains('gzip'));
   });
 
@@ -317,8 +317,8 @@ void main() {
       }
     });
     final http = OpenHttp();
-    expect(await http.getText(local(server.port, '/guess')), 'Café');
-    expect(await http.getText(local(server.port, '/declared')), 'CÃ©');
+    expect((await http.fetch(local(server.port, '/guess'))).text, 'Café');
+    expect((await http.fetch(local(server.port, '/declared'))).text, 'CÃ©');
   });
 
   test('stops at the size cap', () async {
@@ -337,7 +337,7 @@ void main() {
     final http = OpenHttp();
     for (final path in ['/sized', '/chunked', '/inflates']) {
       await expectLater(
-        http.getBytes(local(server.port, path), maxBytes: 500),
+        http.fetch(local(server.port, path), maxBytes: 500),
         throwsA(
           isA<OpenHttpException>().having(
             (error) => error.kind,
@@ -348,16 +348,14 @@ void main() {
         reason: path,
       );
     }
-    expect(
-      await http.getBytes(local(server.port, '/sized'), maxBytes: 1000),
-      hasLength(1000),
-    );
+    final body = await http.fetch(local(server.port, '/sized'), maxBytes: 1000);
+    expect(body.bytes, hasLength(1000));
   });
 
-  test('reports a status outside 2xx from getBytes', () async {
+  test('reports a status outside 2xx from fetch', () async {
     final server = await serve((request) => request.response.statusCode = 404);
     await expectLater(
-      OpenHttp().getBytes(local(server.port, '/missing')),
+      OpenHttp().fetch(local(server.port, '/missing')),
       throwsA(
         isA<OpenHttpException>()
             .having((error) => error.kind, 'kind', OpenHttpFailure.badResponse)

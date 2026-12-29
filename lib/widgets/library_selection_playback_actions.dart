@@ -133,11 +133,13 @@ class LibrarySelectionPlaybackActions extends ConsumerWidget
           label: context.l10n.hiResBatchAction,
           colorScheme: colors,
           group: SelectionActionGroup.file,
-          onPressed: () {
-            final root = Navigator.of(context, rootNavigator: true).context;
-            onClose();
-            unawaited(showHiResBatchCheckSheet(root, items));
-          },
+          onPressed: () => showHiResBatchCheckSheet(
+            Navigator.of(context, rootNavigator: true).context,
+            items,
+            onLeave: () {
+              if (context.mounted) onClose();
+            },
+          ),
         ),
       if (missing.isNotEmpty)
         SelectionActionButton(

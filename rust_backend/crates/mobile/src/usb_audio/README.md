@@ -23,10 +23,11 @@ opt-in under Settings > Playback > Hi-res and bit-perfect audio.
   multiple configurations fail closed. Endpoint capacities bound packet sizes.
 - Fractional rates and 10.14/16.16 feedback determine packet lengths. Completed
   data frames advance position; silence inserted during an underrun does not.
-- A transfer with a packet the host skipped or failed is a short gap, as in
-  the kernel's own driver: it is counted (`lost_transfers`) and the output
-  goes on. The output ends when the device reports it left, or when no
-  transfer got through for one second.
+- The first failed or short audio transfer limits the queue to four until
+  the next flush, with or without a feedback endpoint. Pending transfers
+  finish in place, without cancellation or replay. Each affected transfer
+  counts once in `lost_transfers`. The output still stops on disconnect
+  or after one continuous second of failed transfers.
 - `queue_drains` counts refills where every transfer had completed with music
   still waiting. It can flag scheduling pressure even with zero lost transfers.
   It does not measure the audible duration of a gap.
@@ -55,6 +56,10 @@ opt-in under Settings > Playback > Hi-res and bit-perfect audio.
 - The Mornye player slider and Playback settings control verified DAC
   volume. They never modify DSD/DoP samples or apply software gain. Phone volume
   buttons may not affect direct USB output.
+- At session end, including after a pause, cancel outstanding transfers and
+  select streaming alternate 0 before restoring the connection level. Skip the
+  increase if either step fails. Keep the control interface until read-back
+  completes and leave the playing level alone between tracks.
 - Warn before enabling the mode. A DAC without verified hardware volume stays
   paused unless the user explicitly enables fixed-volume output after a second
   warning. A failure after direct-USB preparation never redirects to the speaker.
@@ -102,7 +107,8 @@ uses the filename for metadata; embedded DSD artwork/tags are not yet imported.
   integer WAV decode/seek after the original SAF descriptor is closed, synthetic
   WavPack DSD byte equality through native/DoP packing, seek and EOF behavior.
 - Hardware volume host tests: UAC1/UAC2 ranges and read-back, failed verification,
-  silence preservation, independent channel attenuation and playback topology.
+  silence preservation, independent channel attenuation, playback topology and
+  the order of stream deactivation and volume restoration.
 - Flutter tests: opt-in settings, transport options, cancellation, stale replies,
   DSD failure without PCM fallback, existing playback/queue/DSP behavior.
 

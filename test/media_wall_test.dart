@@ -134,7 +134,7 @@ void main() {
     test('always takes the same colour, dark enough for white', () {
       for (var i = 0; i < 40; i++) {
         final color = nameMarkColor('radio:$i');
-        expect(nameMarkColor('radio:$i'), color);
+        expect(nameMarkColor('radio:$i'), same(color));
         expect(1.05 / (color.computeLuminance() + 0.05), greaterThan(4.5));
       }
     });
@@ -154,6 +154,25 @@ void main() {
       expect(look.side, 40);
       final edge = radioLogoLookOf(_pixels(40, 40, (_, _) => red), 40, 40)!;
       expect(edge.fill, red);
+    });
+
+    test('keeps the inset corners and the 95 percent background cutoff', () {
+      // The sample ring is 11 by 9 with each corner on both of its edges.
+      // Two of forty samples are translucent and two are white.
+      RadioLogoLook sample(int gaps) => radioLogoLookOf(
+        _pixels(13, 11, (x, y) {
+          if (y == 1 && x > 1 && x <= gaps + 1) {
+            return const Color(0xe6000000);
+          }
+          if (x == 1 && y == 1) return white;
+          return red;
+        }),
+        13,
+        11,
+      )!;
+      expect(sample(2).floats, isFalse);
+      expect(sample(2).fill, const Color(0xffcf2e2e));
+      expect(sample(3).floats, isTrue);
     });
 
     test('parts from a logo without one', () {

@@ -40,6 +40,8 @@ const SCPD: &str = "<scpd><serviceStateTable><stateVariable><name>Volume</name>\
 
 struct Fake {
     transport: &'static str,
+    track_uri: String,
+    no_play_mode: bool,
     healthy: bool,
     position: f64,
     volume: u32,
@@ -66,6 +68,8 @@ impl Fake {
     fn new() -> Arc<Mutex<Self>> {
         Arc::new(Mutex::new(Self {
             transport: "NO_MEDIA_PRESENT",
+            track_uri: String::new(),
+            no_play_mode: false,
             healthy: true,
             position: 0.0,
             volume: 30,
@@ -127,8 +131,9 @@ fn act(fake: &mut Fake, action: &str, arguments: &BTreeMap<String, String>) -> (
         "GetPositionInfo" => format!(
             "<Track>1</Track><TrackDuration>0:03:00</TrackDuration><TrackMetaData>&lt;DIDL-Lite \
              xmlns=&quot;urn:x&quot;&gt;&lt;item&gt;Rock & Roll&lt;/item&gt;&lt;/DIDL-Lite&gt;\
-             </TrackMetaData><TrackURI>x</TrackURI><RelTime>{}</RelTime><AbsTime>NOT_IMPLEMENTED\
+             </TrackMetaData><TrackURI>{}</TrackURI><RelTime>{}</RelTime><AbsTime>NOT_IMPLEMENTED\
              </AbsTime><RelCount>2147483647</RelCount><AbsCount>2147483647</AbsCount>",
+            xml::escape(&fake.track_uri),
             clock(fake.position)
         ),
         "SetAVTransportURI" => {
@@ -139,9 +144,11 @@ fn act(fake: &mut Fake, action: &str, arguments: &BTreeMap<String, String>) -> (
                 return fault(402);
             }
             fake.transport = if fake.autoplay { "PLAYING" } else { "STOPPED" };
+            fake.track_uri = argument("CurrentURI");
             fake.position = 0.0;
             String::new()
         }
+        "SetPlayMode" if !fake.no_play_mode => String::new(),
         "Play" => {
             if fake.transitioning {
                 fake.transport = "TRANSITIONING";
@@ -407,6 +414,9 @@ async fn a_renderer_loads_plays_seeks_and_tells_a_natural_end_from_a_stop() {
     assert_eq!(snapshot["duration"], 180_000);
     let set = fake.lock().unwrap().actions("SetAVTransportURI").remove(0);
     assert_eq!(set["CurrentURI"], "http://192.0.2.1:4000/media/42");
+    let mode = fake.lock().unwrap().actions("SetPlayMode").remove(0);
+    assert_eq!(mode["InstanceID"], "0");
+    assert_eq!(mode["NewPlayMode"], "NORMAL");
     let didl = xml::parse(&set["CurrentURIMetaData"]);
     let entry = didl.find("item").unwrap();
     assert_eq!(entry.text_of("title"), "Song & Co");
@@ -496,6 +506,88 @@ async fn a_renderer_loads_plays_seeks_and_tells_a_natural_end_from_a_stop() {
         "disconnect stops the song"
     );
     assert!(remote.ask(Control::Play).await.is_err());
+}
+
+#[tokio::test]
+async fn a_renderer_replaying_the_same_song_is_stopped_and_the_queue_can_advance() {
+    let fake = Fake::new();
+    fake.lock().unwrap().no_play_mode = true;
+    let (remote, status, events) = session(&fake).await;
+    remote
+        .ask(Control::Load(item(1, "audio/flac")))
+        .await
+        .unwrap();
+    remote.ask(Control::Play).await.unwrap();
+    fake.lock().unwrap().position = 179.0;
+    until(&status, "end of first song", |s| {
+        s["position"].as_i64().unwrap() >= 179_000
+    })
+    .await;
+
+    // No STOPPED between plays. A zero by itself can be a missing reading.
+    fake.lock().unwrap().position = 0.0;
+    tokio::time::sleep(Duration::from_millis(80)).await;
+    assert_eq!(status.lock().unwrap().snapshot()["finished"], false);
+    fake.lock().unwrap().position = 1.0;
+    until(&status, "first song finished", |s| s["finished"] == true).await;
+    until(&status, "replay stopped", |_| {
+        fake.lock().unwrap().transport == "STOPPED"
+    })
+    .await;
+    assert_eq!(status.lock().unwrap().snapshot()["position"], 180_000);
+
+    remote
+        .ask(Control::Load(item(2, "audio/flac")))
+        .await
+        .unwrap();
+    remote.ask(Control::Play).await.unwrap();
+    until(&status, "next song", |s| s["state"] == 2 && s["token"] == 2).await;
+    assert_eq!(fake.lock().unwrap().actions("Stop").len(), 1);
+    assert_eq!(fake.lock().unwrap().actions("SetPlayMode").len(), 1);
+    assert!(
+        events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|s| s["token"] == 1 && s["finished"] == true)
+    );
+    assert_eq!(status.lock().unwrap().snapshot()["finished"], false);
+}
+
+#[tokio::test]
+async fn a_seek_back_or_a_different_track_on_the_renderer_is_not_a_replay() {
+    let fake = Fake::new();
+    let (remote, status, events) = session(&fake).await;
+    remote
+        .ask(Control::Load(item(1, "audio/mpeg")))
+        .await
+        .unwrap();
+    remote.ask(Control::Play).await.unwrap();
+    for seek in [true, false] {
+        fake.lock().unwrap().position = 179.0;
+        until(&status, "near end", |s| {
+            s["position"].as_i64().unwrap() >= 179_000
+        })
+        .await;
+        if seek {
+            remote.ask(Control::Seek(0.0)).await.unwrap();
+        } else {
+            fake.lock().unwrap().track_uri = "http://192.0.2.2/other".into();
+        }
+        fake.lock().unwrap().position = 1.0;
+        until(&status, "at start", |s| {
+            (1000..2000).contains(&s["position"].as_i64().unwrap())
+        })
+        .await;
+    }
+    assert!(fake.lock().unwrap().actions("Stop").is_empty());
+    assert!(
+        events
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|s| s["finished"] == false)
+    );
 }
 
 #[tokio::test]

@@ -181,6 +181,11 @@ void main() {
         mode: LibraryTracksFolderMode.playlist,
       );
       await openMenu(tester);
+      // A phone's Material menu keeps it on its page of ways to send.
+      if (!mornye) {
+        await tester.tap(find.text('Send and share'));
+        await tester.pumpAndSettle();
+      }
       expect(find.text('Export as M3U8'), findsOneWidget);
       expect(find.text('Keep on this phone'), findsNothing);
     });

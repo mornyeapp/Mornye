@@ -2,7 +2,7 @@ use super::Backend;
 use crate::files::ExtensionFiles;
 use cap_std::fs::OpenOptions;
 use mornye_core::lyrics::{LyricsResponse, config, file, lrc};
-use mornye_providers::lyrics::{Check, SearchRequest};
+use mornye_providers::lyrics::{Check, LyricsError, SearchRequest};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -76,29 +76,19 @@ impl Backend {
     ) -> Result<String, String> {
         let _operation = self.enter()?;
         let check = || self.check().and_then(|()| check());
-        let mut response = self
-            .lyrics
-            .fetch_from(
-                provider,
-                SearchRequest {
-                    spotify_id: request.spotify_id.clone(),
-                    track: request.track.clone(),
-                    artist: request.artist.clone(),
-                    duration: request.duration_ms as f64 / 1000.0,
-                    ..SearchRequest::default()
-                },
-                &check,
-            )
-            .map_err(|error| error.to_string())?;
+        let result = self.lyrics.fetch_from(
+            provider,
+            SearchRequest {
+                spotify_id: request.spotify_id.clone(),
+                track: request.track.clone(),
+                artist: request.artist.clone(),
+                duration: request.duration_ms as f64 / 1000.0,
+                ..SearchRequest::default()
+            },
+            &check,
+        );
         check()?;
-        response.normalize_timing();
-        serde_json::to_string(&LrcResult {
-            lyrics: render(&response, request),
-            source: response.source.clone(),
-            sync_type: response.sync_type.clone(),
-            instrumental: response.instrumental,
-        })
-        .map_err(|error| error.to_string())
+        provider_result(result, request)
     }
 
     /// The enabled lyrics providers in priority order, as a JSON array.
@@ -267,6 +257,27 @@ impl Backend {
     }
 }
 
+fn provider_result(
+    result: Result<LyricsResponse, LyricsError>,
+    request: &LyricsRequest,
+) -> Result<String, String> {
+    // Keep outages distinct from a confirmed miss in the manual picker.
+    // No upstream response or error message needs to cross the bridge.
+    let mut response = match result {
+        Ok(response) => response,
+        Err(LyricsError::Unavailable(_)) => return Ok(r#"{"unavailable":true}"#.into()),
+        Err(error) => return Err(error.to_string()),
+    };
+    response.normalize_timing();
+    serde_json::to_string(&LrcResult {
+        lyrics: render(&response, request),
+        source: response.source,
+        sync_type: response.sync_type,
+        instrumental: response.instrumental,
+    })
+    .map_err(|error| error.to_string())
+}
+
 fn render(response: &LyricsResponse, request: &LyricsRequest) -> String {
     if response.instrumental {
         "[instrumental:true]".into()
@@ -292,4 +303,33 @@ fn existing(
     );
     check()?;
     Ok(result.ok().filter(|text| lrc::has_usable_content(text)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn picker_distinguishes_outage_from_a_miss_and_cancellation() {
+        let request = LyricsRequest::default();
+        let result = |error| provider_result(Err(error), &request);
+        assert_eq!(
+            result(LyricsError::Unavailable("HTTP 429".into())).unwrap(),
+            r#"{"unavailable":true}"#
+        );
+        assert_eq!(
+            result(LyricsError::NotFound("missing".into())),
+            Err("missing".into())
+        );
+        assert_eq!(
+            result(LyricsError::Cancelled("stop".into())),
+            Err("stop".into())
+        );
+        let response = LyricsResponse::from_text("[00:01.00]Example", "Provider", "Source");
+        let raw = provider_result(Ok(response), &request).unwrap();
+        let result: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(result["source"], "Source");
+        assert_eq!(result["sync_type"], "LINE_SYNCED");
+        assert!(result.get("unavailable").is_none());
+    }
 }

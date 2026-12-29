@@ -129,7 +129,7 @@ impl LrcLibClient {
             &[("artist_name", artist), ("track_name", track)],
             check,
         )?;
-        if !matching::titles_match(response.track_name(), track, false)
+        if !matching::titles_match(response.track_name(), track)
             || !matching::artists_match(&response.artist_name, artist)
         {
             return Err(LyricsError::NotFound(

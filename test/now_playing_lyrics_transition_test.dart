@@ -42,7 +42,6 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
-import 'package:mornye/widgets/app_bottom_sheet.dart' show AppSheetOptions;
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/audio_output_button.dart';
 import 'package:mornye/widgets/cover_viewer.dart';
@@ -76,8 +75,12 @@ import 'package:mornye/widgets/overflow_marquee.dart';
 import 'package:mornye/widgets/player_compact_bar.dart';
 import 'package:mornye/widgets/player_gesture_regions.dart';
 import 'package:mornye/widgets/player_lyric_preview.dart';
+import 'package:mornye/widgets/lyrics_accessibility.dart';
+import 'package:mornye/widgets/lyrics_options_button.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
+import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_kinds/player_transcript.dart';
+import 'package:mornye/widgets/player_length_clock.dart';
 import 'package:mornye/widgets/player_lyrics_controls.dart';
 import 'package:mornye/widgets/player_next_artwork_prewarmer.dart';
 import 'package:mornye/widgets/player_lyrics_section.dart';
@@ -86,10 +89,14 @@ import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:mornye/widgets/playback_seek_slider.dart';
 import 'package:mornye/widgets/playback_tempo_sheet.dart';
 import 'package:mornye/widgets/player_artwork.dart';
-import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/playlist_pocket/playlist_pocket_sheet.dart';
+import 'package:mornye/widgets/sleep_timer/sleep_timer_pill.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
+import 'package:mornye/widgets/up_next/up_next_page.dart';
 
 import 'support/app_icon_finder.dart';
 import 'support/link_fakes.dart';
+import 'support/menu_flow.dart' show backButton, openSurfaces, turnPage;
 import 'support/player_surface.dart';
 import 'support/pump_frames.dart';
 import 'support/tooltip_finder.dart';
@@ -106,6 +113,12 @@ void main() {
   late Map<String, dynamic> metadataOverrides;
   late List<String> metadataReads;
   late List<({String? raw, Completer<ParsedLyrics> completion})> lyricsRequests;
+
+  // Made in a test's fake time, their queues would stop with that test.
+  setUpAll(() {
+    NetworkStorageService.instance;
+    NetworkMetadataService.instance;
+  });
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -205,6 +218,7 @@ void main() {
     Size size = const Size(1080, 1920),
     PlaybackState? playback,
     Stream<PlaybackState>? playbackEvents,
+    Stream<bool>? accessibilityService,
     Widget Function(Widget)? wrapPlayer,
     MotionArtwork? motionArtwork,
     MotionArtwork? Function(PlayerArtworkAlbum album)? motionArtworkOf,
@@ -212,7 +226,9 @@ void main() {
     List<MediaItem> queue = const [],
     RemotePlayback? remote,
     bool? liquidGlass,
+    bool? blur,
     bool paired = false,
+    List<MediaChapter> chapters = const [],
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -222,6 +238,10 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          if (accessibilityService != null)
+            lyricsAccessibilityServiceProvider.overrideWith(
+              (ref) => accessibilityService,
+            ),
           transcriptProvider.overrideWith(
             (ref, item) async => LyricsParser.parse(
               '[00:00.00]On the platform\n[00:12.50]The train arrives',
@@ -233,12 +253,15 @@ void main() {
           speechModelInstalledProvider.overrideWith((ref) async => false),
           if (controller != null)
             musicPlayerControllerProvider.overrideWithValue(controller),
+          if (chapters.isNotEmpty)
+            playerChaptersProvider.overrideWithValue(chapters),
           if (remote != null)
             activeRemotePlaybackProvider.overrideWithValue(remote),
           if (paired)
             linkPhoneClientProvider.overrideWithValue(FakeLinkClient()),
           if (liquidGlass != null)
             deviceSupportsLiquidGlassProvider.overrideWithValue(liquidGlass),
+          if (blur != null) backdropBlurEnabledProvider.overrideWithValue(blur),
           currentMediaItemProvider.overrideWithBuild(
             (ref, notifier) => mediaItems.stream,
           ),
@@ -436,6 +459,7 @@ void main() {
         mediaItems.add(initial);
         await settlePlayer(tester);
         final originalState = tester.state(find.byType(NowPlayingScreen));
+        final beforeSeek = tester.getRect(find.byType(PlaybackSeekSlider));
         expect(
           tester
               .widget<PlaybackSeekSlider>(find.byType(PlaybackSeekSlider))
@@ -475,7 +499,11 @@ void main() {
               .duration,
           const Duration(minutes: 3),
         );
-        if (!mornye) expect(miniProgress(), closeTo(1 / 6, 0.001));
+        if (!mornye) {
+          expect(miniProgress(), closeTo(1 / 6, 0.001));
+          // Learning the duration must not move a seek bar under the finger.
+          expect(tester.getRect(find.byType(PlaybackSeekSlider)), beforeSeek);
+        }
         expect(metadataReads.length, readsBefore);
         expect(tester.takeException(), isNull);
       },
@@ -604,6 +632,84 @@ void main() {
       expect(find.byType(SyncedLyricsView), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+  }
+
+  for (final (fading, moved) in [
+    (false, true),
+    (true, true),
+    (false, false),
+    (true, false),
+  ]) {
+    testWidgets(
+      'a held Material seek cannot move the next song (fading: $fading, moved: $moved)',
+      (tester) async {
+        final controller = _SeekController();
+        await pumpNowPlaying(
+          tester,
+          theme: AppTheme.light(),
+          size: fading ? const Size(844, 390) : const Size(393, 852),
+          controller: controller,
+        );
+        mediaItems.add(item('first'));
+        await settlePlayer(tester);
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(NowPlayingScreen)),
+        );
+        if (fading) {
+          container
+              .read(settingsProvider.notifier)
+              .setLandscapeLyricsArtwork(true);
+          await settlePlayer(tester);
+        }
+
+        final seek = find.byType(PlaybackSeekSlider);
+        final preview = tester.widget<PlaybackSeekSlider>(seek).preview!;
+        final drag = await tester.startGesture(tester.getCenter(seek));
+        if (moved) await drag.moveBy(const Offset(64, 0));
+        await tester.pump();
+        if (moved) {
+          expect(preview.value, greaterThan(const Duration(minutes: 1)));
+        }
+        final toggle = find.byKey(const ValueKey('material-lyrics-toggle'));
+        if (fading) {
+          await tester.tap(toggle);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 32));
+          expect(seek.hitTestable(), findsNothing);
+        }
+        mediaItems.add(item('second'));
+        // The song can change before the next frame replaces its controls.
+        if (fading) {
+          await tester.pump();
+        } else {
+          await tester.idle();
+        }
+        expect(container.read(currentMediaItemProvider).value?.id, 'second');
+        if (!moved) {
+          // Returning to the first song cannot revive its old touch.
+          mediaItems.add(item('first'));
+          await tester.idle();
+          expect(container.read(currentMediaItemProvider).value?.id, 'first');
+        }
+        expect(preview.value, isNull);
+        final updates = <Duration?>[];
+        preview.addListener(() => updates.add(preview.value));
+        await drag.up();
+        await settlePlayer(tester);
+        expect(controller.seeks, isEmpty);
+        expect(updates, isEmpty);
+
+        if (fading) {
+          await tester.tap(toggle);
+          await settlePlayer(tester);
+        }
+        await tester.tap(seek);
+        expect(controller.seeks, hasLength(1));
+        controller.completions.single.complete();
+        await settlePlayer(tester);
+        expect(preview.value, isNull);
+      },
+    );
   }
 
   for (final (size, kept) in [
@@ -863,6 +969,51 @@ void main() {
       });
     }
 
+    if (!mornye) {
+      for (final size in const [
+        Size(1280, 800),
+        Size(800, 1280),
+        Size(852, 393),
+        Size(640, 320),
+      ]) {
+        testWidgets('the transport ends under the times and the title '
+            '(${size.width.toInt()} wide)', (tester) async {
+          await pumpNowPlaying(tester, theme: theme, size: size);
+          mediaItems.add(item('first'));
+          await settlePlayer(tester);
+          final buttons = find.descendant(
+            of: find.byType(ExpressivePlaybackTransport),
+            matching: find.byType(IconButton),
+          );
+          expect(buttons, findsNWidgets(3));
+          final previous = tester.getRect(buttons.first);
+          final next = tester.getRect(buttons.last);
+          expect(
+            previous.left,
+            closeTo(tester.getRect(find.text('0:00')).left, 0.01),
+          );
+          expect(
+            previous.left,
+            closeTo(
+              tester.getRect(find.byType(PlayerMetadataTitle)).left,
+              0.01,
+            ),
+          );
+          expect(
+            next.right,
+            closeTo(tester.getRect(find.byType(PlayerLengthClock)).right, 0.01),
+          );
+          expect(previous.width, closeTo(next.width, 0.01));
+          // It keeps off the footer, also where the pane is scaled to fit.
+          expect(
+            tester.getRect(find.byType(AudioOutputButton)).top - next.bottom,
+            greaterThan(8),
+          );
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+
     testWidgets('portrait stays put while a computer takes over '
         '(${mornye ? 'Mornye' : 'Material'})', (tester) async {
       Future<({Rect title, Rect toolbar})> measure(
@@ -891,10 +1042,14 @@ void main() {
       expect(find.text('Playing on Studio PC'), findsOneWidget);
       expect(playing.title, idle.title);
       expect(playing.toolbar, idle.toolbar);
-      // The toolbar sits on the row in both styles. Mornye sets its title and
-      // timeline lower, where the reference phone has them.
+      // The Material length toggle is 32 dp high. The Mornye timeline has its
+      // own pair of rolling clocks.
+      if (!mornye) {
+        expect(tester.getSize(find.byType(PlayerLengthClock)).height, 32);
+      }
       expect(915 - idle.toolbar.bottom, 36);
-      expect(idle.title.top, closeTo(mornye ? 568 : 509, 0.5));
+      // Where the title stands with a quality pill, though this file has none.
+      expect(idle.title.top, closeTo(mornye ? 541 : 477, 0.5));
       expect(tester.takeException(), isNull);
     });
   }
@@ -1047,6 +1202,52 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the Material moving background goes with both cover styles', (
+    tester,
+  ) async {
+    await pumpNowPlaying(
+      tester,
+      theme: AppTheme.light(),
+      size: const Size(390, 844),
+    );
+    mediaItems.add(item('first'));
+    await settlePlayer(tester);
+    final moving = find.byType(MaterialMovingBackdrop);
+    expect(moving, findsNothing, reason: 'off by default');
+
+    final settings = ProviderScope.containerOf(
+      tester.element(find.byType(NowPlayingScreen)),
+    ).read(settingsProvider.notifier);
+    settings.setPlayerMovingBackground(true);
+    await settlePlayer(tester);
+    expect(
+      find.descendant(
+        of: find.byType(MaterialPlayerBackdrop),
+        matching: moving,
+      ),
+      findsOneWidget,
+    );
+
+    // Behind the lyrics too.
+    final lyrics = find.byKey(const ValueKey('material-lyrics-toggle'));
+    await tester.tap(lyrics);
+    await settlePlayer(tester);
+    expect(moving, findsOneWidget);
+    await tester.tap(lyrics);
+    await settlePlayer(tester);
+
+    settings.setPlayerCoverStyle('default');
+    await settlePlayer(tester);
+    expect(find.byType(MaterialPlayerBackdrop), findsNothing);
+    expect(moving, findsOneWidget);
+    expect(tester.getSize(moving), const Size(390, 844));
+
+    settings.setPlayerMovingBackground(false);
+    await settlePlayer(tester);
+    expect(moving, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the open Material player readies the next song\'s colours', (
     tester,
   ) async {
@@ -1065,6 +1266,7 @@ void main() {
     );
     mediaItems.add(queue[0]);
     await settlePlayer(tester);
+    await tester.pump(PlayerNextArtworkPrewarmer.settle);
     bool asked(String name) =>
         palette.asked.any((source) => source.endsWith(name));
     expect(asked('second.png'), isTrue);
@@ -1737,6 +1939,187 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  /// Opens the lyrics page of a song at its tenth of twenty lines, on a
+  /// phone with a 40 dp status bar, and returns that line.
+  Future<Finder> openLyricsAtTenthLine(
+    WidgetTester tester, {
+    required bool mornye,
+    bool? blur,
+  }) async {
+    tester.view.padding = FakeViewPadding(top: 40, bottom: 24);
+    tester.view.viewPadding = FakeViewPadding(top: 40, bottom: 24);
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetViewPadding);
+    metadataOverrides['lyrics'] = List.generate(
+      20,
+      (index) =>
+          '[${(index ~/ 2).toString().padLeft(2, '0')}:${index.isEven ? '00' : '30'}.00]Line $index',
+    ).join('\n');
+    final playback = StreamController<PlaybackState>.broadcast();
+    addTearDown(playback.close);
+    await pumpNowPlaying(
+      tester,
+      theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark(),
+      size: const Size(393, 852),
+      playbackEvents: playback.stream,
+      blur: blur,
+    );
+    mediaItems.add(item('many'));
+    playback.add(
+      PlaybackState(
+        playing: true,
+        processingState: AudioProcessingState.ready,
+        updatePosition: const Duration(seconds: 271),
+      ),
+    );
+    await settlePlayer(tester);
+    await tester.tap(
+      mornye
+          ? findAppIcon(CupertinoIcons.quote_bubble)
+          : find.byKey(const ValueKey('material-lyrics-toggle')),
+    );
+    await settlePlayer(tester);
+    return find.text('Line 9', findRichText: true);
+  }
+
+  testWidgets('the Mornye lyrics button comes and goes with the lyrics', (
+    tester,
+  ) async {
+    await openLyricsAtTenthLine(tester, mornye: true);
+    final button = find.byType(LyricsOptionsButton);
+    double shown() => tester
+        .widgetList<FadeTransition>(
+          find.ancestor(of: button, matching: find.byType(FadeTransition)),
+        )
+        .fold(1, (shown, fade) => shown * fade.opacity.value);
+    expect(shown(), 1);
+    void toggle() => tester
+        .widget<IconButton>(
+          find.ancestor(
+            of: findAppIcon(CupertinoIcons.quote_bubble),
+            matching: find.byType(IconButton),
+          ),
+        )
+        .onPressed!();
+    toggle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(shown(), inExclusiveRange(0, 1));
+    await settlePlayer(tester);
+    expect(button, findsNothing);
+    toggle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(shown(), inExclusiveRange(0, 1));
+    await settlePlayer(tester);
+    expect(shown(), 1);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Mornye lyrics pass right under the small cover', (tester) async {
+    final line = await openLyricsAtTenthLine(tester, mornye: true);
+    final cover = tester.getRect(
+      find.byKey(const ValueKey('compact-player-artwork')),
+    );
+    final list = tester.getRect(find.bySubtype<ListView>());
+    expect(list.top, closeTo(cover.bottom, 0.5));
+    // The sung line keeps its place, clear of the fade.
+    final rest = tester.getRect(line).top;
+    expect(rest, greaterThan(cover.bottom + 48));
+    await tester.pump(const Duration(seconds: 6));
+    await settlePlayer(tester);
+    expect(tester.getRect(line).top, closeTo(rest, 0.5));
+
+    await tester.tapAt(Offset(list.right - 6, list.top + 10));
+    await settlePlayer(tester);
+    await tester.tap(findAppIcon(CupertinoIcons.list_bullet));
+    await settlePlayer(tester);
+    expect(
+      tester.getRect(find.byType(MornyePlayerQueue)).top,
+      closeTo(cover.bottom + 16, 0.5),
+    );
+    await tester.pumpWidget(const SizedBox());
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final blur in [true, false]) {
+    testWidgets('Material lyrics pass under the bar to the top of the screen '
+        '(blur: $blur)', (tester) async {
+      final line = await openLyricsAtTenthLine(
+        tester,
+        mornye: false,
+        blur: blur,
+      );
+      const bar = 40 + kToolbarHeight;
+      void expectLineCentredBelowBar() {
+        final list = tester.getRect(find.byType(ListView));
+        expect(list.top, 0);
+        expect(tester.getCenter(line).dy, closeTo((bar + list.bottom) / 2, 1));
+      }
+
+      expectLineCentredBelowBar();
+      final frost = find.byType(TopBarFrost);
+      expect(frost, blur ? findsOneWidget : findsNothing);
+      if (blur) {
+        expect(tester.getRect(frost), const Rect.fromLTWH(0, 0, 393, bar));
+      }
+      await tester.pump(const Duration(seconds: 6));
+      await settlePlayer(tester);
+      expect(
+        find.byKey(const ValueKey('now-playing-minimize')).hitTestable(),
+        findsNothing,
+      );
+      // Without the buttons only the status bar keeps a blur or a fade.
+      expectLineCentredBelowBar();
+      if (blur) {
+        expect(tester.getRect(frost), const Rect.fromLTWH(0, 0, 393, 40));
+      }
+      final room = tester.widget<LyricsRoomAbove>(find.byType(LyricsRoomAbove));
+      expect(room.fade, (clear: 0.0, whole: blur ? 0.0 : 40.0));
+
+      // The player page has no lyrics under its bar, so nothing is blurred.
+      await tester.tapAt(const Offset(380, 20));
+      await settlePlayer(tester);
+      await tester.tap(find.byKey(const ValueKey('material-lyrics-toggle')));
+      await settlePlayer(tester);
+      expect(frost, findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('Material plain lyrics start below the bar they pass under', (
+    tester,
+  ) async {
+    tester.view.padding = FakeViewPadding(top: 40, bottom: 24);
+    addTearDown(tester.view.resetPadding);
+    metadataOverrides['lyrics'] = List.generate(
+      60,
+      (index) => 'Plain line $index',
+    ).join('\n');
+    await pumpNowPlaying(
+      tester,
+      theme: AppTheme.dark(),
+      size: const Size(393, 852),
+    );
+    mediaItems.add(item('many'));
+    await settlePlayer(tester);
+    await tester.tap(find.byKey(const ValueKey('material-lyrics-toggle')));
+    await settlePlayer(tester);
+    final text = find.textContaining('Plain line 0');
+    expect(tester.getRect(text).top, closeTo(40 + kToolbarHeight + 16, 0.5));
+    final list = find.byType(CustomScrollView);
+    expect(tester.getRect(list).top, 0);
+    final toggle = find.byKey(const ValueKey('material-lyrics-toggle'));
+    await tester.drag(list, const Offset(0, -100));
+    await settlePlayer(tester);
+    expect(toggle.hitTestable(), findsNothing);
+    await tester.drag(list, const Offset(0, 70));
+    await settlePlayer(tester);
+    expect(toggle.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final landscape in [false, true]) {
     testWidgets('Mornye lyric masks keep lyrics off their last row '
         '(landscape: $landscape)', (tester) async {
@@ -2098,7 +2481,8 @@ void main() {
     void expectUpperFocus(Finder line) {
       final bounds = tester.getRect(line);
       final viewport = tester.getRect(list);
-      expect(bounds.top, closeTo(viewport.top + 16 + 780 * 0.06, 2));
+      // The list starts 16 above the lyrics' place, under the small cover.
+      expect(bounds.top, closeTo(viewport.top + 32 + 780 * 0.06, 2));
     }
 
     expectUpperFocus(current);
@@ -2231,7 +2615,9 @@ void main() {
             final focus = (size.height * 0.06).clamp(16, 48);
             expect(
               tester.getTopLeft(line).dy,
-              closeTo(tester.getTopLeft(list).dy + focus + 16, 2),
+              // The list starts 16 above the lyrics' place, under the
+              // small cover.
+              closeTo(tester.getTopLeft(list).dy + focus + 32, 2),
             );
             final label = tester.widget<MornyePlaybackTime>(
               find.byKey(const ValueKey('elapsed:first')),
@@ -2368,7 +2754,8 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(await wordPixels(), firstWord);
 
-    for (final (milliseconds, alpha) in [(33333, 0.25), (36667, 1.0)]) {
+    // The break counts down to the line's arrival, 300 ms before it is sung.
+    for (final (milliseconds, alpha) in [(33233, 0.25), (36467, 1.0)]) {
       await preview(milliseconds);
       final dot = tester.widget<AnimatedContainer>(
         find.byKey(const ValueKey('lyric-gap-dot-1')),
@@ -2795,11 +3182,11 @@ void main() {
         await tester.pump(const Duration(seconds: 6));
         expect(toggle.hitTestable(), findsOneWidget);
 
-        // The setting controls the timer. Mornye's portrait gesture remains
-        // available when automatic hiding is disabled.
+        // The setting controls the timer. Only Mornye's landscape player
+        // uses an artwork tap instead of the lyrics scroll gesture here.
         await tester.drag(find.bySubtype<ListView>(), const Offset(0, -100));
         await settlePlayer(tester);
-        if (mornye && !landscape) {
+        if (!mornye || !landscape) {
           expect(toggle.hitTestable(), findsNothing);
           final bounds = tester.getRect(find.bySubtype<ListView>());
           await tester.tapAt(Offset(bounds.right - 6, bounds.top + 10));
@@ -2827,17 +3214,24 @@ void main() {
     }
   }
 
-  for (final accessible in [false, true]) {
-    for (final playing in [false, true]) {
+  for (final mornye in [false, true]) {
+    for (final (accessible, playing) in [
+      (false, false),
+      (false, true),
+      (true, false),
+      (true, true),
+    ]) {
       testWidgets('manual fullscreen lyrics works without an idle timer '
-          '(accessible: $accessible, playing: $playing)', (tester) async {
+          '(Mornye: $mornye, accessible: $accessible, playing: $playing)', (
+        tester,
+      ) async {
         metadataOverrides['lyrics'] = List.generate(
           20,
           (index) => '[00:${index.toString().padLeft(2, '0')}.00]Line $index',
         ).join('\n');
         await pumpNowPlaying(
           tester,
-          theme: MornyeTheme.build(Brightness.dark),
+          theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark(),
           size: const Size(393, 852),
           playback: PlaybackState(playing: playing),
           wrapPlayer: (player) => Builder(
@@ -2857,7 +3251,9 @@ void main() {
           ).read(settingsProvider.notifier).setAutoHideLyricsControls(false);
           await settlePlayer(tester);
         }
-        final toggle = findAppIcon(CupertinoIcons.quote_bubble);
+        final toggle = mornye
+            ? findAppIcon(CupertinoIcons.quote_bubble)
+            : find.byKey(const ValueKey('material-lyrics-toggle'));
         await tester.tap(toggle);
         await settlePlayer(tester);
         await tester.pump(const Duration(seconds: 6));
@@ -3202,6 +3598,134 @@ void main() {
     expect(minimize.hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Material lyrics stay under the finger as controls fold away', (
+    tester,
+  ) async {
+    final line = await openLyricsAtTenthLine(tester, mornye: false);
+    final toggle = find.byKey(const ValueKey('material-lyrics-toggle'));
+    final list = find.byType(ListView);
+    final bounds = tester.getRect(list);
+    final touch = await tester.startGesture(bounds.center);
+    await touch.moveBy(const Offset(0, -24));
+    await tester.pump();
+    await touch.moveBy(const Offset(0, -68));
+    await tester.pump();
+    final y = tester.getTopLeft(line).dy;
+    for (var frame = 0; frame < 10; frame++) {
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(tester.getTopLeft(line).dy, closeTo(y, 1));
+    }
+    expect(toggle.hitTestable(), findsNothing);
+    expect(tester.getSize(list).height, greaterThan(bounds.height + 200));
+    expect(find.byType(UpNextPage), findsNothing);
+    await touch.moveBy(const Offset(0, 44));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(toggle.hitTestable(), findsOneWidget);
+    expect(tester.getTopLeft(line).dy, closeTo(y + 44, 1));
+    await touch.up();
+    await settlePlayer(tester);
+    await tester.pump(const Duration(seconds: 5));
+    await settlePlayer(tester);
+    expect(toggle.hitTestable(), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Material lyrics resume the idle timer after closing Up Next', (
+    tester,
+  ) async {
+    await pumpNowPlaying(
+      tester,
+      theme: AppTheme.dark(),
+      size: const Size(400, 869),
+      playback: PlaybackState(playing: true),
+      queue: [item('many'), item('second')],
+    );
+    mediaItems.add(item('many'));
+    await settlePlayer(tester);
+    final toggle = find.byKey(const ValueKey('material-lyrics-toggle'));
+    await tester.tap(toggle);
+    await settlePlayer(tester);
+    final host = tester.state<UpNextHostState>(find.byType(UpNextHost));
+    expect(host.open(), isTrue);
+    await settlePlayer(tester);
+    await tester.pump(const Duration(seconds: 6));
+    host.stage.close();
+    await settlePlayer(tester);
+    expect(toggle.hitTestable(), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await settlePlayer(tester);
+    expect(toggle.hitTestable(), findsNothing);
+  });
+
+  testWidgets(
+    'Material lyrics check Android when accessible navigation sticks',
+    (tester) async {
+      final service = StreamController<bool>(sync: true);
+      addTearDown(service.close);
+      await pumpNowPlaying(
+        tester,
+        theme: AppTheme.dark(),
+        size: const Size(400, 869),
+        playback: PlaybackState(playing: true),
+        accessibilityService: service.stream,
+        wrapPlayer: (player) => Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(accessibleNavigation: true),
+            child: LyricsAccessibility(child: player),
+          ),
+        ),
+      );
+      mediaItems.add(item('many'));
+      await settlePlayer(tester);
+      final toggle = find.byKey(const ValueKey('material-lyrics-toggle'));
+      await tester.tap(toggle);
+      await settlePlayer(tester);
+      // Until Android confirms the service is off, trust Flutter.
+      await tester.pump(const Duration(seconds: 6));
+      expect(toggle.hitTestable(), findsOneWidget);
+      service.add(false);
+      await tester.pump();
+      expect(
+        LyricsAccessibility.accessibleNavigationOf(
+          tester.element(find.byType(NowPlayingScreen)),
+        ),
+        isFalse,
+      );
+      await tester.pump(const Duration(milliseconds: 4900));
+      expect(toggle.hitTestable(), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 100));
+      await settlePlayer(tester);
+      expect(toggle.hitTestable(), findsNothing);
+      expect(
+        find.byType(ExpressivePlaybackTransport).hitTestable(),
+        findsNothing,
+      );
+      expect(
+        MediaQuery.accessibleNavigationOf(
+          tester.element(find.byType(NowPlayingScreen)),
+        ),
+        isTrue,
+      );
+
+      // A service can start or stop without changing Flutter's flag.
+      service.add(true);
+      await settlePlayer(tester);
+      expect(toggle.hitTestable(), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
+      expect(toggle.hitTestable(), findsOneWidget);
+      service.add(false);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 5));
+      await settlePlayer(tester);
+      expect(toggle.hitTestable(), findsNothing);
+      service.addError(StateError('Service status unavailable'));
+      await settlePlayer(tester);
+      expect(toggle.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'accessible navigation keeps lyric controls available while idle',
@@ -3662,43 +4186,50 @@ void main() {
 
     await tester.tap(findAppIcon(Icons.more_vert));
     await settlePlayer(tester);
-    // The two collection rows lead the menu.
+    // The heart and the playlists stand right under the cover.
+    final heart = find.byKey(const ValueKey('song-menu-love'));
+    final playlists = find.byKey(const ValueKey('song-menu-addToPlaylist'));
     expect(
-      tester.getTopLeft(row(l10n.trackOptionAddToLoved)).dy,
-      lessThan(tester.getTopLeft(row(l10n.collectionAddToPlaylist)).dy),
+      tester.getTopLeft(heart).dx,
+      lessThan(tester.getTopLeft(playlists).dx),
     );
     expect(
-      tester.getTopLeft(row(l10n.collectionAddToPlaylist)).dy,
+      tester.getTopLeft(playlists).dy,
       lessThan(tester.getTopLeft(row('Go to Album')).dy),
     );
-    await tester.tap(row(l10n.trackOptionAddToLoved));
+    expect(row(l10n.songMenuLove), findsOneWidget);
+    await tester.tap(heart);
     await settlePlayer(tester);
-    expect(sheet, findsNothing);
     expect(
       container.read(libraryCollectionsProvider).loved.single.track.id,
       'first',
     );
 
-    // The row then says what a tap undoes, with a filled heart.
-    await tester.tap(findAppIcon(Icons.more_vert));
-    await settlePlayer(tester);
-    expect(row(l10n.trackOptionAddToLoved), findsNothing);
+    // The menu stays, its heart filled.
+    expect(row(l10n.songMenuLove), findsNothing);
+    expect(row(l10n.songMenuLoved), findsOneWidget);
     expect(
       find.descendant(of: sheet, matching: findAppIcon(Icons.favorite)),
       findsOneWidget,
     );
-    await tester.tap(row(l10n.trackOptionRemoveFromLoved));
+    await tester.tap(heart);
     await settlePlayer(tester);
     expect(container.read(libraryCollectionsProvider).loved, isEmpty);
 
-    await tester.tap(findAppIcon(Icons.more_vert));
-    await settlePlayer(tester);
-    await tester.tap(row(l10n.collectionAddToPlaylist));
+    await tester.tap(playlists);
     // The picker keeps loading playlists here, so it never settles.
     await pumpFrames(tester);
-    // The menu gave way to the playlist picker.
+    // The picker is the menu's next page.
     expect(find.text('Go to Album'), findsNothing);
-    expect(find.text(l10n.collectionCreatePlaylist), findsWidgets);
+    final picker = find.descendant(
+      of: sheet,
+      matching: find.byType(PlaylistPocketSheet),
+    );
+    expect(
+      tester.widget<PlaylistPocketSheet>(picker).tracks.single.id,
+      'first',
+    );
+    expect(row(l10n.collectionAddToPlaylist), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -4429,7 +4960,7 @@ void main() {
   }
 
   for (final width in [320.0, 430.0]) {
-    testWidgets('Material queue shows covers and one More menu at $width', (
+    testWidgets('a Material phone opens its queue from More at $width', (
       tester,
     ) async {
       final queue = [item('first'), item('second')];
@@ -4450,42 +4981,35 @@ void main() {
       );
       mediaItems.add(queue.first);
       await settlePlayer(tester);
-      await tester.tap(findAppIcon(Icons.queue_music));
+      expect(findAppIcon(Icons.queue_music), findsNothing);
+      await tester.tap(findAppIcon(Icons.more_vert));
       await settlePlayer(tester);
-      final rows = find.descendant(
-        of: find.byType(ReorderableListView),
-        matching: find.byType(ListTile),
-      );
-      expect(rows, findsNWidgets(2));
-      expect(
-        find.descendant(of: rows, matching: find.byType(PlayerArtwork)),
-        findsNWidgets(2),
-      );
-      expect(tester.widgetList<ListTile>(rows).map((row) => row.selected), [
-        true,
-        false,
-      ]);
-      // Shuffle and repeat stay in the player's footer; the queue's own
-      // actions sit under one More button.
-      final sheet = find.byType(DraggableScrollableSheet);
-      expect(
+      await tester.tap(
         find.descendant(
-          of: sheet,
-          matching: find.byType(PlayerPlaybackModeButton),
+          of: find.byType(BottomSheet),
+          matching: findAppIcon(Icons.queue_music),
         ),
-        findsNothing,
+      );
+      await settlePlayer(tester);
+      // Shuffle and repeat travel along; the queue's own actions sit under
+      // one More button.
+      final page = find.byType(UpNextPage);
+      expect(
+        find.descendant(
+          of: page,
+          matching: find.byType(PlayerPlaybackModeToolbar),
+        ),
+        findsOneWidget,
       );
       expect(
         find.descendant(
-          of: sheet,
+          of: page,
           matching: find.byKey(const ValueKey('queue-more')),
         ),
         findsOneWidget,
       );
       expect(find.text('Shuffle library'), findsNothing);
-      await tester.tap(
-        find.descendant(of: rows, matching: find.text('Second')),
-      );
+      await tester.tap(find.bySemanticsLabel('Second, Artist'));
       await settlePlayer(tester);
       expect(controller.selected, [1]);
       expect(tester.takeException(), isNull);
@@ -6337,11 +6861,12 @@ void main() {
 
           await seek(2000);
           expect(timed('Lead'), findsOneWidget);
+          // The echo is there to read before it is sung.
           expect(timed('Echo'), findsNothing);
-          expect(find.text('Echo'), findsNothing);
+          expect(find.text('Echo'), findsOneWidget);
           final leadOffset = offset();
           final leadTop = tester.getTopLeft(timed('Lead')).dy;
-          var nextTop = tester.getTopLeft(find.text('Next')).dy;
+          final nextTop = tester.getTopLeft(find.text('Next')).dy;
           playback.add(
             PlaybackState(
               processingState: AudioProcessingState.ready,
@@ -6354,8 +6879,7 @@ void main() {
             await tester.pump(const Duration(milliseconds: 80));
             expect(tester.getTopLeft(timed('Lead')).dy, closeTo(leadTop, 0.1));
             final top = tester.getTopLeft(find.text('Next')).dy;
-            expect(top, greaterThan(nextTop));
-            nextTop = top;
+            expect(top, closeTo(nextTop, 0.1));
           }
           await seek(4000);
           expect(timed('Lead'), findsOneWidget);
@@ -6391,7 +6915,7 @@ void main() {
           await seek(2000);
           expect(timed('Lead'), findsOneWidget);
           expect(timed('Echo'), findsNothing);
-          expect(find.text('Echo'), findsNothing);
+          expect(offset(), closeTo(leadOffset, 0.1));
           expect(tester.takeException(), isNull);
         },
       );
@@ -6729,7 +7253,8 @@ void main() {
         ),
         matching: find.byType(CustomPaint),
       );
-      for (final milliseconds in [1500, 2500, 6999, 7000, 8000, 6999]) {
+      // The next lead comes 300 ms before it is sung.
+      for (final milliseconds in [1500, 2500, 6699, 6700, 8000, 6699]) {
         playback.add(
           PlaybackState(
             playing: false,
@@ -6738,7 +7263,7 @@ void main() {
           ),
         );
         await settlePlayer(tester);
-        final text = milliseconds < 7000 ? 'Held' : 'Next';
+        final text = milliseconds < 6700 ? 'Held' : 'Next';
         expect(timed(text), findsOneWidget);
         final opacity = tester.widget<AnimatedOpacity>(
           find
@@ -7169,12 +7694,12 @@ void main() {
     await tester.tap(find.text('Sleep timer'));
     await settlePlayer(tester);
 
-    expect(find.text('15 minutes'), findsOneWidget);
-    expect(find.text('30 minutes'), findsOneWidget);
-    expect(find.text('45 minutes'), findsOneWidget);
-    expect(find.text('60 minutes'), findsOneWidget);
-    expect(find.text('Turn off sleep timer'), findsNothing);
-    expect(find.text('Ends after this song'), findsNothing);
+    expect(find.text('15 min'), findsOneWidget);
+    expect(find.text('30 min'), findsOneWidget);
+    expect(find.text('45 min'), findsOneWidget);
+    expect(find.text('60 min'), findsOneWidget);
+    expect(find.text('End of song'), findsOneWidget);
+    expect(find.text('Turn off'), findsNothing);
   });
 
   testWidgets('the sleep timer sheet says when a running timer ends', (
@@ -7189,24 +7714,12 @@ void main() {
     await tester.tap(find.text('Sleep timer'));
     await settlePlayer(tester);
 
-    expect(find.text('15 minutes'), findsOneWidget);
-    expect(find.text('Ends after this song'), findsOneWidget);
-    expect(find.text('Turn off sleep timer'), findsOneWidget);
-    // Choices and the off action close the sheet: no page arrows.
-    final sheet = find.byType(BottomSheet);
+    expect(find.text('15 min'), findsOneWidget);
+    expect(find.text('Playback pauses when this song ends'), findsOneWidget);
+    expect(find.text('Turn off'), findsOneWidget);
     expect(
-      find.descendant(of: sheet, matching: findAppIcon(Icons.chevron_right)),
-      findsNothing,
-    );
-    expect(
-      find.descendant(
-        of: find.ancestor(
-          of: find.text('End of song'),
-          matching: find.byType(SettingsItem),
-        ),
-        matching: findAppIcon(Icons.check),
-      ),
-      findsOneWidget,
+      tester.getSemantics(find.text('End of song')),
+      isSemantics(isButton: true, isSelected: true),
     );
   });
 
@@ -7225,24 +7738,128 @@ void main() {
 
     await tester.tap(findAppIcon(Icons.more_vert));
     await settlePlayer(tester);
-    final row = find.ancestor(
-      of: find.text('Speed and pitch'),
-      matching: find.byType(SettingsItem),
-    );
-    await tester.scrollUntilVisible(
-      row,
-      100,
-      scrollable: find
-          .descendant(
-            of: find.byType(BottomSheet),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    expect(tester.widget<SettingsItem>(row).subtitle, '1.25x, +2 semitones');
+    final row = find.text('Speed and pitch');
+    await tester.ensureVisible(row);
+    expect(find.text('1.25x, +2 semitones'), findsOneWidget);
     await tester.tap(row);
     await settlePlayer(tester);
     expect(find.byType(PlaybackTempoControls), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (form, size) in [
+    ('phone', const Size(411, 890)),
+    ('tablet', const Size(1180, 820)),
+  ]) {
+    testWidgets('a $form keeps the Now Playing menu for what its rows open', (
+      tester,
+    ) async {
+      await pumpNowPlaying(
+        tester,
+        theme: AppTheme.dark(),
+        size: size,
+        controller: _SleepingController(),
+      );
+      mediaItems.add(item('first'));
+      await settlePlayer(tester);
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(NowPlayingScreen)),
+      );
+      await tester.tap(findAppIcon(Icons.more_vert));
+      await settlePlayer(tester);
+      final open = openSurfaces();
+      for (final (row, page) in [
+        (l10n.nowPlayingSleepTimer, find.text('15 min')),
+        (l10n.playbackTempoTitle, find.byType(PlaybackTempoControls)),
+        (l10n.nowPlayingDetails, find.text(l10n.trackMetadata)),
+        (l10n.trackMetadataShare, find.text(l10n.shareSongName)),
+      ]) {
+        final line = find.text(row).hitTestable();
+        await tester.ensureVisible(find.text(row).first);
+        await tester.pump();
+        await tester.tap(line.first);
+        await settlePlayer(tester);
+        expect(page.hitTestable(), findsOneWidget, reason: row);
+        expect(openSurfaces(), open, reason: row);
+        await tester.tap(backButton());
+        await settlePlayer(tester);
+        expect(page.hitTestable(), findsNothing, reason: row);
+        expect(line, findsWidgets, reason: row);
+        expect(openSurfaces(), open, reason: row);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('the sleep timer closes its menu, but not once left', (
+    tester,
+  ) async {
+    await pumpNowPlaying(
+      tester,
+      theme: AppTheme.dark(),
+      size: const Size(411, 890),
+      controller: _SleepingController(),
+    );
+    mediaItems.add(item('first'));
+    await settlePlayer(tester);
+    await tester.tap(findAppIcon(Icons.more_vert));
+    await settlePlayer(tester);
+    final open = openSurfaces();
+    await tester.tap(find.text('Sleep timer'));
+    await settlePlayer(tester);
+    await tester.tap(find.text('15 min'));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(backButton());
+    await turnPage(tester);
+    await turnPage(tester);
+    expect(openSurfaces(), open);
+
+    await tester.tap(find.text('Sleep timer'));
+    await settlePlayer(tester);
+    await tester.tap(find.text('15 min'));
+    await turnPage(tester);
+    await turnPage(tester);
+    expect(openSurfaces(), open - 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the chapters are a page of the Now Playing menu', (
+    tester,
+  ) async {
+    await pumpNowPlaying(
+      tester,
+      theme: AppTheme.dark(),
+      size: const Size(411, 890),
+      controller: _SleepingController(),
+      chapters: const [
+        MediaChapter(title: 'Opening', start: Duration.zero),
+        MediaChapter(title: 'Middle', start: Duration(minutes: 1)),
+      ],
+    );
+    mediaItems.add(
+      item(
+        'first',
+      ).copyWith(extras: const {'kind': 'episode', 'collectionId': 'show-1'}),
+    );
+    await settlePlayer(tester);
+    await tester.tap(findAppIcon(Icons.more_vert));
+    await settlePlayer(tester);
+    final open = openSurfaces();
+    final row = find.text('Chapters').hitTestable();
+    await tester.tap(row.last);
+    await settlePlayer(tester);
+    expect(find.text('Middle').hitTestable(), findsOneWidget);
+    expect(openSurfaces(), open);
+    await tester.tap(backButton());
+    await settlePlayer(tester);
+    expect(openSurfaces(), open);
+
+    // A chapter picked there closes the whole menu.
+    await tester.tap(row.last);
+    await settlePlayer(tester);
+    await tester.tap(find.text('Middle').hitTestable());
+    await settlePlayer(tester);
+    expect(openSurfaces(), open - 1);
     expect(tester.takeException(), isNull);
   });
 
@@ -7288,6 +7905,9 @@ void main() {
             Brightness.dark,
           );
         }
+        // On a phone the sheet may have to scroll to its last row.
+        await tester.ensureVisible(find.text('Reset'));
+        await settlePlayer(tester);
         await tester.tap(find.text('Reset'));
         await settlePlayer(tester);
         await tester.tapAt(const Offset(10, 10));
@@ -7403,7 +8023,7 @@ void main() {
     );
   }
 
-  testWidgets('a Material phone header keeps two buttons and no title', (
+  testWidgets('a Material phone header ends in More alone, without a title', (
     tester,
   ) async {
     await pumpNowPlaying(
@@ -7415,8 +8035,21 @@ void main() {
     mediaItems.add(item('first'));
     await settlePlayer(tester);
     final appBar = tester.widget<AppBar>(find.byType(AppBar));
-    expect(appBar.title, isNull);
-    expect(appBar.actions, hasLength(2));
+    // Only a running sleep timer shows there.
+    expect(
+      appBar.title,
+      isA<SleepTimerPill>().having((pill) => pill.title, 'title', isNull),
+    );
+    expect(
+      find.descendant(
+        of: find.byType(SleepTimerPill),
+        matching: find.byType(Text),
+      ),
+      findsNothing,
+    );
+    // The foot of the player and More open its queue.
+    expect(appBar.actions, hasLength(1));
+    expect(findAppIcon(Icons.queue_music), findsNothing);
     // The paired computer is one of the output button's routes instead.
     expect(find.byType(LinkDevicesButton), findsNothing);
     expect(
@@ -7632,9 +8265,6 @@ void main() {
 
     await tester.tap(findAppIcon(Icons.more_vert));
     await settlePlayer(tester);
-    // The menu comes in separate runs: song, view, playback, other app.
-    expect(find.byType(AppSheetOptions), findsNWidgets(4));
-    expect(find.byType(SettingsItem), findsNothing);
     await tester.ensureVisible(find.text('Hide volume'));
     await tester.tap(find.text('Hide volume'));
     await settlePlayer(tester);
@@ -7650,16 +8280,6 @@ void main() {
 
     await tester.tap(findAppIcon(Icons.more_vert));
     await settlePlayer(tester);
-    // A row that opens a page keeps its arrow; one that acts at once has none.
-    Finder arrowOf(String title) => find.descendant(
-      of: find.ancestor(
-        of: find.text(title),
-        matching: find.byType(SettingsItem),
-      ),
-      matching: findAppIcon(Icons.chevron_right),
-    );
-    expect(arrowOf('Details'), findsOneWidget);
-    expect(arrowOf('Hide volume'), findsNothing);
     await tester.tap(find.text('Hide volume'));
     await settlePlayer(tester);
     expect(find.byType(PlayerVolumeControl), findsNothing);
@@ -7755,7 +8375,16 @@ class _QueueController extends MusicPlayerController {
 
 class _SleepingController extends MusicPlayerController {
   @override
+  SleepTimerMode get sleepTimerMode => SleepTimerMode.endOfItem;
+
+  @override
   bool get sleepAtEndOfSong => true;
+
+  @override
+  void setSleepTimer(Duration duration) {}
+
+  @override
+  Future<void> skipToChapter(int index) async {}
 }
 
 class _SeekController extends MusicPlayerController {

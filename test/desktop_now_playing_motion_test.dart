@@ -20,6 +20,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
 import 'package:mornye/widgets/desktop/desktop_now_playing.dart';
+import 'package:mornye/widgets/mornye_moving_backdrop.dart';
 import 'package:mornye/widgets/mornye_player_queue.dart';
 import 'package:mornye/widgets/playback_seek_slider.dart';
 import 'package:mornye/widgets/player_artwork.dart';
@@ -119,24 +120,53 @@ void main() {
   Widget controls(WidgetTester tester) =>
       tester.widget(find.byType(PlayerPlaybackControls));
 
-  testWidgets('the Mornye page drifts the cover colours once chosen', (
-    tester,
-  ) async {
-    final drift = find.byKey(const ValueKey('desktop-now-playing-drift'));
-    await pumpPage(tester, Stream.value(_track('a', _coverA)), mornye: true);
-    expect(drift, findsNothing, reason: 'off by default');
-    await tester.pumpWidget(const SizedBox.shrink());
+  for (final mornye in [true, false]) {
+    testWidgets('a paused song can seek after returning in one frame '
+        '(mornye: $mornye)', (tester) async {
+      final items = StreamController<MediaItem?>();
+      addTearDown(items.close);
+      final song = _track('a', _coverA);
+      items.add(song);
+      await pumpPage(tester, items.stream, mornye: mornye);
+      // Both changes arrive before the page next lays out its cached column.
+      items
+        ..add(_track('b', _coverB))
+        ..add(song);
+      await tester.idle();
+      await tester.pump();
 
-    SharedPreferences.setMockInitialValues({
-      'app_settings': jsonEncode(
-        const AppSettings().copyWith(playerMovingBackground: true).toJson(),
-      ),
+      final seek = find.byType(PlaybackSeekSlider);
+      final preview = tester.widget<PlaybackSeekSlider>(seek).preview!;
+      final drag = await tester.startGesture(tester.getCenter(seek));
+      await drag.moveBy(const Offset(40, 0));
+      await tester.pump();
+      expect(preview.value, isNotNull);
+      await drag.up();
+      await tester.pump();
+      expect(preview.value, isNull);
     });
-    await pumpPage(tester, Stream.value(_track('a', _coverA)), mornye: true);
-    expect(drift, findsOneWidget);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+
+    testWidgets('the page drifts the cover colours once chosen, '
+        'mornye $mornye', (tester) async {
+      final drift = find.byType(MornyeMovingBackdrop);
+      final song = _track('a', _coverA);
+      await pumpPage(tester, Stream.value(song), mornye: mornye);
+      expect(drift, findsNothing, reason: 'off by default');
+      await tester.pumpWidget(const SizedBox.shrink());
+
+      SharedPreferences.setMockInitialValues({
+        'app_settings': jsonEncode(
+          const AppSettings().copyWith(playerMovingBackground: true).toJson(),
+        ),
+      });
+      await pumpPage(tester, Stream.value(song), mornye: mornye);
+      expect(drift, findsOneWidget);
+      // White labels need the black shade; Material tints with its surface.
+      expect(tester.widget<MornyeMovingBackdrop>(drift).shaded, mornye);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   testWidgets('Mornye steps the cover back while paused and springs it out '
       'on play', (tester) async {

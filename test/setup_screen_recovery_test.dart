@@ -11,11 +11,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/setup_screen.dart';
 import 'package:mornye/utils/android_tv.dart';
-import 'package:mornye/widgets/expressive_button.dart';
+
+import 'support/fake_extension_backend.dart';
+import 'support/pump_frames.dart';
 
 class _Settings extends SettingsNotifier {
   @override
@@ -31,7 +34,6 @@ const _permissions = MethodChannel('flutter.baseflow.com/permissions/methods');
 const _treeUri =
     'content://com.android.externalstorage.documents/tree/primary%3AMusic';
 const _selection = '{"tree_uri":"$_treeUri","display_name":"Music"}';
-const _libraryNote = 'Music already in this folder is added to your Library.';
 
 /// Records the folders setup hands to the Library and the scans it starts.
 class _Library extends LocalLibraryNotifier {
@@ -80,6 +82,7 @@ class _RefusingLibrary extends _Library {
 Widget _setup([_Library? library]) => ProviderScope(
   overrides: [
     settingsProvider.overrideWith(_Settings.new),
+    extensionProvider.overrideWith(FakeExtensionBackend.new),
     if (library != null) localLibraryProvider.overrideWith(() => library),
   ],
   child: const MaterialApp(
@@ -178,7 +181,7 @@ void main() {
           final draft =
               jsonDecode(prefs.getString('setup_progress_v1')!)
                   as Map<String, dynamic>;
-          expect(draft['step'], 4);
+          expect(draft['page'], 'folder');
           return picker.future;
         case 'readSetupFolderSelection':
           return retainedSelection;
@@ -205,18 +208,56 @@ void main() {
     }
   });
 
-  Future<void> openFolderStep(WidgetTester tester, [_Library? library]) async {
-    tester.view.physicalSize = const Size(430, 1000);
+  void phone(WidgetTester tester, [Size size = const Size(430, 1000)]) {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(_setup(library));
-    await tester.pumpAndSettle();
-    expect(find.text('1/5'), findsOneWidget);
-    for (var step = 0; step < 4; step++) {
-      await tester.tap(find.text('Next'));
-      await tester.pumpAndSettle();
+  }
+
+  /// Opens setup at the step where the last run stopped.
+  Future<void> open(
+    WidgetTester tester, {
+    String? page,
+    _Library? library,
+  }) async {
+    if (page != null) {
+      await prefs.setString('setup_progress_v1', jsonEncode({'page': page}));
     }
-    expect(find.text('5/5'), findsOneWidget);
+    phone(tester);
+    await tester.pumpWidget(_setup(library));
+    await pumpFrames(tester, 40);
+  }
+
+  Future<void> next(WidgetTester tester) async {
+    await tester.tap(find.text('Next'));
+    await pumpFrames(tester, 26);
+  }
+
+  Finder step(String title) => find.bySemanticsLabel(RegExp('^$title'));
+  late final permissionStep = step('(One|Two|Three) quick permission');
+  late final folderStep = step('Give your music a home');
+  late final chosenMusic = find.bySemanticsLabel(
+    'Music. New songs are saved here',
+  );
+  Finder ticket(String name, String state) => find.byWidgetPredicate(
+    (widget) =>
+        widget is Semantics &&
+        widget.properties.label == name &&
+        widget.properties.value == state,
+  );
+  late final allowed = ticket('Storage', 'Allowed');
+  late final refused = ticket('Storage', 'Save songs on this phone');
+
+  Future<void> openFolderStep(WidgetTester tester, [_Library? library]) async {
+    await open(tester, library: library);
+    await tester.tap(find.text('Get Started'));
+    // Later the wheel shows other languages by itself.
+    await pumpFrames(tester);
+    expect(step('Choose your language'), findsOneWidget);
+    await next(tester);
+    expect(permissionStep, findsOneWidget);
+    await next(tester);
+    expect(folderStep, findsOneWidget);
   }
 
   testWidgets(
@@ -249,21 +290,20 @@ void main() {
     },
   );
 
-  testWidgets('Get Started waits for a folder on the last step', (
-    tester,
-  ) async {
+  testWidgets('Next asks for a folder until one is chosen', (tester) async {
     await openFolderStep(tester);
-    // Until a folder is chosen, the step's one button chooses it.
-    expect(find.text('Get Started'), findsNothing);
-    expect(find.text('Select Folder'), findsOneWidget);
-    await tester.tap(find.text('Select Folder'));
-    await tester.pump();
+    expect(chosenMusic, findsNothing);
+    await tester.tap(find.text('Next'));
+    await pumpFrames(tester);
+    expect(pickerCalls, 1);
+    expect(folderStep, findsOneWidget);
     retainedSelection = _selection;
     picker.complete(_selection);
-    await tester.pumpAndSettle();
-    expect(find.text('Music'), findsOneWidget);
-    expect(find.text('Select Folder'), findsNothing);
-    expect(find.text('Get Started'), findsOneWidget);
+    await pumpFrames(tester);
+    expect(chosenMusic, findsOneWidget);
+    await next(tester);
+    expect(folderStep, findsNothing);
+    expect(step('Add what you need'), findsOneWidget);
   });
 
   testWidgets('normal picker return saves folder without restarting setup', (
@@ -274,9 +314,9 @@ void main() {
     await tester.pump();
     retainedSelection = _selection;
     picker.complete(_selection);
-    await tester.pumpAndSettle();
-    expect(find.text('5/5'), findsOneWidget);
-    expect(find.text('Music'), findsOneWidget);
+    await pumpFrames(tester);
+    expect(folderStep, findsOneWidget);
+    expect(chosenMusic, findsOneWidget);
     expect(retainedSelection, isNull);
     expect(pickerCalls, 1);
     expect(permissionRequests, 0);
@@ -293,31 +333,30 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       retainedSelection = _selection;
       await tester.pumpWidget(_setup());
-      await tester.pumpAndSettle();
-      expect(find.text('5/5'), findsOneWidget);
-      expect(find.text('Music'), findsOneWidget);
+      await pumpFrames(tester);
+      expect(folderStep, findsOneWidget);
+      expect(chosenMusic, findsOneWidget);
       expect(retainedSelection, isNull);
       expect(permissionRequests, 0);
       // A late reply must not call setState on the disposed setup screen.
       picker.complete(_selection);
-      await tester.pumpAndSettle();
+      await pumpFrames(tester);
       expect(tester.takeException(), isNull);
       // Check the next cold start as well, after native acknowledgement.
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(_setup());
-      await tester.pumpAndSettle();
-      expect(find.text('5/5'), findsOneWidget);
-      expect(find.text('Music'), findsOneWidget);
+      await pumpFrames(tester);
+      expect(folderStep, findsOneWidget);
+      expect(chosenMusic, findsOneWidget);
     },
   );
 
   testWidgets('result arriving after recreation is recovered by native event', (
     tester,
   ) async {
-    await prefs.setString('setup_progress_v1', '{"step":4}');
-    await tester.pumpWidget(_setup());
-    await tester.pumpAndSettle();
-    expect(find.text('5/5'), findsOneWidget);
+    await open(tester, page: 'folder');
+    expect(folderStep, findsOneWidget);
+    expect(chosenMusic, findsNothing);
     retainedSelection = _selection;
     await messenger.handlePlatformMessage(
       _backend.name,
@@ -326,44 +365,40 @@ void main() {
       ),
       (_) {},
     );
-    await tester.pumpAndSettle();
-    expect(find.text('Music'), findsOneWidget);
+    await pumpFrames(tester);
+    expect(chosenMusic, findsOneWidget);
     expect(retainedSelection, isNull);
   });
 
   testWidgets('cancelled result preserves step and permits a new selection', (
     tester,
   ) async {
-    await prefs.setString('setup_progress_v1', '{"step":4}');
     retainedSelection = '{}';
-    await tester.pumpWidget(_setup());
-    await tester.pumpAndSettle();
-    expect(find.text('5/5'), findsOneWidget);
-    expect(find.text('Select Folder'), findsOneWidget);
+    await open(tester, page: 'folder');
+    expect(folderStep, findsOneWidget);
+    expect(chosenMusic, findsNothing);
     expect(retainedSelection, isNull);
     await tester.tap(find.text('Select Folder'));
     await tester.pump();
     expect(pickerCalls, 1);
     picker.complete(_selection);
-    await tester.pumpAndSettle();
-    expect(find.text('Music'), findsOneWidget);
+    await pumpFrames(tester);
+    expect(chosenMusic, findsOneWidget);
   });
 
   testWidgets('resume rechecks granted permissions without requesting again', (
     tester,
   ) async {
-    await prefs.setString('setup_progress_v1', '{"step":2}');
     audioGranted = false;
-    await tester.pumpWidget(_setup());
-    await tester.pumpAndSettle();
-    expect(find.text('Grant Permission'), findsOneWidget);
+    await open(tester, page: 'permissions');
+    expect(refused, findsOneWidget);
     binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     audioGranted = true;
     binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pumpAndSettle();
-    expect(find.text('Storage Permission Granted!'), findsOneWidget);
+    await pumpFrames(tester);
+    expect(allowed, findsOneWidget);
     expect(permissionRequests, 0);
-    expect(find.text('3/5'), findsOneWidget);
+    expect(permissionStep, findsOneWidget);
   });
 
   testWidgets('Android 17 accepts existing all-files access during setup', (
@@ -372,14 +407,11 @@ void main() {
     nativeSdkVersion = 37;
     audioGranted = false;
     allFilesGranted = true;
-    await prefs.setString('setup_progress_v1', '{"step":2}');
-    await tester.pumpWidget(_setup());
-    await tester.pumpAndSettle();
-    expect(find.text('Storage Permission Granted!'), findsOneWidget);
-    expect(find.text('3/6'), findsOneWidget);
-    await tester.tap(find.text('Next'));
-    await tester.pumpAndSettle();
-    expect(find.text('4/6'), findsOneWidget);
+    await open(tester, page: 'permissions');
+    expect(allowed, findsOneWidget);
+    expect(step('Three quick permissions'), findsOneWidget);
+    await next(tester);
+    expect(folderStep, findsOneWidget);
     expect(permissionRequests, 0);
   });
 
@@ -387,29 +419,25 @@ void main() {
     tester,
   ) async {
     audioGranted = false;
-    await prefs.setString('setup_progress_v1', '{"step":2}');
-    await tester.pumpWidget(_setup());
-    await tester.pumpAndSettle();
-    expect(find.text('Grant Permission'), findsOneWidget);
+    await open(tester, page: 'permissions');
+    expect(refused, findsOneWidget);
     binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     allFilesGranted = true;
     binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pumpAndSettle();
-    expect(find.text('Storage Permission Granted!'), findsOneWidget);
+    await pumpFrames(tester);
+    expect(allowed, findsOneWidget);
     expect(permissionRequests, 0);
   });
 
-  testWidgets('Grant Permission rechecks existing all-files access first', (
+  testWidgets('the storage ticket rechecks existing all-files access first', (
     tester,
   ) async {
     audioGranted = false;
-    await prefs.setString('setup_progress_v1', '{"step":2}');
-    await tester.pumpWidget(_setup());
-    await tester.pumpAndSettle();
+    await open(tester, page: 'permissions');
     allFilesGranted = true;
-    await tester.tap(find.text('Grant Permission'));
-    await tester.pumpAndSettle();
-    expect(find.text('Storage Permission Granted!'), findsOneWidget);
+    await tester.tap(refused);
+    await pumpFrames(tester);
+    expect(allowed, findsOneWidget);
     expect(permissionRequests, 0);
   });
 
@@ -417,16 +445,25 @@ void main() {
     tester,
   ) async {
     audioGranted = false;
-    await prefs.setString('setup_progress_v1', '{"step":2}');
-    await tester.pumpWidget(_setup());
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Grant Permission'));
-    await tester.pumpAndSettle();
-    expect(find.text('Storage Permission Required'), findsOneWidget);
-    expect(permissionRequests, 1);
+    await open(tester, page: 'permissions');
     await tester.tap(find.text('Next'));
-    await tester.pumpAndSettle();
-    expect(find.text('3/5'), findsOneWidget);
+    await pumpFrames(tester);
+    expect(permissionRequests, 1);
+    expect(permissionStep, findsOneWidget);
+    // Neither does a swipe.
+    await tester.drag(find.byType(SetupScreen), const Offset(-300, 0));
+    await pumpFrames(tester);
+    expect(permissionStep, findsOneWidget);
+    expect(folderStep, findsNothing);
+  });
+
+  testWidgets('refused notifications do not hold setup back', (tester) async {
+    notificationsGranted = false;
+    await open(tester, page: 'permissions');
+    expect(ticket('Notifications', 'See when a song is ready'), findsOneWidget);
+    await next(tester);
+    expect(folderStep, findsOneWidget);
+    expect(permissionRequests, 0);
   });
 
   testWidgets('SDK detection survives unavailable full device information', (
@@ -436,11 +473,9 @@ void main() {
     messenger.setMockMethodCallHandler(_device, (_) async {
       throw PlatformException(code: 'device_info_unavailable');
     });
-    await prefs.setString('setup_progress_v1', '{"step":2}');
-    await tester.pumpWidget(_setup());
-    await tester.pumpAndSettle();
-    expect(find.text('3/6'), findsOneWidget);
-    expect(find.text('Storage Permission Granted!'), findsOneWidget);
+    await open(tester, page: 'permissions');
+    expect(step('Three quick permissions'), findsOneWidget);
+    expect(allowed, findsOneWidget);
     expect(permissionRequests, 0);
   });
 
@@ -452,20 +487,17 @@ void main() {
     final folder = '${directory.path}/Mornye';
     await prefs.setString(
       'setup_progress_v1',
-      jsonEncode({'step': 4, 'directory': folder, 'treeUri': ''}),
+      jsonEncode({'page': 'folder', 'directory': folder, 'treeUri': ''}),
     );
     final library = _Library();
-    await tester.pumpWidget(_setup(library));
-    await tester.pumpAndSettle();
-    expect(find.text(folder), findsOneWidget);
-    expect(find.text(_libraryNote), findsNothing);
-    await tester.tap(find.text('Get Started'));
+    await open(tester, library: library);
+    await tester.tap(find.text('Next'));
     // The folder is created on disk, which fake time does not run.
     for (var i = 0; i < 5; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 50)),
       );
-      await tester.pump(const Duration(milliseconds: 400));
+      await pumpFrames(tester, 8);
     }
     expect(prefs.getBool('saf_migration_prompt_shown'), isTrue);
     // The app's own folder holds no music yet, so it is not scanned.
@@ -481,20 +513,14 @@ void main() {
   ) async {
     final library = _Library();
     await openFolderStep(tester, library);
-    expect(find.text(_libraryNote), findsNothing);
     await tester.tap(find.text('Select Folder'));
     await tester.pump();
     retainedSelection = _selection;
     picker.complete(_selection);
-    await tester.pumpAndSettle();
-    // The folder's card says so before the person goes on.
-    expect(find.text(_libraryNote), findsOneWidget);
+    await pumpFrames(tester);
     expect(library.added, isEmpty);
 
-    await tester.tap(find.text('Get Started'));
-    for (var i = 0; i < 5; i++) {
-      await tester.pump(const Duration(milliseconds: 400));
-    }
+    await next(tester);
     expect(library.added, [(_treeUri, 'Music')]);
     expect(library.scanned, ['setup']);
     final settings = ProviderScope.containerOf(
@@ -502,6 +528,10 @@ void main() {
     ).read(settingsProvider);
     expect(settings.localLibraryEnabled, isTrue);
     expect(settings.downloadTreeUri, _treeUri);
+    // The tour is still ahead, so the next start goes on here.
+    expect(settings.isFirstLaunch, isTrue);
+    final draft = jsonDecode(prefs.getString('setup_progress_v1')!) as Map;
+    expect(draft['page'], 'extensions');
     expect(tester.takeException(), isNull);
   });
 
@@ -514,144 +544,19 @@ void main() {
     await tester.pump();
     retainedSelection = _selection;
     picker.complete(_selection);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Get Started'));
-    for (var i = 0; i < 5; i++) {
-      await tester.pump(const Duration(milliseconds: 400));
-    }
+    await pumpFrames(tester);
+    await next(tester);
     expect(library.scanned, isEmpty);
-    expect(prefs.getString('setup_progress_v1'), isNull);
-    expect(tester.takeException(), isNull);
-  });
-
-  void phone(WidgetTester tester) {
-    tester.view.physicalSize = const Size(430, 1000);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-  }
-
-  testWidgets('a phone step offers its request as the one action until done', (
-    tester,
-  ) async {
-    phone(tester);
-    audioGranted = false;
-    await prefs.setString('setup_progress_v1', '{"step":2}');
-    await tester.pumpWidget(_setup());
-    await tester.pumpAndSettle();
-    // No floating Next: the foot button is the step's only action.
-    expect(
-      tester.widget<Scaffold>(find.byType(Scaffold)).floatingActionButton,
-      isNull,
-    );
-    expect(find.text('Grant Permission'), findsOneWidget);
-    expect(find.text('Next'), findsNothing);
-    await tester.tap(find.text('Grant Permission'));
-    await tester.pumpAndSettle();
-    expect(permissionRequests, 1);
-    // A refusal leaves the request in place, never Next.
-    expect(find.text('Next'), findsNothing);
-    expect(find.text('Grant Permission'), findsOneWidget);
-    expect(find.text('3/5'), findsOneWidget);
-  });
-
-  testWidgets('a phone puts Skip under Enable Notifications', (tester) async {
-    phone(tester);
-    notificationsGranted = false;
-    await prefs.setString('setup_progress_v1', '{"step":3}');
-    await tester.pumpWidget(_setup());
-    await tester.pumpAndSettle();
-    expect(find.text('Enable Notifications'), findsNWidgets(2));
-    await tester.tap(find.text('Skip for now'));
-    await tester.pumpAndSettle();
-    expect(find.text('Skip for now'), findsNothing);
-    expect(
-      find.text(
-        'Notifications are off. You can turn them on later in system settings.',
-      ),
-      findsOneWidget,
-    );
-    await tester.tap(find.text('Next'));
-    await tester.pumpAndSettle();
-    expect(find.text('5/5'), findsOneWidget);
-  });
-
-  testWidgets('a phone keeps every language clear of the foot button', (
-    tester,
-  ) async {
-    phone(tester);
-    await prefs.setString('setup_progress_v1', '{"step":1}');
-    await tester.pumpWidget(_setup());
-    await tester.pumpAndSettle();
-    Finder checkedRow(String name) => find.ancestor(
-      of: find.byIcon(Icons.check_circle),
-      matching: find.ancestor(
-        of: find.text(name),
-        matching: find.byType(InkWell),
-      ),
-    );
-    expect(find.byIcon(Icons.check_circle), findsOneWidget);
-    expect(checkedRow('System Default'), findsOneWidget);
-    await tester.tap(find.text('English'));
-    await tester.pumpAndSettle();
-    expect(checkedRow('English'), findsOneWidget);
-    // At the end of the list the last language sits above the foot button.
-    await tester.drag(find.byType(ListView), const Offset(0, -4000));
-    await tester.pumpAndSettle();
-    final lastRow = tester.getRect(
-      find
-          .descendant(of: find.byType(ListView), matching: find.byType(InkWell))
-          .last,
-    );
-    final next = tester.getRect(find.widgetWithText(ExpressiveButton, 'Next'));
-    expect(lastRow.bottom, lessThanOrEqualTo(next.top));
-  });
-
-  testWidgets('a phone setup step fits a narrow scaled screen', (tester) async {
-    tester.view.physicalSize = const Size(277, 600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    notificationsGranted = false;
-    await prefs.setString('setup_progress_v1', '{"step":3}');
-    await tester.pumpWidget(_setup());
-    await tester.pumpAndSettle();
-    expect(find.text('Skip for now'), findsOneWidget);
+    expect(step('Add what you need'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('system back goes to the previous step', (tester) async {
-    await prefs.setString('setup_progress_v1', '{"step":2}');
-    await tester.pumpWidget(_setup());
-    await tester.pumpAndSettle();
-    expect(find.text('3/5'), findsOneWidget);
+    await open(tester, page: 'permissions');
+    expect(permissionStep, findsOneWidget);
     await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(find.byType(SetupScreen), findsOneWidget);
-    expect(find.text('2/5'), findsOneWidget);
-  });
-
-  testWidgets('skipping notifications survives reopening setup', (
-    tester,
-  ) async {
-    await prefs.setString('setup_progress_v1', '{"step":3}');
-    notificationsGranted = false;
-    await tester.pumpWidget(_setup());
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Skip for now'));
-    await tester.pumpAndSettle();
-    expect(find.text('Notification Permission Granted!'), findsNothing);
-    expect(
-      find.text(
-        'Notifications are off. You can turn them on later in system settings.',
-      ),
-      findsOneWidget,
-    );
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(_setup());
-    await tester.pumpAndSettle();
-    expect(find.text('Notification Permission Granted!'), findsNothing);
-    await tester.tap(find.text('Next'));
-    await tester.pumpAndSettle();
-    expect(find.text('5/5'), findsOneWidget);
-    expect(permissionRequests, 0);
+    expect(step('Choose your language'), findsOneWidget);
   });
 }

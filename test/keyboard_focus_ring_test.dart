@@ -63,7 +63,7 @@ void main() {
         .whereType<FocusRingPainter>()
         .single;
     expect(
-      painter.color,
+      painter.target!.color,
       Theme.of(tester.element(first)).colorScheme.secondary,
     );
 

@@ -7,7 +7,6 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_previews.dart';
 import 'package:mornye/widgets/settings_previews_appearance.dart';
-import 'package:mornye/widgets/settings_previews_library.dart';
 import 'package:mornye/widgets/settings_previews_window.dart';
 
 import 'support/preview_ink.dart';
@@ -17,31 +16,15 @@ List<HomeSection> _order() => [
     if (section.availableIn(mornye: false, radio: false)) section,
 ];
 
-/// The drawings that show a screen of the app, in each state they rest in,
-/// at the height their pages give them.
+/// The drawing that shows a screen of the app, in each state it rests in,
+/// at the height its page gives it.
 final _drawings = <(String, double, Widget)>[
-  for (final view in [...libraryPreviewPages, 'singles'])
-    (
-      'opening view $view',
-      LibraryOpenViewPreview.height,
-      LibraryOpenViewPreview(view: view),
-    ),
-  for (final plays in [false, true])
-    (
-      'song tap plays $plays',
-      SongTapPreview.height,
-      SongTapPreview(plays: plays),
-    ),
-  for (final grid in [false, true])
-    ('library grid $grid', 128, LibraryViewPreview(grid: grid)),
   (
     'home as shipped',
     128,
     HomePreview(order: _order(), shows: const HomeLayout().shows),
   ),
   ('home with nothing', 128, HomePreview(order: _order(), shows: (_) => false)),
-  for (final frosted in [false, true])
-    ('blur $frosted', 112, BlurPreview(frosted: frosted)),
 ];
 
 Future<void> _pump(

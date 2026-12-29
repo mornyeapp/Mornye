@@ -5,6 +5,7 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/track_provider.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/app_shape.dart';
+import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/track_list_table.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/mornye_squircle_border.dart';
@@ -100,6 +101,14 @@ void main() {
     );
     expect(find.byType(TrackListTable), findsOneWidget);
     expect(find.text('Found track 3'), findsOneWidget);
+    TrackListTable songs() =>
+        tester.widget<TrackListTable>(find.byType(TrackListTable));
+    final before = songs();
+    before.onSelect(before.ids.last, DesktopClick.replace, before.ids);
+    await tester.pumpAndSettle();
+    expect(songs().selectedIds, {before.ids.last});
+    expect(songs().ids, same(before.ids));
+    expect(songs().tracks, same(before.tracks));
     expect(_fontSize(tester, 'Albums'), 15);
     expect(_fontSize(tester, 'Found album 0'), 13);
     // Sort and the view switch carry no tooltip.

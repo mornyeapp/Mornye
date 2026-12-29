@@ -4,18 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/controllers/player_track_navigation.dart';
 import 'package:mornye/l10n/l10n.dart';
-import 'package:mornye/models/track.dart';
-import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
-import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
     show desktopWindowActive;
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_squircle_border.dart';
+import 'package:mornye/widgets/player_collection_actions.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_queue_artwork.dart';
-import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/song_share_sheet.dart';
 
 /// The fill of a marked Up Next row: 0,93,205 where the accent is
@@ -230,9 +227,7 @@ Future<void> showQueuePanelEntryMenu(
   final l10n = context.l10n;
   final controller = ref.read(musicPlayerControllerProvider);
   final song = mediaKindOf(item).isSong;
-  final track = ref.read(playerCollectionTrackProvider(item)).value;
-  final loved =
-      track != null && ref.read(libraryCollectionsProvider).isLoved(track);
+  final loved = readPlayerItemLoved(ref, item);
   MornyeMenuAction row(
     BuildContext menuContext,
     String value,
@@ -313,20 +308,9 @@ Future<void> showQueuePanelEntryMenu(
       }
       if (from > next) controller.moveQueueItem(from, next);
     case 'playlist':
-      await _withTrack(
-        context,
-        ref,
-        item,
-        (track) => showAddTrackToPlaylistSheet(context, ref, track),
-      );
+      await addPlayerItemToPlaylist(context, ref, item);
     case 'favorite':
-      await _withTrack(
-        context,
-        ref,
-        item,
-        (track) =>
-            ref.read(libraryCollectionsProvider.notifier).toggleLoved(track),
-      );
+      await togglePlayerItemLoved(context, ref, item);
     case 'album':
       await openPlayingAlbum(
         context,
@@ -342,27 +326,5 @@ Future<void> showQueuePanelEntryMenu(
         title: item.title,
         artist: item.artist ?? '',
       );
-  }
-}
-
-/// Runs [act] on the Library's own record of [item].
-Future<void> _withTrack(
-  BuildContext context,
-  WidgetRef ref,
-  MediaItem item,
-  Future<Object?> Function(Track track) act,
-) async {
-  try {
-    final provider = playerCollectionTrackProvider(item);
-    if (ref.read(provider).hasError) ref.invalidate(provider);
-    final track = await ref.read(provider.future);
-    if (!context.mounted) return;
-    await act(track);
-  } catch (error) {
-    if (!context.mounted) return;
-    showAppSnackBar(
-      context,
-      content: Text(context.l10n.snackbarError(context.friendlyError(error))),
-    );
   }
 }

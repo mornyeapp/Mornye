@@ -4,7 +4,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
@@ -15,7 +14,6 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import androidx.core.app.NotificationCompat
 import java.net.Inet4Address
 
 class DlnaService : Service() {
@@ -74,10 +72,11 @@ class DlnaService : Service() {
             val stop = PendingIntent.getService(
                 this, ID, Intent(this, DlnaService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE,
             )
-            val notification = NotificationCompat.Builder(this, CHANNEL)
-                .setSmallIcon(R.drawable.ic_notification_airplay)
-                .setContentTitle("Mornye · DLNA")
+            val notification = OutsideNotices.builder(this, CHANNEL)
+                .setContentTitle("DLNA")
                 .setContentText(intent?.getStringExtra("message"))
+                .setLargeIcon(NoticePictures.mark(this, R.drawable.ic_notification_airplay, OutsideLook.read(this).shape))
+                .setShowWhen(false)
                 .setContentIntent(mainActivityContentIntent())
                 .setOngoing(true)
                 .addAction(0, intent?.getStringExtra("stop"), stop)

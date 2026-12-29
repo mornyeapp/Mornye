@@ -11,7 +11,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 
 /**
- * Partial wake lock held by a dataSync foreground service while it works.
+ * Partial wake lock held by a foreground service while its work needs the CPU.
  *
  * The lock is not reference-counted and every acquire uses a 30-minute
  * timeout, so a lock that is never released expires on its own. Callers keep
@@ -125,5 +125,31 @@ internal fun Context.downloadsContentIntent(): PendingIntent =
         this,
         2,
         appActionIntent(this, AppActionBridge.PAGE_DOWNLOADS),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+/** Opens the app where [link] leads, or for what [button] of its notice does there. */
+internal fun Context.noticeIntent(link: String, button: String = ""): PendingIntent =
+    PendingIntent.getActivity(
+        this,
+        "$link $button".hashCode(),
+        Intent("com.zarz.mornye.action.NOTICE")
+            .setClass(this, MornyeActivity::class.java)
+            .putExtra(AppActionBridge.EXTRA_NOTICE, link)
+            .putExtra(AppActionBridge.EXTRA_BUTTON, button)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+/** Settles the notice [id] with [button] and leaves the app closed. */
+internal fun Context.noticeButtonIntent(id: Int, link: String, button: String): PendingIntent =
+    PendingIntent.getBroadcast(
+        this,
+        "$link $button".hashCode(),
+        Intent(WorkControlReceiver.ACTION_NOTICE)
+            .setClass(this, WorkControlReceiver::class.java)
+            .putExtra(WorkControlReceiver.EXTRA_ID, id)
+            .putExtra(AppActionBridge.EXTRA_NOTICE, link)
+            .putExtra(AppActionBridge.EXTRA_BUTTON, button),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )

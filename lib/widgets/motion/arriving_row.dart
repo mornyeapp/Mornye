@@ -1,13 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
+
+/// A hidden list or a low budget should not retain departing rows or
+/// relayout every following row on each tick.
+bool moveListRows(BuildContext context) =>
+    materialRefreshedLayout(context) &&
+    MaterialMotionScope.allows(context, MaterialMotionTier.mid) &&
+    TickerMode.valuesOf(context).enabled;
 
 /// The room a row opens or closes in a list, by Animation speed: long
 /// enough for an eye to follow the rows around it move, none under reduced
 /// motion.
-AppMotionSpec rowRoomMotion(BuildContext context) =>
-    MediaQuery.disableAnimationsOf(context)
+AppMotionSpec rowRoomMotion(BuildContext context) => !moveListRows(context)
     ? const AppMotionSpec(Duration.zero, Curves.linear)
     : AppMotionSpec(
         MotionPace.duration(const Duration(milliseconds: 350)),
@@ -39,15 +46,23 @@ class _ArrivingRowState extends State<ArrivingRow>
   AnimationController? _controller;
   Animation<double>? _room;
   Animation<double>? _fade;
+  bool _first = true;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_controller != null || !widget.arrived) return;
-    if (!materialRefreshedLayout(context)) return;
+    if (!_first) {
+      if (_room != null && !moveListRows(context)) {
+        _controller?.stop();
+        _room = _fade = null;
+      }
+      return;
+    }
+    _first = false;
+    if (!widget.arrived) return;
     final room = rowRoomMotion(context);
-    final fade = AppMotion.effects(context, _still);
     if (room.duration == Duration.zero) return;
+    final fade = AppMotion.effects(context, _still);
     final length = room.duration > fade.duration
         ? room.duration
         : fade.duration;
@@ -57,13 +72,11 @@ class _ArrivingRowState extends State<ArrivingRow>
       vsync: this,
       duration: length,
     )..addStatusListener(_onStatus);
-    _room = CurvedAnimation(
-      parent: controller,
-      curve: Interval(0, part(room.duration), curve: room.curve),
+    _room = controller.drive(
+      CurveTween(curve: Interval(0, part(room.duration), curve: room.curve)),
     );
-    _fade = CurvedAnimation(
-      parent: controller,
-      curve: Interval(0, part(fade.duration), curve: fade.curve),
+    _fade = controller.drive(
+      CurveTween(curve: Interval(0, part(fade.duration), curve: fade.curve)),
     );
     controller.forward();
   }

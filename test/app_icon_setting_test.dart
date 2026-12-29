@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
@@ -15,6 +18,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/seasonal_decoration.dart';
+import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_setting.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -95,6 +99,7 @@ String _name(AppIconVariant icon) => switch (icon) {
   AppIconVariant.orange => _l10n.appIconOrange,
   AppIconVariant.pink => _l10n.appIconPink,
   AppIconVariant.ink => _l10n.appIconBlack,
+  AppIconVariant.white => _l10n.appIconWhite,
   AppIconVariant.holiday => _l10n.appIconHoliday,
 };
 
@@ -183,6 +188,72 @@ void main() {
     });
   });
 
+  testWidgets('a display change retains the icon during a new decode', (
+    tester,
+  ) async {
+    _platform();
+    final cache = PaintingBinding.instance.imageCache;
+    final frame = (await tester.runAsync(() => createTestImage()))!;
+    addTearDown(() {
+      frame.dispose();
+      cache.clear();
+      cache.clearLiveImages();
+    });
+    final pending = Completer<ImageInfo>();
+    for (final height in [50, 125]) {
+      final key = await ResizeImage(
+        const ExactAssetImage('assets/images/logo-transparent.png'),
+        height: height,
+      ).obtainKey(ImageConfiguration.empty);
+      cache.putIfAbsent(
+        key,
+        () => OneFrameImageStreamCompleter(
+          height == 50
+              ? SynchronousFuture(ImageInfo(image: frame.clone()))
+              : pending.future,
+        ),
+      );
+    }
+    await _open(tester, prefs: {kThemeStyleKey: AppThemeStyle.material.name});
+    final raw = find.descendant(
+      of: _tile(AppIconVariant.brand),
+      matching: find.byType(RawImage),
+    );
+    expect(tester.widget<RawImage>(raw).image, isNotNull);
+    tester.view.physicalSize = const Size(393, 900) * 3;
+    tester.view.devicePixelRatio = 3;
+    await tester.pump();
+    expect(tester.widget<RawImage>(raw).image, isNotNull);
+    pending.complete(ImageInfo(image: frame.clone()));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('icon previews share a decode sized for the display', (
+    tester,
+  ) async {
+    _platform();
+    await _open(tester, today: DateTime(2026, 12, 23));
+    Image imageFor(AppIconVariant icon) => tester.widget<Image>(
+      find.descendant(of: _tile(icon), matching: find.byType(Image)).first,
+    );
+    for (final scale in [1.0, 2.625, 4.0]) {
+      tester.view.physicalSize = const Size(393, 900) * scale;
+      tester.view.devicePixelRatio = scale;
+      await tester.pumpAndSettle();
+      final brand = imageFor(AppIconVariant.brand);
+      final first = brand.image;
+      expect(first, isA<ResizeImage>());
+      final height = (first as ResizeImage).height!;
+      expect(height, greaterThanOrEqualTo((brand.height! * scale).ceil()));
+      expect(height, lessThan(256));
+      expect(height % 25, 0);
+      expect(imageFor(AppIconVariant.white).image, first);
+      final holiday = imageFor(AppIconVariant.holiday).image as ResizeImage;
+      final edge = tester.getSize(_tile(AppIconVariant.holiday)).height;
+      expect(holiday.height, (edge * scale).ceil().clamp(1, 256));
+    }
+  });
+
   testWidgets('matching the app color marks the icon it lands on', (
     tester,
   ) async {
@@ -208,6 +279,34 @@ void main() {
     _expectChosen(tester, AppIconVariant.orange);
     expect(chosen, ['purple', 'brand', 'orange']);
     handle.dispose();
+  });
+
+  testWidgets('the check reads on every icon, the white one included', (
+    tester,
+  ) async {
+    _platform();
+    await _open(tester);
+    for (final icon in _usual) {
+      await tester.ensureVisible(_tile(icon));
+      await tester.tap(_tile(icon));
+      await tester.pumpAndSettle();
+      final check = find.descendant(
+        of: _tile(icon),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is AppIcon && widget.icon == Icons.check,
+        ),
+      );
+      final disc = tester.widget<Container>(
+        find.ancestor(of: check, matching: find.byType(Container)).first,
+      );
+      final under = (disc.decoration! as BoxDecoration).color!;
+      final over = tester.widget<AppIcon>(check).color!;
+      final light = [under, over].map((c) => c.computeLuminance());
+      final contrast =
+          (light.reduce(math.max) + 0.05) / (light.reduce(math.min) + 0.05);
+      expect(contrast, greaterThan(4.5), reason: icon.id);
+      expect(under, isNot(icon.background), reason: icon.id);
+    }
   });
 
   testWidgets('Android says when the icon changes, iOS does not', (

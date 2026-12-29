@@ -2,7 +2,6 @@
 
 use super::{Check, Metadata, Resolution, Resolver, ResolverError, check_active};
 use crate::coalescer::{Coalescer, Flight, Waiter};
-use crate::lyrics::{LyricsError, builtin::TrackResolver};
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -204,30 +203,6 @@ impl Drop for PlatformResolverService {
     }
 }
 
-impl TrackResolver for PlatformResolverService {
-    fn deezer_id_from_spotify(&self, id: &str, check: &Check<'_>) -> Result<String, LyricsError> {
-        let resolution = self
-            .resolve_spotify(id, check)
-            .map_err(|error| match error {
-                ResolverError::Cancelled(message) => LyricsError::Cancelled(message),
-                ResolverError::Closed => LyricsError::Cancelled(error.to_string()),
-                _ => LyricsError::Other(error.to_string()),
-            })?;
-        let link = resolution
-            .links
-            .get("deezer")
-            .ok_or_else(|| LyricsError::Other("track not found on Deezer".into()))?;
-        let mut id = link.rsplit('/').next().unwrap_or_default();
-        if let Some(index) = id.find('?').filter(|index| *index > 0) {
-            id = &id[..index];
-        }
-        if id.is_empty() {
-            return Err(LyricsError::Other("track not found on Deezer".into()));
-        }
-        Ok(id.into())
-    }
-}
-
 impl Inner {
     fn check(&self, check: &Check<'_>) -> Result<(), ResolverError> {
         if self.closed.load(Ordering::Acquire) {
@@ -340,7 +315,7 @@ mod tests {
         until(|| probe.calls.load(Ordering::Acquire) == 1);
         let second = {
             let service = service.clone();
-            std::thread::spawn(move || service.deezer_id_from_spotify("example", &|| Ok(())))
+            std::thread::spawn(move || service.resolve_spotify("example", &|| Ok(())))
         };
         until(|| {
             service
@@ -361,12 +336,11 @@ mod tests {
             Err(ResolverError::Cancelled("first cancelled".into()))
         );
         probe.release.store(true, Ordering::Release);
-        assert_eq!(second.join().unwrap().unwrap(), "42");
+        let resolved = second.join().unwrap().unwrap();
+        assert!(resolved.links.contains_key("deezer"));
         assert_eq!(
-            service
-                .deezer_id_from_spotify(" example ", &|| Ok(()))
-                .unwrap(),
-            "42"
+            service.resolve_spotify(" example ", &|| Ok(())).unwrap(),
+            resolved
         );
         assert_eq!(probe.calls.load(Ordering::Acquire), 1);
         service.set_region("id").unwrap();

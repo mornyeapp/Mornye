@@ -19,6 +19,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/collection_hero/album_row.dart';
 import 'package:mornye/widgets/desktop/artist_album_sections.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
@@ -473,12 +474,12 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the Material style keeps the album grid', (tester) async {
+  testWidgets('the Material style keeps its row of albums', (tester) async {
     await _pump(tester, mornye: false);
 
     expect(find.byType(DesktopArtistHeader), findsNothing);
     expect(find.byType(DesktopArtistAlbumSection), findsNothing);
-    expect(find.text('Artist Page'), findsOneWidget);
+    expect(find.byType(ArtistAlbumStrip), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

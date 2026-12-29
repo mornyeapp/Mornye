@@ -277,17 +277,23 @@ void main() {
     expect(find.byKey(const ValueKey('library-source-note')), findsNothing);
 
     container.read(librarySourceProvider.notifier).choose('folder:studio');
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('Showing: Studio'), findsOneWidget);
     container
         .read(librarySourceProvider.notifier)
         .choose(LibrarySource.downloaded);
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('Showing: Downloaded'), findsOneWidget);
 
+    final note = find.byType(LibrarySourceNote);
+    final open = tester.getSize(note).height;
     await tester.tap(find.text('Show all'));
     await tester.pump();
     expect(container.read(librarySourceProvider), isNull);
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(tester.getSize(note).height, inExclusiveRange(0, open));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(note).height, 0);
     expect(find.byKey(const ValueKey('library-source-note')), findsNothing);
   });
 

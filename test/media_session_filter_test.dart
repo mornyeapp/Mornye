@@ -5,6 +5,7 @@ import 'package:audio_service_platform_interface/audio_service_platform_interfac
 import 'package:flutter/foundation.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/services/lock_screen_lyrics.dart';
 import 'package:mornye/services/media_session_filter.dart';
 import 'package:mornye/services/remote_media_session.dart';
 import 'package:mornye/services/remote_playback.dart';
@@ -548,9 +549,9 @@ void main() {
     ]);
   });
 
-  test('passes every other request through', () async {
+  test('passes every other request through both session layers', () async {
     final os = _Os();
-    final filter = MediaSessionFilter(os);
+    final filter = MediaSessionFilter(LockScreenLyrics(os));
     final callbacks = _Callbacks();
     final requests = <Object>[
       ConfigureRequest(config: AudioServiceConfigMessage()),

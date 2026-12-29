@@ -4,15 +4,15 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/raster_snapshots.dart';
 import 'package:mornye/widgets/app_icon.dart';
-import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/mornye_artwork_contrast.dart'
     show artworkPixelLuminance, mornyeLabelBackgroundLuminance;
+import 'package:mornye/widgets/mornye_cover_effect.dart';
 import 'package:mornye/widgets/mornye_mix_banner.dart';
+import 'package:mornye/widgets/opening/opening_places.dart' show OpeningCard;
 
 /// A Top Pick that is an album: the cover fills the top of the card, turns
 /// soft toward its lower edge and goes on under the caption as one long blur
@@ -90,12 +90,11 @@ class MornyeAlbumPick extends StatefulWidget {
 }
 
 /// One drawn soft copy and what it was drawn from.
-typedef _Soft = ({ui.Image image, Object inputs});
+typedef _Soft = ({ui.Image image, ui.Image art, double width, double dpr});
 typedef _SoftKey = (String source, int width, int height);
 typedef _Decode = WeakReference<ImageStreamCompleter>;
 
-class _MornyeAlbumPickState extends State<MornyeAlbumPick>
-    with WidgetsBindingObserver {
+class _MornyeAlbumPickState extends MornyeCoverEffectState<MornyeAlbumPick> {
   /// What a card without a cover, or still waiting for it, is filled with.
   static const _bare = Color(0xff2c2c2e);
   static const _maxSoftCache = 24;
@@ -153,25 +152,18 @@ class _MornyeAlbumPickState extends State<MornyeAlbumPick>
     }
   }
 
-  late final _listener = ImageStreamListener(
-    _setArt,
-    onError: (_, _) => _setArt(null, false),
-  );
-  ImageStream? _stream;
-  ImageInfo? _art;
+  @override
+  String? get coverSource => widget.artUri;
+
   int _cacheWidth = 0;
+
+  @override
+  int get coverWidth => _cacheWidth;
 
   _Soft? _soft;
 
   /// How dark the caption's end of [_soft] is, once its pixels are read.
   double? _dim;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    RasterSnapshots.readiness.addListener(_snapshotsChanged);
-  }
 
   @override
   void didChangeDependencies() {
@@ -183,31 +175,15 @@ class _MornyeAlbumPickState extends State<MornyeAlbumPick>
   void didUpdateWidget(MornyeAlbumPick oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.artUri != widget.artUri) {
-      _resolve();
+      resolveCover();
     } else {
       _resolveAtWidth();
     }
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    // A hidden surface may lose its GPU context. Draw the soft copy again,
-    // once a surface shows the app; the dim read from the same cover holds.
-    if (state != AppLifecycleState.resumed || !mounted) return;
-    if (RasterSnapshots.ready) {
-      _clearSoftCache();
-      setState(_dropSoft);
-    } else {
-      _redrawOnSurface = true;
-    }
-  }
-
-  bool _redrawOnSurface = false;
-
-  void _snapshotsChanged() {
-    if (!RasterSnapshots.ready || !mounted) return;
-    final redraw = _redrawOnSurface;
-    _redrawOnSurface = false;
+  void surfaceReady({required bool redraw}) {
+    // The dim read from the same cover holds even when the blur is lost.
     if (redraw) _clearSoftCache();
     setState(redraw ? _dropSoft : () {});
   }
@@ -215,9 +191,6 @@ class _MornyeAlbumPickState extends State<MornyeAlbumPick>
   Timer? _resizeSettle;
   static const _resizeSettleDelay = Duration(milliseconds: 150);
   String? _dimArtUri;
-  ui.Image? _softArt;
-  double? _softWidth;
-  double? _softDpr;
 
   /// Asks for the cover again when the card's width in pixels changed; on
   /// desktop in 64 px steps, so a window drag does not decode every frame.
@@ -225,38 +198,12 @@ class _MornyeAlbumPickState extends State<MornyeAlbumPick>
     final cacheWidth = MornyeAlbumPick.coverCacheWidth(context, widget.width);
     if (cacheWidth == _cacheWidth) return;
     _cacheWidth = cacheWidth;
-    _resolve();
+    resolveCover();
   }
 
-  /// Asks for the cover at the card's width. A cover that is still being
-  /// fetched is asked for once more when it is [stored].
-  void _resolve({bool stored = false}) {
-    final source = widget.artUri;
-    final provider = coverImageProvider(source, cacheWidth: _cacheWidth);
-    _stream?.removeListener(_listener);
-    _stream = provider == null
-        ? null
-        : (provider.resolve(ImageConfiguration.empty)..addListener(_listener));
-    if (provider != null) return;
-    _setArt(null, false);
-    if (stored || !CoverStore.fetches(source)) return;
-    unawaited(
-      CoverStore.instance.file(source!).then((path) {
-        if (path != null && mounted && widget.artUri == source) {
-          _resolve(stored: true);
-        }
-      }),
-    );
-  }
-
-  void _setArt(ImageInfo? art, bool _) {
-    if (!mounted || (art == null && _art == null)) {
-      art?.dispose();
-      return;
-    }
+  @override
+  void coverChanged(ImageInfo? art) {
     setState(() {
-      _art?.dispose();
-      _art = art;
       _dropSoft();
       if (art == null || widget.artUri != _dimArtUri) {
         _dim = null;
@@ -268,9 +215,6 @@ class _MornyeAlbumPickState extends State<MornyeAlbumPick>
   void _dropSoft() {
     _soft?.image.dispose();
     _soft = null;
-    _softArt = null;
-    _softWidth = null;
-    _softDpr = null;
   }
 
   void _settleResize() {
@@ -291,7 +235,7 @@ class _MornyeAlbumPickState extends State<MornyeAlbumPick>
       if (cacheable && cacheKey != null && decode != null) {
         _putDim(cacheKey, dim, decode);
       }
-      if (!mounted || !identical(_art, art)) return;
+      if (!mounted || !identical(coverArt, art)) return;
       setState(() {
         _dim = dim;
         _dimArtUri = source;
@@ -321,29 +265,23 @@ class _MornyeAlbumPickState extends State<MornyeAlbumPick>
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    RasterSnapshots.readiness.removeListener(_snapshotsChanged);
     _resizeSettle?.cancel();
-    _stream?.removeListener(_listener);
-    _art?.dispose();
-    _soft?.image.dispose();
+    _dropSoft();
     super.dispose();
   }
 
-  /// Draws the soft copy of [art] for a card of [width] by [height], from
+  /// Draws the soft copy of [art] for a card of the given [width], from
   /// [softTop] to the card's end, at a quarter of the physical resolution:
   /// nothing in it is finer than the blur. This canvas has no transform, so
   /// every length and the blur take that scale.
   static ui.Image _render(
     ui.Image art, {
     required double width,
-    required double height,
     required double softTop,
-    required double dpr,
+    required double scale,
+    required int pixelWidth,
+    required int pixelHeight,
   }) {
-    final scale = dpr / 4;
-    final pixelWidth = math.max(1, (width * scale).ceil());
-    final pixelHeight = math.max(1, ((height - softTop) * scale).ceil());
     final soft = Rect.fromLTWH(
       0,
       0,
@@ -358,20 +296,7 @@ class _MornyeAlbumPickState extends State<MornyeAlbumPick>
       width * scale,
     );
     final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder)
-      ..saveLayer(soft, Paint())
-      ..clipRect(soft)
-      // Longer down than across: the cover's last rows run on as streaks.
-      ..saveLayer(
-        soft,
-        Paint()
-          ..imageFilter = ui.ImageFilter.blur(
-            sigmaX: width * 0.06 * scale,
-            sigmaY: width * 0.11 * scale,
-            tileMode: TileMode.clamp,
-          ),
-      )
-      ..clipRect(soft);
+    final canvas = Canvas(recorder);
     void paintCover() => paintImage(
       canvas: canvas,
       rect: cover,
@@ -379,35 +304,28 @@ class _MornyeAlbumPickState extends State<MornyeAlbumPick>
       fit: BoxFit.cover,
       filterQuality: FilterQuality.low,
     );
-    paintCover();
-    // Below its edge the cover goes on as its own reflection, so the blur
-    // has the edge's colours on both sides and no seam shows there.
-    canvas
-      ..save()
-      ..translate(0, 2 * cover.bottom)
-      ..scale(1, -1);
-    paintCover();
-    canvas
-      ..restore()
-      ..restore()
+    paintCoverBlur(
+      canvas,
+      soft,
+      // Longer down than across: the cover's last rows run on as streaks.
+      sigmaX: width * 0.06 * scale,
+      sigmaY: width * 0.11 * scale,
       // Comes in over the sharp cover and is whole from its edge on.
-      ..drawRect(
-        soft,
-        Paint()
-          ..blendMode = BlendMode.dstIn
-          ..shader = ui.Gradient.linear(
-            Offset.zero,
-            Offset(0, cover.bottom),
-            const [Color(0x00000000), Color(0xff000000)],
-          ),
-      )
-      ..restore();
-    final picture = recorder.endRecording();
-    try {
-      return picture.toImageSync(pixelWidth, pixelHeight);
-    } finally {
-      picture.dispose();
-    }
+      mask: ui.Gradient.linear(Offset.zero, Offset(0, cover.bottom), const [
+        Color(0x00000000),
+        Color(0xff000000),
+      ]),
+      draw: () {
+        paintCover();
+        canvas
+          ..save()
+          ..translate(0, 2 * cover.bottom)
+          ..scale(1, -1);
+        paintCover();
+        canvas.restore();
+      },
+    );
+    return finishCoverImage(recorder, pixelWidth, pixelHeight);
   }
 
   @override
@@ -415,14 +333,13 @@ class _MornyeAlbumPickState extends State<MornyeAlbumPick>
     final width = widget.width;
     final height = width / MornyeMixBanner.aspectRatio;
     final softTop = width * MornyeAlbumPick.softStart;
-    final info = _art;
+    final info = coverArt;
     final art = info?.image;
     if (info != null && art != null) {
       final dpr = MediaQuery.devicePixelRatioOf(context);
-      final inputs = (art, width, dpr);
-      final stale = _soft == null || _softArt != art || _softDpr != dpr;
+      final stale = _soft?.art != art || _soft?.dpr != dpr;
       if (stale && !RasterSnapshots.ready) {
-        // Drawn once the surface shows the app (_snapshotsChanged).
+        // Drawn once the surface shows the app (surfaceReady).
       } else if (stale) {
         _resizeSettle?.cancel();
         _dropSoft();
@@ -430,7 +347,7 @@ class _MornyeAlbumPickState extends State<MornyeAlbumPick>
         final pixelWidth = math.max(1, (width * scale).ceil());
         final pixelHeight = math.max(1, ((height - softTop) * scale).ceil());
         final source = widget.artUri;
-        final decode = _stream?.completer;
+        final decode = coverDecode;
         final cacheKey = decode != null && source != null && source.isNotEmpty
             ? (source, pixelWidth, pixelHeight)
             : null;
@@ -442,18 +359,16 @@ class _MornyeAlbumPickState extends State<MornyeAlbumPick>
           image = _render(
             art,
             width: width,
-            height: height,
             softTop: softTop,
-            dpr: dpr,
+            scale: scale,
+            pixelWidth: pixelWidth,
+            pixelHeight: pixelHeight,
           );
           if (cacheKey != null) {
             _putSoft(cacheKey, image.clone(), decode!);
           }
         }
-        final soft = _soft = (image: image, inputs: inputs);
-        _softArt = art;
-        _softWidth = width;
-        _softDpr = dpr;
+        final soft = _soft = (image: image, art: art, width: width, dpr: dpr);
         if (_dim == null) {
           final cachedDim = cacheKey == null
               ? null
@@ -465,7 +380,7 @@ class _MornyeAlbumPickState extends State<MornyeAlbumPick>
             _measure(soft, info, cacheKey: cacheKey, decode: decode);
           }
         }
-      } else if (_softWidth != width) {
+      } else if (_soft?.width != width) {
         // Stretch the existing soft blur while desktop window width moves;
         // re-render at exact width once resize settles.
         _resizeSettle?.cancel();
@@ -476,10 +391,12 @@ class _MornyeAlbumPickState extends State<MornyeAlbumPick>
     }
     final soft = _soft;
     final dim = _dim;
-    final fade = AppMotion.effects(
-      context,
-      const AppMotionSpec(Duration(milliseconds: 200), Curves.easeOut),
-    );
+    final fade = OpeningCard.awaited
+        ? const AppMotionSpec(Duration.zero, Curves.linear)
+        : AppMotion.effects(
+            context,
+            const AppMotionSpec(Duration(milliseconds: 200), Curves.easeOut),
+          );
     final textTheme = Theme.of(context).textTheme;
     // One small size for all three lines; pointer layouts go one smaller.
     final captionSize = isDesktopPlatform ? 12.0 : 13.0;
@@ -532,18 +449,8 @@ class _MornyeAlbumPickState extends State<MornyeAlbumPick>
                               right: 0,
                               top: softTop,
                               bottom: 0,
-                              child: RawImage(
-                                image: soft.image,
-                                fit: BoxFit.fill,
-                                filterQuality: FilterQuality.low,
-                              ),
-                            ),
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              top: softTop,
-                              bottom: 0,
                               child: DecoratedBox(
+                                position: DecorationPosition.foreground,
                                 decoration: BoxDecoration(
                                   gradient: LinearGradient(
                                     begin: Alignment.topCenter,
@@ -559,6 +466,11 @@ class _MornyeAlbumPickState extends State<MornyeAlbumPick>
                                       Colors.black.withValues(alpha: dim ?? 0),
                                     ],
                                   ),
+                                ),
+                                child: RawImage(
+                                  image: soft.image,
+                                  fit: BoxFit.fill,
+                                  filterQuality: FilterQuality.low,
                                 ),
                               ),
                             ),

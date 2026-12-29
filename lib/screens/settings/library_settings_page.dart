@@ -1,13 +1,8 @@
-import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:intl/intl.dart' show DateFormat;
-import 'package:permission_handler/permission_handler.dart';
-import 'package:device_info_plus/device_info_plus.dart';
-import 'package:mornye/controllers/clickable_metadata.dart' show pushPage;
 import 'package:mornye/controllers/library_re_enrich_all.dart';
 import 'package:mornye/controllers/track_redownload.dart';
 import 'package:mornye/models/library_database_models.dart';
@@ -26,19 +21,17 @@ import 'package:mornye/providers/library_album_artwork_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/link/link_source_names.dart';
-import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
-import 'package:mornye/utils/desktop_folders.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
+import 'package:mornye/widgets/add_library_folder.dart';
 import 'package:mornye/widgets/duplicate_review_sheet.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_choice_item.dart';
-import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
-import 'package:mornye/widgets/settings_previews.dart';
-import 'package:mornye/widgets/settings_previews_library.dart';
+import 'package:mornye/widgets/settings_page_frame.dart';
+import 'package:mornye/widgets/settings_part_scope.dart';
 import 'package:mornye/widgets/settings_reveal_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
@@ -48,46 +41,14 @@ import 'package:mornye/utils/reveal_in_file_manager.dart';
 import 'package:mornye/widgets/desktop/reveal_action.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
-import 'package:mornye/widgets/ios_library_folder_sheet.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/paged_sheet.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 
 part 'library_settings_page_widgets.dart';
 
-/// A part of the Local Library page that Material shows as a page of its own.
-enum LibrarySettingsSection { display, tools }
-
-/// The part holding the row a Settings search result names by [label], or
-/// null for a row on the Local Library page itself.
-LibrarySettingsSection? librarySectionFor(AppLocalizations l10n, String label) {
-  const display = LibrarySettingsSection.display;
-  const tools = LibrarySettingsSection.tools;
-  return <String, LibrarySettingsSection>{
-    l10n.libraryDefaultView: display,
-    l10n.trackAudioQuality: display,
-    l10n.albumTrackFormatSetting: display,
-    l10n.albumTrackDurationSetting: display,
-    l10n.libraryArtistPictures: display,
-    l10n.libraryArtistGrouping: display,
-    l10n.librarySongTap: display,
-    l10n.swipeToQueue: display,
-    l10n.libraryShowDuplicateIndicator: tools,
-    l10n.libraryReviewDuplicates: tools,
-    l10n.libraryForceFullScan: tools,
-    l10n.libraryReEnrichAll: tools,
-    l10n.libraryFindArtwork: tools,
-    l10n.libraryFindMovedDownloads: tools,
-    l10n.libraryCleanupMissingFiles: tools,
-    l10n.libraryClear: tools,
-  }[label];
-}
-
 class LibrarySettingsPage extends ConsumerStatefulWidget {
-  const LibrarySettingsPage({super.key, this.section});
-
-  /// The part Material shows; null shows the page itself. Mornye keeps
-  /// every row on one page.
-  final LibrarySettingsSection? section;
+  const LibrarySettingsPage({super.key});
 
   @override
   ConsumerState<LibrarySettingsPage> createState() =>
@@ -95,188 +56,9 @@ class LibrarySettingsPage extends ConsumerStatefulWidget {
 }
 
 class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
-  int _androidSdkVersion = 0;
-  bool _hasStoragePermission = false;
   bool _isCleaningMissingFiles = false;
   bool _isFindingMovedDownloads = false;
   bool _isLoadingReEnrich = false;
-
-  String _getDisplayPath(String path) {
-    if (!path.startsWith('content://')) return path;
-    try {
-      final decoded = Uri.parse(path).pathSegments.last;
-      if (decoded.startsWith('primary:')) {
-        return '/storage/emulated/0/${decoded.substring('primary:'.length)}';
-      }
-      return decoded;
-    } catch (_) {
-      return path;
-    }
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _initDeviceInfo();
-  }
-
-  /// The part a Settings search result lives in, which this page then
-  /// shows in place of its own rows.
-  LibrarySettingsSection? _searchSection;
-  bool _searchResolved = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_searchResolved) return;
-    _searchResolved = true;
-    final target = settingsSearchTargetOf(context);
-    if (widget.section == null && target != null) {
-      final l10n = context.l10n;
-      // With the library off, Review duplicates stands on this page.
-      final here =
-          target == l10n.libraryReviewDuplicates &&
-          !ref.read(settingsProvider).localLibraryEnabled;
-      if (!here) _searchSection = librarySectionFor(l10n, target);
-    }
-  }
-
-  Future<void> _initDeviceInfo() async {
-    if (Platform.isAndroid) {
-      final deviceInfo = DeviceInfoPlugin();
-      final androidInfo = await deviceInfo.androidInfo;
-      final sdkVersion = androidInfo.version.sdkInt;
-
-      if (mounted) {
-        setState(() {
-          _androidSdkVersion = sdkVersion;
-          _hasStoragePermission = sdkVersion >= 29 ? true : false;
-        });
-        if (sdkVersion < 29) {
-          final hasPermission = await Permission.storage.isGranted;
-          if (mounted) {
-            setState(() => _hasStoragePermission = hasPermission);
-          }
-        }
-      }
-    } else if (Platform.isIOS) {
-      setState(() => _hasStoragePermission = true);
-    } else {
-      setState(() => _hasStoragePermission = true);
-    }
-  }
-
-  Future<bool> _requestStoragePermission() async {
-    if (!Platform.isAndroid) return true;
-    if (_androidSdkVersion >= 29) return true;
-
-    final status = await Permission.storage.request();
-
-    if (status.isGranted) {
-      setState(() => _hasStoragePermission = true);
-      return true;
-    } else if (status.isPermanentlyDenied && mounted) {
-      final shouldOpen = await showAppConfirmDialog(
-        context,
-        title: context.l10n.libraryStorageAccessRequired,
-        message: context.l10n.libraryStorageAccessMessage,
-        confirmLabel: context.l10n.setupOpenSettings,
-        confirmIsDefault: true,
-      );
-      if (shouldOpen) await openAppSettings();
-    }
-    return false;
-  }
-
-  Future<void> _pickLibraryFolder() async {
-    if (Platform.isAndroid && _androidSdkVersion >= 29) {
-      // Use SAF tree picker - no MANAGE_EXTERNAL_STORAGE needed
-      final result = await PlatformBridge.pickSafTree();
-      if (result != null) {
-        final treeUri = result['tree_uri'] as String? ?? '';
-        if (treeUri.isNotEmpty) {
-          final source = await ref
-              .read(localLibraryProvider.notifier)
-              .addSource(
-                path: treeUri,
-                displayName:
-                    result['display_name'] as String? ??
-                    _getDisplayPath(treeUri),
-                volumeId: result['volume_id'] as String?,
-                isRemovable: result['is_removable'] == true,
-              );
-          await ref
-              .read(localLibraryProvider.notifier)
-              .startSourceScan(source.id);
-        }
-      }
-    } else {
-      // Older Android needs storage permission; iOS chooses internal or Files.
-      if (!_hasStoragePermission) {
-        final granted = await _requestStoragePermission();
-        if (!granted) return;
-      }
-      if (Platform.isIOS) {
-        if (!mounted) return;
-        IosPickedDirectory? picked;
-        try {
-          picked = await showIosLibraryFolderSheet(context);
-        } catch (e) {
-          if (mounted) {
-            showAppSnackBar(
-              context,
-              content: Text(
-                context.l10n.snackbarFolderPickerFailed(
-                  context.friendlyError(e),
-                ),
-              ),
-            );
-          }
-          return;
-        }
-        if (picked != null && mounted) {
-          final library = ref.read(localLibraryProvider.notifier);
-          final source = await library.addSource(
-            path: picked.path,
-            displayName: picked.bookmark.isEmpty
-                ? context.l10n.setupAppDocumentsFolder
-                : picked.path,
-            bookmark: picked.bookmark,
-          );
-          await library.startSourceScan(source.id);
-        }
-        return;
-      }
-      String? result;
-      try {
-        result = Platform.isAndroid
-            // Android 9 and older scan by path; pickDirectory gives a tree URI.
-            // ignore: deprecated_member_use
-            ? await FilePicker.getDirectoryPath()
-            : await pickDesktopDirectoryPath();
-      } catch (e) {
-        // Linux reaches the picker through the desktop portal, which a
-        // session may not run.
-        if (mounted) {
-          showAppSnackBar(
-            context,
-            content: Text(
-              context.l10n.snackbarFolderPickerFailed(context.friendlyError(e)),
-            ),
-          );
-        }
-        return;
-      }
-      if (result != null) {
-        final source = await ref
-            .read(localLibraryProvider.notifier)
-            .addSource(path: result, displayName: result);
-        await ref
-            .read(localLibraryProvider.notifier)
-            .startSourceScan(source.id);
-      }
-    }
-  }
 
   Future<void> _startScan({bool forceFullScan = false}) async {
     final sources = ref.read(localLibraryProvider).sources;
@@ -323,33 +105,37 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
     }
   }
 
-  /// True to remove the entries of [count] songs, false to download the
-  /// songs again.
-  Future<bool?> _askAboutMissingFiles(int count) => showAppBottomSheet<bool>(
-    context: context,
-    useRootNavigator: true,
-    title: context.l10n.libraryCleanupMissingFiles,
-    builder: (context) => Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        AppSheetOption(
-          leading: const AppIcon(Icons.download_outlined),
-          title: Text(context.l10n.downloadAgain),
-          subtitle: Text(
-            context.l10n.libraryCleanupDownloadAgainSubtitle(count),
-          ),
-          onTap: () => Navigator.pop(context, false),
+  /// True to remove the entries of [songs], null when they are downloaded
+  /// again, which asks its own questions, or when the sheet was closed.
+  Future<bool?> _askAboutMissingFiles(List<LocalLibraryItem> songs) =>
+      showPagedBottomSheet<bool>(
+        context: context,
+        title: context.l10n.libraryCleanupMissingFiles,
+        builder: (sheet) => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppSheetOption(
+              leading: const AppIcon(Icons.download_outlined),
+              title: Text(sheet.l10n.downloadAgain),
+              subtitle: Text(
+                sheet.l10n.libraryCleanupDownloadAgainSubtitle(songs.length),
+              ),
+              onTap: () => continueInSheet(sheet, () async {
+                if (mounted) await redownloadMissingSongs(context, songs);
+              }),
+            ),
+            AppSheetOption(
+              leading: const AppIcon(Icons.delete_outline),
+              title: Text(sheet.l10n.libraryCleanupRemove),
+              subtitle: Text(
+                sheet.l10n.libraryCleanupRemoveSubtitle(songs.length),
+              ),
+              onTap: () => Navigator.pop(sheet, true),
+            ),
+            const SizedBox(height: 8),
+          ],
         ),
-        AppSheetOption(
-          leading: const AppIcon(Icons.delete_outline),
-          title: Text(context.l10n.libraryCleanupRemove),
-          subtitle: Text(context.l10n.libraryCleanupRemoveSubtitle(count)),
-          onTap: () => Navigator.pop(context, true),
-        ),
-        const SizedBox(height: 8),
-      ],
-    ),
-  );
+      );
 
   Future<void> _cleanupMissingFiles() async {
     if (_isCleaningMissingFiles ||
@@ -373,12 +159,8 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
       if (missing.isNotEmpty) {
         // Nothing runs while the sheet waits for an answer.
         setState(() => _isCleaningMissingFiles = false);
-        final remove = await _askAboutMissingFiles(missing.length);
-        if (remove == null || !mounted) return;
-        if (!remove) {
-          await redownloadMissingSongs(context, [...missing.values]);
-          return;
-        }
+        final remove = await _askAboutMissingFiles([...missing.values]);
+        if (remove != true || !mounted) return;
         setState(() => _isCleaningMissingFiles = true);
       }
       final missingLibraryEntries = await library.cleanupMissingFiles();
@@ -426,9 +208,9 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
       return;
     }
     var motion = false;
-    // Animated covers mean a lookup for every album, so they are a choice,
-    // offered only where the players and album pages show them.
-    if (context.isMornye && ref.read(settingsProvider).motionArtworkEnabled) {
+    // Both players can show animated covers. Keep the wider search opt-in
+    // since it also checks albums that already have a still cover.
+    if (ref.read(settingsProvider).motionArtworkEnabled) {
       final choice = await showAppBottomSheet<bool>(
         context: context,
         useRootNavigator: true,
@@ -649,8 +431,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
     _librarySources = ref.watch(
       localLibraryProvider.select((state) => state.sources),
     );
-    // Material splits the page into a short list of smaller pages.
-    if (materialRefreshedLayout(context)) return _buildPhone(context);
+    if (materialRefreshedLayout(context)) return _buildPart(context);
     return Scaffold(
       body: CustomScrollView(
         slivers: [
@@ -759,10 +540,13 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
         ref.read(settingsProvider.notifier).setSwipeToQueue(value),
   );
 
-  Widget _songTapRow() => _LibrarySongTapChoice(
-    mode: settings.librarySongTap,
-    onChanged: (mode) =>
-        ref.read(settingsProvider.notifier).setLibrarySongTap(mode),
+  Widget _songTapRow() => SettingsRowLabel(
+    label: context.l10n.librarySongTap,
+    child: _LibrarySongTapChoice(
+      mode: settings.librarySongTap,
+      onChanged: (mode) =>
+          ref.read(settingsProvider.notifier).setLibrarySongTap(mode),
+    ),
   );
 
   /// The single page Mornye and the TV show.
@@ -790,7 +574,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
     ),
     SliverToBoxAdapter(child: _loadStatus()),
     SliverToBoxAdapter(
-      child: SettingsGroup(
+      child: SettingsMovingGroup(
         connected: true,
         children: [
           _enableRow(),
@@ -803,39 +587,11 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
       ),
     ),
 
-    if (settings.localLibraryEnabled) ...[
-      SliverToBoxAdapter(
-        child: SettingsSectionHeader(title: context.l10n.libraryActions),
+    SliverToBoxAdapter(
+      child: SettingsRevealSlot(
+        child: settings.localLibraryEnabled ? _actions() : null,
       ),
-      if (ref.watch(localLibraryProvider.select((s) => s.scanWasCancelled)))
-        SliverToBoxAdapter(child: _scanCancelledBanner()),
-      SliverToBoxAdapter(
-        child: Consumer(
-          builder: (context, ref, _) {
-            final actions = _actionState(ref);
-            return SettingsGroup(
-              connected: true,
-              children: [
-                if (actions.isScanning)
-                  _scanProgress()
-                else ...[
-                  _scanRow(),
-                  _forceFullScanRow(),
-                  _reEnrichRow(actions),
-                  if (actions.bulkArtworkRunning)
-                    _artworkProgress()
-                  else
-                    _findArtworkRow(actions),
-                ],
-                _findMovedRow(actions),
-                _cleanupRow(actions),
-                _clearRow(actions),
-              ],
-            );
-          },
-        ),
-      ),
-    ],
+    ),
 
     SliverToBoxAdapter(
       child: SettingsInfoCard(
@@ -851,6 +607,43 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
     const NavBarSliverSpacer(),
   ];
 
+  Widget _actions() => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SettingsSectionHeader(title: context.l10n.libraryActions),
+      SettingsRevealSlot(
+        child: ref.watch(localLibraryProvider.select((s) => s.scanWasCancelled))
+            ? _scanCancelledBanner()
+            : null,
+      ),
+      Consumer(
+        builder: (context, ref, _) {
+          final actions = _actionState(ref);
+          return SettingsMovingGroup(
+            connected: true,
+            children: [
+              if (actions.isScanning)
+                _scanProgress()
+              else ...[
+                _scanRow(),
+                _forceFullScanRow(),
+                _reEnrichRow(actions),
+                if (actions.bulkArtworkRunning)
+                  _artworkProgress()
+                else
+                  _findArtworkRow(actions),
+              ],
+              _findMovedRow(actions),
+              _cleanupRow(actions),
+              _clearRow(actions),
+            ],
+          );
+        },
+      ),
+    ],
+  );
+
   Widget _loadStatus() => Consumer(
     builder: (context, ref, _) {
       final status = ref.watch(
@@ -858,77 +651,84 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
           (state) => (loading: state.isLoading, failed: state.loadFailed),
         ),
       );
-      if (!status.loading && !status.failed) {
-        return const SizedBox.shrink();
-      }
-      if (MornyeSettingsForm.of(context)) {
-        return SettingsFormGroup(
-          closed: false,
-          children: [
-            if (status.loading)
-              SettingsFormTextRow(
-                title: context.l10n.libraryLoading,
-                titleTrailing: const AppLoadingIndicator(
-                  size: 12,
-                  strokeWidth: 1.5,
-                ),
-              )
-            else
-              SettingsFormButtonRow(
-                title: context.l10n.dialogRetry,
-                note: context.l10n.libraryLoadFailed,
-                onPressed: () =>
-                    ref.read(localLibraryProvider.notifier).reloadFromStorage(),
-              ),
-          ],
-        );
-      }
-      // Material boxes it like the rows below it.
-      if (materialRefreshedLayout(context)) {
-        return SettingsGroup(
-          children: [
-            SettingsItem(
-              icon: status.loading
-                  ? Icons.hourglass_empty
-                  : Icons.error_outline,
-              iconColor: status.loading ? null : colorScheme.error,
-              title: status.loading
-                  ? context.l10n.libraryLoading
-                  : context.l10n.libraryLoadFailed,
-              trailing: status.loading
-                  ? const AppLoadingIndicator(size: 24, strokeWidth: 2)
-                  : ExpressiveButton(
-                      text: true,
-                      onPressed: () => ref
-                          .read(localLibraryProvider.notifier)
-                          .reloadFromStorage(),
-                      child: Text(context.l10n.dialogRetry),
-                    ),
-              showDivider: false,
-            ),
-          ],
-        );
-      }
-      return ListTile(
-        leading: status.loading
-            ? const AppLoadingIndicator(size: 24, strokeWidth: 2)
-            : AppIcon(Icons.error_outline, color: colorScheme.error),
-        title: Text(
-          status.loading
-              ? context.l10n.libraryLoading
-              : context.l10n.libraryLoadFailed,
-        ),
-        trailing: status.loading
-            ? null
-            : ExpressiveButton(
-                text: true,
-                onPressed: () =>
-                    ref.read(localLibraryProvider.notifier).reloadFromStorage(),
-                child: Text(context.l10n.dialogRetry),
-              ),
+      return SettingsRevealSlot(
+        child: status.loading || status.failed
+            ? _loadStatusRow(context, ref, status)
+            : null,
       );
     },
   );
+
+  Widget _loadStatusRow(
+    BuildContext context,
+    WidgetRef ref,
+    ({bool loading, bool failed}) status,
+  ) {
+    if (MornyeSettingsForm.of(context)) {
+      return SettingsFormGroup(
+        closed: false,
+        children: [
+          if (status.loading)
+            SettingsFormTextRow(
+              title: context.l10n.libraryLoading,
+              titleTrailing: const AppLoadingIndicator(
+                size: 12,
+                strokeWidth: 1.5,
+              ),
+            )
+          else
+            SettingsFormButtonRow(
+              title: context.l10n.dialogRetry,
+              note: context.l10n.libraryLoadFailed,
+              onPressed: () =>
+                  ref.read(localLibraryProvider.notifier).reloadFromStorage(),
+            ),
+        ],
+      );
+    }
+    // Material boxes it like the rows below it.
+    if (materialRefreshedLayout(context)) {
+      return SettingsGroup(
+        children: [
+          SettingsItem(
+            icon: status.loading ? Icons.hourglass_empty : Icons.error_outline,
+            iconColor: status.loading ? null : colorScheme.error,
+            title: status.loading
+                ? context.l10n.libraryLoading
+                : context.l10n.libraryLoadFailed,
+            trailing: status.loading
+                ? const AppLoadingIndicator(size: 24, strokeWidth: 2)
+                : ExpressiveButton(
+                    text: true,
+                    onPressed: () => ref
+                        .read(localLibraryProvider.notifier)
+                        .reloadFromStorage(),
+                    child: Text(context.l10n.dialogRetry),
+                  ),
+            showDivider: false,
+          ),
+        ],
+      );
+    }
+    return ListTile(
+      leading: status.loading
+          ? const AppLoadingIndicator(size: 24, strokeWidth: 2)
+          : AppIcon(Icons.error_outline, color: colorScheme.error),
+      title: Text(
+        status.loading
+            ? context.l10n.libraryLoading
+            : context.l10n.libraryLoadFailed,
+      ),
+      trailing: status.loading
+          ? null
+          : ExpressiveButton(
+              text: true,
+              onPressed: () =>
+                  ref.read(localLibraryProvider.notifier).reloadFromStorage(),
+              child: Text(context.l10n.dialogRetry),
+            ),
+    );
+  }
 
   Widget _enableRow() => SettingsSwitchItem(
     icon: Icons.library_music_outlined,
@@ -994,7 +794,9 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
       subtitle: librarySources.isEmpty
           ? context.l10n.libraryFolderHint
           : context.l10n.libraryAddFolderSubtitle,
-      onTap: settings.localLibraryEnabled ? _pickLibraryFolder : null,
+      onTap: settings.localLibraryEnabled
+          ? () => addLibraryFolder(context, ref)
+          : null,
     ),
   );
 
@@ -1158,6 +960,15 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
       title: context.l10n.libraryScan,
       subtitle: librarySources.isEmpty
           ? context.l10n.libraryScanSelectFolderFirst
+          : materialRefreshedLayout(context)
+          ? context.l10n.libraryLastScanned(
+              _lastScanned(
+                context.l10n,
+                ref.watch(
+                  localLibraryProvider.select((state) => state.lastScannedAt),
+                ),
+              ),
+            )
           : context.l10n.libraryScanSubtitle,
       // Acts at once: no page arrow.
       trailing: const SizedBox.shrink(),
@@ -1265,71 +1076,19 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
         ),
       );
 
-  // Material layout: the page itself, then two parts of its own.
-
-  Widget _buildPhone(BuildContext context) {
-    final section = widget.section ?? _searchSection;
-    return Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          AppSliverHeader.page(
-            title: section == null
-                ? context.l10n.libraryTitle
-                : _sectionTitle(section),
-          ),
-          ...switch (section) {
-            null => _landingSlivers(),
-            LibrarySettingsSection.display => _displaySlivers(),
-            LibrarySettingsSection.tools => _toolSlivers(),
-          },
-          const SliverToBoxAdapter(child: SizedBox(height: 32)),
-          const NavBarSliverSpacer(),
-        ],
-      ),
-    );
-  }
-
-  IconData _sectionIcon(LibrarySettingsSection section) => switch (section) {
-    LibrarySettingsSection.display => Icons.grid_view_rounded,
-    LibrarySettingsSection.tools => Icons.handyman_outlined,
-  };
-
-  String _sectionTitle(LibrarySettingsSection section) {
-    final l10n = context.l10n;
-    return switch (section) {
-      LibrarySettingsSection.display => l10n.librarySectionDisplayGestures,
-      LibrarySettingsSection.tools => l10n.librarySectionTools,
-    };
-  }
-
-  String _sectionHint(LibrarySettingsSection section) {
-    final l10n = context.l10n;
-    return switch (section) {
-      LibrarySettingsSection.display => l10n.librarySectionDisplayGesturesHint,
-      LibrarySettingsSection.tools => l10n.librarySectionToolsHint,
-    };
-  }
-
-  Widget _partRow(LibrarySettingsSection section) => SettingsCategoryRow(
-    icon: _sectionIcon(section),
-    title: _sectionTitle(section),
-    description: _sectionHint(section),
-    onTap: () => _openSection(section),
+  /// Material's page: the folders and their scans, how the Library looks and
+  /// what keeps it in order, under each other in one part of its place.
+  Widget _buildPart(BuildContext context) => SettingsPageFrame(
+    title: context.l10n.libraryTitle,
+    slivers: [..._folderSlivers(), ..._displaySlivers(), ..._toolSlivers()],
   );
 
-  void _openSection(LibrarySettingsSection section) => pushPage<void>(
-    context,
-    (_) => MornyeSettingsTheme(child: LibrarySettingsPage(section: section)),
-  );
-
-  /// Material's own page: the summary, the folders and their scans, then
-  /// the parts.
-  List<Widget> _landingSlivers() {
+  List<Widget> _folderSlivers() {
     final l10n = context.l10n;
     final on = settings.localLibraryEnabled;
     return [
-      SliverToBoxAdapter(child: _hero()),
-      SliverToBoxAdapter(child: _loadStatus()),
+      // Boxed in, so a search does not take the note for a row.
+      SliverToBoxAdapter(child: KeyedSubtree(child: _loadStatus())),
       SliverToBoxAdapter(
         child: Consumer(
           builder: (context, ref, _) {
@@ -1370,31 +1129,15 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
                   label: l10n.libraryAutoScan,
                   child: _autoScanRow(),
                 ),
-                // With the library off, Tools would hold this row alone.
-                SettingsReveal(
-                  key: const ValueKey('review-duplicates'),
-                  visible: !on,
-                  label: l10n.libraryReviewDuplicates,
-                  child: _reviewDuplicatesRow(),
-                ),
               ],
             );
           },
         ),
       ),
-      SliverToBoxAdapter(
-        child: SettingsRevealGroup(
-          children: [
-            _partRow(LibrarySettingsSection.display),
-            SettingsReveal(
-              key: const ValueKey('tools'),
-              visible: on,
-              child: _partRow(LibrarySettingsSection.tools),
-            ),
-          ],
+      if (SettingsPartScope.maybeOf(context)?.only == null)
+        SliverToBoxAdapter(
+          child: SettingsRowEntrance.of(context, _aboutNote()),
         ),
-      ),
-      SliverToBoxAdapter(child: _aboutNote()),
     ];
   }
 
@@ -1439,101 +1182,25 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
     );
   }
 
-  /// The view the Library opens on: the chosen one, or the last used.
-  String get _openingView => settings.defaultLibraryView == 'last'
-      ? settings.historyFilterMode
-      : settings.defaultLibraryView;
-
   /// How the Library looks, then what a tap and a swipe on a song do.
   List<Widget> _displaySlivers() => [
-    SliverToBoxAdapter(
-      child: SettingsSectionHeader(title: context.l10n.librarySectionDisplay),
+    ...settingsSectionSlivers(
+      title: context.l10n.librarySectionDisplay,
+      connected: true,
+      children: [
+        _defaultViewRow(),
+        _qualityRow(),
+        _albumFormatRow(),
+        _albumTimeRow(),
+        _artistPicturesRow(subtitle: context.l10n.libraryArtistPicturesShort),
+        _artistGroupingRow(),
+      ],
     ),
-    SliverToBoxAdapter(
-      child: SettingsFigureGroup(
-        connected: true,
-        children: [
-          SettingsPreviewRow(
-            height: LibraryOpenViewPreview.height,
-            child: LibraryOpenViewPreview(view: _openingView),
-          ),
-          _defaultViewRow(),
-        ],
-      ),
+    ...settingsSectionSlivers(
+      title: context.l10n.librarySectionGestures,
+      connected: true,
+      children: [_songTapRow(), if (_swipeOffered) _swipeRow()],
     ),
-    SliverToBoxAdapter(
-      child: SettingsFigureGroup(
-        connected: true,
-        children: [
-          SettingsPreviewRow(
-            height: SongQualityLabelPreview.height,
-            child: SongQualityLabelPreview(
-              mode: settings.libraryQualityLabelMode,
-            ),
-          ),
-          _qualityRow(),
-        ],
-      ),
-    ),
-    SliverToBoxAdapter(
-      child: SettingsFigureGroup(
-        connected: true,
-        children: [
-          SettingsPreviewRow(
-            height: AlbumRowPreview.height,
-            child: AlbumRowPreview(
-              showFormat: settings.showAlbumTrackFormat,
-              time: settings.albumTrackTime,
-            ),
-          ),
-          _albumFormatRow(),
-          _albumTimeRow(showDivider: false),
-        ],
-      ),
-    ),
-    SliverToBoxAdapter(
-      child: SettingsFigureGroup(
-        connected: true,
-        children: [
-          SettingsPreviewRow(
-            height: ArtistPicturesPreview.height,
-            child: ArtistPicturesPreview(on: settings.libraryArtistPictures),
-          ),
-          _artistPicturesRow(subtitle: context.l10n.libraryArtistPicturesShort),
-          _artistGroupingRow(),
-        ],
-      ),
-    ),
-    SliverToBoxAdapter(
-      child: SettingsSectionHeader(title: context.l10n.librarySectionGestures),
-    ),
-    SliverToBoxAdapter(
-      child: SettingsFigureGroup(
-        connected: true,
-        children: [
-          SettingsPreviewRow(
-            height: SongTapPreview.height,
-            child: SongTapPreview(
-              plays: settings.librarySongTap == AppSettings.librarySongTapPlay,
-            ),
-          ),
-          _songTapRow(),
-        ],
-      ),
-    ),
-    if (_swipeOffered)
-      SliverToBoxAdapter(
-        child: SettingsFigureGroup(
-          connected: true,
-          children: [
-            SettingsPreviewRow(
-              height: QueueSwipePreview.height,
-              child: QueueSwipePreview(on: settings.swipeToQueue),
-            ),
-            _swipeRow(),
-          ],
-        ),
-      ),
   ];
 
   List<Widget> _toolSlivers() {
@@ -1541,35 +1208,26 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
     final on = settings.localLibraryEnabled;
     return [
       SliverToBoxAdapter(
-        child: SettingsRevealGroup(
-          children: [
-            SettingsReveal(
-              key: const ValueKey('mark-preview'),
-              visible: on,
-              child: SettingsPreviewRow(
-                height: InLibraryMarkPreview.height,
-                child: InLibraryMarkPreview(
-                  on: settings.localLibraryShowDuplicates,
-                ),
-              ),
-            ),
-            SettingsReveal(
-              key: const ValueKey('mark'),
-              visible: on,
-              child: _duplicateIndicatorRow(),
-            ),
-            _reviewDuplicatesRow(),
-          ],
-        ),
+        child: SettingsSectionHeader(title: l10n.librarySectionTools),
       ),
       SliverToBoxAdapter(
         child: Consumer(
           builder: (context, ref, _) {
             final actions = _actionState(ref);
-            // A running scan stands in for the scan tools, as before.
+            // A running scan stands in for the scan tools.
             final idle = on && !actions.isScanning;
             return SettingsRevealGroup(
               children: [
+                SettingsReveal(
+                  key: const ValueKey('mark'),
+                  visible: on,
+                  child: _duplicateIndicatorRow(),
+                ),
+                // Downloads have duplicates with the library off too.
+                KeyedSubtree(
+                  key: const ValueKey('review-duplicates'),
+                  child: _reviewDuplicatesRow(),
+                ),
                 SettingsReveal(
                   key: const ValueKey('full-scan'),
                   visible: on,

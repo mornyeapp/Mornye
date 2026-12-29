@@ -22,6 +22,8 @@ import 'package:mornye/widgets/desktop/link_text_input_dialog.dart';
 import 'package:mornye/widgets/radio/radio_common.dart';
 import 'package:mornye/widgets/radio/radio_services.dart';
 import 'package:mornye/widgets/radio/radio_station_logo.dart';
+import 'package:mornye/widgets/sheet_pages.dart';
+import 'package:mornye/widgets/text_prompt_page.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -283,7 +285,28 @@ Future<void> showRadioStationMenu(
   bool inRecents = false,
 }) {
   final l10n = context.l10n;
-  final favorite = ref.read(radioProvider).isFavorite(station.id);
+  // Material's menu stays open for the heart, whose own ref outlives a tile
+  // that leaves the favorites.
+  final stays = materialRefreshedLayout(context);
+  ContextMenuAction favoriteAction(bool favorite, [WidgetRef? menu]) =>
+      ContextMenuAction(
+        icon: favorite ? Icons.favorite : Icons.favorite_border,
+        label: favorite ? l10n.radioRemoveFavorite : l10n.radioAddFavorite,
+        checked: favorite,
+        kind: MenuKind.love,
+        stays: stays,
+        live: !stays
+            ? null
+            : (menu) => favoriteAction(
+                menu.watch(
+                  radioProvider.select((radio) => radio.isFavorite(station.id)),
+                ),
+                menu,
+              ),
+        onSelected: () => menu == null
+            ? toggleRadioFavorite(context, ref, station)
+            : menu.read(radioProvider.notifier).toggleFavorite(station),
+      );
   final website = Uri.tryParse(station.homepage.trim());
   final hasWebsite =
       website != null &&
@@ -294,18 +317,23 @@ Future<void> showRadioStationMenu(
     position: position,
     origin: position,
     title: station.name,
+    subject: MenuSubject(
+      title: station.name,
+      picture: RadioStationArtwork(
+        station: station,
+        size: 84,
+        borderRadius: BorderRadius.zero,
+      ),
+    ),
     groups: [
       [
-        ContextMenuAction(
-          icon: favorite ? Icons.favorite : Icons.favorite_border,
-          label: favorite ? l10n.radioRemoveFavorite : l10n.radioAddFavorite,
-          checked: favorite,
-          onSelected: () => toggleRadioFavorite(context, ref, station),
-        ),
+        favoriteAction(ref.read(radioProvider).isFavorite(station.id)),
         if (ref.read(radioProvider).stationById(station.id) != null)
           ContextMenuAction(
             icon: Icons.edit_outlined,
             label: l10n.radioRenameStation,
+            kind: MenuKind.rename,
+            hosted: true,
             onSelected: () => _renameStation(context, ref, station),
           ),
       ],
@@ -313,6 +341,7 @@ Future<void> showRadioStationMenu(
         ContextMenuAction(
           icon: Icons.ios_share,
           label: l10n.radioShareStation,
+          kind: MenuKind.share,
           onSelected: () => SharePlus.instance.share(
             ShareParams(
               text: '${station.name}\n${station.streamUrl}',
@@ -329,6 +358,7 @@ Future<void> showRadioStationMenu(
           ContextMenuAction(
             icon: Icons.open_in_new,
             label: l10n.radioOpenWebsite,
+            kind: MenuKind.website,
             onSelected: () => _openWebsite(context, website),
           ),
         ContextMenuAction(
@@ -368,13 +398,25 @@ Future<void> _renameStation(
   if (!context.mounted) return;
   final l10n = context.l10n;
   final notifier = ref.read(radioProvider.notifier);
-  final name = await showLinkTextInputDialog(
-    context,
-    title: l10n.radioRenameStation,
-    label: l10n.networkConnectionName,
-    confirmLabel: l10n.dialogSave,
-    initialValue: ref.read(radioProvider).stationById(station.id)?.name ?? '',
-  );
+  final old = ref.read(radioProvider).stationById(station.id)?.name ?? '';
+  final name =
+      await (SheetPagesController.takeOver<String>(
+            (_) => TextPromptPage(
+              title: l10n.radioRenameStation,
+              confirmLabel: l10n.dialogSave,
+              initialText: old,
+              validator: (value) => (value ?? '').trim().isEmpty
+                  ? l10n.extensionAccountRequiredValue
+                  : null,
+            ),
+          ) ??
+          showLinkTextInputDialog(
+            context,
+            title: l10n.radioRenameStation,
+            label: l10n.networkConnectionName,
+            confirmLabel: l10n.dialogSave,
+            initialValue: old,
+          ));
   if (name != null) await notifier.rename(station.id, name);
 }
 

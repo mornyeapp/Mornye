@@ -26,6 +26,8 @@ class _Settings extends SettingsNotifier {
 class _History extends DownloadHistoryNotifier {
   final removed = <String>[];
   String? _savedTitle;
+  String? _savedArtist;
+  String? _savedGenre;
   @override
   DownloadHistoryState build() => DownloadHistoryState();
   @override
@@ -51,6 +53,8 @@ class _History extends DownloadHistoryNotifier {
     int? lyricsMetadataScanVersion,
   }) async {
     _savedTitle = trackName;
+    _savedArtist = artistName;
+    _savedGenre = genre;
   }
 
   @override
@@ -219,6 +223,7 @@ void main() {
         trackName: 'Old title',
         artistName: 'Artist',
         albumName: 'Album',
+        genre: 'Jazz',
         filePath: audio.path,
         service: 'provider-a',
         downloadedAt: DateTime(2026),
@@ -233,7 +238,7 @@ void main() {
         }),
       );
       var fail = false;
-      final tags = <String, dynamic>{'title': 'Old title', 'artist': 'Artist'};
+      final tags = <String, dynamic>{'title': 'Old title', 'artist': ''};
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
             if (call.method == 'editFileMetadata') {
@@ -277,6 +282,8 @@ void main() {
         isEmpty,
       );
       expect(published, ['Edited title']);
+      expect(history._savedArtist, 'Artist');
+      expect(history._savedGenre, 'Jazz');
       fail = true;
       expect(
         await run(

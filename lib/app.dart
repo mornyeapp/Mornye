@@ -15,6 +15,7 @@ import 'package:mornye/services/app_navigation_service.dart';
 import 'package:mornye/services/app_orientation.dart';
 import 'package:mornye/services/app_status_bar.dart';
 import 'package:mornye/services/desktop_holiday_icon.dart';
+import 'package:mornye/services/frame_boost.dart';
 import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/link/features/link_phone_features.dart';
@@ -26,6 +27,7 @@ import 'package:mornye/services/link/sync/link_sync_runner.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_scroll_physics.dart';
 import 'package:mornye/theme/dynamic_color_wrapper.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -36,10 +38,11 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/android_keyboard_lifecycle.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/computer_scrollbar.dart';
+import 'package:mornye/widgets/desktop/desktop_idle_page.dart';
 import 'package:mornye/widgets/desktop/desktop_top_row.dart'
     show DesktopScrollbarRoom;
 import 'package:mornye/widgets/desktop/desktop_window.dart'
-    show desktopOwnTitleBarPlatform;
+    show desktopOwnTitleBarPlatform, desktopSoftwareRendering;
 import 'package:mornye/widgets/desktop/desktop_shortcuts.dart';
 import 'package:mornye/widgets/desktop/desktop_tray.dart';
 import 'package:mornye/widgets/desktop/keyboard_focus_ring.dart';
@@ -48,8 +51,11 @@ import 'package:mornye/widgets/holiday_snow.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/link/link_pair_request_dialog.dart';
 import 'package:mornye/widgets/link/link_refusal_notices.dart';
+import 'package:mornye/widgets/lyrics_accessibility.dart';
 import 'package:mornye/widgets/mornye_glass_preparation.dart';
+import 'package:mornye/widgets/opening/app_opening.dart';
 import 'package:mornye/widgets/playback_feedback.dart';
+import 'package:mornye/widgets/theme_reveal.dart';
 import 'package:mornye/widgets/tv_navigation.dart';
 
 String initialLocationForAppState({
@@ -226,7 +232,9 @@ class _OrientationFadeState extends State<_OrientationFade>
         _lastWidth != null &&
         useNavigationRailForWidth(_lastWidth!) !=
             useNavigationRailForWidth(width);
-    if (orientationChanged || crossedRailBreakpoint) {
+    if (!MaterialMotionScope.allows(context, MaterialMotionTier.mid)) {
+      if (_controller.isAnimating) _controller.value = 1;
+    } else if (orientationChanged || crossedRailBreakpoint) {
       // The new layout fades in on the style's effects spring. It starts
       // from nothing on purpose: the layout under it has just changed.
       final fade = AppMotion.effects(
@@ -262,9 +270,13 @@ Widget buildAppContent(
   Widget? child, {
   required bool heroAnimationsEnabled,
 }) {
-  Widget appContent = AppScaffoldMessenger(
-    child: PlaybackFeedback(
-      child: DesktopLibraryDropTarget(child: child ?? const SizedBox.shrink()),
+  Widget appContent = ThemeReveal(
+    child: AppScaffoldMessenger(
+      child: PlaybackFeedback(
+        child: DesktopLibraryDropTarget(
+          child: child ?? const SizedBox.shrink(),
+        ),
+      ),
     ),
   );
   if (!isDesktopPlatform) {
@@ -282,8 +294,10 @@ Widget buildAppContent(
   // wrapper: remounting it would mount a second macOS menu bar before the
   // first is gone.
   if (isDesktopPlatform) {
-    appContent = DesktopTray(
-      child: KeyboardFocusRing(child: DesktopShortcuts(child: appContent)),
+    appContent = DesktopIdlePage(
+      child: DesktopTray(
+        child: KeyboardFocusRing(child: DesktopShortcuts(child: appContent)),
+      ),
     );
   }
   if (isAndroidTv) {
@@ -295,7 +309,35 @@ Widget buildAppContent(
       ),
     );
   }
-  return AndroidKeyboardLifecycle(child: _AppMediaQuery(child: appContent));
+  return _AppMaterialMotion(child: _AppMediaQuery(child: appContent));
+}
+
+// The Linux runner can answer after the first frame. Watch only the renderer
+// here, above the window scope, so title bar changes leave the app alone.
+final _motionCeiling = Provider<MaterialMotionTier>((ref) {
+  final renderer = desktopSoftwareRendering;
+  if (renderer != null) {
+    renderer.addListener(ref.invalidateSelf);
+    ref.onDispose(() => renderer.removeListener(ref.invalidateSelf));
+    if (renderer.value) return MaterialMotionTier.low;
+  }
+  return ref.watch(materialMotionTierProvider);
+});
+
+/// Keep the same wrapper when switching styles or moving a window. Rebuilding
+/// the budget must not remount a navigator, menu bar or active drag.
+class _AppMaterialMotion extends ConsumerWidget {
+  const _AppMaterialMotion({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tier = isAndroidTv || context.isMornye
+        ? MaterialMotionTier.flagship
+        : ref.watch(_motionCeiling);
+    return MaterialMotionScope(tier: tier, child: child);
+  }
 }
 
 /// Treats the display as one continuous surface so bottom sheets and dialogs
@@ -317,16 +359,26 @@ class _AppMediaQuery extends ConsumerWidget {
     return MediaQuery(
       data: mediaQuery.copyWith(
         displayFeatures: const [],
+        // Some platforms report only Reduce Motion. Let the opening, page
+        // transitions and controls that read disableAnimations agree.
+        disableAnimations:
+            mediaQuery.disableAnimations || mediaQuery.reduceMotion,
         navigationMode: isAndroidTv
             ? NavigationMode.directional
             : mediaQuery.navigationMode,
       ),
-      child: MornyeGlassPreparation(
-        child: AdaptiveUiScaler(
-          userScale: interfaceScale,
-          child: PageScalePolicy(
-            lowEnd: ref.watch(lowEndDeviceProvider),
-            child: HolidaySnow(child: child),
+      child: AppOpening(
+        child: AndroidKeyboardLifecycle(
+          child: MornyeGlassPreparation(
+            child: AdaptiveUiScaler(
+              userScale: interfaceScale,
+              child: PageScalePolicy(
+                lowEnd:
+                    ref.watch(lowEndDeviceProvider) ||
+                    MaterialMotionScope.of(context) == MaterialMotionTier.low,
+                child: LyricsAccessibility(child: HolidaySnow(child: child)),
+              ),
+            ),
           ),
         ),
       ),
@@ -369,6 +421,11 @@ class MornyeApp extends ConsumerWidget {
       settingsProvider.select((s) => s.hideStatusBar),
       (_, hidden) => AppStatusBar.setAlwaysHidden(hidden),
     );
+    setFrameBoostWanted(ref.read(settingsProvider).performanceMode);
+    ref.listen(
+      settingsProvider.select((s) => s.performanceMode),
+      (_, on) => setFrameBoostWanted(on),
+    );
     // On phones, keeps the link to a paired computer, its sync and the
     // remote control features running.
     if (ref.read(linkClientSupportedProvider)) {
@@ -396,12 +453,14 @@ class MornyeApp extends ConsumerWidget {
       settingsProvider.select((s) => s.animationSpeed),
     );
     final locale = localeFromSetting(localeString);
+    // An animated Theme rebuilds every colour consumer on every tick.
+    final instantMaterial =
+        !isAndroidTv && ref.watch(_motionCeiling) == MaterialMotionTier.low;
 
     return DynamicColorWrapper(
       builder: (lightTheme, darkTheme, themeMode) {
         final isMornye = lightTheme.extension<MornyeTheme>() != null;
-        final reduceMotion =
-            MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+        final reduceMotion = MaterialMotionScope.reduced(context);
         final themeMotion = isMornye
             ? MornyeMotion.effects
             : AppMotionSpec(
@@ -418,7 +477,11 @@ class MornyeApp extends ConsumerWidget {
             disableOverscrollEffects: disableOverscrollEffects,
             materialStyle: !isMornye,
           ),
-          themeAnimationDuration: reduceMotion
+          // Under a growing shape the new theme is there at once.
+          themeAnimationDuration:
+              reduceMotion ||
+                  ThemeReveal.isRunning.value ||
+                  (!isMornye && instantMaterial)
               ? Duration.zero
               : themeMotion.duration,
           themeAnimationCurve: themeMotion.curve,

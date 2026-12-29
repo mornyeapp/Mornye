@@ -8,9 +8,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/providers/lock_screen_lyrics_provider.dart';
 import 'package:mornye/providers/lyrics_translation_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/services/lock_screen_lyrics.dart';
 import 'package:mornye/services/lyrics_ai_client.dart';
 import 'package:mornye/services/lyrics_romanization.dart';
 import 'package:mornye/services/lyrics_translation.dart';
@@ -1135,6 +1137,65 @@ void main() {
           .single;
       expect(line.text, 'saranghae');
       expect(line.romanization, '사랑해');
+    });
+  });
+
+  group('for the lock screen', () {
+    ParsedLyrics song(String text) => ParsedLyrics(
+      synced: true,
+      wordSynced: false,
+      plainText: text,
+      lines: [LyricLine(time: Duration.zero, text: text)],
+    );
+
+    test('reads a translation already made and never starts one', () async {
+      final cache = LyricsTranslationCache(directory: () async => directory);
+      final first = await containerFor(cache: cache);
+      await first
+          .read(lyricsTranslationProvider.notifier)
+          .translate(song('Hello'));
+      expect(requests, hasLength(1));
+
+      final later = await containerFor(
+        cache: LyricsTranslationCache(directory: () async => directory),
+        settings: _settings.copyWith(lyricsAutoTranslate: true),
+      );
+      final controller = later.read(lyricsTranslationProvider.notifier);
+      final known = await controller.saved(song('Hello'));
+      expect(known.lines.single.translation, 'es:Hello');
+      final unknown = song('Goodbye');
+      expect(await controller.saved(unknown), same(unknown));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(requests, hasLength(1));
+    });
+
+    test('gives the lock screen them only while it shows a version', () async {
+      final container = await containerFor(
+        settings: _settings.copyWith(
+          lockScreenLyrics: true,
+          lockScreenLyricsPreference: LockScreenLyricsPreference.translation,
+        ),
+      );
+      final sub = container.listen(
+        lockScreenLyricsTranslationsProvider,
+        (_, _) {},
+      );
+      final lyrics = song('Hello');
+      Future<String?> shown() async => (await fillLyricVersions(
+        lyrics,
+        LockScreenLyricsPreference.translation,
+      )).lines.single.translation;
+      expect(await shown(), isNull);
+      await container
+          .read(lyricsTranslationProvider.notifier)
+          .translate(lyrics);
+      expect(await shown(), 'es:Hello');
+      container
+          .read(settingsProvider.notifier)
+          .setLockScreenLyricsPreference(LockScreenLyricsPreference.original);
+      await container.pump();
+      expect(await shown(), isNull);
+      sub.close();
     });
   });
 }

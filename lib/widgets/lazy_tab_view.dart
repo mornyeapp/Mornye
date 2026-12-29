@@ -38,12 +38,14 @@ class _LazyTabViewState extends State<LazyTabView>
   final _hiddenTabs = <Key, Widget>{};
   bool _preloadScheduled = false;
   late final _fade =
-      AnimationController(vsync: SteadyStartTicks(this), value: 1)
-        ..addStatusListener((status) {
-          if (status == AnimationStatus.completed && _leaving != null) {
-            setState(() => _leaving = null);
-          }
-        });
+      AnimationController(
+        vsync: SteadyStartTicks(this, smoothGaps: true),
+        value: 1,
+      )..addStatusListener((status) {
+        if (status == AnimationStatus.completed && _leaving != null) {
+          setState(() => _leaving = null);
+        }
+      });
 
   late final _fadeOut = ReverseAnimation(_fade);
   // Skip the destination's paint while the old tab still covers every pixel.
@@ -193,9 +195,14 @@ class _LazyTabViewState extends State<LazyTabView>
         excluding: !shown,
         child: TickerMode(
           enabled: shown,
-          child: HiddenTabMediaQuery(
-            hidden: !shown,
-            child: widget.children[index],
+          // A root push must not fly covers out of a parked or fading tab.
+          // Each tab's own navigator searches below this point.
+          child: HeroMode(
+            enabled: shown,
+            child: HiddenTabMediaQuery(
+              hidden: !shown,
+              child: widget.children[index],
+            ),
           ),
         ),
       ),

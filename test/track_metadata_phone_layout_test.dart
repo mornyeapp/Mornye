@@ -12,6 +12,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/song_details/fact_tile.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/tooltip_finder.dart';
@@ -46,10 +47,13 @@ Future<void> _pump(WidgetTester tester, Size size, {ThemeData? theme}) async {
     ),
   );
   await tester.pumpAndSettle();
+  // Lyrics a file lacks are asked for once more after a moment.
+  await tester.pump(const Duration(seconds: 6));
+  await tester.pumpAndSettle();
 }
 
-Finder _groupOf(Finder finder) =>
-    find.ancestor(of: finder, matching: find.byType(SettingsGroup));
+Finder _tileOf(Finder finder) =>
+    find.ancestor(of: finder, matching: find.byType(FactTile));
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -111,13 +115,13 @@ void main() {
     expect(shown(), 1);
   });
 
-  testWidgets('a phone shows each section as a label over a connected group', (
+  testWidgets('only the cover of a song page takes part in its flight', (
     tester,
   ) async {
     await _pump(tester, const Size(393, 2600));
 
     // A route only needs to search the header for the flying cover.
-    final facts = find.byKey(const ValueKey('metadata_content_phone-song'));
+    final facts = _tileOf(find.text('Example Label'));
     final excluded = find.byWidgetPredicate(
       (widget) => widget is HeroMode && !widget.enabled,
     );
@@ -132,22 +136,6 @@ void main() {
     expect(cover, findsOneWidget);
     expect(find.ancestor(of: cover, matching: excluded), findsNothing);
 
-    for (final title in ['Metadata', 'Release', 'File Info', 'Lyrics']) {
-      expect(
-        find.widgetWithText(SettingsSectionHeader, title),
-        findsOneWidget,
-        reason: title,
-      );
-    }
-    // A fact, the file's details and the lyrics action are rows of groups.
-    expect(_groupOf(find.text('Example Label')), findsOneWidget);
-    expect(_groupOf(find.text('FLAC')), findsOneWidget);
-    expect(_groupOf(find.text('Location')), findsOneWidget);
-    // The file had no lyrics, so the row offers them online and says why.
-    final fetch = tester.widget<SettingsItem>(
-      find.widgetWithText(SettingsItem, 'Fetch from Online'),
-    );
-    expect(fetch.subtitle, 'No lyrics found in this file');
     expect(tester.takeException(), isNull);
   });
 
@@ -164,11 +152,11 @@ void main() {
       };
     });
     await _pump(tester, const Size(393, 852));
-    expect(_groupOf(find.text('Example Label')), findsOneWidget);
+    expect(_tileOf(find.text('Example Label')), findsOneWidget);
     tags.complete(jsonEncode({'label': 'Updated Label', 'title': 'New Song'}));
     await tester.pumpAndSettle();
-    expect(_groupOf(find.text('Updated Label')), findsOneWidget);
-    expect(_groupOf(find.text('New Song')), findsOneWidget);
+    expect(_tileOf(find.text('Updated Label')), findsOneWidget);
+    expect(find.text('New Song'), findsWidgets);
     expect(find.text('Example Label'), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -177,25 +165,30 @@ void main() {
     tester,
   ) async {
     await _pump(tester, const Size(393, 852));
+    var detailsBuilds = 0;
+    final saved = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, _) {
+      if (element.widget is TrackMetadataScreen) detailsBuilds++;
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = saved);
     await tester.tap(findByTooltip('Show menu').first);
     await tester.pumpAndSettle();
+    expect(detailsBuilds, 0);
 
-    // The rows sit in several groups, and those that act at once carry no
-    // arrow; the copy items wait behind one Copy row.
+    // What acts at once stands under the cover; the copy items wait behind
+    // one Copy row.
+    expect(find.byKey(const ValueKey('song-menu-play')), findsOneWidget);
+    expect(find.byKey(const ValueKey('song-menu-playNext')), findsOneWidget);
     expect(
       find.descendant(
         of: find.byType(BottomSheet),
         matching: find.byType(SettingsGroup),
       ),
-      findsAtLeastNWidgets(3),
+      findsAtLeastNWidgets(2),
     );
-    final playNext = tester.widget<SettingsItem>(
-      find.widgetWithText(SettingsItem, 'Play next'),
-    );
-    expect(playNext.showChevron, isFalse);
     expect(find.text('Copy file path'), findsNothing);
 
-    final copy = find.byKey(const ValueKey('metadata-menu-copy'));
+    final copy = find.byKey(const ValueKey('song-menu-copy'));
     await tester.ensureVisible(copy);
     await tester.pumpAndSettle();
     await tester.tap(copy);
@@ -205,21 +198,15 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a tablet keeps the menu as one group and the section cards', (
+  testWidgets('a tablet opens the menu as a card beside its button', (
     tester,
   ) async {
     await _pump(tester, const Size(800, 1280));
-    expect(find.byType(SettingsSectionHeader), findsNothing);
-
     await tester.tap(findByTooltip('Show menu').first);
     await tester.pumpAndSettle();
-    expect(
-      find.descendant(
-        of: find.byType(BottomSheet),
-        matching: find.byType(SettingsGroup),
-      ),
-      findsOneWidget,
-    );
+    expect(find.byType(BottomSheet), findsNothing);
+    await tester.tap(find.text('Copy'));
+    await tester.pumpAndSettle();
     expect(find.text('Copy file path'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

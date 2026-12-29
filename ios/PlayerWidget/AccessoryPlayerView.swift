@@ -29,6 +29,29 @@ struct AccessoryPlayerView: View {
     @ViewBuilder private var content: some View {
         if family == .accessoryInline {
             Label(state.canPlay && !detail.isEmpty ? "\(title) • \(detail)" : title, systemImage: "music.note")
+        } else if family == .accessoryCircular, entry.configuration.layout == .covers {
+            playButton {
+                ZStack {
+                    AccessoryWidgetBackground().clipShape(Circle())
+                    if state.canPlay { AccessoryRing(state: state) }
+                    if state.playing || knowsSong && !state.canPlay {
+                        MornyeMark().fill(.white).frame(width: 30, height: 30).widgetAccentable()
+                    } else {
+                        Image(systemName: symbol).font(.title2.weight(.semibold)).foregroundStyle(.white).widgetAccentable()
+                    }
+                }
+            }
+        } else if family == .accessoryRectangular, entry.configuration.layout == .covers {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.headline).lineLimit(state.canPlay && state.part == nil ? 2 : 1).widgetAccentable()
+                if !detail.isEmpty {
+                    Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(state.canPlay ? 1 : 2)
+                }
+                if state.canPlay, state.part != nil {
+                    PlayerLine(state: state).tint(.white).padding(.top, 5)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         } else if family == .accessoryCircular {
             playButton {
                 ZStack {
@@ -73,5 +96,23 @@ struct AccessoryPlayerView: View {
             .buttonStyle(.plain)
             .disabled(knowsSong && !state.canPlay)
             .accessibilityLabel(!knowsSong ? "Play or pause" : state.playing ? "Pause" : "Play")
+    }
+}
+
+/// How far the song is, around the edge of the round size.
+private struct AccessoryRing: View {
+    let state: PlayerWidgetState
+
+    var body: some View {
+        Group {
+            if let span = state.span {
+                ProgressView(timerInterval: span, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
+            } else if let part = state.part {
+                ProgressView(value: part)
+            }
+        }
+        .progressViewStyle(.circular)
+        .tint(.white)
+        .accessibilityHidden(true)
     }
 }

@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
+import 'package:mornye/widgets/desktop/desktop_window.dart'
+    show desktopSoftwareRenderingFor;
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart'
     show formatPlayerClock;
 
@@ -72,7 +74,9 @@ class _MornyePlaybackTimeState extends State<MornyePlaybackTime> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _reduceMotion = MediaQuery.disableAnimationsOf(context);
+    _reduceMotion =
+        MediaQuery.disableAnimationsOf(context) ||
+        desktopSoftwareRenderingFor(context);
     _motionEnabled = !_reduceMotion && TickerMode.valuesOf(context).enabled;
     if (!_motionEnabled) _settle();
   }

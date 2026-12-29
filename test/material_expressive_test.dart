@@ -256,6 +256,26 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  Widget navigation(int selected, ValueChanged<int> onSelected) =>
+      FloatingChrome(
+        child: FloatingNavigationBar(
+          selectedIndex: selected,
+          onDestinationSelected: onSelected,
+          blur: false,
+          destinations: const [
+            NavigationDestination(icon: Icon(Icons.home), label: 'Home'),
+            NavigationDestination(
+              icon: Badge(label: Text('3'), child: Icon(Icons.download)),
+              label: 'Downloads',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.settings),
+              label: 'Settings',
+            ),
+          ],
+        ),
+      );
+
   testWidgets('navigation preserves badges, RTL order and safe area', (
     tester,
   ) async {
@@ -270,22 +290,9 @@ void main() {
               data: MediaQuery.of(
                 context,
               ).copyWith(padding: const EdgeInsets.only(bottom: 24)),
-              child: ExpressiveNavigationBar(
-                selectedIndex: selected,
-                onDestinationSelected: (index) =>
-                    setState(() => selected = index),
-                backgroundColor: Colors.black,
-                destinations: const [
-                  NavigationDestination(icon: Icon(Icons.home), label: 'Home'),
-                  NavigationDestination(
-                    icon: Badge(label: Text('3'), child: Icon(Icons.download)),
-                    label: 'Downloads',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.settings),
-                    label: 'Settings',
-                  ),
-                ],
+              child: navigation(
+                selected,
+                (index) => setState(() => selected = index),
               ),
             ),
           ),
@@ -293,15 +300,18 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(tester.getSize(find.byType(ExpressiveNavigationBar)).height, 88);
+    expect(
+      tester.getSize(find.byType(FloatingChrome)).height,
+      FloatingNavigationBar.height + FloatingChrome.bottomMargin + 24,
+    );
     expect(find.text('3'), findsOneWidget);
     expect(find.bySemanticsLabel('Home'), findsOneWidget);
     expect(find.bySemanticsLabel('Home\nHome'), findsNothing);
     expect(
-      tester.getCenter(find.text('Home')).dx,
-      greaterThan(tester.getCenter(find.text('Settings')).dx),
+      tester.getCenter(find.byIcon(Icons.home)).dx,
+      greaterThan(tester.getCenter(find.byIcon(Icons.settings)).dx),
     );
-    await tester.tap(find.text('Downloads'));
+    await tester.tap(find.byIcon(Icons.download));
     await tester.pumpAndSettle();
     expect(selected, 1);
     semantics.dispose();
@@ -310,12 +320,11 @@ void main() {
 
   for (final dark in [false, true]) {
     for (final reduceMotion in [false, true]) {
-      testWidgets('navigation tint continues through system insets '
+      testWidgets('navigation scrim continues through system insets '
           '(dark: $dark, reduced motion: $reduceMotion)', (tester) async {
         final capture = GlobalKey();
         const backdrop = Color(0xff725ca8);
         final theme = dark ? AppTheme.dark() : AppTheme.light();
-        final tint = theme.colorScheme.surfaceContainer.withValues(alpha: 0.72);
         for (final bottomInset in [24.0, 48.0]) {
           await tester.pumpWidget(
             _host(
@@ -330,21 +339,7 @@ void main() {
                       width: 320,
                       child: ColoredBox(
                         color: backdrop,
-                        child: ExpressiveNavigationBar(
-                          selectedIndex: 0,
-                          onDestinationSelected: (_) {},
-                          backgroundColor: tint,
-                          destinations: const [
-                            NavigationDestination(
-                              icon: Icon(Icons.home),
-                              label: 'Home',
-                            ),
-                            NavigationDestination(
-                              icon: Icon(Icons.settings),
-                              label: 'Settings',
-                            ),
-                          ],
-                        ),
+                        child: navigation(0, (_) {}),
                       ),
                     ),
                   ),
@@ -365,8 +360,11 @@ void main() {
                 format: ui.ImageByteFormat.rawRgba,
               ))!;
               return [
-                // Sample between destinations and at the physical bottom.
-                for (final y in [32, image.height - 1])
+                // Sample just below the bar and at the physical bottom.
+                for (final y in [
+                  FloatingNavigationBar.height.toInt() + 1,
+                  image.height - 1,
+                ])
                   Color.fromARGB(
                     bytes.getUint8((y * image.width + 160) * 4 + 3),
                     bytes.getUint8((y * image.width + 160) * 4),
@@ -379,13 +377,15 @@ void main() {
             }
           });
           expect(colors![0], colors[1]);
-          final expected = Color.alphaBlend(tint, backdrop);
+          final expected = theme.colorScheme.surface;
           expect(colors[0].r, closeTo(expected.r, 1 / 255));
           expect(colors[0].g, closeTo(expected.g, 1 / 255));
           expect(colors[0].b, closeTo(expected.b, 1 / 255));
           expect(
-            tester.getSize(find.byType(ExpressiveNavigationBar)).height,
-            64 + bottomInset,
+            tester.getSize(find.byType(FloatingChrome)).height,
+            FloatingNavigationBar.height +
+                FloatingChrome.bottomMargin +
+                bottomInset,
           );
           expect(tester.takeException(), isNull);
         }

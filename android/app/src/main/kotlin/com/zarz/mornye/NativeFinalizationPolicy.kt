@@ -279,6 +279,36 @@ internal object NativeFinalizationPolicy {
         return forceConversion && inconclusive
     }
 
+    // Keep this in sync with DownloadContainerPolicy in the Flutter queue.
+    // A different provider can deliver native lossless audio in the same
+    // container that the original provider used for FLAC.
+    class ContainerPolicy(
+        requestedService: String?,
+        requestedExtension: String,
+        actualService: String?,
+        requestRequiresConversion: Boolean,
+        resultRequiresConversion: Boolean,
+    ) {
+        private val flacOnly: Boolean
+        val shouldProbe: Boolean
+        val forceConversion: Boolean
+
+        init {
+            val requested = normalizeOptional(requestedService)
+            val actual = normalizeOptional(actualService)
+            val providerChanged = requested != null && actual != null &&
+                !actual.equals(requested, ignoreCase = true)
+            shouldProbe = providerChanged || resultRequiresConversion || requestedExtension == ".flac"
+            forceConversion = resultRequiresConversion || (!providerChanged && requestRequiresConversion)
+            flacOnly = providerChanged && !resultRequiresConversion
+        }
+
+        fun shouldConvert(codec: String?): Boolean {
+            if (flacOnly) return normalizeAudioCodec(codec) == "flac"
+            return shouldAttemptLosslessContainerConversion(forceConversion, codec)
+        }
+    }
+
     fun displayAudioQuality(
         filePath: String,
         fileName: String,

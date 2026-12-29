@@ -135,6 +135,7 @@ class EqualizerSettings {
     this.enabled = false,
     this.parametric = false,
     this.filters = const [],
+    this.correction = const [],
     this.gains = const [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     this.preamp = 0,
     this.bass = 0,
@@ -160,6 +161,11 @@ class EqualizerSettings {
   /// [treble], which are kept for the way back.
   final bool parametric;
   final List<EqualizerFilter> filters;
+
+  /// The headphones' own correction, which plays under the listener's sound.
+  /// It belongs to the output, so it is never saved or shared with these
+  /// settings.
+  final List<EqualizerFilter> correction;
   final List<double> gains;
   final double preamp, bass, treble, balance;
   final double threshold, ratio, attack, release;
@@ -219,7 +225,10 @@ class EqualizerSettings {
     ],
   };
 
-  List<double> get frequencies => _centers[gains.length]!;
+  List<double> get frequencies => frequenciesOf(gains.length);
+
+  /// The frequency in the middle of each of [bands] bands.
+  static List<double> frequenciesOf(int bands) => _centers[bands]!;
 
   /// Tone controls merge into the graphic curve, identically on both OSes.
   List<double> get effectiveGains => [
@@ -230,11 +239,15 @@ class EqualizerSettings {
           .clamp(-24.0, 24.0),
   ];
 
-  /// Gain in dB at [hz] of the curve that plays: the filters together, or
+  /// Gain in dB at [hz] of the listener's own curve: the filters together, or
   /// the bands with the tone controls.
   double responseAt(double hz) => parametric
       ? filters.fold(0.0, (sum, filter) => sum + filter.responseAt(hz))
       : gainAt(hz, includeTone: true);
+
+  /// Gain in dB at [hz] of the headphones' [correction].
+  double correctionAt(double hz) =>
+      correction.fold(0.0, (sum, filter) => sum + filter.responseAt(hz));
 
   static final Float64List _peakGridHz = Float64List.fromList([
     for (var step = 0; step <= 240; step++)
@@ -244,9 +257,52 @@ class EqualizerSettings {
   static List<EqualizerFilter>? _lastPeakFilters;
   static double _lastPeakValue = 0;
 
-  /// Evaluates the combined parametric response across [frequenciesHz] while
-  /// preparing each active filter's constants once instead of per sample point.
-  Float64List sampleParametricResponse(List<double> frequenciesHz) {
+  static List<EqualizerFilter>? _lastCorrection;
+  static Float64List _lastCorrectionCurve = Float64List(0);
+
+  /// [correction] on the peak grid.
+  Float64List get _correctionCurve {
+    if (!identical(correction, _lastCorrection)) {
+      _lastCorrectionCurve = sampleFilters(correction, _peakGridHz);
+      _lastCorrection = correction;
+    }
+    return _lastCorrectionCurve;
+  }
+
+  /// The highest point of the listener's curve and the correction together,
+  /// or of the correction alone without [own].
+  double _correctedPeak({required bool own}) {
+    final corrected = _correctionCurve;
+    final gains = !own
+        ? null
+        : parametric
+        ? sampleParametricResponse(_peakGridHz)
+        : _bandCurve();
+    var peak = 0.0;
+    for (var i = 0; i < corrected.length; i++) {
+      peak = math.max(peak, corrected[i] + (gains?[i] ?? 0));
+    }
+    return peak;
+  }
+
+  /// The bands with the tone controls on the peak grid.
+  Float64List _bandCurve() {
+    final values = effectiveGains;
+    return Float64List.fromList([
+      for (final hz in _peakGridHz) _between(values, hz),
+    ]);
+  }
+
+  /// Evaluates the combined parametric response across [frequenciesHz].
+  Float64List sampleParametricResponse(List<double> frequenciesHz) =>
+      sampleFilters(filters, frequenciesHz);
+
+  /// The gain of [filters] together across [frequenciesHz], preparing each
+  /// active filter's constants once instead of per sample point.
+  static Float64List sampleFilters(
+    List<EqualizerFilter> filters,
+    List<double> frequenciesHz,
+  ) {
     final total = Float64List(frequenciesHz.length);
     for (final filter in filters) {
       if (!filter.enabled || filter.gain == 0) continue;
@@ -316,18 +372,53 @@ class EqualizerSettings {
     return peak;
   }
 
-  double get headroom => !autoHeadroom
-      ? 0
-      : (parametric ? _filterPeak : effectiveGains.fold(0.0, math.max)).clamp(
-          0.0,
-          24.0,
-        );
+  /// How far the input is lowered to make room. The headphones' correction
+  /// always gets its room, as the listener never set its boosts.
+  double get headroom {
+    final double peak;
+    if (correction.isNotEmpty) {
+      peak = _correctedPeak(own: autoHeadroom);
+    } else if (!autoHeadroom) {
+      return 0;
+    } else {
+      peak = parametric ? _filterPeak : effectiveGains.fold(0.0, math.max);
+    }
+    return peak.clamp(0.0, 24.0);
+  }
+
   double get inputGain => (preamp - headroom).clamp(-48.0, 12.0);
+
+  /// The song without this equalizer, about as loud as with it, so a
+  /// comparison is not won by the louder one. The bands and the correction
+  /// keep their number, which an engine needs to change over without a click.
+  EqualizerSettings get bypassed {
+    var level = 0.0;
+    const from = 72, to = 200; // 160 Hz to 6.4 kHz on the peak grid
+    final own = parametric
+        ? sampleParametricResponse(_peakGridHz)
+        : _bandCurve();
+    final corrected = _correctionCurve;
+    for (var i = from; i < to; i++) {
+      level += own[i] + corrected[i];
+    }
+    return EqualizerSettings(
+      enabled: enabled,
+      parametric: parametric,
+      // A gain of 0 would leave the filter out; this one is not heard.
+      filters: [for (final filter in filters) filter.copyWith(gain: 0.001)],
+      gains: List.filled(gains.length, 0),
+      correction: [for (final filter in correction) filter.copyWith(gain: 0)],
+      preamp: (inputGain + level / (to - from)).clamp(-24.0, 0.0),
+      autoHeadroom: false,
+      limiter: limiter,
+    );
+  }
 
   EqualizerSettings copyWith({
     bool? enabled,
     bool? parametric,
     List<EqualizerFilter>? filters,
+    List<EqualizerFilter>? correction,
     List<double>? gains,
     double? preamp,
     double? bass,
@@ -346,6 +437,7 @@ class EqualizerSettings {
     filters: filters == null
         ? this.filters
         : List.unmodifiable(filters.take(maxFilters)),
+    correction: correction ?? this.correction,
     gains: gains == null ? this.gains : List.unmodifiable(gains),
     preamp: preamp ?? this.preamp,
     bass: bass ?? this.bass,
@@ -378,8 +470,11 @@ class EqualizerSettings {
     treble: preset.treble,
   );
 
-  double gainAt(double hz, {bool includeTone = false}) {
-    final values = includeTone ? effectiveGains : gains;
+  double gainAt(double hz, {bool includeTone = false}) =>
+      _between(includeTone ? effectiveGains : gains, hz);
+
+  /// [values], one a band, at [hz].
+  double _between(List<double> values, double hz) {
     final centers = frequencies;
     if (hz <= centers.first) return values.first;
     for (var index = 1; index < centers.length; index++) {
@@ -412,26 +507,100 @@ class EqualizerSettings {
     'release': release,
   };
 
-  /// The configuration a native equalizer takes. With `filters` set it plays
-  /// those in place of the bands, which are then sent flat.
-  Map<String, dynamic> toNative() => {
-    ...toJson(),
-    'frequencies': parametric ? _centers[10] : frequencies,
-    'gains': parametric ? List.filled(10, 0.0) : effectiveGains,
-    'inputGain': inputGain,
-    'filters': parametric
-        ? [
-            for (final filter in filters)
-              if (filter.enabled && filter.gain != 0)
-                {
-                  'type': filter.type.nativeName,
-                  'frequency': filter.frequency,
-                  'gain': filter.gain,
-                  'q': filter.q,
-                },
-          ]
-        : null,
+  /// The configuration a native equalizer takes. Its `filters` are the
+  /// parametric ones, with the bands sent flat, and the [correction].
+  ///
+  /// An engine that has bands alone sets [bandsOnly]: the correction then
+  /// comes as part of the finest set of bands.
+  Map<String, dynamic> toNative({bool bandsOnly = false}) {
+    final folds = bandsOnly && correction.isNotEmpty;
+    return {
+      ...toJson(),
+      'frequencies': folds
+          ? _centers[31]
+          : parametric
+          ? _centers[10]
+          : frequencies,
+      'gains': folds
+          ? _foldedGains()
+          : parametric
+          ? List.filled(10, 0.0)
+          : effectiveGains,
+      'inputGain': inputGain,
+      'filters': folds || (!parametric && correction.isEmpty)
+          ? null
+          : [
+              if (parametric)
+                for (final filter in filters)
+                  if (filter.enabled && filter.gain != 0) _native(filter),
+              for (final filter in correction) _native(filter),
+            ],
+    };
+  }
+
+  static Map<String, dynamic> _native(EqualizerFilter filter) => {
+    'type': filter.type.nativeName,
+    'frequency': filter.frequency,
+    'gain': filter.gain,
+    'q': filter.q,
   };
+
+  /// The listener's curve and the correction as the gains of 31 bands, each
+  /// the average over the third of an octave it covers.
+  List<double> _foldedGains() {
+    const steps = 2;
+    final around = [
+      for (var step = -steps; step <= steps; step++)
+        math.pow(2, step / (steps * 6)).toDouble(),
+    ];
+    final values = effectiveGains;
+    double averageAround(double center) {
+      var sum = 0.0;
+      for (final factor in around) {
+        final hz = center * factor;
+        sum +=
+            correctionAt(hz) +
+            (parametric ? responseAt(hz) : _between(values, hz));
+      }
+      return (sum / around.length).clamp(-24.0, 24.0);
+    }
+
+    return [for (final center in _centers[31]!) averageAround(center)];
+  }
+
+  /// [filters] with their shelves drawn by wide peaks a third of an octave
+  /// apart, for an engine that has no shelves.
+  static List<EqualizerFilter> asPeaks(List<EqualizerFilter> filters) {
+    final shelves = [
+      for (final filter in filters)
+        if (filter.type != EqualizerFilterType.peak) filter,
+    ];
+    final centers = _centers[31]!;
+    final wanted = sampleFilters(shelves, centers);
+    // Wide enough to leave no dips between two of them.
+    final width = math.pow(2, .9);
+    final q = math.sqrt(width) / (width - 1);
+    var peaks = [
+      for (final (i, hz) in centers.indexed)
+        EqualizerFilter(frequency: hz, gain: wanted[i], q: q),
+    ];
+    // Neighbours reach into each other; half steps settle the sum.
+    for (var round = 0; round < 20; round++) {
+      final sum = sampleFilters(peaks, centers);
+      peaks = [
+        for (final (i, peak) in peaks.indexed)
+          peak.copyWith(
+            gain: (peak.gain + (wanted[i] - sum[i]) / 2).clamp(-24.0, 24.0),
+          ),
+      ];
+    }
+    return [
+      for (final filter in filters)
+        if (filter.type == EqualizerFilterType.peak) filter,
+      for (final peak in peaks)
+        if (peak.gain.abs() >= .05) peak,
+    ];
+  }
 
   factory EqualizerSettings.fromJson(Map<String, dynamic> json) {
     double number(String key, double fallback, double min, double max) {

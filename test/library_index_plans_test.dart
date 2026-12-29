@@ -18,6 +18,8 @@ import 'package:mornye/services/library_row_mapper.dart';
 import 'package:mornye/services/library_search.dart';
 import 'package:mornye/services/sqlite_helpers.dart' as sqlite;
 
+import 'support/recording_database.dart';
+
 /// The indexes v21 and v16 dropped, as v20 and v15 created them.
 const _droppedLibraryIndexes = {
   'idx_library_track_artist': 'library(track_name, artist_name)',
@@ -281,13 +283,17 @@ Future<void> _exercise() async {
   );
   await history.upsert(_download('h-9-1', 9, 1));
   await history.updateExistingBatch([_download('h-9-1', 9, 1)]);
-  await history.deleteInspectedEntries([
+  await history.applyInspectedEntries(
     {
-      'id': 'h-9-1',
-      'file_path': '/Users/me/Downloads/D9/1.flac',
-      'downloaded_at': DateTime.utc(2026, 8, 10, 1).toIso8601String(),
+      'h-9-1': {
+        'id': 'h-9-1',
+        'file_path': '/Users/me/Downloads/D9/1.flac',
+        'downloaded_at': DateTime.utc(2026, 8, 10, 1).toIso8601String(),
+      },
     },
-  ]);
+    remove: ['h-9-1'],
+    repairs: const {},
+  );
   await history.deleteByIds(['h-3-2']);
   await library.removeSource('music');
 }
@@ -510,7 +516,7 @@ void main() {
             sortMode: 'album-asc',
           ),
         ]) {
-          final recorder = _RecordingDatabase();
+          final recorder = RecordingDatabase((sql, args) => (sql, [...?args]));
           await LibraryQueueStore(
             recorder,
             historyFts: HistoryDatabase.instance.searchFtsAvailable,
@@ -542,7 +548,7 @@ void main() {
           expect(
             plan.where(
               (detail) => RegExp(
-                r'^SCAN (l|h|candidate|library|history|history_db\.history)\b',
+                r'^SCAN (l|h|song|candidate|library|history|history_db\.history)\b',
               ).hasMatch(detail),
             ),
             isEmpty,
@@ -553,6 +559,7 @@ void main() {
             containsAll([
               contains('USING INDEX idx_library_album_artist_norm'),
               contains('USING INDEX idx_history_sort_album_artist'),
+              contains('SEARCH song USING INDEX idx_history_album_key'),
             ]),
             reason: plan.join('\n'),
           );
@@ -605,20 +612,4 @@ void main() {
     );
     expect(HistorySchema.unusedIndexes, _droppedHistoryIndexes.keys);
   });
-}
-
-class _RecordingDatabase implements Database {
-  final queries = <(String, List<Object?>)>[];
-
-  @override
-  Future<List<Map<String, Object?>>> rawQuery(
-    String query, [
-    List<Object?>? arguments,
-  ]) async {
-    queries.add((query, [...?arguments]));
-    return const [];
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

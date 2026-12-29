@@ -1,5 +1,5 @@
+import 'package:mornye/models/extension.dart';
 import 'package:mornye/models/track.dart';
-import 'package:mornye/providers/extension_provider.dart';
 
 bool looksLikeUrlOrSpotifyUri(String text) =>
     text.startsWith('http') || text.startsWith('spotify:');
@@ -11,13 +11,64 @@ class HomeSearchResultBuckets {
   final List<Track> playlistItems;
   final List<Track> artistItems;
 
-  const HomeSearchResultBuckets({
+  HomeSearchResultBuckets({
     required this.realTracks,
     required this.realTrackIndexes,
     required this.albumItems,
     required this.playlistItems,
     required this.artistItems,
   });
+
+  // A repeated song keeps its own position in the original search results.
+  late final desktopTrackIds = [
+    for (var i = 0; i < realTracks.length; i++)
+      '${realTracks[i].id}#${realTrackIndexes[i]}',
+  ];
+
+  HomeSearchSortOption? _order;
+  HomeSearchResultBuckets? _sorted;
+
+  /// List and grid share the current ordering of this result set.
+  HomeSearchResultBuckets sorted(HomeSearchSortOption option) {
+    if (option == HomeSearchSortOption.defaultOrder) return this;
+    if (option == _order) return _sorted!;
+
+    List<T> order<T>(List<T> items, Track Function(T) song) =>
+        sortHomeSearchItems<T>(
+          items: items,
+          option: option,
+          nameOf: (item) => song(item).name,
+          artistOf: (item) => song(item).artistName,
+          durationOf: (item) => song(item).duration,
+          dateOf: (item) => song(item).releaseDate,
+          albumOf: (item) => song(item).albumName,
+          discOf: (item) => song(item).discNumber,
+          trackOf: (item) => song(item).trackNumber,
+        );
+
+    List<Track> collections(List<Track> items) {
+      if (items.length < 2 ||
+          option == HomeSearchSortOption.durationAsc ||
+          option == HomeSearchSortOption.durationDesc) {
+        return items;
+      }
+      return order(items, (item) => item);
+    }
+
+    final songs = order<int>(
+      List.generate(realTracks.length, (i) => i, growable: false),
+      (i) => realTracks[i],
+    );
+    final sorted = HomeSearchResultBuckets(
+      realTracks: [for (final i in songs) realTracks[i]],
+      realTrackIndexes: [for (final i in songs) realTrackIndexes[i]],
+      albumItems: collections(albumItems),
+      playlistItems: collections(playlistItems),
+      artistItems: collections(artistItems),
+    );
+    _order = option;
+    return _sorted = sorted;
+  }
 }
 
 HomeSearchResultBuckets bucketHomeSearchResults(List<Track> tracks) {
@@ -57,22 +108,6 @@ enum HomeSearchSortOption {
   durationDesc,
   dateAsc,
   dateDesc,
-}
-
-/// Release dates in the chosen direction. A song without a release date
-/// always sorts last, in both directions.
-int _compareSearchReleaseDates(
-  String? first,
-  String? second, {
-  required bool newest,
-}) {
-  final firstDate = (first ?? '').trim();
-  final secondDate = (second ?? '').trim();
-  if (firstDate.isEmpty && secondDate.isEmpty) return 0;
-  if (firstDate.isEmpty) return 1;
-  if (secondDate.isEmpty) return -1;
-  final order = firstDate.compareTo(secondDate);
-  return newest ? -order : order;
 }
 
 List<T> sortHomeSearchItems<T>({
@@ -118,121 +153,75 @@ List<T> sortHomeSearchItems<T>({
         ..sort((a, b) => durationOf(b).compareTo(durationOf(a)));
     case HomeSearchSortOption.dateAsc:
     case HomeSearchSortOption.dateDesc:
-      // Songs of one album stay together, in track order.
+      // Normalize once. Undated songs stay last and songs of the same
+      // album stay in track order even when the newest albums come first.
       final newest = option == HomeSearchSortOption.dateDesc;
-      return List.of(items)..sort((a, b) {
-        final date = _compareSearchReleaseDates(
-          dateOf(a),
-          dateOf(b),
-          newest: newest,
-        );
-        if (date != 0) return date;
-        final album = (albumOf?.call(a) ?? '').toLowerCase().compareTo(
-          (albumOf?.call(b) ?? '').toLowerCase(),
-        );
+      final keyed = [
+        for (final item in items)
+          (
+            item: item,
+            date: (dateOf(item) ?? '').trim(),
+            album: (albumOf?.call(item) ?? '').toLowerCase(),
+            disc: discOf?.call(item) ?? 1,
+            number: trackOf?.call(item) ?? 999,
+            name: nameOf(item).toLowerCase(),
+          ),
+      ];
+      keyed.sort((a, b) {
+        if (a.date.isEmpty != b.date.isEmpty) return a.date.isEmpty ? 1 : -1;
+        final date = a.date.compareTo(b.date);
+        if (date != 0) return newest ? -date : date;
+        final album = a.album.compareTo(b.album);
         if (album != 0) return album;
-        final disc = (discOf?.call(a) ?? 1).compareTo(discOf?.call(b) ?? 1);
+        final disc = a.disc.compareTo(b.disc);
         if (disc != 0) return disc;
-        final number = (trackOf?.call(a) ?? 999).compareTo(
-          trackOf?.call(b) ?? 999,
-        );
-        if (number != 0) return number;
-        return nameOf(a).toLowerCase().compareTo(nameOf(b).toLowerCase());
+        final number = a.number.compareTo(b.number);
+        return number != 0 ? number : a.name.compareTo(b.name);
       });
+      return [for (final entry in keyed) entry.item];
   }
 }
 
-/// Provider and filter selection rules shared by the home search surface and
-/// its provider dropdown.
+/// Filter selection for a search request and its visible controls.
 class HomeSearchProviderPolicy {
   const HomeSearchProviderPolicy._();
 
-  static String? resolveProvider(
-    String? explicitSearchProvider,
-    List<Extension> extensions,
-  ) {
-    return resolveSearchExtension(extensions, explicitSearchProvider)?.id;
-  }
+  static const _kinds = {'track', 'artist', 'album', 'playlist'};
 
-  static bool hasProvider(
-    String? explicitSearchProvider,
-    List<Extension> extensions,
-  ) {
-    return resolveProvider(explicitSearchProvider, extensions) != null;
-  }
-
-  static String? sanitizeFilter(
-    String? filter,
-    String? currentSearchProvider,
-    List<Extension> extensions,
-  ) {
+  static String? sanitizeFilter(String? filter, Extension? extension) {
     if (filter == null || filter.isEmpty) {
       return null;
     }
 
-    final canonicalFilter = canonicalFilterId(filter);
-    if (currentSearchProvider == null || currentSearchProvider.isEmpty) {
-      return switch (canonicalFilter) {
-        'track' || 'artist' || 'album' || 'playlist' => canonicalFilter,
-        _ => null,
-      };
+    if (extension == null || extension.id.isEmpty) {
+      final kind = canonicalExtensionSearchFilterId(filter);
+      return _kinds.contains(kind) ? kind : null;
     }
 
-    final extension = extensions
-        .where(
-          (candidate) =>
-              candidate.id == currentSearchProvider && candidate.enabled,
-        )
-        .firstOrNull;
-    final filters = extension?.searchBehavior?.filters;
-    if (filters == null || filters.isEmpty) {
-      return null;
-    }
-
-    return extension?.searchBehavior?.filterIdForKind(canonicalFilter);
+    return extension.searchBehavior?.filterIdForKind(filter);
   }
 
-  static String canonicalFilterId(String value) =>
-      canonicalExtensionSearchFilterId(value);
-
-  static String? preferredFilter(
+  static String? requestFilter(
+    String? selected,
     String preferredSearchTab,
-    String? currentSearchProvider,
-    List<Extension> extensions,
+    Extension? extension,
   ) {
-    final preferred = switch (preferredSearchTab) {
-      'track' => 'track',
-      'artist' => 'artist',
-      'album' => 'album',
-      'playlist' => 'playlist',
-      _ => null,
-    };
-
-    return sanitizeFilter(preferred, currentSearchProvider, extensions);
+    if (selected == 'all') return null;
+    final filter =
+        selected ??
+        (_kinds.contains(preferredSearchTab) ? preferredSearchTab : null);
+    return sanitizeFilter(filter, extension);
   }
 
   static String displayFilterSelection(
     String? selectedSearchFilter,
     String preferredSearchTab,
-    String? currentSearchProvider,
-    List<Extension> extensions,
-  ) {
-    if (selectedSearchFilter == 'all') {
-      return 'all';
-    }
-    if (selectedSearchFilter != null && selectedSearchFilter.isNotEmpty) {
-      return sanitizeFilter(
-            selectedSearchFilter,
-            currentSearchProvider,
-            extensions,
-          ) ??
-          'all';
-    }
-    return preferredFilter(
-          preferredSearchTab,
-          currentSearchProvider,
-          extensions,
-        ) ??
-        'all';
-  }
+    Extension? extension,
+  ) =>
+      requestFilter(
+        selectedSearchFilter?.isEmpty == true ? null : selectedSearchFilter,
+        preferredSearchTab,
+        extension,
+      ) ??
+      'all';
 }

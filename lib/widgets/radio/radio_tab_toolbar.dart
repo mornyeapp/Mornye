@@ -352,7 +352,7 @@ class RadioTabToolsView extends StatelessWidget {
       builder: (context, tools, _) => AnimatedSwitcher(
         duration: motion.duration,
         switchInCurve: motion.curve,
-        switchOutCurve: motion.curve,
+        switchOutCurve: motion.leaving,
         layoutBuilder: (current, previous) => Stack(
           alignment: AlignmentDirectional.centerEnd,
           children: [...previous, ?current],

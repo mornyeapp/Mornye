@@ -12,7 +12,16 @@ class DownloadStateSwitcher extends StatelessWidget {
     super.key,
     required this.state,
     required this.child,
-  });
+  }) : _header = false;
+
+  /// The queue heading grows vertically and fades on the default springs.
+  const DownloadStateSwitcher.header({
+    super.key,
+    required this.state,
+    required this.child,
+  }) : _header = true;
+
+  final bool _header;
 
   /// Identifies the control shown; a new value switches to [child].
   final Object state;
@@ -30,41 +39,50 @@ class DownloadStateSwitcher extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (MediaQuery.disableAnimationsOf(context)) return child;
-    final expressive = materialExpressiveEnabled(context);
-    final fade = fadeOf(context);
-    final scale = AppMotion.spatialFast(context, _fallback);
-    final size = AppMotion.spatial(context, _fallback);
-    final duration = fade.duration > scale.duration
+    final fade = _header
+        ? AppMotion.effects(context, _fallback)
+        : fadeOf(context);
+    final motion = _header
+        ? AppMotion.spatial(context, _fallback)
+        : AppMotion.spatialFast(context, _fallback);
+    final duration = fade.duration > motion.duration
         ? fade.duration
-        : scale.duration;
+        : motion.duration;
     // One switcher clock drives both springs, each over its own length.
     Curve over(AppMotionSpec spec) => Interval(
       0,
       spec.duration.inMicroseconds / duration.inMicroseconds,
       curve: spec.curve,
     );
+    final switcher = AnimatedSwitcher(
+      duration: duration,
+      // The outgoing item leaves on the fade alone, without overshoot.
+      reverseDuration: fade.duration,
+      layoutBuilder: _header
+          ? AnimatedSwitcher.defaultLayoutBuilder
+          : _layoutBuilder,
+      transitionBuilder: _transitionBuilder,
+      child: _DownloadStateItem(
+        key: ValueKey(state),
+        fadeCurve: over(fade),
+        motionCurve: over(motion),
+        exitCurve: fade.leaving,
+        reveal: _header
+            ? _Reveal.height
+            : materialExpressiveEnabled(context)
+            ? _Reveal.scale
+            : _Reveal.none,
+        child: child,
+      ),
+    );
+    if (_header) return switcher;
+    final size = AppMotion.spatial(context, _fallback);
     return AnimatedSize(
       duration: size.duration,
       curve: size.curve,
       alignment: AlignmentDirectional.centerEnd,
       clipBehavior: Clip.none,
-      child: AnimatedSwitcher(
-        duration: duration,
-        // The outgoing control leaves on the fade alone, without overshoot.
-        // Replaying the entrance springs backwards kept it fully opaque on
-        // top of the new control for most of the switch.
-        reverseDuration: fade.duration,
-        layoutBuilder: _layoutBuilder,
-        transitionBuilder: _transitionBuilder,
-        child: _DownloadStateItem(
-          key: ValueKey(state),
-          fadeCurve: over(fade),
-          scaleCurve: over(scale),
-          exitCurve: fade.leaving,
-          expressive: expressive,
-          child: child,
-        ),
-      ),
+      child: switcher,
     );
   }
 
@@ -78,29 +96,27 @@ class DownloadStateSwitcher extends StatelessWidget {
     return _DownloadStateTransition(
       key: ValueKey(item.key),
       animation: animation,
-      fadeCurve: item.fadeCurve,
-      scaleCurve: item.scaleCurve,
-      exitCurve: item.exitCurve,
-      expressive: item.expressive,
-      child: item,
+      item: item,
     );
   }
 }
+
+enum _Reveal { none, scale, height }
 
 class _DownloadStateItem extends StatelessWidget {
   const _DownloadStateItem({
     super.key,
     required this.fadeCurve,
-    required this.scaleCurve,
+    required this.motionCurve,
     required this.exitCurve,
-    required this.expressive,
+    required this.reveal,
     required this.child,
   });
 
   final Curve fadeCurve;
-  final Curve scaleCurve;
+  final Curve motionCurve;
   final Curve exitCurve;
-  final bool expressive;
+  final _Reveal reveal;
   final Widget child;
 
   @override
@@ -111,19 +127,11 @@ class _DownloadStateTransition extends StatefulWidget {
   const _DownloadStateTransition({
     super.key,
     required this.animation,
-    required this.fadeCurve,
-    required this.scaleCurve,
-    required this.exitCurve,
-    required this.expressive,
-    required this.child,
+    required this.item,
   });
 
   final Animation<double> animation;
-  final Curve fadeCurve;
-  final Curve scaleCurve;
-  final Curve exitCurve;
-  final bool expressive;
-  final Widget child;
+  final _DownloadStateItem item;
 
   @override
   State<_DownloadStateTransition> createState() =>
@@ -134,7 +142,7 @@ class _DownloadStateTransitionState extends State<_DownloadStateTransition> {
   static final _scaleTween = Tween<double>(begin: 0.8, end: 1);
 
   late CurvedAnimation _fade;
-  CurvedAnimation? _scaleCurve;
+  CurvedAnimation? _motion;
   Animation<double>? _scale;
   late AnimationStatus _status;
 
@@ -160,26 +168,27 @@ class _DownloadStateTransitionState extends State<_DownloadStateTransition> {
   }
 
   void _initAnimations() {
+    final item = widget.item;
     _fade = CurvedAnimation(
       parent: widget.animation,
-      curve: widget.fadeCurve,
-      reverseCurve: widget.exitCurve,
+      curve: item.fadeCurve,
+      reverseCurve: item.exitCurve,
     );
-    if (widget.expressive) {
+    if (item.reveal != _Reveal.none) {
       final curve = CurvedAnimation(
         parent: widget.animation,
-        curve: widget.scaleCurve,
-        reverseCurve: widget.exitCurve,
+        curve: item.motionCurve,
+        reverseCurve: item.exitCurve,
       );
-      _scaleCurve = curve;
-      _scale = _scaleTween.animate(curve);
+      _motion = curve;
+      if (item.reveal == _Reveal.scale) _scale = _scaleTween.animate(curve);
     }
   }
 
   void _disposeAnimations() {
     _fade.dispose();
-    _scaleCurve?.dispose();
-    _scaleCurve = null;
+    _motion?.dispose();
+    _motion = null;
     _scale = null;
   }
 
@@ -187,7 +196,7 @@ class _DownloadStateTransitionState extends State<_DownloadStateTransition> {
   void didUpdateWidget(_DownloadStateTransition oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.animation != widget.animation ||
-        oldWidget.expressive != widget.expressive) {
+        oldWidget.item.reveal != widget.item.reveal) {
       oldWidget.animation.removeStatusListener(_onStatus);
       _disposeAnimations();
       _initAnimations();
@@ -197,11 +206,11 @@ class _DownloadStateTransitionState extends State<_DownloadStateTransition> {
     }
     // Every build makes new but equal curves; set them in place.
     _fade
-      ..curve = widget.fadeCurve
-      ..reverseCurve = widget.exitCurve;
-    _scaleCurve
-      ?..curve = widget.scaleCurve
-      ..reverseCurve = widget.exitCurve;
+      ..curve = widget.item.fadeCurve
+      ..reverseCurve = widget.item.exitCurve;
+    _motion
+      ?..curve = widget.item.motionCurve
+      ..reverseCurve = widget.item.exitCurve;
   }
 
   @override
@@ -213,9 +222,15 @@ class _DownloadStateTransitionState extends State<_DownloadStateTransition> {
 
   @override
   Widget build(BuildContext context) {
-    final opacity = FadeTransition(opacity: _fade, child: widget.child);
-    final scale = _scale;
-    if (scale == null) return opacity;
-    return ScaleTransition(scale: scale, child: opacity);
+    final opacity = FadeTransition(opacity: _fade, child: widget.item);
+    return switch (widget.item.reveal) {
+      _Reveal.none => opacity,
+      _Reveal.scale => ScaleTransition(scale: _scale!, child: opacity),
+      _Reveal.height => SizeTransition(
+        sizeFactor: _motion!,
+        alignment: Alignment.topCenter,
+        child: opacity,
+      ),
+    };
   }
 }

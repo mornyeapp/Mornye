@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/models/equalizer_settings.dart';
+import 'package:mornye/models/output_tuning.dart';
 import 'package:mornye/services/media3_playback_deck.dart';
 import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/playback_deck.dart';
@@ -106,6 +107,7 @@ void main() {
     _messenger.setMockMethodCallHandler(_channel, null);
     playbackOutputVolume.value = 1;
     playbackEqualizer.value = const EqualizerSettings();
+    playbackOutputTuning.value = const OutputTuning();
     Media3PlaybackDeck.debugResetAvailability();
   });
 
@@ -130,6 +132,35 @@ void main() {
     expect(await deck.setNextDeck(Media3PlaybackDeck(playerId: 'two')), false);
   });
 
+  test('a format and buffer set by hand arrive before the song', () async {
+    playbackOutputTuning.value = const OutputTuning(
+      trackFormat: OutputSampleFormat.float32,
+      trackBufferMs: 500,
+    );
+    await deck.setFileSource('/music/song.flac');
+    expect(native.last('setOutput'), {
+      'playerId': 'one',
+      'bits': 32,
+      'bufferMs': 500,
+    });
+    expect(
+      native.methods.indexOf('setOutput'),
+      lessThan(native.methods.indexOf('setSource')),
+    );
+    playbackOutputTuning.value = const OutputTuning();
+    await _settle();
+    expect(native.last('setOutput')['bits'], 0);
+    // A value of another output is not this player's business.
+    playbackOutputTuning.value = const OutputTuning(usbBits: 24);
+    await _settle();
+    expect(native.count('setOutput'), 2);
+  });
+
+  test('without values set by hand nothing is sent', () async {
+    await deck.setFileSource('/music/song.flac');
+    expect(native.count('setOutput'), 0);
+  });
+
   test('loads a stream as a remote source', () async {
     await deck.setNetworkSource('https://example.com/song.flac');
     expect(native.last('setSource'), {
@@ -152,6 +183,89 @@ void main() {
     await deck.resume();
     expect(deck.state, PlaybackDeckState.playing);
   });
+
+  test(
+    'a late stop cannot restore an older source or clear the new queue',
+    () async {
+      await deck.setFileSource('/original.flac');
+      await deck.queueNextSource('/old-next.flac', volume: 1, onStarted: () {});
+      final reply = Completer<Object?>();
+      native.replies['stop'] = (_) => reply.future;
+      final old = deck.setFileSource('/old.flac');
+      await _settle();
+      native.replies.remove('stop');
+      await deck.setFileSource('/new.flac');
+      await deck.queueNextSource('/new-next.flac', volume: 1, onStarted: () {});
+      reply.complete(null);
+      await old;
+      expect(native.last('setSource')['uri'], '/new.flac');
+      expect(native.methods.last, 'queueNext');
+    },
+  );
+
+  test('cancelPreparation also abandons a pending stop', () async {
+    await deck.setFileSource('/original.flac');
+    await deck.resume();
+    final reply = Completer<Object?>();
+    native.replies['stop'] = (_) => reply.future;
+    final load = deck.setFileSource('/cancelled.flac');
+    await _settle();
+    await deck.cancelPreparation();
+    await expectLater(load.timeout(const Duration(seconds: 1)), completes);
+    expect(deck.state, PlaybackDeckState.stopped);
+    reply.complete(null);
+    await _settle();
+    expect(native.count('setSource'), 1);
+    expect(deck.canQueueNextSource, isFalse);
+  });
+
+  test('overlapping stops clear a queued song exactly once', () async {
+    await deck.setFileSource('/original.flac');
+    await deck.queueNextSource('/next.flac', volume: 1, onStarted: () {});
+    await Future.wait([deck.stop(), deck.stop()]);
+    expect(native.count('clearNext'), 1);
+    expect(deck.state, PlaybackDeckState.stopped);
+  });
+
+  test('a delayed stop cannot clear a replacement queue', () async {
+    await deck.setFileSource('/original.flac');
+    await deck.queueNextSource('/old.flac', volume: 1, onStarted: () {});
+    final reply = Completer<Object?>();
+    native.replies['stop'] = (_) => reply.future;
+    final stopping = deck.stop();
+    await _settle();
+    var started = false;
+    expect(
+      await deck.queueNextSource(
+        '/new.flac',
+        volume: 1,
+        onStarted: () => started = true,
+      ),
+      isTrue,
+    );
+    reply.complete(null);
+    await stopping;
+    expect(native.methods.last, 'queueNext');
+    await native.emit('one', {'event': 'transition'});
+    expect(started, isTrue);
+  });
+
+  test(
+    'late position and duration reads cannot describe the next song',
+    () async {
+      await deck.setFileSource('/original.flac');
+      final reply = Completer<Object?>();
+      native.replies['getPosition'] = native.replies['getDuration'] = (_) =>
+          reply.future;
+      final position = deck.getCurrentPosition();
+      final duration = deck.getDuration();
+      await _settle();
+      await deck.setFileSource('/next.flac');
+      reply.complete(30000);
+      expect(await position, isNull);
+      expect(await duration, isNull);
+    },
+  );
 
   test('cancelPreparation stops waiting for the source at once', () async {
     native
@@ -212,6 +326,32 @@ void main() {
     expect(deck.state, PlaybackDeckState.playing);
   });
 
+  for (final gapless in [false, true]) {
+    test(
+      'a delayed seek cannot move the next song (gapless: $gapless)',
+      () async {
+        final positions = <Duration>[];
+        deck.onPositionChanged.listen(positions.add);
+        await deck.setFileSource('/one.flac');
+        final reply = Completer<Object?>();
+        native.replies['seek'] = (_) => reply.future;
+        final seek = deck.seek(const Duration(seconds: 30));
+        await _settle();
+        expect(native.count('seek'), 1);
+        if (gapless) {
+          await deck.queueNextSource('/two.flac', volume: 1, onStarted: () {});
+          await native.emit('one', {'event': 'transition'});
+        } else {
+          await deck.setFileSource('/two.flac');
+        }
+        reply.complete(null);
+        await seek;
+        await _settle();
+        expect(positions, isEmpty);
+      },
+    );
+  }
+
   test('volume includes the in-app output volume, live', () async {
     playbackOutputVolume.value = 0.5;
     await deck.setVolume(0.8);
@@ -224,6 +364,27 @@ void main() {
     playbackOutputVolume.value = 1;
     await _settle();
     expect(native.last('setVolume')['volume'] as double, closeTo(0.8, 1e-9));
+  });
+
+  test('the sleep timer softens the song and the next one queued', () async {
+    addTearDown(() => playbackSleepGain.value = 1);
+    await deck.setFileSource('/one.flac');
+    await deck.setVolume(0.8);
+    playbackSleepGain.value = 0.5;
+    await _settle();
+    expect(native.last('setVolume')['volume'] as double, closeTo(0.4, 1e-9));
+
+    await deck.queueNextSource('/two.flac', volume: 1, onStarted: () {});
+    expect(native.last('queueNext')['volume'] as double, closeTo(0.5, 1e-9));
+    playbackSleepGain.value = 0.25;
+    await _settle();
+    await native.emit('one', {'event': 'transition'});
+    await _settle();
+    expect(native.last('setVolume')['volume'] as double, closeTo(0.25, 1e-9));
+
+    playbackSleepGain.value = 1;
+    await _settle();
+    expect(native.last('setVolume')['volume'] as double, closeTo(1, 1e-9));
   });
 
   test('a source that fails to load makes resume throw', () async {
@@ -419,6 +580,31 @@ void main() {
     expect(equalizerApplied(deck.playerId), isFalse);
 
     await deck.dispose();
+    expect(playbackEqualizerError.value, isNull);
+  });
+
+  test('a late output failure only affects the matching EQ revision', () async {
+    const saved = EqualizerSettings(enabled: true, preamp: -2);
+    playbackEqualizer.value = saved;
+    await deck.setFileSource('/song.flac');
+    await deck.resume();
+    final first = native.last('setEqualizer')['revision'];
+    expect(first, isA<int>());
+    playbackEqualizer.value = saved.copyWith(preamp: -1);
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    final current = native.last('setEqualizer')['revision'];
+    expect(current, isNot(first));
+    await native.emit('one', {'event': 'equalizerError', 'revision': first});
+    expect(equalizerApplied(deck.playerId), isTrue);
+    expect(playbackEqualizerError.value, isNull);
+    await native.emit('one', {'event': 'equalizerError', 'revision': current});
+    expect(equalizerApplied(deck.playerId), isFalse);
+    expect(playbackEqualizerError.value, isNotNull);
+    expect(native.count('play'), 1);
+    expect(native.count('setSource'), 1);
+
+    await deck.setFileSource('/next.flac');
+    expect(equalizerApplied(deck.playerId), isTrue);
     expect(playbackEqualizerError.value, isNull);
   });
 
@@ -631,6 +817,20 @@ void main() {
       expect(playbackEqualizerError.value, isNull);
       expect(volume(), 1);
       expect(deck.maximumAppliedGain, 1);
+    });
+
+    test('a delayed output failure also removes the volume offset', () async {
+      await deck.setFileSource('/song.flac');
+      await deck.setVolume(gain);
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(volume(), closeTo(gain / raise, 1e-9));
+      await native.emit('one', {
+        'event': 'equalizerError',
+        'revision': native.last('setEqualizer')['revision'],
+      });
+      expect(volume(), 1);
+      expect(deck.maximumAppliedGain, 1);
+      expect(playbackEqualizerError.value, isNull);
     });
   });
 

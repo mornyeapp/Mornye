@@ -165,6 +165,35 @@ void main() {
     );
   });
 
+  test('a genre without a stored cover names a song of each album', () async {
+    final rows = await LibraryDatabase.instance.getGenreSpellings(
+      includeLocal: true,
+    );
+    final files = {
+      for (final genre in libraryGenresFromRows(rows))
+        genre.key: genre.coverFiles,
+    };
+    expect(files['rock'], isEmpty, reason: 'one of its songs has a cover');
+    expect(
+      files['jazz'],
+      unorderedEquals(['/music/l2.flac', '/music/shared.flac']),
+    );
+    expect(
+      files['pop'],
+      unorderedEquals(['/downloads/d4.flac', '/downloads/d7.flac']),
+    );
+
+    final album = libraryGenresFromRows([
+      {
+        'genre_name': 'Folk',
+        'track_count': 2,
+        'bare_song': 'album$genreSongSeparator/b.flac',
+        'other_bare_song': 'album$genreSongSeparator/a.flac',
+      },
+    ]).single;
+    expect(album.coverFiles, ['/b.flac'], reason: 'one cover for one album');
+  });
+
   test('songs named by title and artist give their genre tag', () async {
     String key(String id) => LibraryDatabase.matchKeyFor('Song $id', 'Artist');
     Future<Map<String, String>> tags({required bool includeLocal}) async => {

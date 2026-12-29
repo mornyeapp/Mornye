@@ -14,6 +14,8 @@ import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/update_dialog.dart';
 
+import 'support/reduced_motion.dart';
+
 const _update = UpdateInfo(
   version: '9.0.0',
   changelog: '## Added\n- Faster library scans\n',
@@ -39,6 +41,7 @@ Future<void> _open(
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+  if (!mornye) reduceMotion(tester);
   await tester.pumpWidget(
     ProviderScope(
       child: MaterialApp(
@@ -146,8 +149,8 @@ void main() {
       mornye: true,
       show: (context) => showAppAnnouncementDialog(
         context,
-        announcement: _notice,
-        onDismiss: () => dismissals++,
+        announcements: const [_notice],
+        onDismiss: (_) => dismissals++,
       ),
     );
     expect(find.byType(DesktopAlertPanel), findsOneWidget);
@@ -179,8 +182,8 @@ void main() {
         size: desktop ? const Size(1200, 800) : const Size(400, 800),
         show: (context) => showAppAnnouncementDialog(
           context,
-          announcement: _notice,
-          onDismiss: () {},
+          announcements: const [_notice],
+          onDismiss: (_) {},
         ),
       );
       await tester.tap(find.text('Read more'));

@@ -84,6 +84,22 @@ Future<TestGesture> _hold(WidgetTester tester) async {
   return gesture;
 }
 
+class _TrackCanvas extends Fake implements Canvas {
+  final inks = Set<Paint>.identity();
+  final colors = <Color>{};
+
+  void _record(Paint paint) {
+    inks.add(paint);
+    colors.add(paint.color);
+  }
+
+  @override
+  void drawRRect(RRect rrect, Paint paint) => _record(paint);
+
+  @override
+  void drawCircle(Offset c, double radius, Paint paint) => _record(paint);
+}
+
 void main() {
   setUp(() => MornyeGlass.debugShaderFilterSupport = true);
   tearDown(() => MornyeGlass.debugShaderFilterSupport = null);
@@ -278,15 +294,28 @@ void main() {
       ),
     );
     final box = tester.getRect(find.byType(MornyeSlider));
+    final track = tester.renderObject<RenderCustomPaint>(
+      find
+          .descendant(
+            of: find.byType(MornyeSlider),
+            matching: find.byType(CustomPaint),
+          )
+          .last,
+    );
+    final canvas = _TrackCanvas();
     final gesture = await tester.startGesture(
       box.centerLeft + const Offset(20, 0),
     );
     for (var i = 0; i < 12; i++) {
       await gesture.moveBy(const Offset(17, 0));
       await tester.pump(const Duration(milliseconds: 16));
+      track.painter!.paint(canvas, track.size);
     }
     await gesture.up();
     await tester.pumpAndSettle();
+    // Both track fills and both stop colors use the same ink over the drag.
+    expect(canvas.colors, hasLength(4));
+    expect(canvas.inks, hasLength(1));
     expect(values, isNotEmpty);
     for (final v in values) {
       expect((v * 4).roundToDouble(), v * 4, reason: '$v');
@@ -341,12 +370,16 @@ void main() {
         .last;
     final paint = tester.widget<CustomPaint>(track);
     final thumb = tester.widget(_restingThumb);
+    SliderThemeData engineTheme() =>
+        SliderTheme.of(tester.element(find.byType(Slider)));
+    final theme = engineTheme();
     final box = tester.getRect(slider);
     final initial = tester.getCenter(_restingThumb);
     update(() => value = 0.75);
     await tester.pump();
     expect(tester.widget(track), same(paint));
     expect(tester.widget(_restingThumb), same(thumb));
+    expect(engineTheme(), same(theme));
     final x = tester.getCenter(_restingThumb).dx - box.left;
     expect(x, closeTo(18.5 + (box.width - 37) * value, 0.01));
     expect(

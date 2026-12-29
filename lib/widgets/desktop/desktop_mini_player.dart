@@ -7,6 +7,28 @@ final desktopMiniPlayerOpen = ValueNotifier<bool>(false);
 /// Whether the mini player shows the current lyric lines under the track.
 final desktopMiniPlayerLyrics = ValueNotifier<bool>(false);
 
+/// Whether the mini player fills its window, whatever size that is. A tiling
+/// desktop picks the size itself, so once the runner has answered and the
+/// window had time to follow, the panel stops waiting for its own.
+ValueListenable<bool> get desktopMiniPlayerSettled => _miniPlayerSettled;
+final _miniPlayerSettled = ValueNotifier<bool>(false);
+Timer? _miniPlayerSettling;
+
+/// Longer than a window takes to follow a runner that answers at once.
+const _miniPlayerSettleTime = Duration(milliseconds: 300);
+
+void _settleMiniPlayer() {
+  _miniPlayerSettling?.cancel();
+  _miniPlayerSettling = Timer(_miniPlayerSettleTime, () {
+    _miniPlayerSettled.value = desktopMiniPlayerOpen.value;
+  });
+}
+
+void _unsettleMiniPlayer() {
+  _miniPlayerSettling?.cancel();
+  _miniPlayerSettled.value = false;
+}
+
 const double _miniPlayerWidth = 360;
 const double _miniPlayerHeight = 140;
 const double _miniPlayerLyricsHeight = 108;
@@ -16,9 +38,27 @@ Size _miniPlayerSize({required bool lyrics}) => Size(
   _miniPlayerHeight + (lyrics ? _miniPlayerLyricsHeight : 0),
 );
 
-/// The content size requested from the native mini player window.
+/// The mini player's size in the app's logical pixels.
 Size get desktopMiniPlayerSize =>
     _miniPlayerSize(lyrics: desktopMiniPlayerLyrics.value);
+
+/// The scale of the app's logical pixels on the window, which the window's
+/// size carries: at a larger Interface size the panel is larger too.
+double _miniPlayerScale = 1;
+
+/// Keeps the mini player's window as large as its content at [scale].
+void followDesktopMiniPlayerScale(double scale) {
+  if (scale == _miniPlayerScale) return;
+  _miniPlayerScale = scale;
+  if (desktopMiniPlayerOpen.value && !_miniPlayerBusy) {
+    unawaited(_openMiniPlayerWindow(lyrics: desktopMiniPlayerLyrics.value));
+  }
+}
+
+Future<bool> _openMiniPlayerWindow({required bool lyrics}) =>
+    openDesktopMiniPlayerWindow(
+      _miniPlayerSize(lyrics: lyrics) * _miniPlayerScale,
+    );
 
 bool _miniPlayerBusy = false;
 
@@ -37,11 +77,19 @@ Future<void> setDesktopMiniPlayer({required bool open}) async {
   _miniPlayerBusy = true;
   try {
     if (open) {
+      _unsettleMiniPlayer();
       desktopPlayerDismissed.value = false;
       desktopMiniPlayerOpen.value = true;
-      final opened = await openDesktopMiniPlayerWindow(desktopMiniPlayerSize);
-      if (!opened) desktopMiniPlayerOpen.value = false;
+      final opened = await _openMiniPlayerWindow(
+        lyrics: desktopMiniPlayerLyrics.value,
+      );
+      if (opened) {
+        _settleMiniPlayer();
+      } else {
+        desktopMiniPlayerOpen.value = false;
+      }
     } else {
+      _unsettleMiniPlayer();
       // The shell fades back with the window's actual size. Keep both
       // surfaces mounted until AppKit finishes restoring the frame.
       await closeDesktopMiniPlayerWindow();
@@ -54,15 +102,18 @@ Future<void> setDesktopMiniPlayer({required bool open}) async {
 
 /// Shows or hides the lyric lines, growing or shrinking the panel from its
 /// top edge.
-Future<void> _toggleMiniPlayerLyrics() async {
+Future<void> _toggleMiniPlayerLyrics({required bool resize}) async {
   if (_miniPlayerBusy) return;
+  if (!resize) {
+    PageChoices.miniPlayerLyrics = desktopMiniPlayerLyrics.value =
+        !desktopMiniPlayerLyrics.value;
+    return;
+  }
   _miniPlayerBusy = true;
   try {
     final show = !desktopMiniPlayerLyrics.value;
     if (show) desktopMiniPlayerLyrics.value = true;
-    final resized = await openDesktopMiniPlayerWindow(
-      _miniPlayerSize(lyrics: show),
-    );
+    final resized = await _openMiniPlayerWindow(lyrics: show);
     desktopMiniPlayerLyrics.value = resized ? show : !show;
     if (resized) PageChoices.miniPlayerLyrics = show;
   } finally {
@@ -78,9 +129,29 @@ Future<void> _toggleMiniPlayerLyrics() async {
 /// Material takes the track's artwork scheme on `surfaceContainer`; Mornye
 /// uses the dark Now Playing background.
 class DesktopMiniPlayer extends ConsumerStatefulWidget {
-  const DesktopMiniPlayer({super.key, this.metadataControllerFactory});
+  const DesktopMiniPlayer({
+    super.key,
+    this.metadataControllerFactory,
+    this.fills = false,
+    this.windowed = false,
+  });
 
   final PlayerMetadataController Function()? metadataControllerFactory;
+
+  /// Lays the parts out in the room there is. Otherwise they keep the
+  /// panel's own size, so nothing in them moves while the window shrinks
+  /// around them.
+  final bool fills;
+
+  /// Stands in for the shell in a window too low for a page, which keeps
+  /// its frame: the window buttons stay free and nothing resizes the window.
+  final bool windowed;
+
+  /// The lowest room that holds the lyric lines under the track.
+  static const double _lyricsMinHeight = 200;
+
+  /// Room beyond this enlarges the parts rather than the space between them.
+  static const Size _roomy = Size(520, 240);
 
   @override
   ConsumerState<DesktopMiniPlayer> createState() => _DesktopMiniPlayerState();
@@ -121,14 +192,41 @@ class _DesktopMiniPlayerState extends ConsumerState<DesktopMiniPlayer> {
   @override
   Widget build(BuildContext context) {
     final mediaItem = ref.watch(currentMediaItemProvider).value;
-    if (context.isMornye) return _buildPanel(context, mediaItem);
+    if (context.isMornye) {
+      final panel = _buildPanel(context, mediaItem);
+      if (!widget.windowed || !desktopTitleBarColorFollowed) return panel;
+      // The window buttons over the panel read on its own dark ground.
+      return CoverSourceColorBuilder(
+        imageSource: mediaItem?.artUri?.toString(),
+        keepsLast: true,
+        builder: (context, sourceColor) => DesktopTitleBarColor(
+          layer: 2,
+          color: mornyePlayerGradient(
+            sourceColor,
+            fullBleed: false,
+          ).colors.first,
+          child: panel,
+        ),
+      );
+    }
     // Only the fill fades; moving the whole scheme rebuilt the panel on
     // every frame of a song change.
     return PlayerArtworkTheme(
       artUri: mediaItem?.artUri?.toString(),
       fadesSurfaceOnly: true,
       background: _barFill,
-      child: Builder(builder: (context) => _buildPanel(context, mediaItem)),
+      child: Builder(
+        builder: (context) {
+          final panel = _buildPanel(context, mediaItem);
+          return widget.windowed
+              ? DesktopTitleBarColor(
+                  layer: 2,
+                  color: _barFill(Theme.of(context).colorScheme),
+                  child: panel,
+                )
+              : panel;
+        },
+      ),
     );
   }
 
@@ -151,24 +249,29 @@ class _DesktopMiniPlayerState extends ConsumerState<DesktopMiniPlayer> {
               PlayerArtworkSurface(surface: colorScheme.surfaceContainer),
             // Behind the content, so empty space and text drag the window
             // while the controls keep their clicks.
-            const Positioned.fill(
-              child: DesktopWindowDragArea(frameless: true),
+            Positioned.fill(
+              child: DesktopWindowDragArea(
+                frameless: !widget.windowed,
+                zoomOnDoubleClick: widget.windowed,
+              ),
             ),
             ValueListenableBuilder<bool>(
               valueListenable: desktopMiniPlayerLyrics,
-              builder: (context, lyrics, _) => ClipRect(
-                child: OverflowBox(
-                  alignment: AlignmentDirectional.topStart,
-                  minWidth: _miniPlayerWidth,
-                  maxWidth: _miniPlayerWidth,
-                  minHeight: _miniPlayerSize(lyrics: lyrics).height,
-                  maxHeight: _miniPlayerSize(lyrics: lyrics).height,
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: _content(context, mediaItem, lyrics: lyrics),
-                  ),
-                ),
-              ),
+              builder: (context, lyrics, _) => widget.fills
+                  ? _fitted(context, mediaItem, lyrics: lyrics)
+                  : ClipRect(
+                      child: OverflowBox(
+                        alignment: AlignmentDirectional.topStart,
+                        minWidth: _miniPlayerWidth,
+                        maxWidth: _miniPlayerWidth,
+                        minHeight: _miniPlayerSize(lyrics: lyrics).height,
+                        maxHeight: _miniPlayerSize(lyrics: lyrics).height,
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: _content(context, mediaItem, lyrics: lyrics),
+                        ),
+                      ),
+                    ),
             ),
           ],
         ),
@@ -176,10 +279,76 @@ class _DesktopMiniPlayerState extends ConsumerState<DesktopMiniPlayer> {
     );
   }
 
+  /// The panel's parts in the room there is: a row in a low window, a
+  /// larger cover beside or above the controls in a higher one. Below the
+  /// panel's own size everything shrinks together, so nothing is cut off.
+  Widget _fitted(
+    BuildContext context,
+    MediaItem? mediaItem, {
+    required bool lyrics,
+  }) {
+    final titleBar =
+        widget.windowed &&
+            (desktopOwnTitleBarFor(context) ||
+                desktopTitleBarInContentFor(context))
+        ? desktopTitleBarHeightFor(context)
+        : 0.0;
+    // Buttons at the right leave the cover its place in the corner; the
+    // traffic lights sit over it, so there everything starts below them.
+    final coverClear =
+        desktopOwnTitleBarFor(context) &&
+        Directionality.of(context) == TextDirection.ltr;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final room = constraints.biggest;
+        if (room.isEmpty) return const SizedBox.shrink();
+        var inset = math.max(0.0, titleBar - 12);
+        var scale = math.min(
+          1.0,
+          math.min(
+            room.width / _miniPlayerWidth,
+            room.height / (_miniPlayerHeight + inset),
+          ),
+        );
+        // A large window enlarges the text and buttons with the cover.
+        if (scale == 1) {
+          scale = math
+              .min(
+                room.width / DesktopMiniPlayer._roomy.width,
+                room.height / DesktopMiniPlayer._roomy.height,
+              )
+              .clamp(1.0, 1.6);
+          inset = math.max(0.0, titleBar / scale - 12);
+        }
+        final top = coverClear ? 0.0 : inset;
+        final size = room / scale;
+        return FittedBox(
+          child: SizedBox.fromSize(
+            size: size,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(12, 12 + top, 12, 12),
+              child: _content(
+                context,
+                mediaItem,
+                lyrics: lyrics,
+                room: Size(size.width - 24, size.height - top - 24),
+                inset: inset - top,
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// The parts at the panel's own size, or arranged for [room], whose top
+  /// [inset] only the cover may use.
   Widget _content(
     BuildContext context,
     MediaItem? mediaItem, {
     required bool lyrics,
+    Size? room,
+    double inset = 0,
   }) {
     final mornye = context.isMornye;
     final colorScheme = Theme.of(context).colorScheme;
@@ -190,73 +359,117 @@ class _DesktopMiniPlayerState extends ConsumerState<DesktopMiniPlayer> {
       padding: const EdgeInsets.all(6),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
+    // The seek row and the space over it, under the cover and the controls.
+    const seekHeight = 24.0;
+    const rowHeight = 88.0;
+    final linesFit =
+        room == null ||
+        room.height - inset >= DesktopMiniPlayer._lyricsMinHeight - 24;
+    final showsLyrics = lyrics && song && linesFit;
+    final width = room?.width ?? _miniPlayerWidth - 24;
+    var row = rowHeight + inset;
+    if (room != null && !showsLyrics) {
+      row = math.max(row, room.height - seekHeight);
+    }
+    // An upright window puts the cover on top, a wide one beside the rest.
+    final upright =
+        room != null &&
+        !showsLyrics &&
+        row >= rowHeight + inset + 120 &&
+        width < room.height * 1.1;
+    // Beside the cover the transport and the two buttons keep their width.
+    final cover = upright
+        ? math.min(width, row - rowHeight - inset - 12)
+        : math.min(
+            row - 16,
+            math.max(72.0, math.min(width * 0.4, width - 252)),
+          );
+    if (upright) row = rowHeight;
+    final artwork = _Artwork(
+      mediaItem: mediaItem,
+      size: cover,
+      radius: cover > 120 ? (mornye ? 10 : 20) : (mornye ? 8 : 12),
+    );
+    final title = _TitleAndArtist(mediaItem: mediaItem);
+    final expand = widget.windowed
+        ? null
+        : AppIconButton(
+            key: const ValueKey('desktop-mini-player-expand'),
+            tooltip: desktopTooltip(
+              context,
+              l10n.desktopMiniPlayerExpand,
+              DesktopCommand.miniPlayer,
+            ),
+            iconSize: 20,
+            style: buttonStyle,
+            color: colorScheme.onSurfaceVariant,
+            icon: AppIcon(
+              mornye
+                  ? CupertinoIcons.arrow_up_left_arrow_down_right
+                  : Icons.open_in_full,
+            ),
+            onPressed: () => setDesktopMiniPlayer(open: false),
+          );
+    // A window too low for the lines has no switch for them, unless the
+    // switch itself makes the window higher.
+    final lyricsToggle = song && (linesFit || !widget.windowed)
+        ? AppIconButton(
+            key: const ValueKey('desktop-mini-player-lyrics'),
+            tooltip: l10n.nowPlayingTabLyrics,
+            iconSize: 20,
+            style: buttonStyle,
+            isSelected: lyrics,
+            color: lyrics ? colorScheme.primary : colorScheme.onSurfaceVariant,
+            icon: AppIcon(
+              mornye ? CupertinoIcons.quote_bubble : Icons.lyrics_outlined,
+            ),
+            onPressed: () => _toggleMiniPlayerLyrics(resize: !widget.windowed),
+          )
+        : null;
+    final controls = Row(
+      children: [
+        Expanded(
+          child: SizedBox(
+            height: rowHeight,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                title,
+                _Transport(enabled: mediaItem != null),
+              ],
+            ),
+          ),
+        ),
+        SizedBox(
+          height: rowHeight,
+          child: Column(
+            mainAxisAlignment: expand == null
+                ? MainAxisAlignment.end
+                : MainAxisAlignment.spaceBetween,
+            children: [?expand, ?lyricsToggle],
+          ),
+        ),
+      ],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (upright) ...[
+          SizedBox(height: inset),
+          Expanded(child: Center(child: artwork)),
+          const SizedBox(height: 12),
+        ],
         SizedBox(
-          height: 88,
+          height: row,
           child: Row(
             children: [
-              _Artwork(mediaItem: mediaItem, size: 72, radius: mornye ? 8 : 12),
-              const SizedBox(width: 12),
+              if (!upright) ...[artwork, const SizedBox(width: 12)],
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    if (mediaItem == null)
-                      Text(
-                        l10n.desktopPlayerIdle,
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      )
-                    else
-                      _TitleAndArtist(mediaItem: mediaItem),
-                    _Transport(enabled: mediaItem != null),
-                  ],
+                child: Padding(
+                  padding: EdgeInsets.only(top: upright ? 0 : inset),
+                  child: controls,
                 ),
-              ),
-              Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  AppIconButton(
-                    key: const ValueKey('desktop-mini-player-expand'),
-                    tooltip: desktopTooltip(
-                      context,
-                      l10n.desktopMiniPlayerExpand,
-                      DesktopCommand.miniPlayer,
-                    ),
-                    iconSize: 20,
-                    style: buttonStyle,
-                    color: colorScheme.onSurfaceVariant,
-                    icon: AppIcon(
-                      mornye
-                          ? CupertinoIcons.arrow_up_left_arrow_down_right
-                          : Icons.open_in_full,
-                    ),
-                    onPressed: () => setDesktopMiniPlayer(open: false),
-                  ),
-                  if (song)
-                    AppIconButton(
-                      key: const ValueKey('desktop-mini-player-lyrics'),
-                      tooltip: l10n.nowPlayingTabLyrics,
-                      iconSize: 20,
-                      style: buttonStyle,
-                      isSelected: lyrics,
-                      color: lyrics
-                          ? colorScheme.primary
-                          : colorScheme.onSurfaceVariant,
-                      icon: AppIcon(
-                        mornye
-                            ? CupertinoIcons.quote_bubble
-                            : Icons.lyrics_outlined,
-                      ),
-                      onPressed: _toggleMiniPlayerLyrics,
-                    ),
-                ],
               ),
             ],
           ),
@@ -272,7 +485,7 @@ class _DesktopMiniPlayerState extends ConsumerState<DesktopMiniPlayer> {
             child: _SeekRow(mediaItem: mediaItem),
           ),
         ),
-        if (lyrics && song)
+        if (showsLyrics)
           Expanded(
             // Says nothing plays, as the inspector does, not "No lyrics".
             child: mediaItem == null
@@ -362,24 +575,6 @@ class _MiniPlayerLyricsState extends ConsumerState<_MiniPlayerLyrics>
     super.dispose();
   }
 
-  static bool _shouldRebuildForPlayback(
-    PlaybackState? previous,
-    PlaybackState? next,
-  ) {
-    if (previous == null || next == null) return previous != next;
-    if (previous.playing != next.playing ||
-        previous.processingState != next.processingState ||
-        previous.speed != next.speed ||
-        previous.queueIndex != next.queueIndex) {
-      return true;
-    }
-    if (!next.playing) {
-      return previous.updatePosition != next.updatePosition;
-    }
-    return (next.position - previous.position).abs() >
-        const Duration(milliseconds: 350);
-  }
-
   /// The lead line playing now. Playback reports its position only when its
   /// state changes, so a timer rebuilds the view when the next line starts.
   int _followPlayback(WidgetRef ref, List<LyricLine> lines) {
@@ -389,7 +584,7 @@ class _MiniPlayerLyricsState extends ConsumerState<_MiniPlayerLyrics>
         previous,
         next,
       ) {
-        if (_shouldRebuildForPlayback(previous?.value, next.value) && mounted) {
+        if (shouldRefreshLyricPreview(previous?.value, next.value) && mounted) {
           setState(() {});
         }
       });
@@ -491,6 +686,7 @@ class _MiniPlayerLyricsState extends ConsumerState<_MiniPlayerLyrics>
                           seekPreview: _seekPreview,
                           style: textTheme.titleLarge!.copyWith(
                             fontWeight: FontWeight.w700,
+                            fontFeatures: lyricFontFeatures,
                           ),
                           maxLines: 2,
                         )

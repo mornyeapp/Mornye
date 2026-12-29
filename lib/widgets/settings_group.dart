@@ -17,8 +17,11 @@ import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/motion/fold_away.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
+import 'package:mornye/widgets/settings_part_scope.dart';
+import 'package:mornye/widgets/settings_reveal_group.dart';
 import 'package:mornye/widgets/settings_title_line.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/android_tv.dart';
@@ -46,16 +49,6 @@ bool materialWideLayout(BuildContext context) =>
 /// computer; past it, a drawing's rows thin out and segments turn to a ribbon.
 const double settingsDrawingMaxWidth = 720;
 
-/// A settings row's title or note on a tablet or a computer, held to a
-/// readable measure while the row's control stays at its end.
-Widget _rowMeasure(BuildContext context, Widget text) =>
-    materialWideLayout(context)
-    ? ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560),
-        child: text,
-      )
-    : text;
-
 /// A row's title line: the title alone, or with [trailing] beside it while
 /// every word fits there and under it when one would break.
 Widget _titleLine(BuildContext context, Text title, Widget? trailing) =>
@@ -69,6 +62,111 @@ Widget _titleLine(BuildContext context, Text title, Widget? trailing) =>
         trailing: trailing,
         runGap: context.tokens.gapXs,
       );
+
+Widget _rowLabels(
+  BuildContext context, {
+  required String title,
+  required String? subtitle,
+  Color? titleColor,
+  Widget? titleTrailing,
+  Widget? footer,
+  bool disabled = false,
+  bool segmented = false,
+}) {
+  final theme = Theme.of(context);
+  final colors = theme.colorScheme;
+  final text = theme.textTheme;
+  final heading = Text(
+    title,
+    style: text.bodyLarge?.copyWith(
+      color: disabled ? colors.outline : titleColor,
+    ),
+  );
+  late final noteStyle = context.isMornye || materialPhoneLayout(context)
+      ? text.bodySmall
+      : text.bodyMedium;
+  // A segmented control has its own row width. Other rows keep the control
+  // at the end but hold the title and note to a readable measure.
+  final wide = !segmented && materialWideLayout(context);
+  Widget measure(Widget child) => wide
+      ? ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: child,
+        )
+      : child;
+  return Expanded(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        segmented
+            ? heading
+            : measure(_titleLine(context, heading, titleTrailing)),
+        if (subtitle != null) ...[
+          const SizedBox(height: 2),
+          measure(
+            Text(
+              subtitle,
+              style: noteStyle?.copyWith(
+                color: disabled ? colors.outline : colors.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+        if (materialRefreshedLayout(context))
+          _RowFooter(footer)
+        else if (footer != null) ...[
+          const SizedBox(height: 8),
+          footer,
+        ],
+      ],
+    ),
+  );
+}
+
+/// What stands under a row's labels, which opens and closes its room when it
+/// comes and goes. A row that never had one carries no animation.
+class _RowFooter extends StatefulWidget {
+  const _RowFooter(this.footer);
+
+  final Widget? footer;
+
+  @override
+  State<_RowFooter> createState() => _RowFooterState();
+}
+
+class _RowFooterState extends State<_RowFooter> {
+  bool _used = false;
+  bool _open = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _used = _open = widget.footer != null;
+  }
+
+  @override
+  void didUpdateWidget(_RowFooter oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_used || widget.footer == null) return;
+    // The fold is there closed for a frame, so it has a room to open.
+    _used = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _open = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_used) return const SizedBox.shrink();
+    final footer = widget.footer;
+    return FoldAway(
+      shown: _open && footer != null,
+      child: footer == null
+          ? const SizedBox.shrink()
+          : Padding(padding: const EdgeInsets.only(top: 8), child: footer),
+    );
+  }
+}
 
 /// Marks content drawn on a sheet's raised surface, where a group needs a
 /// stronger step than on the page to stand out.
@@ -234,7 +332,8 @@ class _SettingsSearchTargetState extends State<SettingsSearchTarget> {
     final scroll = AppMotion.surface(context);
     await Scrollable.ensureVisible(
       context,
-      alignment: 0.32,
+      // Under the picture of a place, which covers the top.
+      alignment: SettingsPartScope.maybeOf(context) == null ? 0.32 : 0.5,
       duration: scroll.duration,
       curve: scroll.curve,
     );
@@ -291,6 +390,51 @@ bool settingsRowHidesDivider(BuildContext context) =>
             .dependOnInheritedWidgetOfExactType<_GroupRowScope>()
             ?.hidesDivider ??
         false);
+
+Widget _rowWithDivider(
+  BuildContext context, {
+  required bool showIcon,
+  required bool showDivider,
+  required Widget child,
+}) {
+  late final outline = Theme.of(context).colorScheme.outlineVariant;
+  return Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      child,
+      if (showDivider && !settingsRowHidesDivider(context))
+        Divider(
+          height: 1,
+          indent: showIcon
+              ? context.tokens.rowIconDividerIndent +
+                    max(0, (SettingsLeadSlot._of(context) ?? 24) - 24)
+              : context.tokens.rowPaddingH,
+          endIndent: context.tokens.rowPaddingH,
+          color: context.isMornye ? outline : outline.withValues(alpha: 0.3),
+        ),
+    ],
+  );
+}
+
+Widget _pressableSettingsRow(
+  BuildContext context, {
+  required String title,
+  required bool showIcon,
+  required bool showDivider,
+  required bool enabled,
+  required Widget Function(ValueChanged<bool>?) builder,
+}) {
+  final row = _rowWithDivider(
+    context,
+    showIcon: showIcon,
+    showDivider: showDivider,
+    child: _GivingRow(enabled: enabled, builder: builder),
+  );
+  // Only pages opened from search need a stateful highlight target.
+  return _SettingsSearchHighlightInherited.maybeOf(context) == null
+      ? row
+      : SettingsSearchTarget(label: title, child: row);
+}
 
 /// Horizontal margin of settings content on a surface [maxWidth] wide: the
 /// 16dp edge plus the wide-layout centering inset. Groups, section headers,
@@ -552,6 +696,18 @@ class SettingsGroup extends StatelessWidget {
     if (margin == null && MornyeSettingsForm.of(context)) {
       return SettingsFormGroup(children: children);
     }
+    // A place of Settings has its own picture, and a search lifts rows out.
+    final part = context.isMornye ? null : SettingsPartScope.maybeOf(context);
+    final kept = part == null ? children : settingsPartRows(part, children);
+    if (kept.isEmpty) return const SizedBox.shrink();
+    if (kept.length != children.length) {
+      return SettingsGroup(
+        margin: margin,
+        glass: glass,
+        connected: connected ?? settingsGroupHasRows(children),
+        children: kept,
+      );
+    }
     final cardColor = settingsGroupColor(context);
     final colorScheme = Theme.of(context).colorScheme;
 
@@ -656,19 +812,22 @@ class SettingsGroup extends StatelessWidget {
             children: [
               for (final (index, row) in children.indexed) ...[
                 if (index > 0) const SizedBox(height: 2),
-                _PressableRowBox(
-                  row: row,
-                  child: Material(
-                    color: cardColor,
-                    clipBehavior: Clip.antiAlias,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: connectedRowRadius(
-                        context,
-                        first: index == 0,
-                        last: index == last,
+                SettingsRowEntrance.of(
+                  context,
+                  _PressableRowBox(
+                    row: row,
+                    child: Material(
+                      color: cardColor,
+                      clipBehavior: Clip.antiAlias,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: connectedRowRadius(
+                          context,
+                          first: index == 0,
+                          last: index == last,
+                        ),
                       ),
+                      child: row,
                     ),
-                    child: row,
                   ),
                 ),
               ],
@@ -700,11 +859,11 @@ class SettingsGroup extends StatelessWidget {
         !MornyeSettingsForm.of(context) &&
         _SettingsSearchHighlightInherited.maybeOf(context) == null &&
         children.every(
-          (row) =>
-              row is SettingsItem &&
-              row.titleTrailing == null &&
-              row.trailing == null &&
-              row.footer == null,
+          (row) => switch (row) {
+            SettingsItem() => _isPlain(row),
+            KeyedSubtree(:final SettingsItem child) => _isPlain(child),
+            _ => false,
+          },
         );
     return inset(
       // A scrolled page moves the painted rows; other groups' rows have
@@ -722,6 +881,9 @@ class SettingsGroup extends StatelessWidget {
       ),
     );
   }
+
+  static bool _isPlain(SettingsItem row) =>
+      row.titleTrailing == null && row.trailing == null && row.footer == null;
 
   List<Widget> _roundedInk() {
     final last = children.length - 1;
@@ -802,7 +964,9 @@ List<Widget> settingsSectionSlivers({
 }) => [
   SliverToBoxAdapter(child: SettingsSectionHeader(title: title)),
   SliverToBoxAdapter(
-    child: SettingsGroup(
+    child: SettingsMovingGroup(
+      // A section that takes another's place starts with its own rows.
+      key: ValueKey(title),
       connected: connected,
       glass: glass,
       children: children,
@@ -948,9 +1112,42 @@ class _SettingsDimmedScope extends InheritedWidget {
       oldWidget.dimmed != dimmed;
 }
 
+/// Rows below hold their icon in a slot this wide, so that their words stand
+/// under those of a row that starts with a picture.
+class SettingsLeadSlot extends InheritedWidget {
+  const SettingsLeadSlot({
+    super.key,
+    required this.width,
+    required super.child,
+  });
+
+  final double width;
+
+  static double? _of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SettingsLeadSlot>()?.width;
+
+  @override
+  bool updateShouldNotify(SettingsLeadSlot oldWidget) =>
+      width != oldWidget.width;
+}
+
+/// What a row starts with, in the slot its group keeps for it.
+Widget _rowLead(BuildContext context, Widget lead) {
+  final slot = SettingsLeadSlot._of(context);
+  return slot == null
+      ? lead
+      : SizedBox(
+          width: slot,
+          child: Center(heightFactor: 1, child: lead),
+        );
+}
+
 class SettingsItem extends StatelessWidget {
   final IconData? icon;
   final Color? iconColor;
+
+  /// A picture in place of [icon], such as a service's mark.
+  final Widget? leading;
 
   /// Show category icons in Mornye's top-level settings and search results.
   final bool showIconInMornye;
@@ -984,6 +1181,7 @@ class SettingsItem extends StatelessWidget {
     super.key,
     this.icon,
     this.iconColor,
+    this.leading,
     this.showIconInMornye = false,
     required this.title,
     this.titleColor,
@@ -1015,6 +1213,7 @@ class SettingsItem extends StatelessWidget {
     this.showDivider = true,
     this.busy = false,
   }) : titleColor = null,
+       leading = null,
        trailing = null,
        showChevron = false,
        _choice = true;
@@ -1092,20 +1291,22 @@ class SettingsItem extends StatelessWidget {
       return SettingsSearchTarget(label: title, child: _formRow(context));
     }
     final colorScheme = Theme.of(context).colorScheme;
-    final showIcon = icon != null && (!context.isMornye || showIconInMornye);
-    final calmPhone = materialPhoneLayout(context);
-    final trailing = _trailing;
-    final chevronSize = calmPhone ? 20.0 : context.tokens.rowChevronSize;
-    final chevron = onTap != null && showChevron
-        ? AppIcon(
-            context.isMornye ? CupertinoIcons.forward : Icons.chevron_right,
-            size: chevronSize,
-            color: colorScheme.onSurfaceVariant,
-          )
-        : null;
+    final showIcon =
+        (icon != null || leading != null) &&
+        (!context.isMornye || showIconInMornye);
+    late final chevronSize = materialPhoneLayout(context)
+        ? 20.0
+        : context.tokens.rowChevronSize;
+    Widget? end = _trailing;
+    if (end == null && onTap != null && showChevron) {
+      end = AppIcon(
+        context.isMornye ? CupertinoIcons.forward : Icons.chevron_right,
+        size: chevronSize,
+        color: colorScheme.onSurfaceVariant,
+      );
+    }
     // While busy a spinner holds the place of the arrow or the trailing
     // control, which keeps its size unseen.
-    Widget? end = trailing ?? chevron;
     if (busy) {
       final spinner = AppLoadingIndicator(
         size: chevronSize,
@@ -1121,8 +1322,7 @@ class SettingsItem extends StatelessWidget {
               ],
             );
     }
-    if (materialRefreshedLayout(context) &&
-        (busy || trailing != null || chevron != null)) {
+    if (end != null && materialRefreshedLayout(context)) {
       // In the refreshed look the end of the row eases between its states.
       final fade = AppMotion.effectsFast(
         context,
@@ -1132,10 +1332,7 @@ class SettingsItem extends StatelessWidget {
         duration: fade.duration,
         switchInCurve: fade.curve,
         switchOutCurve: fade.leaving,
-        child: KeyedSubtree(
-          key: ValueKey(busy),
-          child: end ?? const SizedBox(),
-        ),
+        child: KeyedSubtree(key: ValueKey(busy), child: end),
       );
     }
 
@@ -1162,55 +1359,26 @@ class SettingsItem extends StatelessWidget {
             child: Row(
               children: [
                 if (showIcon) ...[
-                  AppIcon.adaptive(
-                    icon!,
-                    color: iconColor ?? colorScheme.onSurfaceVariant,
-                    size: MornyeSettingsTheme.desktopList(context) ? 16 : 24,
+                  _rowLead(
+                    context,
+                    leading ??
+                        AppIcon.adaptive(
+                          icon!,
+                          color: iconColor ?? colorScheme.onSurfaceVariant,
+                          size: MornyeSettingsTheme.desktopList(context)
+                              ? 16
+                              : 24,
+                        ),
                   ),
                   SizedBox(width: context.tokens.rowIconGap),
                 ],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _rowMeasure(
-                        context,
-                        _titleLine(
-                          context,
-                          Text(
-                            title,
-                            style: Theme.of(
-                              context,
-                            ).textTheme.bodyLarge?.copyWith(color: titleColor),
-                          ),
-                          titleTrailing,
-                        ),
-                      ),
-                      if (subtitle != null) ...[
-                        const SizedBox(height: 2),
-                        _rowMeasure(
-                          context,
-                          Text(
-                            subtitle!,
-                            // A Material phone keeps notes small, as Mornye.
-                            style:
-                                (context.isMornye || calmPhone
-                                        ? Theme.of(context).textTheme.bodySmall
-                                        : Theme.of(
-                                            context,
-                                          ).textTheme.bodyMedium)
-                                    ?.copyWith(
-                                      color: colorScheme.onSurfaceVariant,
-                                    ),
-                          ),
-                        ),
-                      ],
-                      if (footer != null) ...[
-                        const SizedBox(height: 8),
-                        footer!,
-                      ],
-                    ],
-                  ),
+                _rowLabels(
+                  context,
+                  title: title,
+                  titleColor: titleColor,
+                  titleTrailing: titleTrailing,
+                  subtitle: subtitle,
+                  footer: footer,
                 ),
                 if (end != null) ...[const SizedBox(width: 8), end],
               ],
@@ -1220,33 +1388,22 @@ class SettingsItem extends StatelessWidget {
       ),
     );
 
-    final content = Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _GivingRow(enabled: !busy && onTap != null, builder: inkRow),
-        if (showDivider && !settingsRowHidesDivider(context))
-          Divider(
-            height: 1,
-            indent: showIcon
-                ? context.tokens.rowIconDividerIndent
-                : context.tokens.rowPaddingH,
-            endIndent: context.tokens.rowPaddingH,
-            color: context.isMornye
-                ? colorScheme.outlineVariant
-                : colorScheme.outlineVariant.withValues(alpha: 0.3),
-          ),
-      ],
+    return _pressableSettingsRow(
+      context,
+      title: title,
+      showIcon: showIcon,
+      showDivider: showDivider,
+      enabled: !busy && onTap != null,
+      builder: inkRow,
     );
-    // Only pages opened from search need a stateful highlight target.
-    if (_SettingsSearchHighlightInherited.maybeOf(context) == null) {
-      return content;
-    }
-    return SettingsSearchTarget(label: title, child: content);
   }
 }
 
 class SettingsSwitchItem extends StatelessWidget {
   final IconData? icon;
+
+  /// A picture in place of [icon], such as a service's mark.
+  final Widget? leading;
   final String title;
   final Widget? titleTrailing;
   final String? subtitle;
@@ -1258,6 +1415,7 @@ class SettingsSwitchItem extends StatelessWidget {
   const SettingsSwitchItem({
     super.key,
     this.icon,
+    this.leading,
     required this.title,
     this.titleTrailing,
     this.subtitle,
@@ -1283,14 +1441,27 @@ class SettingsSwitchItem extends StatelessWidget {
         ),
       );
     }
-    final showIcon = icon != null && !context.isMornye;
+    final showIcon = (icon != null || leading != null) && !context.isMornye;
+
+    // A search shows the switch itself, and the words lead to its place.
+    final lead = SettingsPartScope.maybeOf(context)?.onRow;
+    Widget merged(Widget row) =>
+        lead == null ? MergeSemantics(child: row) : row;
+    final toggle = AppSwitch(
+      value: value,
+      onChanged: isDisabled ? null : onChanged,
+    );
 
     // One focus stop that reads the title, subtitle and on/off state.
-    Widget inkRow(ValueChanged<bool>? onPress) => MergeSemantics(
-      child: Opacity(
+    Widget inkRow(ValueChanged<bool>? onPress) => merged(
+      Opacity(
         opacity: isDisabled ? 0.5 : 1.0,
         child: InkWell(
-          onTap: isDisabled ? null : () => onChanged!(!value),
+          onTap: lead != null
+              ? () => lead(title)
+              : isDisabled
+              ? null
+              : () => onChanged!(!value),
           onHighlightChanged: onPress,
           splashColor: colorScheme.primary.withValues(alpha: 0.12),
           highlightColor: context.isMornye
@@ -1299,69 +1470,43 @@ class SettingsSwitchItem extends StatelessWidget {
           child: Padding(
             padding: EdgeInsets.symmetric(
               horizontal: context.tokens.rowPaddingH,
-              vertical: context.tokens.rowPaddingVCompact,
+              // A picture is as tall as the switch: it needs the room of
+              // the other rows with one.
+              vertical: showIcon && leading != null
+                  ? context.tokens.rowPaddingV
+                  : context.tokens.rowPaddingVCompact,
             ),
             child: Row(
               children: [
                 if (showIcon) ...[
-                  AppIcon(
-                    icon,
-                    color: isDisabled
-                        ? colorScheme.outline
-                        : colorScheme.onSurfaceVariant,
-                    size: 24,
+                  _rowLead(
+                    context,
+                    leading ??
+                        AppIcon(
+                          icon,
+                          color: isDisabled
+                              ? colorScheme.outline
+                              : colorScheme.onSurfaceVariant,
+                          size: 24,
+                        ),
                   ),
                   SizedBox(width: context.tokens.rowIconGap),
                 ],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _rowMeasure(
-                        context,
-                        _titleLine(
-                          context,
-                          Text(
-                            title,
-                            style: Theme.of(context).textTheme.bodyLarge
-                                ?.copyWith(
-                                  color: isDisabled
-                                      ? colorScheme.outline
-                                      : null,
-                                ),
-                          ),
-                          titleTrailing,
-                        ),
-                      ),
-                      if (subtitle != null) ...[
-                        const SizedBox(height: 2),
-                        _rowMeasure(
-                          context,
-                          Text(
-                            subtitle!,
-                            style:
-                                (context.isMornye ||
-                                            materialPhoneLayout(context)
-                                        ? Theme.of(context).textTheme.bodySmall
-                                        : Theme.of(
-                                            context,
-                                          ).textTheme.bodyMedium)
-                                    ?.copyWith(
-                                      color: isDisabled
-                                          ? colorScheme.outline
-                                          : colorScheme.onSurfaceVariant,
-                                    ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+                _rowLabels(
+                  context,
+                  title: title,
+                  titleTrailing: titleTrailing,
+                  subtitle: subtitle,
+                  disabled: isDisabled,
                 ),
                 const SizedBox(width: 8),
-                AppSwitch(
-                  value: value,
-                  onChanged: isDisabled ? null : onChanged,
-                ),
+                if (lead == null)
+                  toggle
+                else
+                  // Apart from the words, it says its name itself.
+                  MergeSemantics(
+                    child: Semantics(label: title, child: toggle),
+                  ),
               ],
             ),
           ),
@@ -1369,24 +1514,14 @@ class SettingsSwitchItem extends StatelessWidget {
       ),
     );
 
-    final content = Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _GivingRow(enabled: !isDisabled, builder: inkRow),
-        if (showDivider && !settingsRowHidesDivider(context))
-          Divider(
-            height: 1,
-            indent: showIcon
-                ? context.tokens.rowIconDividerIndent
-                : context.tokens.rowPaddingH,
-            endIndent: context.tokens.rowPaddingH,
-            color: context.isMornye
-                ? colorScheme.outlineVariant
-                : colorScheme.outlineVariant.withValues(alpha: 0.3),
-          ),
-      ],
+    return _pressableSettingsRow(
+      context,
+      title: title,
+      showIcon: showIcon,
+      showDivider: showDivider,
+      enabled: !isDisabled,
+      builder: inkRow,
     );
-    return SettingsSearchTarget(label: title, child: content);
   }
 }
 
@@ -1411,6 +1546,12 @@ class SettingsSectionHeader extends StatelessWidget {
         child: SettingsFormHeader(title: title),
       );
     }
+    final part = context.isMornye ? null : SettingsPartScope.maybeOf(context);
+    // A search names the place of what it found instead.
+    if (part != null && (part.only != null || part.named == title)) {
+      return const SizedBox.shrink();
+    }
+    final entrance = part?.entrance;
     final desktop = MornyeSettingsTheme.desktopList(context);
     // Material labels are small and bold and take the accent, as Material
     // list subheaders, at every size (TV as before).
@@ -1445,7 +1586,12 @@ class SettingsSectionHeader extends StatelessWidget {
         );
       },
     );
-    return SettingsSearchTarget(label: title, child: content);
+    return SettingsSearchTarget(
+      label: title,
+      child: entrance == null
+          ? content
+          : SettingsRowEntrance(entrance: entrance, child: content),
+    );
   }
 }
 
@@ -2085,7 +2231,6 @@ class SettingsSegmentedRow extends StatelessWidget {
       );
     }
     final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
     // Mornye rows carry no icon; the title starts at the row edge.
     final showIcon = !context.isMornye;
     final choice = context.isMornye
@@ -2132,34 +2277,12 @@ class SettingsSegmentedRow extends StatelessWidget {
                   ),
                   SizedBox(width: context.tokens.rowIconGap),
                 ],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: textTheme.bodyLarge?.copyWith(
-                          color: enabled ? null : colorScheme.outline,
-                        ),
-                      ),
-                      if (description case final text?) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          text,
-                          // Small on a phone, as a row's note.
-                          style:
-                              (context.isMornye || materialPhoneLayout(context)
-                                      ? textTheme.bodySmall
-                                      : textTheme.bodyMedium)
-                                  ?.copyWith(
-                                    color: enabled
-                                        ? colorScheme.onSurfaceVariant
-                                        : colorScheme.outline,
-                                  ),
-                        ),
-                      ],
-                    ],
-                  ),
+                _rowLabels(
+                  context,
+                  title: title,
+                  subtitle: description,
+                  disabled: !enabled,
+                  segmented: true,
                 ),
                 if (beside) ...[
                   const SizedBox(width: 12),
@@ -2178,22 +2301,11 @@ class SettingsSegmentedRow extends StatelessWidget {
     );
     return SettingsSearchTarget(
       label: title,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          content,
-          if (showDivider && !settingsRowHidesDivider(context))
-            Divider(
-              height: 1,
-              indent: showIcon
-                  ? context.tokens.rowIconDividerIndent
-                  : context.tokens.rowPaddingH,
-              endIndent: context.tokens.rowPaddingH,
-              color: context.isMornye
-                  ? colorScheme.outlineVariant
-                  : colorScheme.outlineVariant.withValues(alpha: 0.3),
-            ),
-        ],
+      child: _rowWithDivider(
+        context,
+        showIcon: showIcon,
+        showDivider: showDivider,
+        child: content,
       ),
     );
   }

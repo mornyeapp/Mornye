@@ -8,26 +8,18 @@ import 'package:mornye/services/album_completeness.dart';
 import 'package:mornye/services/library_queue_store.dart';
 import 'package:mornye/services/sqlite_helpers.dart' as sqlite;
 
+import 'support/counting_list.dart';
+import 'support/recording_database.dart';
+
 // Whitespace outside literals is insignificant, and no literal in the queue
 // SQL contains a whitespace run.
 String _normalized(String sql) => sql.replaceAll(RegExp(r'\s+'), ' ').trim();
 
-/// Records every query and returns no rows, so the generated SQL can be pinned
-/// without a database.
-class _RecordingDatabase implements Database {
-  final queries = <String>[];
-
-  @override
-  Future<List<Map<String, Object?>>> rawQuery(
-    String sql, [
-    List<Object?>? arguments,
-  ]) async {
-    queries.add('${_normalized(sql)}\n${jsonEncode(arguments)}');
-    return const [];
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+class _RecordingDatabase extends RecordingDatabase<String> {
+  _RecordingDatabase()
+    : super(
+        (sql, arguments) => '${_normalized(sql)}\n${jsonEncode(arguments)}',
+      );
 }
 
 class _ReadOnlyError extends DatabaseException {
@@ -373,6 +365,42 @@ Future<String> _digest(
 }
 
 void main() {
+  test(
+    'album filters read genres once per source and bind both queries',
+    () async {
+      final tags = CountingList([' Jazz ', 'Soul']);
+      final db = _RecordingDatabase();
+      final store = LibraryQueueStore(db, historyFts: true, localFts: false);
+      await store.albumPage(
+        QueueLibraryDbQuery(
+          genreTags: tags,
+          searchQuery: 'Music',
+          combineAlbumSources: true,
+          includeLocal: true,
+        ),
+      );
+      final args =
+          jsonDecode(db.queries.single.split('\n').last) as List<dynamic>;
+      expect(args, [
+        'jazz',
+        'soul',
+        '"music"',
+        'jazz',
+        'soul',
+        '"music"',
+        'jazz',
+        'soul',
+        '%music%',
+        'jazz',
+        'soul',
+        '%music%',
+        100,
+        0,
+      ]);
+      expect(tags.reads, tags.length * 2);
+    },
+  );
+
   group('read-only playback cursor fallback', () {
     late _ReadOnlyDatabase db;
     late LibraryQueueStore store;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <limits>
 #include <memory>
 #include <new>
 #include <utility>
@@ -16,6 +17,9 @@ public:
     // Growing drops the old contents. On false the buffer is unchanged.
     bool resize(size_t size) {
         if (size > capacity) {
+            // Keep byte offsets representable even if the compiler elides new.
+            constexpr auto maxBytes = std::numeric_limits<std::ptrdiff_t>::max();
+            if (size > static_cast<size_t>(maxBytes) / sizeof(T)) return false;
             std::unique_ptr<T[]> grown(new (std::nothrow) T[size]());
             if (!grown) return false;
             values = std::move(grown);

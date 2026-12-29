@@ -44,8 +44,16 @@ class AppIconsTest {
     }
 
     @Test
+    fun releasesDoNotRunTheIconGeneratorThatReplacesEveryChoice() {
+        val workflow = generateSequence(File("").absoluteFile) { it.parentFile }
+            .map { File(it, ".github/workflows/release.yml") }
+            .first { it.isFile }
+        assertFalse(workflow.readText().contains("run flutter_launcher_icons"))
+    }
+
+    @Test
     fun brandKeepsTheOldLauncherName() {
-        assertEquals(9, AppIcons.aliases.size)
+        assertEquals(10, AppIcons.aliases.size)
         assertEquals(brand, AppIcons.aliasOf(AppIcons.BRAND))
         assertEquals(brand, AppIcons.aliasOf(null))
         assertEquals(brand, AppIcons.aliasOf("unknown"))

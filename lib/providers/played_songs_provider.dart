@@ -5,6 +5,7 @@ import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/library_song_reads.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/listening_statistics.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/file_access.dart';
 
 /// A song of the listening record with its Library entry, or none for a file
@@ -16,13 +17,14 @@ typedef PlayedSong = ({ListeningTrack track, UnifiedLibraryItem? item});
 typedef PlayedSongMatch = ({UnifiedLibraryItem? item, bool hidden});
 
 /// [totals] that can still play, in order, matched to their Library entry
-/// as a download first, then as a scanned file. All lookups of a round run
-/// together; [matches] keeps them while the Library stays the same.
+/// as a download first, then as a scanned file. Home also shows playable
+/// files outside the Library. Statistics only offers Library actions.
 Future<List<PlayedSong>> matchPlayedSongs(
   List<ListeningTotal> totals, {
   required DownloadHistoryNotifier history,
   required bool includeLocal,
   required Map<String, PlayedSongMatch> matches,
+  bool libraryOnly = false,
 }) async {
   final missing = [
     for (final total in totals)
@@ -32,8 +34,9 @@ Future<List<PlayedSong>> matchPlayedSongs(
     final database = LibraryDatabase.instance;
     final downloads = await history.getByFilePathsAsync(missing);
     final scannedKeys = [
-      for (final key in missing)
-        if (!downloads.containsKey(key)) key,
+      if (includeLocal || !libraryOnly)
+        for (final key in missing)
+          if (!downloads.containsKey(key)) key,
     ];
     final scannedIds = scannedKeys.isEmpty
         ? const <String, String>{}
@@ -68,25 +71,46 @@ Future<List<PlayedSong>> matchPlayedSongs(
       );
     }
   }
-  // Files played from outside the Library stay while they still exist,
-  // checked each time since they can go at any moment.
-  final outside = [
-    for (final total in totals)
-      if (matches[total.track.key] case (item: null, hidden: false))
-        total.track.key,
-  ];
-  final present = await Future.wait(outside.map(fileExists));
-  final exists = {
-    for (final (index, key) in outside.indexed) key: present[index],
+  // Only the Library matches are cached. A file opened directly may have
+  // gone since the last refresh, and several CUE tracks may share it.
+  final outside = {
+    if (!libraryOnly)
+      for (final total in totals)
+        if (matches[total.track.key] case (item: null, hidden: false))
+          total.track.key: stripCueTrackSuffix(total.track.key),
   };
+  final present = outside.isEmpty
+      ? const <String, bool?>{}
+      : await _presentFiles(outside.values.toSet());
   return [
     for (final total in totals)
-      if (matches[total.track.key]! case (
-        :final item,
-        :final hidden,
-      ) when !hidden && (item != null || exists[total.track.key]!))
+      if (matches[total.track.key] case (
+        item: final item,
+        hidden: false,
+      ) when item != null || present[outside[total.track.key]] == true)
         (track: total.track, item: item),
   ];
+}
+
+/// A page of listening history can contain hundreds of unavailable files.
+/// Retry inconclusive document checks individually on older bindings.
+Future<Map<String, bool?>> _presentFiles(Set<String> files) async {
+  final documents = files.where(isContentUri).toList(growable: false);
+  final results = documents.isEmpty || isDesktopPlatform
+      ? <String, bool?>{}
+      : await safFileStates(documents);
+  final rest = files.where((path) => results[path] == null).toList();
+  const limit = 16;
+  for (var i = 0; i < rest.length; i += limit) {
+    await Future.wait(
+      rest.skip(i).take(limit).map((path) async {
+        results[path] = await backingFileExists(
+          path,
+        ).catchError((Object _) => false);
+      }),
+    );
+  }
+  return results;
 }
 
 /// The songs a list of the listening record shows. Two are equal while they
@@ -108,16 +132,12 @@ class ShownSongs {
 
 /// Those of the shown songs that are in the Library, in order.
 final shownSongsInLibraryProvider = FutureProvider.autoDispose
-    .family<List<PlayedSong>, ShownSongs>((ref, shown) async {
-      final includeLocal = watchLibrarySongs(ref);
-      final songs = await matchPlayedSongs(
+    .family<List<PlayedSong>, ShownSongs>(
+      (ref, shown) => matchPlayedSongs(
         shown.totals,
         history: ref.read(downloadHistoryProvider.notifier),
-        includeLocal: includeLocal,
+        includeLocal: watchLibrarySongs(ref),
+        libraryOnly: true,
         matches: {},
-      );
-      return [
-        for (final song in songs)
-          if (song.item != null) song,
-      ];
-    });
+      ),
+    );

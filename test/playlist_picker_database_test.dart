@@ -83,6 +83,8 @@ void main() {
         true,
         false,
       ]);
+      expect(rows.map((row) => row.heldTrackCount), [1204, 1205, 0]);
+      expect(rows[1].createdAt, DateTime.utc(2026));
       expect(rows[1].previewCover, 'https://example.test/cover');
       expect(rows[1].trackCount, 1205);
     },

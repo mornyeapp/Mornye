@@ -51,9 +51,8 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
         );
       },
       transitionBuilder: (child, animation) {
-        if (_metadataTransitionDirection == 0) {
-          return child;
-        }
+        // The same widgets on every build: a page wrapped anew as it leaves
+        // would be built again, with the next song in it.
         final isIncoming = child.key == currentKey;
         final direction = _metadataTransitionDirection.toDouble();
         final begin = Offset(
@@ -611,16 +610,17 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
     return DesktopContextMenuRegion(onContextMenu: rightClick, child: row);
   }
 
+  String _openServiceLabel(AppLocalizations l10n) => switch (_linkedService) {
+    MusicServices.deezer => l10n.trackOpenInDeezer,
+    MusicServices.tidal => l10n.trackOpenInService('Tidal'),
+    MusicServices.qobuz => l10n.trackOpenInService('Qobuz'),
+    MusicServices.spotify => l10n.trackOpenInSpotify,
+    _ => l10n.desktopMenuOpen,
+  };
+
   /// Opens the song in the service its catalog ID belongs to.
   Widget _buildOpenServiceButton(BuildContext context) {
-    final l10n = context.l10n;
-    final label = switch (_linkedService) {
-      MusicServices.deezer => l10n.trackOpenInDeezer,
-      MusicServices.tidal => l10n.trackOpenInService('Tidal'),
-      MusicServices.qobuz => l10n.trackOpenInService('Qobuz'),
-      MusicServices.spotify => l10n.trackOpenInSpotify,
-      _ => l10n.desktopMenuOpen,
-    };
+    final label = _openServiceLabel(context.l10n);
     if (desktopInfoLayout(context)) {
       return SettingsFormPushButton(
         title: label,
@@ -857,8 +857,12 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
     final fileExtension = _displayFormatLabelForFile(fileName);
     final resolvedQuality = _displayAudioQuality;
     final lossyBitrateLabel = _extractLossyBitrateLabel(resolvedQuality);
-    Widget pill(String label, {bool emphasized = false}) =>
-        _fileInfoPill(context, colorScheme, label, emphasized: emphasized);
+    Widget pill(String label, {bool emphasized = false}) => _fileInfoPill(
+      context,
+      colorScheme,
+      spacedAudioUnits(label),
+      emphasized: emphasized,
+    );
 
     final info = desktopInfoLayout(context);
     final phone = materialPhoneLayout(context);

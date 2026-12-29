@@ -142,13 +142,9 @@ class LibraryPill extends StatefulWidget {
     required this.selection,
     required this.selected,
     required this.onTap,
-    this.count,
   });
 
   final String label;
-
-  /// Shown after the label in a quieter tone, unless null or zero.
-  final int? count;
 
   /// 0 at rest to 1 chosen.
   final double selection;
@@ -220,7 +216,6 @@ class _LibraryPillState extends State<LibraryPill>
   void didUpdateWidget(LibraryPill oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.label != oldWidget.label ||
-        widget.count != oldWidget.count ||
         widget.selected != oldWidget.selected) {
       _face = null;
     }
@@ -302,27 +297,11 @@ class _LibraryPillState extends State<LibraryPill>
       colors.secondaryContainer,
       selection,
     )!;
-    final count = widget.count;
-    final labelStyle = theme.textTheme.labelLarge?.copyWith(color: labelColor);
-    final text = count == null || count == 0
-        ? Text(widget.label, maxLines: 1, style: labelStyle)
-        : Text.rich(
-            TextSpan(
-              text: widget.label,
-              children: [
-                // Lighter and dimmer than the label, still 4.5:1.
-                TextSpan(
-                  text: '  $count',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w400,
-                    color: labelColor.withValues(alpha: 0.86),
-                  ),
-                ),
-              ],
-            ),
-            maxLines: 1,
-            style: labelStyle,
-          );
+    final text = Text(
+      widget.label,
+      maxLines: 1,
+      style: theme.textTheme.labelLarge?.copyWith(color: labelColor),
+    );
     return _face = MergeSemantics(
       child: Semantics(
         selected: widget.selected,

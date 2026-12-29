@@ -144,6 +144,7 @@ class MornyePlayerBackground extends StatelessWidget {
       ),
       child: CoverSourceColorBuilder(
         imageSource: artUri?.toString(),
+        keepsLast: true,
         builder: (context, sourceColor) {
           final motion = mornyePlayerPanelMotion(context);
           final background = mornyePlayerGradient(

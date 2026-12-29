@@ -1,0 +1,273 @@
+import 'dart:io';
+
+import 'package:audio_service/audio_service.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/controllers/player_metadata_controller.dart';
+import 'package:mornye/models/lock_player_look.dart';
+import 'package:mornye/models/lock_player_state.dart';
+import 'package:mornye/models/settings.dart';
+import 'package:mornye/services/lock_player_feed.dart';
+import 'package:mornye/services/lock_player_service.dart';
+import 'package:mornye/utils/lyrics_parser.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _Handler extends BaseAudioHandler {
+  final asked = <String>[];
+
+  @override
+  Future<void> play() async => asked.add('play');
+  @override
+  Future<void> pause() async => asked.add('pause');
+  @override
+  Future<void> seek(Duration position) async =>
+      asked.add('seek ${position.inSeconds}');
+  @override
+  Future<void> skipToNext() async => asked.add('next');
+  @override
+  Future<void> skipToPrevious() async => asked.add('previous');
+  @override
+  Future<void> skipToQueueItem(int index) async => asked.add('to $index');
+
+  void at(int index, {bool playing = true, int seconds = 0, DateTime? time}) =>
+      playbackState.add(
+        PlaybackState(
+          playing: playing,
+          processingState: AudioProcessingState.ready,
+          updatePosition: Duration(seconds: seconds),
+          updateTime: time,
+          queueIndex: index,
+        ),
+      );
+}
+
+/// Lyrics that are there at once.
+class _Metadata extends PlayerMetadataController {
+  _Metadata(this.words);
+
+  final Map<String, String> words;
+  ParsedLyrics _lyrics = ParsedLyrics.empty;
+
+  @override
+  ParsedLyrics get lyrics => _lyrics;
+  @override
+  bool get loading => false;
+
+  @override
+  Future<void> load(
+    MediaItem? item, {
+    bool inspectUnresolvedContentUri = false,
+  }) async {
+    _lyrics = LyricsParser.parse(words[item?.id] ?? '');
+    notifyListeners();
+  }
+}
+
+MediaItem _song(String id, {Uri? cover}) => MediaItem(
+  id: id,
+  title: 'Song $id',
+  artist: 'Artist',
+  duration: const Duration(seconds: 200),
+  artUri: cover,
+);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  LockPlayerFeed feed([Map<String, String> words = const {}]) => LockPlayerFeed(
+    metadata: () => _Metadata(words),
+    extractCover: (_) async => null,
+    lyricsOffset: (_) async => Duration.zero,
+  );
+
+  test('the page learns the song, the ones beside it and its cover', () async {
+    final folder = await Directory.systemTemp.createTemp('lock_player');
+    addTearDown(() => folder.delete(recursive: true));
+    final cover = File('${folder.path}/cover.jpg')..writeAsBytesSync([1]);
+    final handler = _Handler();
+    final player = feed()..bind(handler);
+    handler.queue.add([_song('a'), _song('b', cover: cover.uri), _song('c')]);
+    handler.mediaItem.add(handler.queue.value[1]);
+    handler.at(1, seconds: 12, time: DateTime(2026));
+    await pumpEventQueue();
+    // Nothing is followed until somebody wants the page.
+    expect(player.state.value.song, isNull);
+
+    player.active = true;
+    await pumpEventQueue();
+    final state = player.state.value;
+    expect(state.song?.title, 'Song b');
+    expect(state.song?.cover, cover.path);
+    expect(state.previous?.id, 'a');
+    expect(state.next?.id, 'c');
+    expect(state.playing, isTrue);
+    expect(state.canLove, isTrue);
+    final start = DateTime(2026).millisecondsSinceEpoch;
+    expect(state.secondsAt(start + 3000), closeTo(15, .01));
+
+    player.active = false;
+    expect(player.state.value.song, isNull);
+  });
+
+  test('a position on its way tells nothing, a seek does', () async {
+    final handler = _Handler();
+    final player = feed()
+      ..bind(handler)
+      ..active = true;
+    handler.queue.add([_song('a')]);
+    handler.mediaItem.add(handler.queue.value.first);
+    handler.at(0, seconds: 10, time: DateTime(2026));
+    await pumpEventQueue();
+    var told = 0;
+    player.state.addListener(() => told++);
+    handler.at(0, seconds: 20, time: DateTime(2026, 1, 1, 0, 0, 10));
+    await pumpEventQueue();
+    expect(told, 0);
+    handler.at(0, seconds: 90, time: DateTime(2026, 1, 1, 0, 0, 11));
+    await pumpEventQueue();
+    expect(told, 1);
+    expect(player.state.value.position, const Duration(seconds: 90));
+  });
+
+  test('timed lyrics come with their words, plain ones not', () async {
+    final handler = _Handler();
+    final player =
+        feed({
+            'a':
+                '[00:01.00]<00:01.00>Paper <00:01.50>boats\n'
+                '[00:05.00]Carry my name',
+            'b': 'No time\nin these',
+          })
+          ..bind(handler)
+          ..active = true;
+    handler.queue.add([_song('a'), _song('b')]);
+    handler.mediaItem.add(handler.queue.value.first);
+    await pumpEventQueue();
+    final lyrics = player.lyrics.value;
+    expect(lyrics.id, 'a');
+    expect(
+      [for (final line in lyrics.lines) line.text],
+      ['Paper boats', 'Carry my name'],
+    );
+    expect(lyrics.lines.first.words, [(1.0, 0), (1.5, 6)]);
+
+    handler.mediaItem.add(handler.queue.value.last);
+    await pumpEventQueue();
+    expect(player.lyrics.value.id, 'b');
+    expect(player.lyrics.value.lines, isEmpty);
+  });
+
+  test('the page moves the player', () async {
+    final handler = _Handler();
+    final player = feed()
+      ..bind(handler)
+      ..active = true;
+    handler.queue.add([_song('a'), _song('b')]);
+    handler.mediaItem.add(handler.queue.value.first);
+    handler.at(0);
+    await player.command('toggle');
+    handler.at(0, playing: false);
+    await player.command('toggle');
+    await player.command('skip', 1);
+    // Past the end the player decides, as with its own buttons.
+    await player.command('skip', -1);
+    await player.command('seek', 42000);
+    expect(handler.asked, ['pause', 'play', 'to 1', 'previous', 'seek 42']);
+  });
+
+  test('state and lyrics survive the way to the other engine', () {
+    const state = LockPlayerState(
+      song: LockPlayerSong(
+        id: 'a',
+        title: 'Song',
+        artist: 'Artist',
+        cover: '/cover',
+        length: Duration(seconds: 200),
+      ),
+      playing: true,
+      position: Duration(seconds: 7),
+      at: 5,
+      speed: 1.25,
+      loved: true,
+      canLove: true,
+    );
+    final back = LockPlayerState.fromMap(state.toMap());
+    expect(back.toMap(), state.toMap());
+    expect(back.song, state.song);
+    expect(back.next, isNull);
+    const lyrics = LockPlayerLyrics('a', [
+      LockPlayerLine(1.5, 'Paper boats', [(1.5, 0), (2, 6)]),
+    ]);
+    expect(LockPlayerLyrics.fromMap(lyrics.toMap()).toMap(), lyrics.toMap());
+  });
+
+  test('a look survives the settings file, and so do odd ones', () {
+    const look = LockPlayerLook(
+      enabled: true,
+      style: LockPlayerStyle.lyrics,
+      whilePaused: true,
+      movingCovers: false,
+      swipeSkips: false,
+      idleMinutes: 10,
+    );
+    expect(LockPlayerLook.fromJson(look.toJson()), look);
+    expect(
+      LockPlayerLook.fromJson(const {'style': 'star', 'idleMinutes': 7}),
+      const LockPlayerLook(),
+    );
+    final settings = AppSettings.fromJson(
+      const AppSettings(lockPlayer: look).toJson(),
+    );
+    expect(settings.lockPlayer, look);
+    expect(AppSettings.fromJson(const {}).lockPlayer, const LockPlayerLook());
+  });
+
+  test('Android hears of the page only once it is wanted', () async {
+    SharedPreferences.setMockInitialValues({});
+    const channel = MethodChannel('test/lock_player');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final told = <String, Object?>{};
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      told[call.method] = call.arguments;
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final handler = _Handler();
+    final service = LockPlayerService(
+      channel: channel,
+      feed: feed(),
+      android: true,
+      desktop: false,
+    )..feed.bind(handler);
+    handler.queue.add([_song('a')]);
+    handler.mediaItem.add(handler.queue.value.first);
+    handler.at(0);
+
+    service.configure(const AppSettings());
+    await pumpEventQueue();
+    expect(told, isEmpty);
+
+    service.configure(
+      const AppSettings(lockPlayer: LockPlayerLook(enabled: true)),
+    );
+    await pumpEventQueue();
+    expect((told['look']! as Map)['style'], 'clock');
+    expect(((told['state']! as Map)['song'] as Map)['title'], 'Song a');
+
+    // The page's button comes back through the same channel.
+    await messenger.handlePlatformMessage(
+      channel.name,
+      channel.codec.encodeMethodCall(
+        const MethodCall('command', {'name': 'toggle', 'value': 0}),
+      ),
+      (_) {},
+    );
+    expect(handler.asked, ['pause']);
+
+    service.configure(const AppSettings());
+    await pumpEventQueue();
+    expect((told['look']! as Map)['enabled'], isFalse);
+    expect(service.feed.active, isFalse);
+  });
+}

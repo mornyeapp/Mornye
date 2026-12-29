@@ -6,9 +6,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
@@ -18,8 +20,12 @@ import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_reorganizer.dart';
 import 'package:mornye/services/link/desktop/link_transfer_songs.dart';
+import 'package:mornye/screens/settings/places/settings_place.dart';
+import 'package:mornye/theme/app_theme.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/menu_flow.dart';
+import 'support/settings_part_page.dart';
 
 class _Extensions extends ExtensionNotifier {
   @override
@@ -521,4 +527,80 @@ void main() {
       );
     },
   );
+
+  testWidgets('the plan is asked about in one sheet', (tester) async {
+    tester.view
+      ..physicalSize = const Size(390, 4000)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final container = ProviderContainer(
+      overrides: [
+        settingsProvider.overrideWith(
+          () => FixedSettingsNotifier(
+            AppSettings(
+              downloadDirectory: root.path,
+              folderOrganization: 'artist',
+              filenameFormat: '{title}',
+            ),
+          ),
+        ),
+        extensionProvider.overrideWith(_Extensions.new),
+      ],
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const SettingsPartPage(SettingsPart.files),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // The files are read outside the fake clock.
+    Future<void> work() async {
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> start() async {
+      await tester.tap(find.text('Apply Rules to Existing Files'));
+      await work();
+    }
+
+    await start();
+    expect(find.text('Already Organized'), findsOneWidget);
+    expect(openSurfaces(), 1);
+    await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+    await tester.pumpAndSettle();
+    expect(openSurfaces(), 0);
+
+    final song = (await tester.runAsync(() => write('Song.flac')))!;
+    historyRows = [_historyRow('a', song.path, title: 'Song')];
+    await start();
+    expect(find.text('Reorganize 1 file?'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(openSurfaces(), 1);
+    await tester.tap(find.widgetWithText(FilledButton, 'Cancel'));
+    await tester.pumpAndSettle();
+    expect(openSurfaces(), 0);
+    expect(song.existsSync(), isTrue);
+
+    await start();
+    await tester.tap(find.widgetWithText(FilledButton, 'Move Files'));
+    await work();
+    expect(openSurfaces(), 0);
+    // The faked history refuses the new path, so the file stays.
+    expect(find.textContaining('Moved 0 of 1 file'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    container.dispose();
+  });
 }

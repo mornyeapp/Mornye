@@ -1,6 +1,7 @@
 //! Isochronous transfers that fail in part. A lost packet is a moment of
 //! silence, as in the kernel's own audio driver, not the end of the song.
 
+use super::framing::TransferWindow;
 use std::time::{Duration, Instant};
 
 /// libusb's transfer and packet status for a device that left.
@@ -46,8 +47,12 @@ impl Losses {
         self.since = None;
     }
 
-    /// True once every transfer has failed for [`LIMIT`].
-    pub fn lost(&mut self, now: Instant) -> bool {
+    /// Limit the queue on the first loss. Return true only after [`LIMIT`]
+    /// without a single successful transfer.
+    pub fn lost(&mut self, now: Instant, window: &mut TransferWindow) -> bool {
+        // A controller may accept the deeper queue but later drop packets.
+        // Let pending audio play out and keep the original depth until flush.
+        window.restrict();
         now.duration_since(*self.since.get_or_insert(now)) >= LIMIT
     }
 }
@@ -55,6 +60,10 @@ impl Losses {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::usb_audio::{
+        descriptors::PacketClock,
+        framing::{BASE_TRANSFERS, TRANSFER_MS},
+    };
 
     #[test]
     fn a_clean_transfer_is_sent() {
@@ -87,15 +96,43 @@ mod tests {
     }
 
     #[test]
+    fn a_lost_completion_drains_the_reserve_and_stays_at_four() {
+        let clock = PacketClock::new(44100, 1000);
+        let can_submit = |window: &TransferWindow, pending| {
+            window.plan(pending, 4096, 4, &clock, &mut [0; 4]).is_some()
+        };
+        // A loss can also arrive before the first steady feedback reading.
+        for (feedback, depth) in [(false, 8), (true, 8), (true, 4)] {
+            let mut window = TransferWindow::new(1000, feedback, TRANSFER_MS);
+            for _ in BASE_TRANSFERS..depth {
+                window.feedback(true);
+            }
+            assert!(can_submit(&window, depth - 1));
+            assert!(!can_submit(&window, depth));
+            let mut losses = Losses::default();
+            assert!(!losses.lost(Instant::now(), &mut window));
+            // Wait for the reserve to drain before submitting more audio.
+            for pending in (BASE_TRANSFERS..depth).rev() {
+                assert!(!can_submit(&window, pending));
+            }
+            losses.sent();
+            window.feedback(true);
+            assert!(can_submit(&window, BASE_TRANSFERS - 1));
+            assert!(!can_submit(&window, BASE_TRANSFERS));
+        }
+    }
+
+    #[test]
     fn only_an_unbroken_second_of_losses_gives_up() {
         let start = Instant::now();
         let mut losses = Losses::default();
-        assert!(!losses.lost(start));
-        assert!(!losses.lost(start + Duration::from_millis(900)));
+        let mut window = TransferWindow::new(125, true, TRANSFER_MS);
+        assert!(!losses.lost(start, &mut window));
+        assert!(!losses.lost(start + Duration::from_millis(900), &mut window));
         // One transfer that got through starts the count again.
         losses.sent();
-        assert!(!losses.lost(start + Duration::from_millis(1100)));
-        assert!(!losses.lost(start + Duration::from_millis(2000)));
-        assert!(losses.lost(start + Duration::from_millis(2100)));
+        assert!(!losses.lost(start + Duration::from_millis(1100), &mut window));
+        assert!(!losses.lost(start + Duration::from_millis(2000), &mut window));
+        assert!(losses.lost(start + Duration::from_millis(2100), &mut window));
     }
 }

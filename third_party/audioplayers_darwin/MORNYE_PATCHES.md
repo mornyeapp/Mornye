@@ -43,10 +43,21 @@ other userInfo values are omitted so playback errors cannot expose NAS credentia
 
 ### External playback
 
-`WrappedMediaPlayer` sets `player.allowsExternalPlayback = false`. Audio then
-follows the system route (AirPlay audio) through the tap, instead of handing
-the item to the receiver as an external video session that bypasses the
-equalizer.
+`WrappedMediaPlayer` keeps `player.allowsExternalPlayback = false` to avoid
+handing the item to the receiver as an external video session that bypasses
+the equalizer.
+
+On macOS the plugin registers an `AVRoutePickerView` for AirPlay audio.
+The player bar passes the active music player's ID. The picker binds to
+that player's `AVPlayer` and hides if the player is unavailable. This leaves
+the system output and other players alone. The registration is per engine.
+
+Each view has a channel, `com.zarz.mornye/airplay/<id>`. The view sends
+`presenting` as its list opens and closes. The app sends `update` with the
+creation arguments (`playerId`, `dark` and the optional ARGB `color` and
+`active`) and `open` to show the list. With a `color` the app draws the
+button: the view then ignores the pointer and hides from accessibility, and
+a transparent color leaves only the place where the list opens.
 
 ### Accurate audio seeking
 
@@ -252,12 +263,32 @@ proxy route. The fixture serves generated WAV audio as generic bytes and checks
 that the native player can prepare it through the proxy with byte-range reads.
 This host check does not replace testing on a physical iPhone.
 
+### macOS AirPlay
+
+Run from the application root with the Flutter macOS engine cached.
+
+```sh
+framework="$PWD/.fvm/flutter_sdk/bin/cache/artifacts/engine/darwin-x64/FlutterMacOS.xcframework/macos-arm64_x86_64"
+plugin=third_party/audioplayers_darwin
+swiftc -F "$framework" -Xlinker -rpath -Xlinker "$framework" \
+  "$plugin/darwin/audioplayers_darwin/Sources/audioplayers_darwin/AirPlayPicker.swift" \
+  "$plugin/tests/AirPlayPickerTests.swift" -o "$TMPDIR/airplay-picker-tests"
+"$TMPDIR/airplay-picker-tests"
+```
+
+This checks binding, the app's own button and presentation using AppKit. A
+small window opens in the corner for two seconds. For a routing check,
+send a song to a physical receiver, change tracks and play separate audio
+in another app. Verify that the other app stays on the Mac.
+
 ## Changed Files
 
 Compared against the pub.dev 6.5.0 package in the local pub cache:
 
 - `darwin/audioplayers_darwin.podspec`
 - `darwin/audioplayers_darwin/Sources/audioplayers_darwin/AudioplayersDarwinPlugin.swift`
+- `darwin/audioplayers_darwin/Sources/audioplayers_darwin/AirPlayPicker.swift` (new)
+- `tests/AirPlayPickerTests.swift` (new)
 - `darwin/audioplayers_darwin/Sources/audioplayers_darwin/WrappedMediaPlayer.swift`
 - `darwin/audioplayers_darwin/Sources/audioplayers_darwin/EqualizerAudioTap.swift` (new)
 - `darwin/audioplayers_darwin/Sources/audioplayers_darwin/EqualizerDSP.swift` (new)

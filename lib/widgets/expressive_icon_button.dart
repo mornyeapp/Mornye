@@ -18,6 +18,8 @@ class ExpressiveIconButton extends StatelessWidget {
     this.iconSize = 24,
     this.foregroundColor,
     this.backgroundColor,
+    this.disabledForegroundColor,
+    this.disabledBackgroundColor,
   });
 
   final Widget icon;
@@ -33,6 +35,11 @@ class ExpressiveIconButton extends StatelessWidget {
   final Color? foregroundColor;
   final Color? backgroundColor;
 
+  /// The usual faded colors by default. A filled button that eases on and
+  /// off gives its own.
+  final Color? disabledForegroundColor;
+  final Color? disabledBackgroundColor;
+
   @override
   Widget build(BuildContext context) {
     final icon = symbolIconWidget(this.icon);
@@ -40,6 +47,8 @@ class ExpressiveIconButton extends StatelessWidget {
       Theme.of(context).colorScheme,
       foregroundColor,
       backgroundColor,
+      disabledForeground: disabledForegroundColor,
+      disabledBackground: disabledBackgroundColor,
     );
     final expressive = materialExpressiveEnabled(context);
     final slot = expressive ? ExpressiveButtonGroupSlot.widthOf(context) : null;
@@ -69,18 +78,20 @@ class ExpressiveIconButton extends StatelessWidget {
 ButtonStyle expressiveFill(
   ColorScheme scheme,
   Color? foreground,
-  Color? background,
-) => ButtonStyle(
+  Color? background, {
+  Color? disabledForeground,
+  Color? disabledBackground,
+}) => ButtonStyle(
   foregroundColor: WidgetStateProperty.resolveWith(
     (states) => states.contains(WidgetState.disabled)
-        ? scheme.onSurface.withValues(alpha: 0.38)
+        ? disabledForeground ?? scheme.onSurface.withValues(alpha: 0.38)
         : foreground,
   ),
   backgroundColor: WidgetStateProperty.resolveWith(
     (states) => background == null
         ? Colors.transparent
         : states.contains(WidgetState.disabled)
-        ? scheme.onSurface.withValues(alpha: 0.12)
+        ? disabledBackground ?? scheme.onSurface.withValues(alpha: 0.12)
         : background,
   ),
 );

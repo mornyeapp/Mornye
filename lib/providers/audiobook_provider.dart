@@ -535,6 +535,8 @@ final audiobooksInProgressProvider =
     FutureProvider.autoDispose<
       List<({Audiobook book, AudiobookProgress progress})>
     >((ref) async {
+      // A page that comes back shows them at once instead of a moment late.
+      ref.keepAlive();
       final store = ref.watch(audiobookProgressStoreProvider);
       _followProgress(ref, store);
       final books = ref.watch(audiobooksProvider.select((s) => s.books));

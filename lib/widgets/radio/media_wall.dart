@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
@@ -15,6 +16,8 @@ import 'package:mornye/widgets/desktop/context_menu.dart'
 import 'package:mornye/widgets/desktop/control_cursor.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/kept_builder.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart'
+    show loadedFadeEnabled;
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
@@ -40,6 +43,8 @@ class MediaWallPane extends StatelessWidget {
 
   /// The slivers over it, with the page's title and tools.
   final List<Widget> header;
+
+  /// Empty while the choices load; Material fades them in after that.
   final List<Widget> column;
 
   /// The column's choices as a row, from the inset on.
@@ -86,14 +91,26 @@ class MediaWallPane extends StatelessWidget {
                     alignment: AlignmentDirectional.topStart,
                     child: SizedBox(
                       width: _columnWidth,
-                      child: ListView(
-                        key: const ValueKey('media-wall-column'),
-                        primary: false,
-                        padding: EdgeInsets.only(
-                          top: top,
-                          bottom: context.navBarBottomInset + 24,
+                      child: AnimatedOpacity(
+                        opacity: column.isEmpty ? 0 : 1,
+                        duration: mornye || !loadedFadeEnabled(context)
+                            ? Duration.zero
+                            : AppMotion.effects(
+                                context,
+                                const AppMotionSpec(
+                                  Duration(milliseconds: 150),
+                                  Curves.easeOut,
+                                ),
+                              ).duration,
+                        child: ListView(
+                          key: const ValueKey('media-wall-column'),
+                          primary: false,
+                          padding: EdgeInsets.only(
+                            top: top,
+                            bottom: context.navBarBottomInset + 24,
+                          ),
+                          children: column,
                         ),
-                        children: column,
                       ),
                     ),
                   ),
@@ -158,26 +175,47 @@ class _MediaWallTileState extends State<MediaWallTile> {
   bool _hovered = false;
   bool _focused = false;
 
-  /// Built at the first look and kept, so it can fade out.
-  bool _detailBuilt = false;
+  // The first look is immediate. Keep the fade for later visits, but let
+  // go of the controls and their listeners once the pointer has moved on.
+  bool _visited = false;
+  Widget? _detail;
 
   bool get _shown => _hovered || _focused;
 
-  void _look({bool? hovered, bool? focused}) => setState(() {
+  void _look({bool? hovered, bool? focused}) {
+    final was = _shown;
     _hovered = hovered ?? _hovered;
     _focused = focused ?? _focused;
-    _detailBuilt = _detailBuilt || _shown;
-  });
+    if (was == _shown) return;
+    setState(() => _visited = true);
+  }
+
+  void _faded() {
+    if (!_shown && _detail != null) setState(() => _detail = null);
+  }
 
   @override
   Widget build(BuildContext context) {
     final large = widget.large;
     final radius = mediaWallRadius(context, large: large);
     final onMenu = widget.onMenu;
-    final fade = AppMotion.effectsFast(
-      context,
-      const AppMotionSpec(Duration(milliseconds: 100), Curves.easeOut),
-    );
+    final animate =
+        context.isMornye ||
+        MaterialMotionScope.allows(context, MaterialMotionTier.mid);
+    final fade = animate
+        ? AppMotion.effectsFast(
+            context,
+            const AppMotionSpec(Duration(milliseconds: 100), Curves.easeOut),
+          )
+        : const AppMotionSpec(Duration.zero, Curves.linear);
+    // Use the last visible controls while they fade. A tile crossed between
+    // two frames has nothing to build or fade out.
+    if (_shown) {
+      _detail = widget.detail(context);
+    } else if (fade.duration == Duration.zero) {
+      _detail = null;
+    }
+    final detail = _detail;
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -226,20 +264,29 @@ class _MediaWallTileState extends State<MediaWallTile> {
                         child: Align(
                           alignment: AlignmentDirectional.bottomStart,
                           heightFactor: 1,
-                          child: mark,
+                          child: TickerMode(enabled: !_shown, child: mark),
                         ),
                       ),
                     ),
-                  if (_detailBuilt)
+                  if (_visited)
                     AnimatedOpacity(
                       key: const ValueKey('media-wall-detail'),
                       opacity: _shown ? 1 : 0,
                       duration: fade.duration,
                       curve: fade.curve,
-                      child: IgnorePointer(
-                        ignoring: !_shown,
-                        child: widget.detail(context),
-                      ),
+                      onEnd: _faded,
+                      child: detail != null
+                          ? TickerMode(
+                              enabled: _shown,
+                              child: ExcludeFocus(
+                                excluding: !_shown,
+                                child: IgnorePointer(
+                                  ignoring: !_shown,
+                                  child: detail,
+                                ),
+                              ),
+                            )
+                          : null,
                     ),
                 ],
               ),

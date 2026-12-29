@@ -6,7 +6,12 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:mornye/constants/app_info.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/outside_look.dart';
 import 'package:mornye/services/notification_link.dart';
+import 'package:mornye/services/outside/notice.dart';
+import 'package:mornye/services/outside/notice_details.dart';
+import 'package:mornye/services/outside/notice_pictures.dart';
+import 'package:mornye/services/outside/outside_bridge.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/player_widget_service.dart';
 import 'package:mornye/services/verification_notification.dart';
@@ -36,7 +41,59 @@ class NotificationService {
   /// Call this from the widget tree (e.g. didChangeDependencies) whenever the
   /// app locale changes so that notification strings stay in sync.
   void updateStrings(AppLocalizations l10n) {
+    if (_l10n == l10n) return;
     _l10n = l10n;
+    // Apple's systems learn the words on the buttons ahead of the notices.
+    if (_isInitialized && _apple) unawaited(_register());
+  }
+
+  /// How notices and Live Activities look, from Settings.
+  OutsideLook get look => _look;
+  OutsideLook _look = const OutsideLook();
+  bool _lookSent = false;
+  void updateLook(OutsideLook look) {
+    if (_lookSent && _look == look) return;
+    _lookSent = true;
+    _look = look;
+    PlayerWidgetService.instance.shape = look.cut;
+    unawaited(OutsideBridge.setLook(look));
+  }
+
+  static bool get _apple =>
+      defaultTargetPlatform == TargetPlatform.iOS ||
+      defaultTargetPlatform == TargetPlatform.macOS;
+
+  String _buttonTitle(NoticeButton button) => switch (button) {
+    NoticeButton.play => _l10n?.tooltipPlay ?? 'Play',
+    NoticeButton.open => _l10n?.desktopMenuOpen ?? 'Open',
+    NoticeButton.retry => _l10n?.podcastTryAgain ?? 'Try again',
+    NoticeButton.download => _l10n?.dialogDownload ?? 'Download',
+    NoticeButton.install => _l10n?.updateInstall ?? 'Install',
+    NoticeButton.skip => _l10n?.noticeVersionSkip ?? 'Skip this one',
+    NoticeButton.later => _l10n?.updateLater ?? 'Later',
+  };
+
+  Map<NoticeButton, String> _buttons(List<NoticeButton> buttons) => {
+    for (final button in buttons) button: _buttonTitle(button),
+  };
+
+  /// Shows [notice] in the look all of the app's notices share.
+  Future<void> post(Notice notice) async {
+    if (!_isInitialized) await initialize();
+    if (await OutsideBridge.show(notice)) return;
+    final android = defaultTargetPlatform == TargetPlatform.android;
+    final (:badge, :poster) = android
+        ? (badge: null, poster: null)
+        : await NoticePictures.draw(notice, _look);
+    await _showSafely(
+      id: notice.id,
+      title: notice.title,
+      body: notice.text,
+      payload: notice.link.isEmpty ? null : notice.link,
+      details: android
+          ? _details(channel: notice.channel, playSound: notice.sound)
+          : noticeDetails(notice, badge: badge, poster: poster),
+    );
   }
 
   String get embeddingMetadataLabel =>
@@ -44,7 +101,7 @@ class NotificationService {
 
   String get libraryScanInterruptedMessage =>
       _l10n?.notifLibraryScanInterruptedBody ??
-      'The previous library scan was interrupted. Scan the folder again to continue. Your indexed tracks are still available.';
+      'The previous library scan was interrupted. Scan the folder again to continue. Your indexed songs are still available.';
 
   static const String libraryScanWorkKind = 'library_scan';
   static const String updateDownloadWorkKind = 'app_update';
@@ -66,6 +123,8 @@ class NotificationService {
     'cancel': _l10n?.dialogCancel ?? 'Cancel',
     'paused': _l10n?.homeDownloadsPaused ?? 'Downloads paused',
     'waiting': _l10n?.liveActivityWaiting ?? 'Open Mornye to go on',
+    // The system puts the numbers in as it counts.
+    'of': _l10n?.liveActivityOf(r'%1$@', r'%2$@') ?? r'%1$@ of %2$@',
   };
 
   /// What the app's own Live Activity shows of a run of downloads, in place
@@ -76,11 +135,26 @@ class NotificationService {
     required ({int done, int total, int percent}) run,
     String detail = '',
     String status = '',
+    List<RunSong>? songs,
   }) => {
     'headline': headline,
     'detail': detail,
     'short': run.total > 1 ? '${run.done}/${run.total}' : '${run.percent}%',
     'status': status,
+    'done': run.done,
+    'total': run.total,
+    // Left out while they stay as they were.
+    if (songs != null) 'songs': [for (final song in songs) song.toNative()],
+  };
+
+  /// As many songs of a run as a Live Activity has room for.
+  static const iosRunSongs = 12;
+
+  Map<String, Object?> get _activityStart => {
+    'labels': activityLabels,
+    'shape': _look.cut.name,
+    'coverColors': _look.coverColors,
+    'count': _look.count.name,
   };
 
   /// "2.4 MB/s • 0:42 left", as far as it is known.
@@ -96,6 +170,7 @@ class NotificationService {
   Future<void> beginIosDownloadWork({
     required int count,
     required String trackName,
+    List<RunSong>? songs,
   }) async {
     _iosDownloadCover = null;
     _iosShowsDownloads = await PlatformBridge.beginBackgroundDownloadTask(
@@ -106,8 +181,9 @@ class NotificationService {
         ...downloadActivity(
           headline: count > 1 ? downloadingCountLabel(count) : trackName,
           run: (done: 0, total: count, percent: 0),
+          songs: songs,
         ),
-        'labels': activityLabels,
+        ..._activityStart,
       },
     );
   }
@@ -172,7 +248,7 @@ class NotificationService {
         kind,
         title: title,
         onCancel: onCancel,
-        labels: Platform.isIOS ? activityLabels : null,
+        activity: Platform.isIOS ? _activityStart : const {},
       );
       if (started && (Platform.isAndroid || onCancel != null)) {
         _serviceNotificationKinds.add(kind);
@@ -246,8 +322,14 @@ class NotificationService {
     required String title,
     required String body,
     required int progress,
-  }) =>
-      _showInBackgroundWork(kind, title: title, body: body, progress: progress);
+    WorkStep? step,
+  }) => _showInBackgroundWork(
+    kind,
+    title: title,
+    body: body,
+    progress: progress,
+    step: step,
+  );
 
   Future<bool> _showInBackgroundWork(
     String kind, {
@@ -255,6 +337,7 @@ class NotificationService {
     required String body,
     required int progress,
     String? detail,
+    WorkStep? step,
   }) async {
     if (!_serviceNotificationKinds.contains(kind)) return false;
     try {
@@ -264,6 +347,7 @@ class NotificationService {
         text: body,
         detail: detail,
         progress: progress,
+        step: step,
       );
     } catch (e) {
       debugPrint('Background work $kind notification failed: $e');
@@ -304,12 +388,9 @@ class NotificationService {
   bool get _showsProgressNotifications => !isDesktopPlatform;
   bool? _macOSPermissionGranted;
 
-  /// Notifications that always lead to the same page, by id.
-  static final _pagePayloads = {
-    downloadProgressId: const NotificationLink(
-      NotificationPage.downloads,
-    ).encode(),
-  };
+  static final _downloadsLink = const NotificationLink(
+    NotificationPage.downloads,
+  ).encode();
 
   /// Opens the page of a tapped notification; one tapped before this is set
   /// waits for it.
@@ -321,10 +402,16 @@ class NotificationService {
     open(link);
   }
 
-  void _receiveTap(String? payload) {
+  /// Takes a tapped notice's [payload], and the [button] when it was one.
+  void receiveTap(String? payload, [String? button]) {
     verificationNotifications.receive(payload);
-    final link = NotificationLink.parse(payload);
+    var link = NotificationLink.parse(payload);
     if (link == null) return;
+    // Windows puts the button into the payload and repeats that here.
+    if (NoticeButton.values.any((known) => known.name == button)) {
+      link = link.pressed(button!);
+    }
+    if (link.button == NoticeButton.later.name) return;
     final open = _onOpen;
     open == null ? _pendingLink = link : open(link);
   }
@@ -336,15 +423,16 @@ class NotificationService {
     });
   }
 
-  Future<void> _initialize() async {
+  Future<void> _register() async {
     // Use the notification mark without the adaptive launcher's padding.
     const androidSettings = AndroidInitializationSettings(
       '@drawable/ic_notification_mornye',
     );
-    const iosSettings = DarwinInitializationSettings(
+    final appleSettings = DarwinInitializationSettings(
       requestAlertPermission: false,
       requestBadgePermission: false,
       requestSoundPermission: false,
+      notificationCategories: noticeCategories(_buttonTitle),
     );
     const linuxSettings = LinuxInitializationSettings(
       defaultActionName: 'Open',
@@ -355,10 +443,10 @@ class NotificationService {
       guid: windowsNotificationGuid,
     );
 
-    const initSettings = InitializationSettings(
+    final initSettings = InitializationSettings(
       android: androidSettings,
-      iOS: iosSettings,
-      macOS: iosSettings,
+      iOS: appleSettings,
+      macOS: appleSettings,
       linux: linuxSettings,
       windows: windowsSettings,
     );
@@ -366,14 +454,19 @@ class NotificationService {
     await _notifications.initialize(
       settings: initSettings,
       onDidReceiveNotificationResponse: (response) =>
-          _receiveTap(response.payload),
+          receiveTap(response.payload, response.actionId),
     );
+  }
+
+  Future<void> _initialize() async {
+    await _register();
     // Linux delivers launch responses through initialize's callback and does
     // not implement the separate launch-details query.
     if (defaultTargetPlatform != TargetPlatform.linux) {
       final launch = await _notifications.getNotificationAppLaunchDetails();
       if (launch?.didNotificationLaunchApp == true) {
-        _receiveTap(launch?.notificationResponse?.payload);
+        final response = launch?.notificationResponse;
+        receiveTap(response?.payload, response?.actionId);
       }
     }
 
@@ -470,7 +563,7 @@ class NotificationService {
         title: title,
         body: body,
         notificationDetails: details,
-        payload: payload ?? _pagePayloads[id],
+        payload: payload,
       );
     } on PlatformException catch (e) {
       final isNotificationsNotAllowed =
@@ -493,43 +586,38 @@ class NotificationService {
   /// low-importance ongoing progress style; a negative value is indeterminate.
   /// Otherwise builds a dismissible alert.
   NotificationDetails _details({
-    bool library = false,
-    bool batch = false,
+    NoticeChannel channel = NoticeChannel.downloads,
     int? progress,
     bool playSound = false,
-    bool presentBadge = false,
-    bool presentSound = false,
   }) {
-    assert(!library || !playSound);
     final inProgress = progress != null;
     assert(!inProgress || !playSound);
-    final androidChannelId = batch
-        ? batchChannelId
-        : library
-        ? libraryChannelId
-        : playSound
-        ? alertChannelId
-        : channelId;
-    final androidChannelName = batch
-        ? 'Library actions'
-        : library
-        ? libraryChannelName
-        : playSound
-        ? alertChannelName
-        : channelName;
-    final androidChannelDescription = batch
-        ? 'Progress and results for groups of songs'
-        : library
-        ? libraryChannelDescription
-        : playSound
-        ? alertChannelDescription
-        : channelDescription;
+    final (name, description) = switch (channel) {
+      NoticeChannel.downloads => (channelName, channelDescription),
+      NoticeChannel.alerts => (alertChannelName, alertChannelDescription),
+      NoticeChannel.libraryScan => (
+        libraryChannelName,
+        libraryChannelDescription,
+      ),
+      NoticeChannel.libraryActions => (
+        'Library actions',
+        'Progress and results for groups of songs',
+      ),
+      NoticeChannel.newEpisodes => (
+        newEpisodesChannelName,
+        newEpisodesChannelDescription,
+      ),
+      NoticeChannel.versions => (
+        'New versions',
+        'Tells when a new version of the app is out',
+      ),
+    };
 
     return NotificationDetails(
       android: AndroidNotificationDetails(
-        androidChannelId,
-        androidChannelName,
-        channelDescription: androidChannelDescription,
+        channel.id,
+        name,
+        channelDescription: description,
         importance: inProgress ? Importance.low : Importance.defaultImportance,
         priority: inProgress ? Priority.low : Priority.defaultPriority,
         showProgress: inProgress,
@@ -545,13 +633,11 @@ class NotificationService {
       ),
       iOS: DarwinNotificationDetails(
         presentAlert: !inProgress,
-        presentBadge: presentBadge,
-        presentSound: presentSound,
+        presentSound: playSound,
       ),
       macOS: DarwinNotificationDetails(
         presentAlert: !inProgress,
-        presentBadge: presentBadge,
-        presentSound: presentSound,
+        presentSound: playSound,
       ),
     );
   }
@@ -566,6 +652,7 @@ class NotificationService {
     required String body,
     required int progress,
     String? detail,
+    WorkStep? step,
   }) async {
     if (!_showsProgressNotifications) return;
     if (await _showInBackgroundWork(
@@ -574,6 +661,7 @@ class NotificationService {
       body: body,
       detail: detail,
       progress: progress,
+      step: step,
     )) {
       return;
     }
@@ -584,22 +672,30 @@ class NotificationService {
       id: id,
       title: title,
       body: body,
-      details: _details(batch: true, progress: progress),
+      details: _details(
+        channel: NoticeChannel.libraryActions,
+        progress: progress,
+      ),
     );
   }
 
+  /// [covers] are the songs it was about, the last one first.
   Future<void> showBatchResult({
     required int id,
     required String title,
     required String body,
+    List<String> covers = const [],
   }) async {
-    if (!_isInitialized) await initialize();
     try {
-      await _showSafely(
-        id: id,
-        title: title,
-        body: body,
-        details: _details(batch: true),
+      await post(
+        Notice(
+          id: id,
+          channel: NoticeChannel.libraryActions,
+          title: title,
+          text: body,
+          covers: covers,
+          mark: NoticeMark.done,
+        ),
       );
     } catch (_) {
       // Never leave an ongoing fallback notification stuck at the last song.
@@ -628,6 +724,7 @@ class NotificationService {
     double speedMBps = 0,
     Duration? timeLeft,
     String coverUrl = '',
+    List<RunSong>? songs,
   }) async {
     if (!_showsProgressNotifications) return;
     final percentage = total > 0 ? (progress * 100 ~/ total) : 0;
@@ -644,6 +741,7 @@ class NotificationService {
         detail: downloads > 1 ? firstTrack : artistName,
         run: run,
         status: downloadPaceLabel(speedMBps, timeLeft),
+        songs: songs,
       ),
     )) {
       unawaited(_showIosDownloadCover(coverUrl));
@@ -655,6 +753,7 @@ class NotificationService {
       id: downloadProgressId,
       title: title,
       body: [if (artistName.isNotEmpty) artistName, '$percentage%'].join(' • '),
+      payload: _downloadsLink,
       details: _details(progress: percentage),
     );
   }
@@ -663,6 +762,7 @@ class NotificationService {
     required String trackName,
     required String artistName,
     required ({int done, int total, int percent}) run,
+    List<RunSong>? songs,
   }) async {
     if (!_showsProgressNotifications) return;
     final title =
@@ -676,6 +776,7 @@ class NotificationService {
         headline: trackName,
         detail: embeddingMetadataLabel,
         run: run,
+        songs: songs,
       ),
     )) {
       return;
@@ -686,19 +787,22 @@ class NotificationService {
       id: downloadProgressId,
       title: title,
       body: body,
+      payload: _downloadsLink,
       details: _details(progress: 100),
     );
   }
 
+  /// A song of a run is told by the run's progress and its result.
   Future<void> showDownloadComplete({
     required String trackName,
     required String artistName,
     int? completedCount,
     int? totalCount,
     bool alreadyInLibrary = false,
+    String cover = '',
   }) async {
-    if (!_isInitialized) await initialize();
     unawaited(HapticFeedback.mediumImpact());
+    if (!_look.downloads || (totalCount ?? 1) > 1) return;
 
     String title;
     if (alreadyInLibrary) {
@@ -713,25 +817,39 @@ class NotificationService {
           : (_l10n?.notifDownloadComplete ?? 'Download Complete');
     }
 
-    await _showSafely(
-      id: downloadProgressId,
-      title: title,
-      body: '$trackName - $artistName',
-      details: _details(presentBadge: true),
+    await post(
+      Notice(
+        id: downloadProgressId,
+        channel: NoticeChannel.downloads,
+        title: title,
+        text: '$trackName - $artistName',
+        link: _downloadsLink,
+        covers: [if (cover.isNotEmpty) cover],
+        mark: NoticeMark.done,
+        badge: true,
+      ),
     );
   }
 
+  /// [done] came in and [lost] did not, where the queue still knows them.
   Future<void> showQueueComplete({
     required int completedCount,
     required int failedCount,
+    List<RunSong> done = const [],
+    List<RunSong> lost = const [],
   }) async {
-    if (!_isInitialized) await initialize();
     if (completedCount <= 0 && failedCount <= 0) return;
     unawaited(
       failedCount > 0
           ? HapticFeedback.heavyImpact()
           : HapticFeedback.mediumImpact(),
     );
+    // Android keeps the songs for its widget, whether or not it tells.
+    if (done.length + lost.length >= completedCount + failedCount) {
+      if (!_isInitialized) await initialize();
+      if (await OutsideBridge.showDownloadsDone(done: done, lost: lost)) return;
+    }
+    if (!_look.downloads) return;
 
     final title = failedCount > 0
         ? (_l10n?.notifDownloadsFinished(completedCount, failedCount) ??
@@ -741,16 +859,35 @@ class NotificationService {
         ? (_l10n?.notifDownloadsFinishedBody(completedCount, failedCount) ??
               '$completedCount downloaded, $failedCount failed')
         : (_l10n?.notifTracksDownloadedSuccess(completedCount) ??
-              '$completedCount tracks downloaded successfully');
+              '$completedCount songs downloaded successfully');
 
-    await _showSafely(
-      id: downloadProgressId,
-      title: title,
-      body: body,
-      details: _details(
-        playSound: true,
-        presentBadge: true,
-        presentSound: true,
+    final covers = {
+      for (final song in done)
+        if (song.cover.isNotEmpty) song.cover,
+    };
+    await post(
+      Notice(
+        id: downloadProgressId,
+        channel: NoticeChannel.alerts,
+        title: title,
+        text: body,
+        lines: [
+          for (final song in done.take(5)) '${song.title} - ${song.artist}',
+        ],
+        link: NotificationLink(
+          NotificationPage.downloads,
+          count: completedCount,
+        ).encode(),
+        covers: covers.toList(),
+        picture: true,
+        mark: NoticeMark.done,
+        buttons: _buttons([
+          if (failedCount > 0) NoticeButton.retry,
+          if (completedCount > 0) NoticeButton.play,
+          if (failedCount == 0) NoticeButton.open,
+        ]),
+        sound: true,
+        badge: true,
       ),
     );
   }
@@ -760,7 +897,6 @@ class NotificationService {
     String? extensionName,
     required String itemId,
   }) async {
-    if (!_isInitialized) await initialize();
     unawaited(HapticFeedback.mediumImpact());
 
     final title =
@@ -773,19 +909,20 @@ class NotificationService {
               'Open the app to complete the $name verification and resume '
                   'downloads';
 
-    await _showSafely(
-      id: verificationRequiredId,
-      title: title,
-      body: body,
-      payload: VerificationNotification(
-        extensionId: extensionId,
-        itemId: itemId,
-        tapId: 'dart:${DateTime.now().microsecondsSinceEpoch}',
-      ).encode(),
-      details: _details(
-        playSound: true,
-        presentBadge: true,
-        presentSound: true,
+    await post(
+      Notice(
+        id: verificationRequiredId,
+        channel: NoticeChannel.alerts,
+        title: title,
+        text: body,
+        link: VerificationNotification(
+          extensionId: extensionId,
+          itemId: itemId,
+          tapId: 'dart:${DateTime.now().microsecondsSinceEpoch}',
+        ).encode(),
+        mark: NoticeMark.pause,
+        sound: true,
+        badge: true,
       ),
     );
   }
@@ -795,20 +932,26 @@ class NotificationService {
   }
 
   Future<void> showQueueCanceled({required int canceledCount}) async {
-    if (!_isInitialized) await initialize();
     if (canceledCount <= 0) return;
     unawaited(HapticFeedback.lightImpact());
+    unawaited(OutsideBridge.clearDownloads());
+    if (!_look.downloads) return;
 
     final title = _l10n?.notifDownloadsCanceledTitle ?? 'Downloads canceled';
     final body =
         _l10n?.notifDownloadsCanceledBody(canceledCount) ??
         '$canceledCount downloads canceled by user';
 
-    await _showSafely(
-      id: downloadProgressId,
-      title: title,
-      body: body,
-      details: _details(presentBadge: true),
+    await post(
+      Notice(
+        id: downloadProgressId,
+        channel: NoticeChannel.downloads,
+        title: title,
+        text: body,
+        link: _downloadsLink,
+        mark: NoticeMark.pause,
+        badge: true,
+      ),
     );
   }
 
@@ -856,16 +999,45 @@ class NotificationService {
       id: libraryScanId,
       title: title,
       body: body,
-      details: _details(library: true, progress: percentage),
+      details: _details(
+        channel: NoticeChannel.libraryScan,
+        progress: percentage,
+      ),
     );
   }
 
+  Future<void> _showLibraryNotice({
+    required String title,
+    required String text,
+    int newSongs = 0,
+    List<String> covers = const [],
+  }) => post(
+    Notice(
+      id: libraryScanId,
+      channel: NoticeChannel.libraryScan,
+      title: title,
+      text: text,
+      link: newSongs > 0
+          ? NotificationLink(NotificationPage.library, count: newSongs).encode()
+          : '',
+      covers: covers,
+      mark: NoticeMark.folder,
+      buttons: _buttons([
+        if (newSongs > 0) ...[NoticeButton.play, NoticeButton.open],
+      ]),
+    ),
+  );
+
+  /// [newSongs] is how many more songs the Library has than before, and
+  /// [covers] are those of the newest.
   Future<void> showLibraryScanComplete({
     required int totalTracks,
     int excludedDownloadedCount = 0,
     int errorCount = 0,
+    int newSongs = 0,
+    List<String> covers = const [],
   }) async {
-    if (!_isInitialized) await initialize();
+    if (!_look.library) return;
 
     final extras = <String>[];
     if (excludedDownloadedCount > 0) {
@@ -882,48 +1054,40 @@ class NotificationService {
     }
     final suffix = extras.isEmpty ? '' : ' (${extras.join(', ')})';
 
-    await _showSafely(
-      id: libraryScanId,
-      title: _l10n?.notifLibraryScanComplete ?? 'Library scan complete',
-      body:
-          '${_l10n?.notifLibraryScanCompleteBody(totalTracks) ?? '$totalTracks tracks indexed'}$suffix',
-      details: _details(library: true),
+    await _showLibraryNotice(
+      title: newSongs > 0
+          ? _l10n?.noticeMoreSongs(newSongs) ??
+                '$newSongs more songs in your Library'
+          : _l10n?.notifLibraryScanComplete ?? 'Library scan complete',
+      text:
+          '${_l10n?.notifLibraryScanCompleteBody(totalTracks) ?? '$totalTracks songs indexed'}$suffix',
+      newSongs: newSongs,
+      covers: covers,
     );
   }
 
-  Future<void> showLibraryScanFailed(String message) async {
-    if (!_isInitialized) await initialize();
-
-    await _showSafely(
-      id: libraryScanId,
-      title: _l10n?.notifLibraryScanFailed ?? 'Library scan failed',
-      body: _l10n?.errorMessage(message) ?? userFacingErrorMessage(message),
-      details: _details(library: true),
-    );
-  }
+  /// Told even when results are not: the songs on screen are out of date.
+  Future<void> showLibraryScanFailed(String message) => _showLibraryNotice(
+    title: _l10n?.notifLibraryScanFailed ?? 'Library scan failed',
+    text: _l10n?.errorMessage(message) ?? userFacingErrorMessage(message),
+  );
 
   Future<void> showLibraryScanCancelled() async {
-    if (!_isInitialized) await initialize();
-
-    await _showSafely(
-      id: libraryScanId,
+    if (!_look.library) return;
+    await _showLibraryNotice(
       title: _l10n?.notifLibraryScanCancelled ?? 'Library scan cancelled',
-      body: _l10n?.notifLibraryScanStopped ?? 'Scan stopped before completion.',
-      details: _details(library: true),
+      text: _l10n?.notifLibraryScanStopped ?? 'Scan stopped before completion.',
     );
   }
 
   Future<void> showLibraryScanPaused({required int scannedFiles}) async {
-    if (!_isInitialized) await initialize();
-
-    await _showSafely(
-      id: libraryScanId,
+    if (!_look.library) return;
+    await _showLibraryNotice(
       title: _l10n?.notifLibraryScanPaused ?? 'Library scan paused',
-      body:
+      text:
           _l10n?.notifLibraryScanPausedBody(scannedFiles) ??
           '$scannedFiles files scanned. Resume in Local Library settings to '
               'continue from here.',
-      details: _details(library: true),
     );
   }
 
@@ -966,35 +1130,77 @@ class NotificationService {
     );
   }
 
-  Future<void> showUpdateDownloadComplete({required String version}) async {
-    if (!_isInitialized) await initialize();
-
-    await _showSafely(
+  Future<void> showUpdateDownloadComplete({required String version}) => post(
+    Notice(
       id: updateDownloadId,
+      channel: NoticeChannel.alerts,
       title: _l10n?.notifUpdateReady ?? 'Update Ready',
-      body:
+      text:
           _l10n?.notifUpdateReadyBody(version) ??
           '${AppInfo.appName} v$version downloaded. Tap to install.',
-      details: _details(
-        playSound: true,
-        presentBadge: true,
-        presentSound: true,
-      ),
-    );
-  }
+      link: NotificationLink(
+        NotificationPage.update,
+        version: version,
+      ).encode(),
+      version: version,
+      buttons: _buttons([NoticeButton.install, NoticeButton.later]),
+      sound: true,
+      badge: true,
+    ),
+  );
 
-  Future<void> showUpdateDownloadFailed() async {
-    if (!_isInitialized) await initialize();
-
-    await _showSafely(
+  Future<void> showUpdateDownloadFailed({required String version}) => post(
+    Notice(
       id: updateDownloadId,
+      channel: NoticeChannel.alerts,
       title: _l10n?.notifUpdateFailed ?? 'Update Failed',
-      body:
+      text:
           _l10n?.notifUpdateFailedBody ??
           'Could not download update. Try again later.',
-      details: _details(playSound: true),
-    );
-  }
+      link: NotificationLink(
+        NotificationPage.update,
+        version: version,
+      ).encode(),
+      version: version,
+      buttons: _buttons([NoticeButton.retry]),
+      sound: true,
+    ),
+  );
+
+  /// Tells that [version] is out, with the first of its [changes].
+  Future<void> showNewVersion({
+    required String version,
+    List<String> changes = const [],
+  }) => post(
+    Notice(
+      id: updateDownloadId,
+      channel: NoticeChannel.versions,
+      title: newVersionTitle(version),
+      text: changes.firstOrNull ?? newVersionText,
+      lines: changes,
+      link: NotificationLink(
+        NotificationPage.update,
+        version: version,
+      ).encode(),
+      version: version,
+      buttons: _buttons([NoticeButton.download, NoticeButton.skip]),
+      badge: true,
+    ),
+  );
+
+  String newVersionTitle(String version) =>
+      _l10n?.noticeVersionOut(version) ?? '${AppInfo.appName} $version is here';
+
+  String get newVersionText =>
+      _l10n?.noticeVersionText ?? 'Open it to see what has changed';
+
+  /// What Android needs to tell of a new version by itself.
+  Map<String, String> versionCheckTexts() => {
+    'title': newVersionTitle('{version}'),
+    'text': newVersionText,
+    'download': _buttonTitle(NoticeButton.download),
+    'skip': _buttonTitle(NoticeButton.skip),
+  };
 
   Future<void> cancelUpdateNotification() async {
     await _notifications.cancel(id: updateDownloadId);
@@ -1002,44 +1208,44 @@ class NotificationService {
 
   /// Tells that followed shows have new [episodes]. One episode names its
   /// show and title; several collapse into one notice with their count.
-  /// [feedUrl] is the show they belong to, when it is only one.
+  /// [feedUrl] is the show they belong to and [episode] the id, when it is
+  /// only one; [covers] are the shows' own.
   Future<void> showNewEpisodes(
     List<({String showTitle, String episodeTitle})> episodes, {
     String? feedUrl,
+    String? episode,
+    List<String> covers = const [],
   }) async {
     if (episodes.isEmpty) return;
-    if (!_isInitialized) await initialize();
     final content = newEpisodesContent(
       episodes,
       countLabel: (count) =>
           _l10n?.notifNewEpisodes(count) ?? '$count new episodes',
     );
 
-    await _showSafely(
-      id: newEpisodesId,
-      title: content.title,
-      body: content.body,
-      payload: NotificationLink(
-        NotificationPage.episodes,
-        feedUrl: feedUrl,
-      ).encode(),
-      details: const NotificationDetails(
-        android: AndroidNotificationDetails(
-          newEpisodesChannelId,
-          newEpisodesChannelName,
-          channelDescription: newEpisodesChannelDescription,
-          importance: Importance.defaultImportance,
-          priority: Priority.defaultPriority,
-          autoCancel: true,
-          playSound: false,
-          enableVibration: false,
-          icon: '@drawable/ic_notification_mornye',
-        ),
-        iOS: DarwinNotificationDetails(presentAlert: true, presentBadge: true),
-        macOS: DarwinNotificationDetails(
-          presentAlert: true,
-          presentBadge: true,
-        ),
+    await post(
+      Notice(
+        id: newEpisodesId,
+        channel: NoticeChannel.newEpisodes,
+        title: content.title,
+        text: content.body,
+        header: episode == null ? '' : _l10n?.noticeNewEpisode ?? '',
+        lines: [
+          if (episodes.length > 1)
+            for (final found in episodes.take(5))
+              '${found.showTitle}: ${found.episodeTitle}',
+        ],
+        link: NotificationLink(
+          NotificationPage.episodes,
+          feedUrl: feedUrl,
+          episode: episode,
+        ).encode(),
+        covers: covers,
+        squareCovers: true,
+        buttons: _buttons([
+          if (episode != null) ...[NoticeButton.play, NoticeButton.download],
+        ]),
+        badge: true,
       ),
     );
   }

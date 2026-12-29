@@ -5,9 +5,12 @@ import 'package:flutter/services.dart' show PredictiveBackEvent;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/routes/mornye_zoom_route.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/player_underlay.dart' show PageRecede;
+import 'package:mornye/widgets/repainting_scale_transition.dart';
+import 'package:mornye/widgets/repainting_slide_transition.dart';
 
 // Every map avoids Flutter's Android default,
 // PredictiveBackPageTransitionsBuilder: its gesture detector mis-routes the
@@ -27,6 +30,35 @@ class SteadyPageRoute<T> extends MaterialPageRoute<T> with SteadyStartRoute<T> {
     super.fullscreenDialog,
   });
 
+  @override
+  bool get smoothFrameGaps => !isAndroidTv && !navigator!.context.isMornye;
+
+  // Heroes follow the route's actual clock even when the page builder
+  // shows the final frame. Read the preference again for an ordinary pop.
+  bool get _instant {
+    final owner = navigator;
+    return owner != null &&
+        owner.mounted &&
+        !owner.userGestureInProgress &&
+        MaterialMotionScope.reduced(owner.context);
+  }
+
+  @override
+  Duration get transitionDuration =>
+      _instant ? Duration.zero : super.transitionDuration;
+
+  @override
+  Duration get reverseTransitionDuration =>
+      _instant ? Duration.zero : super.reverseTransitionDuration;
+
+  @override
+  void changedExternalState() {
+    super.changedExternalState();
+    final clock = controller;
+    if (clock == null || !clock.isAnimating || !_instant) return;
+    settleRouteAfterBuild(clock, () => _instant);
+  }
+
   // A page pushed over the shell recedes under a sheet as the shell does.
   @override
   Widget buildPage(
@@ -38,6 +70,13 @@ class SteadyPageRoute<T> extends MaterialPageRoute<T> with SteadyStartRoute<T> {
     child: super.buildPage(context, animation, secondaryAnimation),
   );
 }
+
+/// Flies covers between the pages of one navigator. Material's own path grows
+/// a picture's width before its height, which stretches a square cover.
+HeroController coverHeroController() => HeroController(
+  createRectTween: (begin, end) =>
+      MaterialRectCenterArcTween(begin: begin, end: end),
+);
 
 /// On low-end Android phones, drawing a scaled card, player or tab directly avoids
 /// the extra full-screen render target needed to filter it as a picture.
@@ -51,8 +90,9 @@ class PageScalePolicy extends InheritedWidget {
   final bool lowEnd;
 
   static bool _lowEndOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<PageScalePolicy>()?.lowEnd ??
-      false;
+      context.dependOnInheritedWidgetOfExactType<PageScalePolicy>()?.lowEnd ==
+          true ||
+      MaterialMotionScope.of(context) == MaterialMotionTier.low;
 
   /// Scale live content directly when a full-screen filter is too costly.
   static FilterQuality? filterFor(BuildContext context) =>
@@ -66,31 +106,18 @@ class PageScalePolicy extends InheritedWidget {
 /// A scale that moves its child as a picture. Text at a new size every frame
 /// is drawn again glyph by glyph, which costs the raster thread its frames.
 /// At rest, a scale of one, the child is drawn as itself.
-class PictureScaleTransition extends AnimatedWidget {
+class PictureScaleTransition extends RepaintingScaleTransition {
   const PictureScaleTransition({
     super.key,
-    required Animation<double> scale,
-    this.filterQuality = FilterQuality.low,
-    this.child,
-  }) : super(listenable: scale);
-
-  final FilterQuality? filterQuality;
-  final Widget? child;
-
-  @override
-  Widget build(BuildContext context) {
-    final scale = (listenable as Animation<double>).value;
-    return Transform.scale(
-      scale: scale,
-      filterQuality: scale == 1 ? null : filterQuality,
-      child: child,
-    );
-  }
+    required super.scale,
+    super.filterQuality = FilterQuality.low,
+    super.child,
+  });
 }
 
 /// The two halves of a Material tab switch share the shell's flat background.
 /// Fading that color over the live page gives the same mix as fading the page
-/// over the color, without blending a second full-size layer on a small GPU.
+/// over the color, without blending a second full-size layer.
 class MaterialTabTransition extends StatelessWidget {
   const MaterialTabTransition({
     super.key,
@@ -116,11 +143,15 @@ class MaterialTabTransition extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final background = Theme.of(context).scaffoldBackgroundColor;
-    final direct = PageScalePolicy._lowEndOf(context) && background.a == 1;
+    final zoom = MaterialMotionScope.of(
+      context,
+    ).atLeast(MaterialMotionTier.mid);
+    final veiled = background.a == 1;
+    final direct = veiled && PageScalePolicy._lowEndOf(context);
     return FadeTransition(
-      opacity: direct ? opacity.drive(_visible) : opacity,
+      opacity: veiled ? opacity.drive(_visible) : opacity,
       child: CustomPaint(
-        foregroundPainter: direct ? _TabFadePainter(opacity, background) : null,
+        foregroundPainter: veiled ? _TabFadePainter(opacity, background) : null,
         child: LayoutBuilder(
           builder: (context, constraints) {
             final travel = constraints.maxWidth * (1 - enterScale);
@@ -130,7 +161,9 @@ class MaterialTabTransition extends StatelessWidget {
                 ? _enterReach / travel
                 : 1.0;
             return PictureScaleTransition(
-              scale: reach == 1
+              scale: !zoom
+                  ? kAlwaysCompleteAnimation
+                  : reach == 1
                   ? scale
                   : scale.drive(Tween<double>(begin: 1 - reach, end: 1)),
               filterQuality: direct ? null : FilterQuality.low,
@@ -344,11 +377,6 @@ class MaterialPhonePageTransitionsBuilder extends PageTransitionsBuilder {
 
   static final Animatable<double> _move = CurveTween(curve: Easing.standard);
 
-  static final Animatable<Offset> _slideIn = Tween<Offset>(
-    begin: const Offset(_enterShift, 0),
-    end: Offset.zero,
-  ).chain(_move);
-
   /// How much of its way in the arriving page has made when it is solid.
   static const double _solidAt = 0.75;
 
@@ -441,25 +469,32 @@ class _PhonePageTransition extends StatefulWidget {
   State<_PhonePageTransition> createState() => _PhonePageTransitionState();
 }
 
+// Navigator supplies a fresh focus and pointer wrapper on every tick.
+// Deliver it to the leaf without rebuilding the transitions around it.
+class _RouteContent extends InheritedWidget {
+  const _RouteContent({required this.page, required super.child});
+
+  final Widget page;
+
+  static Widget read(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_RouteContent>()!.page;
+
+  @override
+  bool updateShouldNotify(_RouteContent oldWidget) =>
+      !identical(page, oldWidget.page);
+}
+
 class _PhonePageTransitionState extends State<_PhonePageTransition> {
   final ProxyAnimation _enter = ProxyAnimation();
   final ProxyAnimation _leave = ProxyAnimation();
   final ProxyAnimation _covered = ProxyAnimation();
-  final ProxyAnimation _veil = ProxyAnimation();
-  final ProxyAnimation _scrim = ProxyAnimation();
-  late final Listenable _coverTicks = Listenable.merge([
-    _covered,
-    _veil,
-    _scrim,
-  ]);
+  final _shade = ValueNotifier<double>(0);
   final ProxyAnimation _landing = ProxyAnimation();
   late final Listenable _cardTicks = Listenable.merge([_leave, _landing]);
   late final Animation<double> _opacity = isAndroidTv
       ? MaterialPhonePageTransitionsBuilder._solid.animate(_enter)
       : MaterialPhonePageTransitionsBuilder._arrive.animate(_enter);
-  late final Animation<Offset> _position = MaterialPhonePageTransitionsBuilder
-      ._slideIn
-      .animate(_enter);
+  late final Widget _surface = Builder(builder: _buildSurface);
 
   late AnimationStatus _pageStatus = widget.animation.status;
   late AnimationStatus _coverStatus = widget.secondaryAnimation.status;
@@ -471,6 +506,7 @@ class _PhonePageTransitionState extends State<_PhonePageTransition> {
     super.initState();
     widget.animation.addStatusListener(_pageChanged);
     widget.secondaryAnimation.addStatusListener(_coverChanged);
+    _covered.addListener(_updateShade);
     _connect();
   }
 
@@ -508,6 +544,8 @@ class _PhonePageTransitionState extends State<_PhonePageTransition> {
   void dispose() {
     widget.animation.removeStatusListener(_pageChanged);
     widget.secondaryAnimation.removeStatusListener(_coverChanged);
+    _covered.removeListener(_updateShade);
+    _shade.dispose();
     super.dispose();
   }
 
@@ -564,53 +602,66 @@ class _PhonePageTransitionState extends State<_PhonePageTransition> {
             ReverseAnimation(cover),
           )
         : MaterialPhonePageTransitionsBuilder._move.animate(cover);
-    // A push hides the page below in the page colour before the new page is
-    // solid, and a pop clears it as the card leaves; TV keeps the scrim.
-    _veil.parent = isAndroidTv
-        ? kAlwaysDismissedAnimation
-        : _uncovering
-        ? MaterialPhonePageTransitionsBuilder._reveal.animate(
-            ReverseAnimation(cover),
-          )
-        : MaterialPhonePageTransitionsBuilder._hide.animate(cover);
-    _scrim.parent = isAndroidTv ? _covered : kAlwaysDismissedAnimation;
+    _updateShade();
   }
 
-  /// The way in on a wide screen, which starts no further than [_enterReach].
-  Animation<Offset>? _widePosition;
-  double? _wideShift;
-
-  Animation<Offset> _positionFor(double width) {
-    const third = MaterialPhonePageTransitionsBuilder._enterShift;
-    final reach = MaterialPhonePageTransitionsBuilder._enterReach / width;
-    if (width <= 0 || reach >= third || isAndroidTv) return _position;
-    if (_wideShift != reach) {
-      _wideShift = reach;
-      _widePosition = Tween<Offset>(
-        begin: Offset(reach, 0),
-        end: Offset.zero,
-      ).chain(MaterialPhonePageTransitionsBuilder._move).animate(_enter);
-    }
-    return _widePosition!;
+  // The veil stops changing early in a push. Keep moving the page for
+  // Hero coordinates without updating visibility or tickers again.
+  void _updateShade() {
+    final progress = widget.secondaryAnimation.value;
+    _shade.value = isAndroidTv
+        ? _covered.value
+        : _uncovering
+        ? MaterialPhonePageTransitionsBuilder._reveal.transform(1 - progress)
+        : MaterialPhonePageTransitionsBuilder._hide.transform(progress);
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      _RouteContent(page: widget.child, child: _surface);
+
+  Widget _buildSurface(BuildContext context) {
+    // On a small motion budget, keep the page full size. Scaling live text
+    // can rasterize every glyph at a different size on each frame.
+    final slideOnly =
+        !isAndroidTv &&
+        MaterialMotionScope.of(context) == MaterialMotionTier.low;
+    final width = MediaQuery.sizeOf(context).width;
+    final direction = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
+    double shift(double fraction, double limit) =>
+        direction *
+        (width > 0 && !isAndroidTv
+            ? math.min(fraction, limit / width)
+            : fraction);
+    final enter = shift(
+      MaterialPhonePageTransitionsBuilder._enterShift,
+      MaterialPhonePageTransitionsBuilder._enterReach,
+    );
+    final covered = shift(
+      MaterialPhonePageTransitionsBuilder._coveredShift,
+      MaterialPhonePageTransitionsBuilder._coveredReach,
+    );
     return FadeTransition(
       opacity: _opacity,
-      child: SlideTransition(
-        position: _positionFor(MediaQuery.sizeOf(context).width),
-        textDirection: Directionality.of(context),
+      child: RepaintingSlideTransition(
+        position: Tween<Offset>(
+          begin: Offset(enter, 0),
+          end: Offset.zero,
+        ).chain(MaterialPhonePageTransitionsBuilder._move).animate(_enter),
         child: _LeavingCard(
-          ticks: _cardTicks,
+          ticks: slideOnly ? _leave : _cardTicks,
           progress: _leave,
           landing: _landing,
+          slideOnly: slideOnly,
           child: _CoveredPage(
-            ticks: _coverTicks,
-            amount: _covered,
-            veil: _veil,
-            scrim: _scrim,
-            child: widget.child,
+            shade: _shade,
+            child: RepaintingSlideTransition(
+              position: Tween<Offset>(
+                begin: Offset.zero,
+                end: Offset(-covered, 0),
+              ).animate(_covered),
+              child: const Builder(builder: _RouteContent.read),
+            ),
           ),
         ),
       ),
@@ -623,6 +674,19 @@ class _PhonePageTransitionState extends State<_PhonePageTransition> {
 /// would ride off with the page instead of going back to its row.
 bool heroFollowsBackSwipe(BuildContext context) => !context.isMornye;
 
+/// A page with a transition of its own that the system back swipe can seek.
+abstract interface class SwipedBackRoute {
+  /// The value of the page's animation for a back swipe at [progress].
+  double backSwipeValue(double progress);
+}
+
+/// An editor or local history entry can appear after the preview starts.
+/// Checking popGestureEnabled again would reject every partial animation.
+bool canFinishBackSwipe(PageRoute<dynamic> page) =>
+    page.isCurrent &&
+    !page.willHandlePopInternally &&
+    page.popDisposition == RoutePopDisposition.pop;
+
 /// Lets a Material phone page, or a page zoomed out of a card, follow the
 /// system back swipe: the swipe seeks the page's own pop, and letting go
 /// finishes it or puts the page back.
@@ -634,6 +698,7 @@ class PageBackSwipe with WidgetsBindingObserver {
 
   final Iterable<NavigatorState?> Function() _navigators;
   PageRoute<dynamic>? _page;
+  final _watched = Expando<bool>();
 
   PageRoute<dynamic>? _target() {
     for (final navigator in _navigators()) {
@@ -651,7 +716,8 @@ class PageBackSwipe with WidgetsBindingObserver {
       }
       return route is PageRoute &&
               (MaterialPhonePageTransitionsBuilder.moves(route) ||
-                  route is MornyeZoomPageRoute) &&
+                  route is MornyeZoomPageRoute ||
+                  route is SwipedBackRoute) &&
               route.popGestureEnabled
           ? route
           : null;
@@ -659,16 +725,32 @@ class PageBackSwipe with WidgetsBindingObserver {
     return null;
   }
 
-  double _value(PageRoute<dynamic> page, double progress) =>
-      page is MornyeZoomPageRoute
-      ? MornyeZoomPageRoute.backSwipeValue(progress)
-      : MaterialPhonePageTransitionsBuilder.backSwipeValue(progress);
+  double _value(PageRoute<dynamic> page, double progress) => switch (page) {
+    final SwipedBackRoute own => own.backSwipeValue(progress),
+    MornyeZoomPageRoute() => MornyeZoomPageRoute.backSwipeValue(progress),
+    _ => MaterialPhonePageTransitionsBuilder.backSwipeValue(progress),
+  };
 
   @override
   bool handleStartBackGesture(PredictiveBackEvent backEvent) {
     final page = _page = backEvent.isButtonEvent ? null : _target();
-    page?.handleStartBackGesture(progress: _value(page, backEvent.progress));
-    return page != null;
+    if (page == null) return false;
+    page.handleStartBackGesture(progress: _value(page, backEvent.progress));
+    // Removing the route can detach it from the navigator before Android
+    // sends cancel or commit. Watch once per route, even after many swipes.
+    // The zoom route balances its own gesture when its detector goes away.
+    if (page is! MornyeZoomPageRoute && _watched[page] != true) {
+      _watched[page] = true;
+      final owner = page.navigator!;
+      page.completed.then((_) {
+        if (_page != page) return;
+        _page = null;
+        if (owner.mounted && owner.userGestureInProgress) {
+          owner.didStopUserGesture();
+        }
+      });
+    }
+    return true;
   }
 
   @override
@@ -684,7 +766,7 @@ class PageBackSwipe with WidgetsBindingObserver {
     final page = _page;
     _page = null;
     if (page == null) return;
-    if (!page.isCurrent) {
+    if (!canFinishBackSwipe(page)) {
       page.handleCancelBackGesture();
       return;
     }
@@ -716,17 +798,24 @@ class _LeavingCard extends AnimatedWidget {
     required Listenable ticks,
     required this.progress,
     required this.landing,
+    required this.slideOnly,
     required this.child,
   }) : super(listenable: ticks);
 
   final Animation<double> progress;
   final Animation<double> landing;
+  final bool slideOnly;
   final Widget? child;
 
   @override
   Widget build(BuildContext context) {
     final time = progress.value;
-    final drawnIn = time > 0 ? Easing.standard.transform(time) : landing.value;
+    final back = time > 0 ? Easing.standard.transform(time) : 0.0;
+    final drawnIn = slideOnly
+        ? 0.0
+        : time > 0
+        ? back
+        : landing.value;
     final direction = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
     // A wide card draws in by no more than a large phone's does.
     final width = MediaQuery.sizeOf(context).width;
@@ -743,8 +832,11 @@ class _LeavingCard extends AnimatedWidget {
     // Outlined as it draws in, so it stays apart from the page below even
     // where both are the same black.
     final outline = Theme.of(context).colorScheme.outlineVariant;
+    // The back swipe already maps the finger through the inverse of
+    // Easing.standard. Use that curve for a direct, size-preserving slide.
+    final distance = slideOnly ? back : Curves.easeInCubic.transform(time);
     return FractionalTranslation(
-      translation: Offset(Curves.easeInCubic.transform(time) * direction, 0),
+      translation: Offset(distance * direction, 0),
       child: Transform.scale(
         scale: 1 - shrink * drawnIn,
         filterQuality: drawnIn > 0 ? PageScalePolicy.filterFor(context) : null,
@@ -770,54 +862,34 @@ class _LeavingCard extends AnimatedWidget {
   }
 }
 
-/// A page under the one above it: moved toward the leading side by [amount],
-/// over the app's surface so no gap opens beside it, and faded to the page
-/// colour by [veil] or dimmed by [scrim].
+/// The moving page fades to the app surface, or dims under a scrim on TV.
 class _CoveredPage extends AnimatedWidget {
-  const _CoveredPage({
-    required Listenable ticks,
-    required this.amount,
-    required this.veil,
-    required this.scrim,
-    required this.child,
-  }) : super(listenable: ticks);
+  const _CoveredPage({required this.shade, required this.child})
+    : super(listenable: shade);
 
-  final Animation<double> amount;
-  final Animation<double> veil;
-  final Animation<double> scrim;
-  final Widget? child;
+  final ValueNotifier<double> shade;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final amount = this.amount.value;
-    final veil = this.veil.value;
-    final direction = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
-    final width = MediaQuery.sizeOf(context).width;
-    final reach = width > 0 && !isAndroidTv
-        ? MaterialPhonePageTransitionsBuilder._coveredReach / width
-        : 1.0;
-    final shift = reach < MaterialPhonePageTransitionsBuilder._coveredShift
-        ? reach
-        : MaterialPhonePageTransitionsBuilder._coveredShift;
+    final amount = shade.value;
     final page = Theme.of(context).scaffoldBackgroundColor;
-    final tint = veil > 0
-        ? page.withValues(alpha: page.a * veil)
-        : Colors.black.withValues(
-            alpha: MaterialPhonePageTransitionsBuilder._scrim * scrim.value,
-          );
+    final tint = isAndroidTv
+        ? Colors.black.withValues(
+            alpha: MaterialPhonePageTransitionsBuilder._scrim * amount,
+          )
+        : page.withValues(alpha: page.a * amount);
+    final visible = tint.a < 1;
     return DecoratedBox(
       position: DecorationPosition.foreground,
       decoration: BoxDecoration(color: tint),
-      // Once the veil is solid, leave the page and its backdrop filters
-      // out of the scene. Keep its layout, semantics and Hero positions.
+      // The veil can be solid long before Navigator mutes the route.
+      // Skip its paint and tickers together, keeping layout and Hero positions.
       child: Visibility.maintain(
-        visible: tint.a < 1,
+        visible: visible,
         child: ColoredBox(
-          color: amount > 0 || veil > 0 ? page : Colors.transparent,
-          child: FractionalTranslation(
-            translation: Offset(-shift * amount * direction, 0),
-            child: child,
-          ),
+          color: amount > 0 ? page : Colors.transparent,
+          child: TickerMode(enabled: visible, child: child),
         ),
       ),
     );

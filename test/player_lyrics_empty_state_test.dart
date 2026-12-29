@@ -12,6 +12,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
@@ -25,6 +26,15 @@ class _NoLyrics extends PlayerMetadataController {
 
   final bool search;
   int searches = 0;
+  bool _reading = false;
+
+  @override
+  bool get loading => _reading;
+
+  void changeSong() {
+    _reading = true;
+    notifyListeners();
+  }
 
   @override
   bool get canSearchOnline => search;
@@ -74,6 +84,88 @@ Future<_NoLyrics> _pump(
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  for (final mornye in [false, true]) {
+    testWidgets(
+      'one song\'s lyrics fade into the next one\'s (Mornye=$mornye)',
+      (tester) async {
+        final reads = <String, Completer<Map<String, dynamic>>>{};
+        final metadata = PlayerMetadataController(
+          sidecar: const EmptyLyricsSidecar(),
+          lrcFile: const EmptyLyricsSidecar(),
+          readMetadata: (path) => (reads[path] = Completer()).future,
+          parseLyrics: (raw) async => LyricsParser.parse(raw),
+        );
+        final preview = PlaybackSeekPreview();
+        addTearDown(metadata.dispose);
+        addTearDown(preview.dispose);
+        Future<void> load(String song) async {
+          unawaited(
+            metadata.load(
+              MediaItem(
+                id: song,
+                title: song,
+                extras: {'source': '/music/$song.flac'},
+              ),
+            ),
+          );
+          await tester.pump();
+        }
+
+        void answer(String song) =>
+            reads['/music/$song.flac']!.complete({'lyrics': 'Words of $song'});
+
+        double shown(Finder finder) => tester
+            .widgetList<FadeTransition>(
+              find.ancestor(of: finder, matching: find.byType(FadeTransition)),
+            )
+            .fold(1, (shown, fade) => shown * fade.opacity.value);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              theme: mornye
+                  ? MornyeTheme.build(Brightness.dark)
+                  : AppTheme.light(),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Scaffold(
+                body: PlayerLyricsSection(
+                  metadata: metadata,
+                  seekPreview: preview,
+                  colorScheme: const ColorScheme.dark(),
+                  isActive: true,
+                ),
+              ),
+            ),
+          ),
+        );
+        await load('one');
+        answer('one');
+        await tester.pumpAndSettle();
+        expect(find.text('Words of one'), findsOneWidget);
+
+        await load('two');
+        await tester.pump(const Duration(milliseconds: 40));
+        expect(shown(find.text('Words of one')), inExclusiveRange(0, 1));
+        // A short wait needs no spinner.
+        final wait = tester.widget<Opacity>(
+          find.ancestor(
+            of: find.byType(AppLoadingIndicator),
+            matching: find.byType(Opacity),
+          ),
+        );
+        expect(wait.opacity, 0);
+        answer('two');
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 40));
+        expect(shown(find.text('Words of two')), inExclusiveRange(0, 1));
+        await tester.pumpAndSettle();
+        expect(find.text('Words of one'), findsNothing);
+        expect(shown(find.text('Words of two')), 1);
+      },
+    );
+  }
 
   final search = find.widgetWithText(ExpressiveButton, 'Search online');
 
@@ -258,6 +350,18 @@ void main() {
       expect(words.bottom, lessThanOrEqualTo(height));
     });
   }
+
+  testWidgets('a held lyrics search is retired with the song', (tester) async {
+    final metadata = await _pump(tester, height: 580, covered: 0);
+    final finger = await tester.startGesture(tester.getCenter(search));
+    metadata.changeSong();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 32));
+    await finger.up();
+    await tester.pump();
+    expect(metadata.searches, 0);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('a short visible area scrolls to the search button', (
     tester,

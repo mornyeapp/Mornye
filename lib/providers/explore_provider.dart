@@ -53,6 +53,9 @@ class ExploreItem {
   final String? releaseDate;
   final int durationMs;
 
+  /// The main colour of the picture as the extension gives it, opaque ARGB.
+  final int? color;
+
   const ExploreItem({
     required this.id,
     required this.uri,
@@ -69,6 +72,7 @@ class ExploreItem {
     this.albumName,
     this.releaseDate,
     this.durationMs = 0,
+    this.color,
   });
 
   factory ExploreItem.fromJson(Map<String, dynamic> json) {
@@ -88,6 +92,7 @@ class ExploreItem {
       albumName: json['album_name'] as String?,
       releaseDate: json['release_date']?.toString(),
       durationMs: json['duration_ms'] as int? ?? 0,
+      color: _parseHexColor(json['color']),
     );
   }
 
@@ -107,8 +112,17 @@ class ExploreItem {
     'album_name': albumName,
     'release_date': releaseDate,
     'duration_ms': durationMs,
+    if (color case final color?)
+      'color': '#${(color & 0xffffff).toRadixString(16).padLeft(6, '0')}',
   };
 }
+
+final _hexColor = RegExp(r'^#[0-9a-fA-F]{6}$');
+
+int? _parseHexColor(Object? value) =>
+    value is String && _hexColor.hasMatch(value)
+    ? 0xff000000 | int.parse(value.substring(1), radix: 16)
+    : null;
 
 class ExploreSection {
   final String uri;
@@ -117,12 +131,28 @@ class ExploreSection {
   final bool isQuickPicks;
   final bool isFeatured;
 
+  /// Tiles of moods and genres; each opens a page of its own.
+  final bool isMoods;
+
+  /// The order of [items] is a chart.
+  final bool isRanked;
+
+  /// What the extension takes back to send the whole list, if there is one.
+  final String? more;
+
+  /// How many entries the whole list has, if the service says so.
+  final int? total;
+
   const ExploreSection({
     required this.uri,
     required this.title,
     required this.items,
     this.isQuickPicks = false,
     this.isFeatured = false,
+    this.isMoods = false,
+    this.isRanked = false,
+    this.more,
+    this.total,
   });
 
   factory ExploreSection.fromJson(Map<String, dynamic> json) {
@@ -137,12 +167,18 @@ class ExploreSection {
     final isQuickPicks =
         (layout == null || layout == 'quick-picks') &&
         _isQuickPicksItems(items);
+    final more = json['more']?.toString().trim() ?? '';
+    final total = json['total'];
     return ExploreSection(
       uri: json['uri'] as String? ?? '',
       title: json['title'] as String? ?? '',
       items: items,
       isQuickPicks: isQuickPicks,
       isFeatured: layout == 'featured',
+      isMoods: layout == 'moods',
+      isRanked: json['ranked'] == true,
+      more: more.isEmpty ? null : more,
+      total: total is num && total > 0 ? total.toInt() : null,
     );
   }
 
@@ -151,9 +187,14 @@ class ExploreSection {
     'title': title,
     'layout': isFeatured
         ? 'featured'
+        : isMoods
+        ? 'moods'
         : isQuickPicks
         ? 'quick-picks'
         : 'shelf',
+    if (isRanked) 'ranked': true,
+    'more': ?more,
+    'total': ?total,
     'items': items.map((i) => i.toJson()).toList(),
   };
 }
@@ -240,6 +281,9 @@ List<Map<String, Object?>> _normalizeExploreSectionsPayload(
       'uri': section['uri']?.toString() ?? '',
       'title': section['title']?.toString() ?? '',
       if (section['layout'] != null) 'layout': section['layout'].toString(),
+      if (section['ranked'] == true) 'ranked': true,
+      'more': ?section['more']?.toString(),
+      if (section['total'] case final num total) 'total': total,
       'items': items,
     });
   }
@@ -612,6 +656,40 @@ Future<List<ExploreSection>?> readExtensionHomeFeed(String extensionId) async {
   return _buildExploreSectionsFromNormalizedPayload(
     _withDefaultExploreProviderId(normalized, extensionId),
   );
+}
+
+/// Names one page behind a home feed: a section's whole list, or a mood.
+typedef ExploreSectionPage = ({String extensionId, String section});
+
+/// The sections of a page behind a home feed, read once while it is open.
+final exploreSectionPageProvider = FutureProvider.autoDispose
+    .family<List<ExploreSection>, ExploreSectionPage>((ref, page) async {
+      final result = await PlatformBridge.getExtensionHomeFeed(
+        page.extensionId,
+        section: page.section,
+      );
+      if (result == null || result['success'] != true) {
+        throw ExploreSectionException(result?['error']?.toString() ?? '');
+      }
+      final normalized = await compute(
+        _normalizeExploreSectionsPayload,
+        result['sections'],
+      );
+      return [
+        for (final section in _buildExploreSectionsFromNormalizedPayload(
+          _withDefaultExploreProviderId(normalized, page.extensionId),
+        ))
+          if (section.items.isNotEmpty) section,
+      ];
+    }, retry: (_, _) => null);
+
+class ExploreSectionException implements Exception {
+  const ExploreSectionException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
 }
 
 final exploreProvider = NotifierProvider<ExploreNotifier, ExploreState>(() {

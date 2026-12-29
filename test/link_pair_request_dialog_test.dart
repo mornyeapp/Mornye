@@ -89,14 +89,18 @@ void main() {
     // The address tells requests apart; the code belongs to this request.
     expect(
       find.text(
-        'Pixel at 192.168.1.20 wants to pair with this computer. Allow it '
-        'only if your phone shows this code.',
+        'It is at 192.168.1.20 and wants to pair with this computer. Allow it '
+        'only if it shows the same shapes.',
       ),
       findsOneWidget,
     );
-    expect(find.text('048 392'), findsOneWidget);
+    expect(find.bySemanticsLabel('0 4 8 3 9 2'), findsOneWidget);
 
     await tester.tap(allow());
+    // The shapes come together before the question closes.
+    await settle(tester);
+    await settle(tester);
+    await settle(tester);
     await settle(tester);
     expect(backend.pairAnswers, [(requestId: 'r1', allow: true)]);
     expect(find.text('Allow Pixel?'), findsNothing);
@@ -195,6 +199,7 @@ void main() {
     await settle(tester);
 
     await tester.tap(allow());
+    await settle(tester);
     await settle(tester);
     expect(find.text('The request is no longer waiting.'), findsOneWidget);
     expect(find.text('Paired with Pixel'), findsNothing);

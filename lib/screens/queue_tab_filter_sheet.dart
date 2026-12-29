@@ -7,6 +7,14 @@ extension _QueueTabFilterSheet on _QueueTabState {
     String? tempFormat = _filterFormat;
     String? tempMetadata = _filterMetadata;
     String tempSortMode = _sortMode;
+    // Material's Albums page chooses albums or singles here.
+    final views =
+        _coverLibrary(context) &&
+        const [
+          'albums',
+          'singles',
+        ].contains(ref.read(settingsProvider).historyFilterMode);
+    bool tempSingles = views && _albumsShowSingles;
 
     _showLibraryOptionsSheet<void>(
       context,
@@ -17,15 +25,17 @@ extension _QueueTabFilterSheet on _QueueTabState {
               tempQuality != null ||
               tempFormat != null ||
               tempMetadata != null ||
+              tempSingles ||
               tempSortMode != 'latest';
           void reset() => setSheetState(() {
+            tempSingles = false;
             tempSource = null;
             tempQuality = null;
             tempFormat = null;
             tempMetadata = null;
             tempSortMode = 'latest';
           });
-          void apply() {
+          void applyChoices() {
             ref.read(librarySourceProvider.notifier).choose(tempSource);
             _setState(() {
               _filterQuality = tempQuality;
@@ -38,11 +48,24 @@ extension _QueueTabFilterSheet on _QueueTabState {
                   .read(settingsProvider.notifier)
                   .setHistorySortMode(tempSortMode);
             }
-            Navigator.pop(context);
-            if (widget.librarySection == null &&
-                isAlbumCompletenessFilter(tempMetadata)) {
-              _animateToFilterPage(_filterModes.indexOf('albums'));
+            if (views && tempSingles != _albumsShowSingles) {
+              _showAlbumsAs(singles: tempSingles);
             }
+          }
+
+          void apply() {
+            // Completeness is told of albums: that filter opens them.
+            final albums =
+                widget.librarySection == null &&
+                isAlbumCompletenessFilter(tempMetadata);
+            if (albums && !views) {
+              applyChoices();
+              Navigator.pop(context);
+              _animateToFilterPage(_filterModes.indexOf('albums'));
+              return;
+            }
+            Navigator.pop(context);
+            _restackCovers(expectsChange: true, applyChoices);
           }
 
           if (context.isMornye && isDesktopPlatform) {
@@ -69,6 +92,18 @@ extension _QueueTabFilterSheet on _QueueTabState {
             );
           }
           final sections = <Widget>[
+            if (views) ...[
+              LibraryViewToggle(
+                labels: [
+                  context.l10n.historyFilterAlbums,
+                  context.l10n.historyFilterSingles,
+                ],
+                selected: tempSingles ? 1 : 0,
+                onChanged: (index) =>
+                    setSheetState(() => tempSingles = index == 1),
+              ),
+              const SizedBox(height: 16),
+            ],
             Text(
               context.l10n.libraryFilterSource,
               style: Theme.of(

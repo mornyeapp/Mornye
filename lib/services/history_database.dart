@@ -18,6 +18,24 @@ final Future<SharedPreferences> _prefs = SharedPreferences.getInstance();
 
 String? _currentContainerPath;
 
+/// A converted sibling keeps the current folder. A move may also change the
+/// storage mode, the SAF tree, or both.
+class HistoryPathRepair {
+  const HistoryPathRepair(
+    this.path, {
+    this.name,
+    this.directory,
+    this.storageMode,
+    this.treeUri,
+  });
+
+  final String path;
+  final String? name;
+  final String? directory;
+  final String? storageMode;
+  final String? treeUri;
+}
+
 class HistoryLookupRequest {
   final String spotifyId;
   final String? isrc;
@@ -780,6 +798,32 @@ class HistoryDatabase {
     return Sqflite.firstIntValue(result) ?? 0;
   }
 
+  /// How many songs came from any of [services], with the covers of the last
+  /// few of them.
+  Future<({int count, List<String> covers})> songsFrom(
+    List<String> services,
+  ) async {
+    if (services.isEmpty) return (count: 0, covers: const <String>[]);
+    final db = await database;
+    final any = List.filled(services.length, '?').join(', ');
+    final rows = await db.rawQuery(
+      'SELECT COUNT(*) as count FROM history WHERE service IN ($any)',
+      services,
+    );
+    final count = Sqflite.firstIntValue(rows) ?? 0;
+    if (count == 0) return (count: 0, covers: const <String>[]);
+    final last = await db.rawQuery(
+      'SELECT cover_url, MAX(downloaded_at) AS last FROM history '
+      "WHERE service IN ($any) AND TRIM(COALESCE(cover_url, '')) != '' "
+      'GROUP BY cover_url ORDER BY last DESC LIMIT 4',
+      services,
+    );
+    return (
+      count: count,
+      covers: [for (final row in last) row['cover_url']! as String],
+    );
+  }
+
   Future<void> close() async {
     final db = await database;
     await db.close();
@@ -856,67 +900,127 @@ class HistoryDatabase {
     });
   }
 
+  // The projection doubles as the write guard. A native writer may replace
+  // the download or update a folder while the file check is in flight.
+  static const _inspectionColumns = [
+    'id',
+    'file_path',
+    'storage_mode',
+    'download_tree_uri',
+    'saf_relative_dir',
+    'saf_file_name',
+    'downloaded_at',
+  ];
+
+  // IS compares nullable folder metadata as well. Raw bindings accept null,
+  // so every batch can reuse these two statements regardless of storage mode.
+  static final _unchanged = _inspectionColumns
+      .map((key) => '$key IS ?')
+      .join(' AND ');
+  static final _deleteInspected = 'DELETE FROM history WHERE $_unchanged';
+  static final _repairInspected =
+      '''
+    UPDATE history SET file_path = ?,
+      storage_mode = COALESCE(?, storage_mode),
+      download_tree_uri = COALESCE(?, download_tree_uri),
+      saf_file_name = COALESCE(?, saf_file_name),
+      saf_relative_dir = COALESCE(?, saf_relative_dir)
+    WHERE $_unchanged
+  ''';
+
   Future<List<Map<String, dynamic>>> getEntriesWithPathsPage({
     required int limit,
     int offset = 0,
-  }) async {
-    final db = await database;
-    final rows = await db.query(
+  }) async => (await database).query(
+    'history',
+    columns: _inspectionColumns,
+    // A double-quoted "" is an identifier in SQLite; builds without the
+    // legacy fallback (DQS), as on Windows, reject it.
+    where: "file_path IS NOT NULL AND file_path != ''",
+    orderBy: 'sort_added DESC, id DESC',
+    limit: limit,
+    offset: offset,
+  );
+
+  /// The row of [id] with the columns of [getEntriesWithPathsPage].
+  Future<Map<String, dynamic>?> getEntryWithPath(String id) async {
+    final rows = await (await database).query(
       'history',
-      columns: [
-        'id',
-        'file_path',
-        'storage_mode',
-        'download_tree_uri',
-        'saf_relative_dir',
-        'saf_file_name',
-        'downloaded_at',
-      ],
-      // A double-quoted "" is an identifier in SQLite; builds without the
-      // legacy fallback (DQS), as on Windows, reject it.
-      where: "file_path IS NOT NULL AND file_path != ''",
-      orderBy: 'sort_added DESC, id DESC',
-      limit: limit,
-      offset: offset,
+      columns: _inspectionColumns,
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
     );
-    return rows.map((r) => Map<String, dynamic>.from(r)).toList();
+    return rows.firstOrNull;
   }
 
-  /// A delayed absence check must not delete a replacement downloaded after
-  /// the inspected snapshot, even when it reused the same ID and path.
-  Future<List<String>> deleteInspectedEntries(
-    List<Map<String, dynamic>> entries,
-  ) async {
+  /// Only update path keys for rows that still matched at write time.
+  /// Keep both steps inside one transaction, including across batches.
+  Future<Set<String>> applyInspectedEntries(
+    Map<String, Map<String, dynamic>> originals, {
+    required Iterable<String> remove,
+    required Map<String, HistoryPathRepair> repairs,
+  }) async {
+    final ids = {...remove, ...repairs.keys}
+        .where((id) {
+          final entry = originals[id];
+          final path = entry?['file_path'] as String?;
+          // The stored iOS path can still point at a previous app container.
+          return entry?['id'] == id &&
+              path != null &&
+              _normalizeIosPath(path) == path;
+        })
+        .toList(growable: false);
+    if (ids.isEmpty) return const {};
     final db = await database;
     return _writeTransaction(db, (txn) async {
-      final deletedIds = <String>[];
-      for (final entry in entries) {
-        final id = entry['id'] as String;
-        final downloadedAt = entry['downloaded_at'] as String?;
-        final count = await txn.delete(
-          'history',
-          where:
-              'id = ? AND file_path = ?'
-              '${downloadedAt == null ? '' : ' AND downloaded_at = ?'}',
-          whereArgs: [id, entry['file_path'], ?downloadedAt],
-        );
-        if (count == 0) continue;
-        deletedIds.add(id);
-      }
+      final applied = <String>{};
       const chunkSize = 250;
-      for (var start = 0; start < deletedIds.length; start += chunkSize) {
-        final end = start + chunkSize > deletedIds.length
-            ? deletedIds.length
-            : start + chunkSize;
-        final chunk = deletedIds.sublist(start, end);
-        final placeholders = List.filled(chunk.length, '?').join(',');
-        await txn.delete(
-          'history_path_keys',
-          where: 'item_id IN ($placeholders)',
-          whereArgs: chunk,
-        );
+      for (var start = 0; start < ids.length; start += chunkSize) {
+        final batch = txn.batch();
+        for (final id in ids.skip(start).take(chunkSize)) {
+          final row = originals[id]!;
+          final repair = repairs[id];
+          final args = [
+            if (repair != null) ...[
+              repair.path,
+              repair.storageMode,
+              repair.treeUri,
+              repair.name,
+              repair.directory,
+            ],
+            for (final key in _inspectionColumns) row[key],
+          ];
+          if (repair == null) {
+            batch.rawDelete(_deleteInspected, args);
+          } else {
+            batch.rawUpdate(_repairInspected, args);
+          }
+        }
+        final counts = await batch.commit();
+        final keys = txn.batch();
+        final deleted = <String>[];
+        for (var i = 0; i < counts.length; i++) {
+          if (counts[i] != 1) continue;
+          final id = ids[start + i];
+          applied.add(id);
+          if (repairs[id] case final repair?) {
+            _putPathKeysInBatch(keys, id, repair.path);
+          } else {
+            deleted.add(id);
+          }
+        }
+        if (deleted.isNotEmpty) {
+          final placeholders = List.filled(deleted.length, '?').join(',');
+          keys.delete(
+            'history_path_keys',
+            where: 'item_id IN ($placeholders)',
+            whereArgs: deleted,
+          );
+        }
+        if (keys.length > 0) await keys.commit(noResult: true);
       }
-      return deletedIds;
+      return applied;
     });
   }
 

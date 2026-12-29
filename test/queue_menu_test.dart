@@ -11,8 +11,24 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_menu_button.dart';
+import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/mornye_player_queue.dart';
 import 'package:mornye/widgets/player_queue_sheet.dart';
+import 'package:mornye/widgets/queue_menu.dart';
+
+class _Song extends MediaItem {
+  _Song(int index, Uri? cover, this.read)
+    : super(id: 'song-$index', title: 'Song $index', artUri: cover);
+
+  final VoidCallback read;
+
+  @override
+  Uri? get artUri {
+    read();
+    return super.artUri;
+  }
+}
 
 final _songs = [
   for (final name in ['Played', 'Current', 'Next', 'Last'])
@@ -47,6 +63,13 @@ class _Settings extends SettingsNotifier {
 
   @override
   AppSettings build() => AppSettings(queueLocked: locked);
+
+  @override
+  void setQueueLocked(bool locked) =>
+      state = state.copyWith(queueLocked: locked);
+
+  @override
+  void setAutoplay(bool enabled) => state = state.copyWith(autoplay: enabled);
 }
 
 enum _Place { materialPhone, materialPanel, mornyePhone, mornyePanel }
@@ -117,6 +140,58 @@ final _more = find.byKey(const ValueKey('queue-more'));
 
 void main() {
   tearDown(() => debugDesktopPlatformOverride = null);
+
+  testWidgets('Material reads up to three distinct covers once per menu', (
+    tester,
+  ) async {
+    final player = _Player();
+    var reads = 0;
+    Uri cover(int index) => Uri.file('/queue-test/$index.png');
+    final upcoming = List<MediaItem>.generate(
+      4000,
+      (i) => _Song(i, i == 0 ? null : cover(i == 2 ? 1 : i), () => reads++),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(() => _Settings(false)),
+          musicPlayerControllerProvider.overrideWithValue(player),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Center(
+              child: QueueMenuButton(
+                color: Colors.black,
+                upcoming: upcoming,
+                items: const [
+                  AppMenuItem(value: QueueAction.lock, label: 'Lock queue'),
+                  AppMenuItem(value: QueueAction.autoplay, label: 'Autoplay'),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(reads, 0);
+    await tester.tap(_more);
+    await tester.pumpAndSettle();
+    final opened = reads;
+    final images = tester.widgetList<LocalOrNetworkCoverImage>(
+      find.byType(LocalOrNetworkCoverImage),
+    );
+    expect(images.map((image) => image.url), [
+      for (final id in [4, 3, 1]) cover(id).toString(),
+    ]);
+    for (final label in ['Lock queue', 'Autoplay']) {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+    expect([opened, reads], [5, 5]);
+  });
 
   for (final place in _Place.values) {
     testWidgets('Clear empties what is next and Undo brings it back '

@@ -259,6 +259,16 @@ class _PlaylistSyncDialogState extends ConsumerState<_PlaylistSyncDialog> {
                 if (link != null) Text(_lastSync(link.lastSync)),
               ],
             ],
+            if (links.hasValue && !links.hasError) ...[
+              if (!(link?.complete ?? preview?.complete ?? true))
+                Text(l10n.playlistSyncPartial),
+              Text(
+                l10n.playlistSyncRestores,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+            ],
             if (feedback != null || !material)
               Semantics(
                 liveRegion: true,

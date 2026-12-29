@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -247,6 +248,20 @@ void main() {
   });
 
   group('Chinese', () {
+    test('lyrics search uses the same sorted variants as pinyin', () {
+      final bytes = File(
+        'rust_backend/crates/providers/src/lyrics/builtin/han_variants.bin',
+      ).readAsBytesSync();
+      final data = ByteData.sublistView(bytes);
+      final pairs = _pinyin.simplifiedVariants.toList()
+        ..sort((a, b) => a.key.compareTo(b.key));
+      expect(bytes.length, pairs.length * 8);
+      for (var i = 0; i < pairs.length; i++) {
+        expect(data.getUint32(i * 8, Endian.little), pairs[i].key);
+        expect(data.getUint32(i * 8 + 4, Endian.little), pairs[i].value);
+      }
+    });
+
     test('reads polyphones by their phrase', () {
       expect(
         _romanize([
@@ -369,20 +384,62 @@ void main() {
       ]);
     });
 
-    test('keeps the original main on a word-timed line with untimed '
-        'romanization', () {
-      final lyrics = _lyrics([
-        LyricLine(
-          time: Duration.zero,
-          text: '먹어',
-          words: const [
-            LyricWord(time: Duration.zero, text: '먹'),
-            LyricWord(time: Duration(milliseconds: 200), text: '어'),
-          ],
-          romanization: 'meogeo',
-        ),
-      ]);
-      expect(lyricsWithRomanizedMainLines(lyrics), same(lyrics));
+    group('with an untimed romanization on a word-timed line', () {
+      LyricLine swap(String romanization, {Duration? end}) =>
+          lyricsWithRomanizedMainLines(
+            _lyrics([
+              LyricLine(
+                time: const Duration(seconds: 1),
+                end: end,
+                text: '君の名前',
+                words: const [
+                  LyricWord(
+                    time: Duration(milliseconds: 1000),
+                    end: Duration(milliseconds: 1400),
+                    text: '君の',
+                  ),
+                  LyricWord(time: Duration(milliseconds: 2000), text: '名前'),
+                ],
+                romanization: romanization,
+              ),
+            ]),
+          ).lines.single;
+      List<(int, int?, String)> timing(List<LyricWord> words) => [
+        for (final word in words)
+          (word.time.inMilliseconds, word.end?.inMilliseconds, word.text),
+      ];
+
+      test('gives each word the time of the word it reads', () {
+        final line = swap('kimino namae');
+        expect(line.text, 'kimino namae');
+        expect(line.romanization, '君の名前');
+        expect(timing(line.words), [
+          (1000, 1400, 'kimino '),
+          (2000, null, 'namae'),
+        ]);
+        expect(line.romanizationWords.map((word) => word.text), ['君の', '名前']);
+      });
+
+      test('spreads other words over the singing, not over the rest', () {
+        final line = swap('kimi no na mae', end: const Duration(seconds: 3));
+        expect(line.text, 'kimi no na mae');
+        // 11 letters over 4 characters: "no" runs past the first sung word.
+        expect(timing(line.words), [
+          (1000, 1290, 'kimi '),
+          (1290, 2090, 'no '),
+          (2090, 2454, 'na '),
+          (2454, 3000, 'mae'),
+        ]);
+      });
+
+      test('starts a word after the rest it follows', () {
+        final line = swap('ab cd efgh', end: const Duration(seconds: 3));
+        expect(timing(line.words), [
+          (1000, 1200, 'ab '),
+          (1200, 1400, 'cd '),
+          (2000, 3000, 'efgh'),
+        ]);
+      });
     });
   });
 

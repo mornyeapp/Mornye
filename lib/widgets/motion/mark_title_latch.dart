@@ -1,9 +1,11 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/motion/brand_mark.dart';
 
 /// One progress value between the app's mark (0) and a page's word (1)
@@ -43,12 +45,49 @@ class _MarkTitleLatchState extends State<MarkTitleLatch>
     value: widget.latched ? 1 : 0,
   );
 
+  // Heard rather than depended on: a change of tab must not build the
+  // header again.
+  ValueListenable<TickerModeData>? _tickers;
+
+  bool get _moves =>
+      MaterialMotionScope.allows(context, MaterialMotionTier.mid) &&
+      _tickers!.value.enabled;
+
+  void _hearTickers() {
+    final tickers = TickerMode.getValuesNotifier(context);
+    if (identical(tickers, _tickers)) return;
+    _tickers?.removeListener(_onTickers);
+    _tickers = tickers..addListener(_onTickers);
+  }
+
+  void _onTickers() {
+    if (!_tickers!.value.enabled) _finish();
+  }
+
+  void _finish() {
+    if (_progress.isAnimating) _progress.value = widget.latched ? 1 : 0;
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    // Another place in the tree can have another notifier.
+    _hearTickers();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _hearTickers();
+    if (!_moves) _finish();
+  }
+
   @override
   void didUpdateWidget(MarkTitleLatch oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.latched == oldWidget.latched) return;
     final target = widget.latched ? 1.0 : 0.0;
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (!_moves) {
       _progress.value = target;
       return;
     }
@@ -68,6 +107,7 @@ class _MarkTitleLatchState extends State<MarkTitleLatch>
 
   @override
   void dispose() {
+    _tickers?.removeListener(_onTickers);
     _progress.dispose();
     super.dispose();
   }
@@ -111,20 +151,32 @@ class MarkTitle extends SingleChildRenderObjectWidget {
   final bool mark;
 
   @override
-  RenderMarkTitle createRenderObject(BuildContext context) =>
-      RenderMarkTitle(progress, mark: mark);
+  RenderMarkTitle createRenderObject(BuildContext context) => RenderMarkTitle(
+    progress,
+    mark: mark,
+    soften: MaterialMotionScope.allows(context, MaterialMotionTier.high),
+  );
 
   @override
   void updateRenderObject(BuildContext context, RenderMarkTitle renderObject) {
     renderObject
       ..progress = progress
+      ..soften = MaterialMotionScope.allows(context, MaterialMotionTier.high)
       ..mark = mark;
   }
 }
 
-@visibleForTesting
 class RenderMarkTitle extends RenderProxyBox {
-  RenderMarkTitle(this._progress, {bool mark = true}) : _mark = mark;
+  RenderMarkTitle(this._progress, {bool mark = true, bool soften = true})
+    : _mark = mark,
+      _soften = soften;
+
+  bool _soften;
+  set soften(bool value) {
+    if (value == _soften) return;
+    _soften = value;
+    markNeedsPaint();
+  }
 
   bool _mark;
   set mark(bool value) {
@@ -155,6 +207,24 @@ class RenderMarkTitle extends RenderProxyBox {
 
   /// Whether the word is painted through an opacity layer, mid-way.
   bool get blending => _opacity.layer != null;
+
+  /// Where the mark stands and its colour, while it shows and nothing moves.
+  ({Rect rect, Color color})? get restingMark {
+    final child = this.child;
+    if (!_mark || _progress.value > 0 || child is! RenderParagraph) return null;
+    final style = child.text.style;
+    final color = style?.color;
+    if (color == null) return null;
+    final height = child.textScaler.scale(style?.fontSize ?? 14) * markScale;
+    final width = height * BrandMark.aspectRatio;
+    final left = child.textDirection == TextDirection.rtl
+        ? size.width - width
+        : 0.0;
+    return (
+      rect: Rect.fromLTWH(left, (size.height - height) / 2, width, height),
+      color: color,
+    );
+  }
 
   // Each fades over the middle of the turn and is whole or gone before the
   // spring's tail; the two overlap, so no frame is faint, and the turn back
@@ -202,7 +272,7 @@ class RenderMarkTitle extends RenderProxyBox {
       return;
     }
     final fontSize = child.textScaler.scale(style?.fontSize ?? 14);
-    final sigma = fontSize * blurScale;
+    final sigma = _soften ? fontSize * blurScale : 0.0;
     final titleAlpha = ((t - _fadeStart) / _fadeLength).clamp(0.0, 1.0);
     final markAlpha = ((1 - _fadeStart - t) / _fadeLength).clamp(0.0, 1.0);
 
@@ -232,12 +302,18 @@ class RenderMarkTitle extends RenderProxyBox {
       _blur.layer = null;
       return;
     }
+    final blur = sigma * (1 - t) * (1 - t);
+    if (titleAlpha == 1 && blur <= .05) {
+      _opacity.layer = null;
+      _blur.layer = null;
+      context.paintChild(child, offset);
+      return;
+    }
     _opacity.layer = context.pushOpacity(offset, (titleAlpha * 255).round(), (
       context,
       offset,
     ) {
       // Sharp soon after the words are whole, not over the spring's tail.
-      final blur = sigma * (1 - t) * (1 - t);
       if (blur <= 0.05) {
         _blur.layer = null;
         context.paintChild(child, offset);

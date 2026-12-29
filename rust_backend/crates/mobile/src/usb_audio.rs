@@ -8,6 +8,8 @@ mod descriptors;
 mod framing;
 #[cfg(any(test, target_os = "android"))]
 mod losses;
+#[cfg(any(test, target_os = "android"))]
+mod pcm_boundary;
 mod resample;
 #[cfg(any(test, target_os = "android"))]
 mod settle;
@@ -64,7 +66,10 @@ pub struct UsbDirectOutput {
 #[uniffi::export]
 impl UsbDirectOutput {
     /// The caller retains its UsbDeviceConnection until shutdown() completes.
+    /// `queue_ms` and `transfer_ms` are the audio kept in the app and on the
+    /// bus; zero leaves either to the driver.
     #[uniffi::constructor]
+    #[allow(clippy::too_many_arguments)]
     pub fn open(
         fd: i32,
         descriptors: Vec<u8>,
@@ -73,6 +78,8 @@ impl UsbDirectOutput {
         bits: u8,
         dsd: bool,
         allow_dop: bool,
+        queue_ms: u32,
+        transfer_ms: u32,
     ) -> Result<Arc<Self>, UsbAudioError> {
         #[cfg(target_os = "android")]
         {
@@ -84,12 +91,24 @@ impl UsbDirectOutput {
                 bits,
                 dsd,
                 allow_dop,
+                queue_ms,
+                transfer_ms,
             )?;
             Ok(Arc::new(Self { output }))
         }
         #[cfg(not(target_os = "android"))]
         {
-            let _ = (fd, descriptors, sample_rate, channels, bits, dsd, allow_dop);
+            let _ = (
+                fd,
+                descriptors,
+                sample_rate,
+                channels,
+                bits,
+                dsd,
+                allow_dop,
+                queue_ms,
+                transfer_ms,
+            );
             Err("Direct USB audio requires Android".to_string().into())
         }
     }
@@ -127,8 +146,9 @@ impl UsbDirectOutput {
         unreachable!("Android-only constructor")
     }
 
-    /// Cancels in-flight transfers, clears buffered audio and resets position.
-    pub fn flush(&self) -> Result<(), UsbAudioError> {
+    /// Returns the final song frame count before resetting the queue. PCM
+    /// already on the bus plays out, followed by a short transition to silence.
+    pub fn flush(&self) -> Result<u64, UsbAudioError> {
         #[cfg(target_os = "android")]
         return self.output.flush().map_err(Into::into);
         #[cfg(not(target_os = "android"))]
@@ -163,7 +183,18 @@ impl UsbDirectOutput {
 
     pub fn shutdown(&self) {
         #[cfg(target_os = "android")]
-        self.output.close();
+        let _ = self.output.close(None);
+    }
+
+    /// Only for the end of a listening session, never a track change.
+    pub fn shutdown_restoring_volume(&self, db: f64) -> Result<(), UsbAudioError> {
+        #[cfg(target_os = "android")]
+        return self.output.close(Some(db)).map_err(Into::into);
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = db;
+            unreachable!("Android-only constructor")
+        }
     }
 
     pub fn volume(&self) -> UsbHardwareVolume {
@@ -202,14 +233,16 @@ impl UsbResampler {
         subslot: u8,
         bits: u8,
         high_pass_dither: bool,
+        gentle_filter: bool,
     ) -> Result<Arc<Self>, UsbAudioError> {
-        let resampler = resample::Resampler::new(
+        let resampler = resample::Resampler::with_filter(
             source_rate,
             output_rate,
             channels,
             subslot,
             bits,
             high_pass_dither,
+            gentle_filter,
         )?;
         Ok(Arc::new(Self {
             resampler: Mutex::new(resampler),

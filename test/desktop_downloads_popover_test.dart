@@ -91,6 +91,44 @@ void main() {
       expect(reads, 0);
     });
 
+    testWidgets('the ring fades in and out with the queue ($mornye)', (
+      tester,
+    ) async {
+      final ring = find.byKey(const ValueKey('desktop-downloads-progress'));
+      Future<void> pump(List<DownloadItem> items) => tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            downloadQueueLookupProvider.overrideWithValue(
+              DownloadQueueLookup.fromItems(items),
+            ),
+          ],
+          child: MaterialApp(
+            theme: mornye ? MornyeTheme.build(Brightness.dark) : ThemeData(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(body: Center(child: DesktopDownloadsButton())),
+          ),
+        ),
+      );
+      double seen() => tester
+          .widget<FadeTransition>(
+            find
+                .ancestor(of: ring, matching: find.byType(FadeTransition))
+                .first,
+          )
+          .opacity
+          .value;
+      await pump([]);
+      await pump([_item('a', DownloadStatus.downloading)]);
+      expect(seen(), lessThan(0.1));
+      await tester.pumpAndSettle();
+      expect(seen(), 1);
+      await pump([]);
+      expect(seen(), greaterThan(0.9));
+      await tester.pumpAndSettle();
+      expect(ring, findsNothing);
+    });
+
     testWidgets('the popover counts failed downloads ($mornye)', (
       tester,
     ) async {

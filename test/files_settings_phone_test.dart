@@ -1,6 +1,3 @@
-import 'dart:convert';
-
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,33 +7,22 @@ import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/files_settings_page.dart';
+import 'package:mornye/screens/settings/places/settings_place.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
-import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_previews.dart';
 import 'package:mornye/widgets/settings_previews_files.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
-import 'support/page_back.dart';
+import 'support/menu_flow.dart';
+import 'support/settings_part_page.dart';
 
 const _phone = Size(390, 844);
-
-// Fills each {tag} of the format from the sample's tags, as the native
-// formatter does for these plain tags.
-Object? _backend(MethodCall call) {
-  final args = call.arguments as Map;
-  return switch (call.method) {
-    'buildFilename' => (args['template'] as String).replaceAllMapped(
-      RegExp(r'\{(\w+)\}'),
-      (m) => '${(jsonDecode(args['metadata'] as String) as Map)[m[1]] ?? ''}',
-    ),
-    'sanitizeFilename' => args['filename'],
-    _ => null,
-  };
-}
+const _files = SettingsPartPage(SettingsPart.files);
 
 Future<ProviderContainer> _pump(
   WidgetTester tester,
@@ -49,10 +35,6 @@ Future<ProviderContainer> _pump(
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  const channel = MethodChannel('com.zarz.mornye/backend');
-  final messenger = tester.binding.defaultBinaryMessenger;
-  messenger.setMockMethodCallHandler(channel, (call) async => _backend(call));
-  addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
   final container = ProviderContainer(
     overrides: [
       settingsProvider.overrideWith(() => FixedSettingsNotifier(settings)),
@@ -73,22 +55,6 @@ Future<ProviderContainer> _pump(
   );
   await tester.pumpAndSettle();
   return container;
-}
-
-/// The lines the tree drawing shows now, top to bottom.
-List<String> _treeNames(WidgetTester tester) {
-  final texts = find.descendant(
-    of: find.byType(FolderTreePreview, skipOffstage: false),
-    matching: find.byType(Text, skipOffstage: false),
-  );
-  final lines = [
-    for (var i = 0; i < texts.evaluate().length; i++)
-      (
-        top: tester.getTopLeft(texts.at(i)).dy,
-        text: tester.widget<Text>(texts.at(i)).data!,
-      ),
-  ]..sort((a, b) => a.top.compareTo(b.top));
-  return [for (final line in lines) line.text];
 }
 
 const _tracks = [
@@ -191,12 +157,12 @@ void main() {
     expect(compared, greaterThan(3000));
   });
 
-  testWidgets('a phone opens on where files go, two parts and existing files', (
+  testWidgets('where files go comes first, then names and existing files', (
     tester,
   ) async {
     await _pump(
       tester,
-      const FilesSettingsPage(),
+      _files,
       settings: const AppSettings(
         downloadDirectory: 'Download/Music',
         networkDownloadFolder: 'smb://server/share',
@@ -210,7 +176,8 @@ void main() {
       l10n.filesNamesTitle,
       l10n.downloadFilenameFormat,
       l10n.downloadSingleFilenameFormat,
-      l10n.downloadFolderOrganization,
+      l10n.downloadSeparateSinglesFolder,
+      l10n.downloadArtistNameFilters,
       l10n.reorganizeLibraryTitle,
       l10n.removeEmptyFoldersTitle,
     ]) {
@@ -220,18 +187,10 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text(title), findsOneWidget, reason: title);
+      if (title != l10n.networkUseLocalDownloads) continue;
+      expect(find.text('Download/Music'), findsOneWidget);
+      expect(find.text('Shared music'), findsOneWidget);
     }
-    expect(find.text('Download/Music'), findsOneWidget);
-    expect(find.text('Shared music'), findsOneWidget);
-    // The folder rows moved into their part; the formats stay here.
-    expect(
-      find.byType(SettingsCategoryRow, skipOffstage: false),
-      findsOneWidget,
-    );
-    expect(
-      find.text(l10n.downloadSeparateSinglesFolder, skipOffstage: false),
-      findsNothing,
-    );
     // All files access exists only on Android 13 and later.
     expect(find.text(l10n.allFilesAccess, skipOffstage: false), findsNothing);
     expect(
@@ -244,7 +203,7 @@ void main() {
     tester,
   ) async {
     debugFilesAndroidSdkOverride = 33;
-    await _pump(tester, const FilesSettingsPage());
+    await _pump(tester, _files);
     final row = find.text(l10n.allFilesAccess);
     await tester.scrollUntilVisible(
       row,
@@ -274,25 +233,41 @@ void main() {
     debugFilesAndroidSdkOverride = 33;
     await _pump(
       tester,
-      SettingsSearchHighlightScope(
-        targetLabel: l10n.allFilesAccess,
-        child: const FilesSettingsPage(),
-      ),
+      SettingsPartPage(SettingsPart.files, target: l10n.allFilesAccess),
     );
-    expect(filesSectionFor(l10n, l10n.allFilesAccess), isNull);
     final rect = tester.getRect(find.text(l10n.allFilesAccess));
     expect(rect.top, greaterThanOrEqualTo(0));
     expect(rect.bottom, lessThanOrEqualTo(_phone.height));
   });
 
-  testWidgets('every option shows without opening anything but a part', (
-    tester,
-  ) async {
-    debugFilesAndroidSdkOverride = 33;
-    await _pump(tester, const FilesSettingsPage());
-    Future<void> expectAll(List<String> titles) async {
-      for (final title in titles) {
-        // A row, not the part's title of the same name.
+  for (final (name, size) in [
+    ('phone', _phone),
+    ('tablet', const Size(1200, 1600)),
+  ]) {
+    testWidgets('every option shows by scrolling alone on a $name', (
+      tester,
+    ) async {
+      debugFilesAndroidSdkOverride = 33;
+      await _pump(tester, _files, size: size);
+      for (final title in [
+        l10n.downloadDirectory,
+        l10n.networkDownloadDestination,
+        l10n.downloadFilenameFormat,
+        l10n.downloadSingleFilenameFormat,
+        l10n.downloadSeparateSinglesFolder,
+        l10n.downloadFolderOrganization,
+        l10n.downloadFolderTemplate,
+        l10n.downloadCreatePlaylistSourceFolder,
+        l10n.downloadSaveFolderCover,
+        l10n.downloadSaveMotionArtwork,
+        l10n.downloadUseAlbumArtistForFolders,
+        l10n.downloadUsePrimaryArtistOnly,
+        l10n.downloadFilterContributing,
+        l10n.reorganizeLibraryTitle,
+        l10n.removeEmptyFoldersTitle,
+        l10n.allFilesAccess,
+      ]) {
+        // A row, not the group's title of the same name.
         final row = find.descendant(
           of: find.byType(SettingsGroup),
           matching: find.text(title),
@@ -304,184 +279,84 @@ void main() {
         );
         expect(row, findsOneWidget, reason: title);
       }
-    }
-
-    await expectAll([
-      l10n.downloadDirectory,
-      l10n.networkDownloadDestination,
-      l10n.downloadFilenameFormat,
-      l10n.downloadSingleFilenameFormat,
-      l10n.reorganizeLibraryTitle,
-      l10n.removeEmptyFoldersTitle,
-      l10n.allFilesAccess,
-    ]);
-    final part = find.widgetWithText(
-      SettingsCategoryRow,
-      l10n.downloadFolderOrganization,
-    );
-    await tester.scrollUntilVisible(
-      part,
-      -200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(part);
-    await tester.pumpAndSettle();
-    await expectAll([
-      l10n.downloadSeparateSinglesFolder,
-      l10n.downloadFolderOrganization,
-      l10n.downloadFolderTemplate,
-      l10n.downloadCreatePlaylistSourceFolder,
-      l10n.downloadSaveFolderCover,
-      l10n.downloadSaveMotionArtwork,
-      l10n.downloadUseAlbumArtistForFolders,
-      l10n.downloadUsePrimaryArtistOnly,
-      l10n.downloadFilterContributing,
-    ]);
-  });
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('Android 12 has no All files access row', (tester) async {
     debugFilesAndroidSdkOverride = 32;
-    await _pump(tester, const FilesSettingsPage());
+    await _pump(tester, _files, size: const Size(390, 4000));
     expect(find.text(l10n.allFilesAccess, skipOffstage: false), findsNothing);
   });
 
-  testWidgets('Folder Organization opens from the landing and comes back', (
+  testWidgets('the folder rows follow the folder and cover choices', (
     tester,
   ) async {
-    await _pump(tester, const FilesSettingsPage());
-    final row = find.widgetWithText(
-      SettingsCategoryRow,
-      l10n.downloadFolderOrganization,
-    );
-    final page = find.byWidgetPredicate(
-      (widget) =>
-          widget is FilesSettingsPage &&
-          widget.section == FilesSettingsSection.folders,
-      skipOffstage: false,
-    );
-    await tester.tap(row);
-    await tester.pumpAndSettle();
-    expect(page, findsOneWidget);
-    await pageBack(tester);
-    await tester.pumpAndSettle();
-    expect(page, findsNothing);
-  });
-
-  testWidgets('the names group follows Download Location on the landing', (
-    tester,
-  ) async {
-    await _pump(tester, const FilesSettingsPage());
-    double top(String text) =>
-        tester.getRect(find.text(text, skipOffstage: false)).top;
-    expect(
-      top(l10n.filesNamesTitle),
-      greaterThan(top(l10n.networkDownloadDestination)),
-    );
-    expect(
-      top(l10n.downloadFilenameFormat),
-      greaterThan(top(l10n.filesNamesTitle)),
-    );
-    final organization = find.widgetWithText(
-      SettingsCategoryRow,
-      l10n.downloadFolderOrganization,
-      skipOffstage: false,
-    );
-    expect(
-      tester.getRect(organization).top,
-      greaterThan(top(l10n.downloadSingleFilenameFormat)),
-    );
-    expect(filesSectionFor(l10n, l10n.downloadFilenameFormat), isNull);
-    expect(filesSectionFor(l10n, l10n.downloadSingleFilenameFormat), isNull);
-  });
-
-  testWidgets('the names drawing shows the names the formats make', (
-    tester,
-  ) async {
-    final container = await _pump(tester, const FilesSettingsPage());
-    expect(_treeNames(tester), [
-      'Track - Artist Name.flac',
-      'Single Name - Artist Name.flac',
-    ]);
-    container
-        .read(settingsProvider.notifier)
-        .setFilenameFormat('{artist} - {album} - {title}');
-    await tester.pumpAndSettle();
-    expect(_treeNames(tester), [
-      'Artist Name - Album Name - Track.flac',
-      'Single Name - Artist Name.flac',
-    ]);
-  });
-
-  testWidgets('the folder drawing follows the folder and cover choices', (
-    tester,
-  ) async {
-    final container = await _pump(
-      tester,
-      const FilesSettingsPage(section: FilesSettingsSection.folders),
-      settings: const AppSettings(downloadDirectory: 'Download/Music'),
-    );
+    final container = await _pump(tester, _files, size: const Size(390, 4000));
     final notifier = container.read(settingsProvider.notifier);
-    // Rows below the screen are built but count as offstage.
-    Finder row(String title) => find.text(title, skipOffstage: false);
-    expect(_treeNames(tester), [
-      'Music',
-      'Track - Artist Name.flac',
-      'Single Name - Artist Name.flac',
-    ]);
-    expect(row(l10n.downloadFolderCoverSize), findsNothing);
-
-    // Covers go only into a folder of the album alone.
+    expect(find.text(l10n.downloadFolderCoverSize), findsNothing);
     notifier.setSaveFolderCover(true);
     await tester.pumpAndSettle();
-    expect(row(l10n.downloadFolderCoverSize), findsOneWidget);
-    expect(_treeNames(tester), isNot(contains('folder.jpg')));
-
-    notifier.setFolderOrganization('artist_album');
-    await tester.pumpAndSettle();
-    expect(_treeNames(tester), [
-      'Music',
-      'Artist Name',
-      'Album Name',
-      'folder.jpg',
-      'Track - Artist Name.flac',
-      'Single Name',
-      'Single Name - Artist Name.flac',
-    ]);
+    expect(find.text(l10n.downloadFolderCoverSize), findsOneWidget);
 
     // Separate singles swaps the organization row for the album layout.
     final organizationRow = find.widgetWithText(
       SettingsItem,
       l10n.downloadFolderOrganization,
-      skipOffstage: false,
     );
-    expect(row(l10n.downloadAlbumFolderStructure), findsNothing);
+    expect(find.text(l10n.downloadAlbumFolderStructure), findsNothing);
     expect(organizationRow, findsOneWidget);
     notifier.setSeparateSingles(true);
     await tester.pumpAndSettle();
-    expect(row(l10n.downloadAlbumFolderStructure), findsOneWidget);
+    expect(find.text(l10n.downloadAlbumFolderStructure), findsOneWidget);
     expect(organizationRow, findsNothing);
-    expect(_treeNames(tester), containsAllInOrder(['Albums', 'Singles']));
 
     notifier.setSaveFolderCover(false);
     await tester.pumpAndSettle();
-    expect(row(l10n.downloadFolderCoverSize), findsNothing);
-    expect(_treeNames(tester), isNot(contains('folder.jpg')));
+    expect(find.text(l10n.downloadFolderCoverSize), findsNothing);
   });
 
-  testWidgets('the artist drawing drops a guest with the filters', (
+  testWidgets('the own folder template goes on in the sheet of the choices', (
     tester,
   ) async {
-    final container = await _pump(
-      tester,
-      const FilesSettingsPage(section: FilesSettingsSection.folders),
+    final container = await _pump(tester, _files, size: const Size(390, 4000));
+    await tester.tap(
+      find.widgetWithText(SettingsItem, l10n.downloadFolderOrganization),
     );
-    ArtistFolderPreview drawing() =>
-        tester.widget(find.byType(ArtistFolderPreview, skipOffstage: false));
-    expect(drawing().tag, 'Artist Name, Guest Artist');
-    expect(drawing().folder, 'Artist Name, Guest Artist');
-    container.read(settingsProvider.notifier).setUsePrimaryArtistOnly(true);
     await tester.pumpAndSettle();
-    expect(drawing().folder, 'Artist Name');
+    final custom = find.text(l10n.folderOrganizationCustom).hitTestable();
+    await tester.tap(custom);
+    await tester.pumpAndSettle();
+    expect(custom, findsNothing);
+    expect(openSurfaces(), 1);
+    await tester.tap(backButton());
+    await tester.pumpAndSettle();
+    expect(openSurfaces(), 1);
+    expect(container.read(settingsProvider).folderOrganization, 'none');
+
+    await tester.tap(custom);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.widgetWithText(FilledButton, l10n.dialogSave).hitTestable(),
+    );
+    await tester.pumpAndSettle();
+    expect(openSurfaces(), 0);
+    expect(container.read(settingsProvider).folderOrganization, 'custom');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the artist filters are kept', (tester) async {
+    final container = await _pump(tester, _files, size: const Size(390, 4000));
+    AppSettings settings() => container.read(settingsProvider);
+    final before = settings();
+    await tester.tap(find.text(l10n.downloadUsePrimaryArtistOnly));
+    await tester.tap(find.text(l10n.downloadFilterContributing));
+    await tester.pumpAndSettle();
+    expect(settings().usePrimaryArtistOnly, !before.usePrimaryArtistOnly);
+    expect(
+      settings().filterContributingArtistsInAlbumArtist,
+      !before.filterContributingArtistsInAlbumArtist,
+    );
   });
 
   final labels = {
@@ -489,19 +364,7 @@ void main() {
   }.difference({l10n.allFilesAccess});
   for (final label in labels) {
     testWidgets('a search for "$label" lands on it on a phone', (tester) async {
-      await _pump(
-        tester,
-        SettingsSearchHighlightScope(
-          targetLabel: label,
-          child: const FilesSettingsPage(),
-        ),
-      );
-      final section = filesSectionFor(l10n, label);
-      expect(
-        find.byType(SettingsCategoryRow),
-        section == null ? findsWidgets : findsNothing,
-        reason: label,
-      );
+      await _pump(tester, SettingsPartPage(SettingsPart.files, target: label));
       final found = find.text(label);
       expect(found, findsWidgets, reason: label);
       final rect = tester.getRect(found.last);
@@ -522,8 +385,7 @@ void main() {
 
   testWidgets('Mornye keeps the whole page in one list', (tester) async {
     await _pump(tester, const FilesSettingsPage(), mornye: true);
-    expect(find.byType(SettingsCategoryRow), findsNothing);
-    expect(find.byType(FolderTreePreview), findsNothing);
+    expect(find.byType(SettingsPreviewRow), findsNothing);
     expect(find.text(l10n.downloadFilenameFormat), findsOneWidget);
     expect(find.text(l10n.filesNamesTitle), findsNothing);
   });
@@ -532,34 +394,7 @@ void main() {
     debugAndroidTvOverride = true;
     addTearDown(() => debugAndroidTvOverride = null);
     await _pump(tester, const FilesSettingsPage(), size: const Size(960, 540));
-    expect(find.byType(SettingsCategoryRow), findsNothing);
-    expect(find.byType(FolderTreePreview), findsNothing);
+    expect(find.byType(SettingsPreviewRow), findsNothing);
     expect(find.text(l10n.downloadFilenameFormat), findsOneWidget);
-  });
-
-  testWidgets('a tablet opens Folder Organization as a phone does, with '
-      'each drawing above its rows', (tester) async {
-    debugFilesAndroidSdkOverride = 33;
-    await _pump(
-      tester,
-      const FilesSettingsPage(),
-      size: const Size(1200, 1600),
-    );
-    expect(find.text(l10n.sectionStorageAccess), findsOneWidget);
-    void above(Type drawing, String row) => expect(
-      tester.getBottomLeft(find.byType(drawing).first).dy,
-      lessThan(tester.getTopLeft(find.text(row)).dy),
-      reason: '$drawing',
-    );
-    above(FolderTreePreview, l10n.downloadFilenameFormat);
-    await tester.tap(
-      find.widgetWithText(SettingsCategoryRow, l10n.downloadFolderOrganization),
-    );
-    await tester.pumpAndSettle();
-    above(FolderTreePreview, l10n.downloadSeparateSinglesFolder);
-    above(ArtistFolderPreview, l10n.downloadUseAlbumArtistForFolders);
-    await pageBack(tester);
-    await tester.pumpAndSettle();
-    expect(find.byType(SettingsCategoryRow), findsOneWidget);
   });
 }

@@ -13,11 +13,13 @@ import 'package:mornye/providers/explore_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/recent_access_provider.dart';
+import 'package:mornye/providers/repo_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/routes/now_playing_route.dart';
 import 'package:mornye/screens/home_tab.dart';
 import 'package:mornye/screens/main_shell.dart';
 import 'package:mornye/services/playable_media.dart';
+import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
@@ -56,6 +58,7 @@ void main() {
     bool mornye = true,
     bool externalPlayer = false,
     bool search = false,
+    bool covers = false,
     Stream<MediaItem?>? media,
   }) async {
     debugAndroidTvOverride = tv;
@@ -73,7 +76,7 @@ void main() {
       ProviderScope(
         overrides: [
           settingsProvider.overrideWith(
-            () => _Settings(externalPlayer: externalPlayer),
+            () => _Settings(externalPlayer: externalPlayer, covers: covers),
           ),
           if (media != null)
             currentMediaItemProvider.overrideWithBuild(
@@ -99,6 +102,7 @@ void main() {
           ],
           extensionProvider.overrideWith(() => _Extensions(search: search)),
           exploreProvider.overrideWith(_Explore.new),
+          repoProvider.overrideWith(_Repo.new),
           downloadHistoryProvider.overrideWith(_History.new),
           recentAccessProvider.overrideWith(_Recent.new),
         ],
@@ -327,6 +331,35 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final covers in [false, true]) {
+    testWidgets('Back leaves a search with its words, as covers: $covers', (
+      tester,
+    ) async {
+      Future<void> settle() async {
+        for (var i = 0; i < 24; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+      }
+
+      await pumpShell(tester, mornye: false, search: true, covers: covers);
+      ShellNavigationService.requestTab(ShellTab.search);
+      await settle();
+      final field = find.byType(EditableText).hitTestable();
+      await tester.tap(field);
+      await settle();
+      await tester.enterText(field, 'example song');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await settle();
+      // The keyboard is gone, as after the first Back, but not the focus.
+      tester.widget<EditableText>(field).focusNode.requestFocus();
+      await tester.pump();
+      await tester.binding.handlePopRoute();
+      await settle();
+      expect(tester.widget<EditableText>(field).controller.text, isEmpty);
+      expect(tester.widget<EditableText>(field).focusNode.hasFocus, isFalse);
+    });
+  }
+
   for (final mornye in [false, true]) {
     testWidgets(
       'TV remote opens Settings and Back returns Home, Mornye: $mornye',
@@ -413,15 +446,23 @@ void main() {
   }
 }
 
+/// The saved repositories were read, and there are none.
+class _Repo extends RepoNotifier {
+  @override
+  RepoState build() => const RepoState(isInitialized: true);
+}
+
 class _Settings extends SettingsNotifier {
-  _Settings({this.externalPlayer = false});
+  _Settings({this.externalPlayer = false, this.covers = false});
 
   final bool externalPlayer;
+  final bool covers;
 
   @override
   AppSettings build() => AppSettings(
     searchProvider: 'example',
     hasSearchedBefore: true,
+    coverSearch: covers,
     playerMode: externalPlayer ? 'external' : 'internal',
   );
 }

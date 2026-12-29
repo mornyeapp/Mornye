@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -11,6 +12,20 @@ import 'package:mornye/screens/settings/donate_page.dart';
 import 'package:mornye/services/app_remote_config_service.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+
+Widget _donatePage(
+  AppRemoteConfigService service, {
+  ThemeData? theme,
+  Locale? locale,
+}) => ProviderScope(
+  child: MaterialApp(
+    theme: theme,
+    locale: locale,
+    localizationsDelegates: appLocalizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    home: DonatePage(remoteConfigService: service),
+  ),
+);
 
 class _TrackedClient extends MockClient {
   _TrackedClient(super.handler);
@@ -119,12 +134,10 @@ void main() {
         }),
       );
       await tester.pumpWidget(
-        MaterialApp(
+        _donatePage(
+          service,
           theme: MornyeTheme.build(brightness),
-          localizationsDelegates: appLocalizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
           locale: const Locale('id'),
-          home: DonatePage(remoteConfigService: service),
         ),
       );
       await tester.pumpAndSettle();
@@ -158,9 +171,7 @@ void main() {
           ),
         ),
       );
-      await tester.pumpWidget(
-        MaterialApp(home: DonatePage(remoteConfigService: service)),
-      );
+      await tester.pumpWidget(_donatePage(service));
       await tester.pumpAndSettle();
       expect(find.text('Monthly development goal'), findsNothing);
       expect(find.byType(AppProgressIndicator), findsNothing);
@@ -192,9 +203,7 @@ void main() {
           ),
         ),
       );
-      await tester.pumpWidget(
-        MaterialApp(home: DonatePage(remoteConfigService: service)),
-      );
+      await tester.pumpWidget(_donatePage(service));
       await tester.pumpAndSettle();
       expect(find.text(r'$90.00 / $1,000.00'), findsOneWidget);
       expect(find.text(r'Ko-fi · $80.00'), findsOneWidget);
@@ -244,7 +253,7 @@ void main() {
 
       expect(requestCount, 1);
       expect(snapshot?.changed, isTrue);
-      expect(snapshot?.config.announcement?.id, 'fresh-announcement');
+      expect(snapshot?.config.announcements.single.id, 'fresh-announcement');
       expect(snapshot?.config.donate.title, 'Fresh donation');
     },
   );
@@ -271,8 +280,38 @@ void main() {
     final second = await service.fetchConfigSnapshot(locale: 'en-US');
 
     expect(requestCount, 2);
-    expect(first?.config.announcement?.id, 'announcement-1');
-    expect(second?.config.announcement?.id, 'announcement-2');
+    expect(first?.config.announcements.single.id, 'announcement-1');
+    expect(second?.config.announcements.single.id, 'announcement-2');
+  });
+
+  test('leaves out closed messages, but not one that repeats', () async {
+    SharedPreferences.setMockInitialValues({});
+    Map<String, Object?> message(String id, [String? repeat]) => {
+      'id': id,
+      'title': 'Title',
+      'message': 'Message',
+      'repeat': ?repeat,
+    };
+    final service = AppRemoteConfigService(
+      endpoint: 'https://example.test/config',
+      client: MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'announcements': [
+              message('first'),
+              message('daily', 'always'),
+              message('last'),
+            ],
+          }),
+          200,
+        ),
+      ),
+    );
+    await service.markAnnouncementDismissed('first');
+    await service.markAnnouncementDismissed('daily');
+
+    final shown = await service.fetchAnnouncements(locale: 'en-US');
+    expect([for (final message in shown) message.id], ['daily', 'last']);
   });
 
   testWidgets('donate page applies a refreshed config without reopening', (
@@ -294,9 +333,7 @@ void main() {
       client: MockClient((request) => response.future),
     );
 
-    await tester.pumpWidget(
-      MaterialApp(home: DonatePage(remoteConfigService: service)),
-    );
+    await tester.pumpWidget(_donatePage(service));
     await tester.pump();
 
     expect(find.text('Cached donation'), findsOneWidget);

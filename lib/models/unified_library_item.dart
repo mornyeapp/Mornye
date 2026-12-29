@@ -16,6 +16,33 @@ enum LibraryItemSource {
   };
 }
 
+/// The metadata pages reachable from one immutable Songs snapshot. Scrolling
+/// and playback need neither index. Opening details needs only one source.
+class LibraryMetadataNavigation {
+  LibraryMetadataNavigation(this._items, this.pinned);
+
+  final Iterable<UnifiedLibraryItem> _items;
+  final List<DownloadHistoryItem> pinned;
+
+  late final downloaded = _index((row) => row.historyItem, pinned);
+  late final local = _index<LocalLibraryItem>((row) => row.localItem);
+
+  ({List<T> items, Map<String, int> positions}) _index<T>(
+    T? Function(UnifiedLibraryItem) read, [
+    List<T> leading = const [],
+  ]) {
+    final items = [...leading];
+    final positions = <String, int>{};
+    for (final row in _items) {
+      if (read(row) case final item?) {
+        positions[row.id] = items.length;
+        items.add(item);
+      }
+    }
+    return (items: items, positions: positions);
+  }
+}
+
 /// A library track backed by either a download-history record or a
 /// local-library scan record, unified for shared list and batch handling.
 class UnifiedLibraryItem {
@@ -109,6 +136,11 @@ class UnifiedLibraryItem {
   }
 
   String? qualityForMode(String mode) {
+    final label = _qualityForMode(mode);
+    return label == null ? null : spacedAudioUnits(label);
+  }
+
+  String? _qualityForMode(String mode) {
     final history = historyItem;
     if (history != null) {
       return buildLibraryAudioQualityLabel(

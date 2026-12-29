@@ -40,12 +40,30 @@ String? sizedCoverUrl(String url, int side) {
 String? coverCacheKey(String url, {int? width, int? height}) {
   final extent = math.max(width ?? 0, height ?? 0);
   if (extent <= 0) return null;
+  _noteCoverSize(url, (width, height));
   for (final side in coverSides) {
     if (extent > side) continue;
     return sizedCoverUrl(url, side) == null ? null : '$url#cover-$side';
   }
   return null;
 }
+
+/// The sizes the latest covers were decoded at, by address.
+final _coverSizes = <String, Set<(int?, int?)>>{};
+const _coverSizesKept = 400;
+
+void _noteCoverSize(String url, (int?, int?) size) {
+  final sizes = _coverSizes.remove(url) ?? {};
+  if (_coverSizes.length >= _coverSizesKept) {
+    _coverSizes.remove(_coverSizes.keys.first);
+  }
+  _coverSizes[url] = sizes..add(size);
+}
+
+/// The sizes, as width and height, [url] was lately asked for in. A page
+/// opened from a card finds the card's picture in memory with them.
+Iterable<(int?, int?)> lateCoverSizes(String url) =>
+    _coverSizes[url] ?? const [];
 
 /// The size [key] asks for, when [coverCacheKey] made it for [url].
 int? coverSideOf(String url, String? key) {

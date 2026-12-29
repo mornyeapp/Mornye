@@ -18,12 +18,14 @@ class _ApkAsset {
   final String url;
   final _ApkVariant variant;
   final String? sha256;
+  final int? size;
 
   const _ApkAsset({
     required this.name,
     required this.url,
     required this.variant,
     this.sha256,
+    this.size,
   });
 }
 
@@ -154,8 +156,19 @@ class ReleaseAsset {
   /// GitHub's `digest` for the asset, when it reports one.
   final String? sha256;
 
-  const ReleaseAsset({required this.name, required this.url, this.sha256});
+  /// In bytes, when GitHub reports it.
+  final int? size;
+
+  const ReleaseAsset({
+    required this.name,
+    required this.url,
+    this.sha256,
+    this.size,
+  });
 }
+
+/// A stable release newer than the installed version.
+typedef MissedRelease = ({String version, String notes});
 
 class UpdateInfo {
   final String version;
@@ -167,6 +180,12 @@ class UpdateInfo {
   /// How many stable (non-prerelease) releases are newer than the installed
   /// version. Drives the forced-update flow.
   final int releasesBehind;
+
+  /// Those releases, the newest first.
+  final List<MissedRelease> missed;
+
+  /// How many bytes the download has, when known.
+  final int? size;
 
   final UpdateInstallKind installKind;
 
@@ -189,6 +208,8 @@ class UpdateInfo {
     this.apkDownloadUrl,
     this.apkSha256,
     this.releasesBehind = 0,
+    this.missed = const [],
+    this.size,
     UpdateInstallKind? installKind,
     this.assetName,
     this.assetUrl,
@@ -241,6 +262,9 @@ class UpdateChecker {
       ? AppInfo.githubRepo
       : AppInfo.desktopGithubRepo;
 
+  static String releasesUrl(String repo) =>
+      'https://api.github.com/repos/$repo/releases?per_page=30';
+
   /// Installed versions this many stable releases (or more) behind must
   /// update before continuing to use the app.
   static const int forceUpdateThreshold = 3;
@@ -280,7 +304,7 @@ class UpdateChecker {
     final cachedEtag = cached[_cachedEtagKey] as String?;
     try {
       final response = await (_client?.get ?? http.get)(
-        Uri.parse('https://api.github.com/repos/$repo/releases?per_page=30'),
+        Uri.parse(releasesUrl(repo)),
         headers: {
           'Accept': 'application/vnd.github.v3+json',
           'Cache-Control': 'no-cache',
@@ -369,7 +393,7 @@ class UpdateChecker {
       final latestVersion = tagName.replaceFirst('v', '');
       final isPrerelease = releaseData['prerelease'] as bool? ?? false;
 
-      var releasesBehind = 0;
+      final missed = <MissedRelease>[];
       for (final release in releases) {
         if (release['prerelease'] == true) continue;
         final version = (release['tag_name'] as String? ?? '').replaceFirst(
@@ -377,9 +401,13 @@ class UpdateChecker {
           '',
         );
         if (version.isNotEmpty && _isNewerVersion(version, _installedVersion)) {
-          releasesBehind++;
+          missed.add((
+            version: version,
+            notes: release['body'] as String? ?? '',
+          ));
         }
       }
+      final releasesBehind = missed.length;
 
       if (!_isNewerVersion(latestVersion, _installedVersion)) {
         if (snapshot.verified) {
@@ -419,6 +447,8 @@ class UpdateChecker {
           changelog: body,
           downloadUrl: htmlUrl,
           releasesBehind: releasesBehind,
+          missed: missed,
+          size: asset?.size,
           installKind: installKind,
           assetName: asset?.name,
           assetUrl: asset?.url,
@@ -447,6 +477,8 @@ class UpdateChecker {
         apkDownloadUrl: apkUrl,
         apkSha256: selectedAsset?.sha256,
         releasesBehind: releasesBehind,
+        missed: missed,
+        size: selectedAsset?.size,
       );
     } catch (e) {
       _log.e('Error checking for updates: $e');
@@ -525,6 +557,10 @@ class UpdateChecker {
           name: name,
           url: uri.toString(),
           sha256: _normalizeAssetDigest(assetMap['digest']?.toString()),
+          size: switch (assetMap['size']) {
+            final int size when size > 0 => size,
+            _ => null,
+          },
         ),
       );
     }
@@ -553,6 +589,7 @@ class UpdateChecker {
           url: asset.url,
           variant: variant,
           sha256: asset.sha256,
+          size: asset.size,
         ),
       );
     }

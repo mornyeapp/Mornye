@@ -3,6 +3,9 @@
 #include <wavpack.h>
 #include "flac_pcm_source.h"
 #include "pcm_buffer.h"
+#include "song_file.h"
+
+#include <sys/stat.h>
 
 #include <algorithm>
 #include <atomic>
@@ -88,28 +91,42 @@ public:
     int bits = 0;
     int deviceId() const { return stream->getDeviceId(); }
     ExclusiveOutput() = default;
-    bool open(int rate, int channels, int precision, int device, std::string *errorOut) {
+    // A shared stream plays through Android's mixer. `preferred` goes first
+    // where it holds the song; `bursts` sizes the device buffer, 0 leaves it.
+    bool open(int rate, int channels, int precision, int device, bool shared,
+              oboe::PerformanceMode performance, oboe::AudioFormat preferred, int bursts,
+              std::string *errorOut) {
         if (rate < 8000 || rate > 768000 || channels < 1 || channels > 2) {
             return fail(errorOut, "Unsupported hi-res format");
         }
         if (precision != 16 && precision != 24 && precision != 32) {
             return fail(errorOut, "Unsupported PCM precision");
         }
+        const auto holds = [precision](oboe::AudioFormat format) {
+            switch (format) {
+                case oboe::AudioFormat::I16: return precision == 16;
+                case oboe::AudioFormat::I24:
+                case oboe::AudioFormat::Float: return precision <= 24;
+                case oboe::AudioFormat::I32: return true;
+                default: return false;
+            }
+        };
         std::vector<oboe::AudioFormat> formats;
-        if (precision == 16) formats.push_back(oboe::AudioFormat::I16);
-        if (precision <= 24) formats.push_back(oboe::AudioFormat::I24);
-        formats.push_back(oboe::AudioFormat::I32);
-        if (precision <= 24) formats.push_back(oboe::AudioFormat::Float);
+        for (auto format : {preferred, oboe::AudioFormat::I16, oboe::AudioFormat::I24,
+                            oboe::AudioFormat::I32, oboe::AudioFormat::Float}) {
+            if (holds(format)) formats.push_back(format);
+        }
+        const auto sharing = shared ? oboe::SharingMode::Shared : oboe::SharingMode::Exclusive;
         std::string attempts;
         attempts.reserve(256);
-        appendFmt(attempts, "Exact-rate AAudio exclusive output unavailable: requested=%dHz/%dch/%dbit, device=%d",
-                  rate, channels, precision, device);
+        appendFmt(attempts, "Exact-rate AAudio %s output unavailable: requested=%dHz/%dch/%dbit, device=%d",
+                  shared ? "shared" : "exclusive", rate, channels, precision, device);
         for (auto format : formats) {
             oboe::AudioStreamBuilder builder;
             builder.setDirection(oboe::Direction::Output)
                 ->setAudioApi(oboe::AudioApi::AAudio)
-                ->setSharingMode(oboe::SharingMode::Exclusive)
-                ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
+                ->setSharingMode(sharing)
+                ->setPerformanceMode(performance)
                 ->setUsage(oboe::Usage::Media)
                 ->setContentType(oboe::ContentType::Music)
                 // Oboe 1.11.2 defaults to Auto; a spatializer would alter bit-perfect output.
@@ -127,7 +144,7 @@ public:
             // Exclusive is a request: Android can silently return Shared. Reject
             // that stream instead of displaying a misleading exclusive badge.
             if (stream->getAudioApi() == oboe::AudioApi::AAudio &&
-                stream->getSharingMode() == oboe::SharingMode::Exclusive &&
+                (shared || stream->getSharingMode() == oboe::SharingMode::Exclusive) &&
                 stream->getSampleRate() == rate && stream->getChannelCount() == channels &&
                 stream->getFormat() == format && (device == 0 || stream->getDeviceId() == device)) {
                 floatOutput = format == oboe::AudioFormat::Float;
@@ -136,6 +153,8 @@ public:
                 if (!ring.resize(static_cast<size_t>(rate / 4) * frameBytes)) {
                     return fail(errorOut, "Cannot allocate output buffer");
                 }
+                // Android keeps the size within what the device allows.
+                if (bursts > 0) stream->setBufferSizeInFrames(bursts * stream->getFramesPerBurst());
                 return true;
             }
             appendFmt(attempts, " actual=%s/%dHz/%dch/%s, api=%s, device=%d",
@@ -242,6 +261,27 @@ public:
     }
 };
 
+FILE *asFile(void *id) { return static_cast<FILE *>(id); }
+
+// WavPack's own reader opens a path, which a lease may refuse.
+WavpackStreamReader64 wavPackReader{
+    [](void *id, void *data, int32_t count) {
+        return static_cast<int32_t>(std::fread(data, 1, static_cast<size_t>(count), asFile(id)));
+    },
+    nullptr, // write
+    [](void *id) { return static_cast<int64_t>(ftello(asFile(id))); },
+    [](void *id, int64_t position) { return fseeko(asFile(id), static_cast<off_t>(position), SEEK_SET); },
+    [](void *id, int64_t delta, int mode) { return fseeko(asFile(id), static_cast<off_t>(delta), mode); },
+    [](void *id, int c) { return std::ungetc(c, asFile(id)); },
+    [](void *id) {
+        struct stat info{};
+        return fstat(fileno(asFile(id)), &info) == 0 ? static_cast<int64_t>(info.st_size) : int64_t{0};
+    },
+    [](void *) { return 1; }, // can seek
+    nullptr, // truncate
+    [](void *id) { return std::fclose(asFile(id)); },
+};
+
 class DsdDecoder {
 public:
     WavpackContext *context = nullptr;
@@ -253,7 +293,10 @@ public:
     DsdDecoder() = default;
     bool open(const char *path, std::string *errorOut) {
         char error[80]{};
-        context = WavpackOpenFileInput(path, error, OPEN_DSD_NATIVE | OPEN_ALT_TYPES, 0);
+        FILE *file = openSongFile(path);
+        if (!file) return fail(errorOut, "Cannot open WavPack file");
+        // The context closes the file, also when it cannot be read.
+        context = WavpackOpenFileInputEx64(&wavPackReader, file, nullptr, error, OPEN_DSD_NATIVE | OPEN_ALT_TYPES, 0);
         if (!context) return fail(errorOut, "Cannot open WavPack file");
         channels = WavpackGetNumChannels(context);
         rate = static_cast<int>(WavpackGetNativeSampleRate(context));
@@ -270,10 +313,12 @@ Handles<FlacPcmSource> flacSources;
 
 #define JNI_AUDIO(name) Java_com_zarz_mornye_NativeAudio_##name
 extern "C" {
-JNIEXPORT jlong JNICALL JNI_AUDIO(openOboe)(JNIEnv *env, jobject, jint rate, jint channels, jint bits, jint device) {
+JNIEXPORT jlong JNICALL JNI_AUDIO(openOboe)(JNIEnv *env, jobject, jint rate, jint channels, jint bits, jint device,
+                                           jboolean shared, jint performance, jint format, jint bursts) {
     auto output = std::make_shared<ExclusiveOutput>();
     std::string error;
-    if (!output->open(rate, channels, bits, device, &error)) {
+    if (!output->open(rate, channels, bits, device, shared, static_cast<oboe::PerformanceMode>(performance),
+                      static_cast<oboe::AudioFormat>(format), bursts, &error)) {
         report(env, error);
         return 0;
     }

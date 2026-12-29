@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/models/settings.dart';
@@ -5,6 +6,9 @@ import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/widgets/desktop/track_list_table.dart';
+import 'package:mornye/widgets/desktop/track_table.dart';
+import 'package:mornye/widgets/track_collection_quick_actions.dart';
+import 'package:mornye/widgets/track_list_tile.dart';
 
 import 'support/search_results_fixture.dart';
 
@@ -123,23 +127,93 @@ void main() {
     'desktop downloads update the table and leave collections alone',
     (tester) async {
       final history = _History();
+      final playback = _Playback();
       await pumpSearchFixture(
         tester,
         size: const Size(1280, 1400),
         mornye: true,
         desktop: true,
         history: () => history,
+        overrides: [playbackProvider.overrideWith(() => playback)],
       );
       final album = find.text('Found album 0');
       final title = tester.widget<Text>(album);
-      TrackListTable table() => tester.widget(find.byType(TrackListTable));
-      expect(table().isInHistory, [false, false, false]);
+      final table = tester.widget<TrackListTable>(find.byType(TrackListTable));
+      List<bool> badges() => [
+        for (final badge in tester.widgetList<TrackListTileBadges>(
+          find.byType(TrackListTileBadges),
+        ))
+          badge.isInHistory,
+      ];
+      expect(badges(), [false, false, false]);
       await history.finishDownload();
       await tester.pumpAndSettle();
-      expect(table().isInHistory, [true, false, false]);
+      expect(badges(), [true, false, false]);
+      expect(
+        tester.widget<TrackListTable>(find.byType(TrackListTable)),
+        same(table),
+      );
       expect(tester.widget<Text>(album), same(title));
+      await tester.tap(find.text('Found track 0'));
+      await tester.pumpAndSettle();
+      expect(playback.played, [_path]);
     },
   );
+
+  testWidgets('desktop song history follows visible rows after sorting', (
+    tester,
+  ) async {
+    final batches = <int>[];
+    await pumpSearchFixture(
+      tester,
+      size: const Size(1280, 800),
+      mornye: true,
+      desktop: true,
+      filters: searchFixtureAllFilters,
+      results: SearchFixtureResults(count: 0, songCount: 4096),
+      settings: const AppSettings(
+        searchProvider: 'example',
+        defaultSearchTab: 'track',
+        hasSearchedBefore: true,
+      ),
+      overrides: [
+        downloadHistoryVisibleBatchExistsProvider.overrideWith((ref, request) {
+          batches.add(request.tracks.length);
+          return {
+            for (final track in request.tracks)
+              if (track.trackName == 'Found track 4095') track.lookupKey,
+          };
+        }),
+      ],
+    );
+    expect(find.text('Found track 0'), findsOneWidget);
+    expect(batches, [64]);
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.text('Time'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Found track 4095').hitTestable(), findsOneWidget);
+    expect(batches, [64, 64]);
+    final actions = tester.widgetList<TrackCollectionQuickActions>(
+      find.byType(TrackCollectionQuickActions),
+    );
+    expect(
+      [
+        for (final action in actions)
+          if (action.hasLocalPlaybackCandidate) action.track.id,
+      ],
+      ['track-4095'],
+    );
+    SliverTrackTable table() => tester.widget(find.byType(SliverTrackTable));
+    final rows = table().rows;
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.tap(find.text('Found track 4095'));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(table().selectedIds, {'track-4095#4095'});
+    expect(table().rows, same(rows));
+    expect(batches, [64, 64]);
+  });
 
   Future<_Playback> pump(
     WidgetTester tester, {

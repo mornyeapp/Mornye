@@ -21,6 +21,48 @@ class _QueueItemSliverRowState extends ConsumerState<_QueueItemSliverRow> {
   /// What the row last showed, which a Material row removed from the queue
   /// keeps while it closes up.
   DownloadItem? _shown;
+  (_QueueItemSliverRow, Object, bool)? _transfer;
+  late Widget _row;
+  bool _confirming = false;
+
+  static const _dismissKeys = [
+    SingleActivator(LogicalKeyboardKey.delete, includeRepeats: false),
+    SingleActivator(LogicalKeyboardKey.backspace, includeRepeats: false),
+  ];
+
+  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
+    if (!_dismissKeys.any(
+      (key) => key.accepts(event, HardwareKeyboard.instance),
+    )) {
+      return KeyEventResult.ignored;
+    }
+    if (!_confirming) unawaited(_dismiss());
+    return KeyEventResult.handled;
+  }
+
+  Future<void> _dismiss() async {
+    final id = widget.itemId;
+    final item = ref.read(downloadQueueLookupProvider).byItemId[id];
+    if (item == null) return;
+    if (_downloadNeedsConfirmation(item)) {
+      _confirming = true;
+      try {
+        if (await _confirmCancelDownload(context, item) != true) return;
+      } finally {
+        _confirming = false;
+      }
+      // The download may finish or be replaced while its dialog is open.
+      if (!mounted || widget.itemId != id) return;
+      final current = ref.read(downloadQueueLookupProvider).byItemId[id];
+      if (current == null ||
+          current.createdAt != item.createdAt ||
+          current.operationSeed != item.operationSeed ||
+          !_downloadNeedsConfirmation(current)) {
+        return;
+      }
+    }
+    ref.read(downloadQueueProvider.notifier).dismissItem(id);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -46,7 +88,31 @@ class _QueueItemSliverRowState extends ConsumerState<_QueueItemSliverRow> {
             (queue) => queue.isCheckingSession(item),
           ),
         );
-    final child = widget.itemBuilder(context, item, widget.colorScheme);
+    // The title, cover, menu and stop button stay put through progress ticks.
+    // Keep the builder below the scope so theme and locale changes still
+    // reach it, and renew it when the ring switches to a known percentage.
+    final transfer = item.status == DownloadStatus.downloading
+        ? (widget, item.track, item.progress > 0)
+        : null;
+    if (transfer == null || _transfer != transfer) {
+      _transfer = transfer;
+      _row = Builder(
+        builder: (context) =>
+            widget.itemBuilder(context, item, widget.colorScheme),
+      );
+      if (isDesktopPlatform) {
+        _row = Focus(
+          key: ValueKey(itemId),
+          onKeyEvent: _handleKey,
+          child: _row,
+        );
+      }
+    }
+    final child = SmoothedProgressScope(
+      value: item.progress,
+      animate: _shouldAnimateDownloadProgress(context, item),
+      child: _DownloadStatusData(item: item, child: _row),
+    );
     if (!checking) return RepaintBoundary(child: child);
     return RepaintBoundary(
       child: Stack(
@@ -65,6 +131,23 @@ class _QueueItemSliverRowState extends ConsumerState<_QueueItemSliverRow> {
         ],
       ),
     );
+  }
+}
+
+/// Speed and preparation can change without moving the progress ring.
+class _DownloadStatusData extends InheritedWidget {
+  const _DownloadStatusData({required this.item, required super.child});
+
+  final DownloadItem item;
+
+  @override
+  bool updateShouldNotify(_DownloadStatusData oldWidget) {
+    final old = oldWidget.item;
+    return old.speedMBps != item.speedMBps ||
+        old.bytesTotal != item.bytesTotal ||
+        (item.bytesTotal <= 0 && old.bytesReceived != item.bytesReceived) ||
+        old.preparationStage != item.preparationStage ||
+        old.error != item.error;
   }
 }
 
@@ -100,7 +183,7 @@ class _LibraryPageTabs extends StatefulWidget {
   });
 
   /// Label and item count per page; a null count is hidden. Pills show no
-  /// counts: the count line under them names the number.
+  /// counts: the open page's number stands beside the Library's title.
   final List<(String, int?)> tabs;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
@@ -126,7 +209,7 @@ class _LibraryPageTabsState extends State<_LibraryPageTabs>
   );
   late List<GlobalKey> _pillKeys = _newPillKeys();
   final _pillScroll = ScrollController();
-  int _shownIndex = -1;
+  late int _shownIndex;
 
   List<GlobalKey> _newPillKeys() => [
     for (var i = 0; i < widget.tabs.length; i++) GlobalKey(),
@@ -135,11 +218,10 @@ class _LibraryPageTabsState extends State<_LibraryPageTabs>
   @override
   void initState() {
     super.initState();
+    // The strip opens at this one.
+    _shownIndex = widget.pills ? widget.selectedIndex : -1;
     _controller.addListener(_revealSelectedPill);
-    if (widget.pills) {
-      widget.pager?.addListener(_followPager);
-      _revealSelectedPill(animate: false);
-    }
+    if (widget.pills) widget.pager?.addListener(_followPager);
   }
 
   @override
@@ -214,7 +296,7 @@ class _LibraryPageTabsState extends State<_LibraryPageTabs>
 
   /// Scrolls the selected pill toward the middle of the row once the
   /// selection changes, after the frame that lays it out.
-  void _revealSelectedPill({bool animate = true}) {
+  void _revealSelectedPill() {
     if (!widget.pills || _controller.index == _shownIndex) return;
     _shownIndex = _controller.index;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -233,12 +315,10 @@ class _LibraryPageTabsState extends State<_LibraryPageTabs>
           .getOffsetToReveal(pill, 0.5)
           .offset
           .clamp(position.minScrollExtent, position.maxScrollExtent);
-      final motion = animate
-          ? AppMotion.spatial(
-              context,
-              const AppMotionSpec(Duration.zero, Curves.linear),
-            )
-          : const AppMotionSpec(Duration.zero, Curves.linear);
+      final motion = AppMotion.spatial(
+        context,
+        const AppMotionSpec(Duration.zero, Curves.linear),
+      );
       if (motion.duration == Duration.zero) {
         position.jumpTo(target);
       } else {
@@ -254,13 +334,11 @@ class _LibraryPageTabsState extends State<_LibraryPageTabs>
   Widget _buildPills(BuildContext context) {
     final animation = _controller.animation!;
     Widget pill(int index, double selection) {
-      final (label, count) = widget.tabs[index];
       final child = KeyedSubtree(
         key: _pillKeys[index],
         child: LibraryPill(
           key: ValueKey('library-page-pill-$index'),
-          label: label,
-          count: count,
+          label: widget.tabs[index].$1,
           selection: selection,
           selected: _controller.index == index,
           onTap: () => widget.onSelected(index),
@@ -271,7 +349,7 @@ class _LibraryPageTabsState extends State<_LibraryPageTabs>
     }
 
     // A swipe only changes the two pills it crosses. Reuse the others
-    // until the parent rebuilds, e.g. with new labels or counts.
+    // until the parent rebuilds, e.g. with new labels.
     final idle = List<Widget?>.filled(widget.tabs.length, null);
     Widget pillAt(int index, double page) {
       final selection = (1 - (page - index).abs()).clamp(0.0, 1.0);
@@ -306,12 +384,17 @@ class _LibraryPageTabsState extends State<_LibraryPageTabs>
         child: pills,
       );
     }
-    return SingleChildScrollView(
-      key: const ValueKey('library-page-pills'),
+    return OpensAt(
       controller: _pillScroll,
-      scrollDirection: Axis.horizontal,
-      padding: padding,
-      child: pills,
+      item: () =>
+          _pillKeys[_controller.index].currentContext?.findRenderObject(),
+      child: SingleChildScrollView(
+        key: const ValueKey('library-page-pills'),
+        controller: _pillScroll,
+        scrollDirection: Axis.horizontal,
+        padding: padding,
+        child: pills,
+      ),
     );
   }
 

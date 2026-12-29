@@ -5,9 +5,11 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart' show AdaptiveUiScaler;
 import 'package:mornye/utils/android_tv.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart'
     show ExpressiveNavigationRail, FloatingChrome, FloatingChromeFrame;
+import 'package:mornye/widgets/mornye_chrome.dart' show MornyeGlassPanel;
 import 'package:mornye/widgets/motion/eased_place.dart';
 
 /// A shell whose bottom chrome takes its room at once, as the floating mini
@@ -19,6 +21,7 @@ Future<ValueNotifier<double>> _pumpShell(
   Size size = const Size(393, 851),
   bool reduceMotion = false,
   ({double start, double maxWidth})? frame,
+  double frameEnd = 0,
   double? interfaceSize,
 }) async {
   tester.view.physicalSize = size;
@@ -31,6 +34,7 @@ Future<ValueNotifier<double>> _pumpShell(
     child: AppScaffoldMessenger(
       child: FloatingChromeFrame(
         start: frame?.start ?? 0,
+        end: frameEnd,
         maxWidth: frame?.maxWidth,
         child: child,
       ),
@@ -118,14 +122,17 @@ void main() {
     tester,
   ) async {
     final chrome = await _pumpShell(tester);
-    final rest = tester.getCenter(find.byIcon(Icons.close));
+    final board = find.byType(AppMessageRow);
+    final rest = tester.getRect(board);
     chrome.value = 152;
     await tester.pump();
     await _frames(tester, 4);
-    // The close button, found where it is painted mid-move.
-    final drawn = tester.getCenter(find.byIcon(Icons.close));
-    expect(drawn.dy, lessThan(rest.dy - 4));
-    await tester.tapAt(drawn);
+    // The board's lowest line, found where it is painted mid-move, is still
+    // under the place it moves to.
+    final drawn = tester.getRect(board);
+    expect(drawn.bottom, lessThan(rest.bottom - 4));
+    expect(drawn.bottom - 1, greaterThan(rest.bottom - 72));
+    await tester.tapAt(Offset(drawn.center.dx, drawn.bottom - 1));
     await _frames(tester, 40);
     expect(find.text('Saved'), findsNothing);
   });
@@ -194,15 +201,68 @@ void main() {
     });
   }
 
-  testWidgets('a phone message keeps its own margins', (tester) async {
+  for (final (label, size, start, end) in [
+    ('over its pane', const Size(1280, 820), 104.0, 360.0),
+    ('in a window without a shell', const Size(1280, 820), 0.0, 0.0),
+    ('in a narrow pane', const Size(560, 600), 104.0, 0.0),
+  ]) {
+    testWidgets('a computer message is as wide as the player $label', (
+      tester,
+    ) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      const widest = FloatingChrome.computerWidth;
+      const margins = 2 * FloatingChrome.sideMargin;
+      await _pumpShell(
+        tester,
+        size: size,
+        frame: start == 0 ? null : (start: start, maxWidth: widest + margins),
+        frameEnd: end,
+      );
+      final message = tester.getRect(
+        find
+            .ancestor(of: find.text('Saved'), matching: find.byType(Material))
+            .first,
+      );
+      final pane = size.width - start - end;
+      final expected = pane - margins < widest ? pane - margins : widest;
+      expect(message.width, moreOrLessEquals(expected));
+      expect(message.center.dx, moreOrLessEquals(start + pane / 2));
+    });
+  }
+
+  testWidgets('a computer keeps the Mornye message over its pane', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    await _pumpShell(
+      tester,
+      mornye: true,
+      size: const Size(1280, 820),
+      frame: (start: 208, maxWidth: 700 + 2 * FloatingChrome.sideMargin),
+    );
+    final message = tester.getRect(
+      find
+          .ancestor(
+            of: find.text('Saved'),
+            matching: find.byType(MornyeGlassPanel),
+          )
+          .first,
+    );
+    expect(message.width, moreOrLessEquals(700));
+    expect(message.center.dx, moreOrLessEquals(208 + (1280 - 208) / 2));
+  });
+
+  testWidgets('a phone message is as wide as the chrome', (tester) async {
     await _pumpShell(tester);
     final message = tester.getRect(
       find
           .ancestor(of: find.text('Saved'), matching: find.byType(Material))
           .first,
     );
-    expect(message.left, moreOrLessEquals(15));
-    expect(message.right, moreOrLessEquals(393 - 15.0));
+    expect(message.left, moreOrLessEquals(FloatingChrome.sideMargin));
+    expect(message.right, moreOrLessEquals(393 - FloatingChrome.sideMargin));
   });
 
   for (final (label, mornye, tv, size) in [

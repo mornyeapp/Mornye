@@ -29,6 +29,9 @@ const _settings = LinkSyncSettings(
   historyPeriod: Duration(hours: 1),
 );
 
+// Isolate manual sync counts from the desktop's independent edit notifier.
+const _manual = LinkSyncSettings(localDebounce: Duration(hours: 1));
+
 /// Routes the phone's requests to the desktop handlers over a JSON wire.
 class _FakeClient implements LinkClientApi {
   _FakeClient(this._router, {this.state = LinkConnectionState.connected});
@@ -41,6 +44,7 @@ class _FakeClient implements LinkClientApi {
   LinkConnectionState state;
   int gets = 0;
   int? failGet;
+  Future<void> Function(String op)? beforeReply;
   var _requests = 0;
 
   @override
@@ -77,11 +81,13 @@ class _FakeClient implements LinkClientApi {
       );
 
   @override
-  Future<Object?> get(String op, [Map<String, String> query = const {}]) {
+  Future<Object?> get(String op, [Map<String, String> query = const {}]) async {
     if (gets++ == failGet) {
-      return Future.error(const LinkException('timeout', 'dropped'));
+      throw const LinkException('timeout', 'dropped');
     }
-    return _dispatch(op, {...query, '_method': 'GET'});
+    final reply = await _dispatch(op, {...query, '_method': 'GET'});
+    await beforeReply?.call(op);
+    return reply;
   }
 
   @override
@@ -115,16 +121,46 @@ typedef _Side = ({
   ProviderContainer container,
   Database db,
   Database listening,
+  CountingSyncDatabase collectionSync,
 });
 
-Future<_Side> _side(String name, {bool desktop = false}) async {
+final _runner = linkSyncRunnerForServerProvider('desk-1');
+
+extension on _Side {
+  LibraryCollectionsNotifier get collections =>
+      container.read(libraryCollectionsProvider.notifier);
+  LinkComputerPermissionsNotifier get permissions =>
+      container.read(linkComputerPermissionsProvider.notifier);
+  LinkSyncStatus get status => container.read(_runner);
+  Future<void> sync() => container.read(_runner.notifier).syncNow();
+
+  _FakeClient connect(
+    _Side desk, {
+    LinkConnectionState state = LinkConnectionState.connected,
+  }) {
+    final client = _FakeClient(
+      desk.container.read(_routerProvider),
+      state: state,
+    );
+    addTearDown(client.close);
+    container.read(linkActiveClientProvider.notifier).set(client);
+    return client;
+  }
+}
+
+Future<_Side> _side(
+  String name, {
+  bool desktop = false,
+  LinkSyncSettings settings = _settings,
+}) async {
   final directory = await linkSyncTempDirectory();
   final db = await openLinkCollectionsDatabase(directory, name);
+  final collectionSync = CountingSyncDatabase(db);
   final listening = await openLinkListeningDatabase(directory, name);
   final container = ProviderContainer(
     overrides: [
       linkCollectionSyncStoreProvider.overrideWithValue(
-        LinkCollectionSyncStore(() async => db),
+        LinkCollectionSyncStore(() async => collectionSync),
       ),
       linkHistorySyncStoreProvider.overrideWithValue(
         LinkHistorySyncStore(() async => listening),
@@ -137,7 +173,7 @@ Future<_Side> _side(String name, {bool desktop = false}) async {
       linkSongTrackResolverProvider.overrideWithValue(
         (song) async => linkTrackFromSongInfo(song),
       ),
-      linkSyncSettingsProvider.overrideWithValue(_settings),
+      linkSyncSettingsProvider.overrideWithValue(settings),
       linkHistoryFlushProvider.overrideWithValue(() async {}),
       linkClientForServerProvider.overrideWith(
         (ref, _) => ref.watch(linkActiveClientProvider),
@@ -147,9 +183,14 @@ Future<_Side> _side(String name, {bool desktop = false}) async {
   addTearDown(container.dispose);
   if (desktop) container.read(_routerProvider);
   if (!desktop) {
-    container.listen(linkSyncRunnerForServerProvider('desk-1'), (_, _) {});
+    container.listen(_runner, (_, _) {});
   }
-  return (container: container, db: db, listening: listening);
+  return (
+    container: container,
+    db: db,
+    listening: listening,
+    collectionSync: collectionSync,
+  );
 }
 
 Future<Set<String>> _keys(Database db, String table) async => {
@@ -186,12 +227,8 @@ void main() {
     desk.container
         .read(linkCollectionsChangedHookProvider.notifier)
         .set(() => announced++);
-    final deskCollections = desk.container.read(
-      libraryCollectionsProvider.notifier,
-    );
-    final phoneCollections = phone.container.read(
-      libraryCollectionsProvider.notifier,
-    );
+    final deskCollections = desk.collections;
+    final phoneCollections = phone.collections;
     await phoneCollections.toggleLoved(linkTestTrack('a'));
     final playlistId = await phoneCollections.createPlaylist('Road');
     await phoneCollections.addTrackToPlaylist(playlistId, linkTestTrack('t1'));
@@ -204,13 +241,8 @@ void main() {
     await writeListeningDeltas(phone.listening, [_listen('/phone/x', 4000)]);
     await writeListeningDeltas(desk.listening, [_listen('/desk/y', 7000)]);
 
-    final client = _FakeClient(desk.container.read(_routerProvider));
-    addTearDown(client.close);
-    phone.container.read(linkActiveClientProvider.notifier).set(client);
-    final runner = phone.container.read(
-      linkSyncRunnerForServerProvider('desk-1').notifier,
-    );
-    await runner.syncNow();
+    final client = phone.connect(desk);
+    await phone.sync();
 
     expect(await _keys(phone.db, 'loved_tracks'), {'example:a', 'example:b'});
     expect(await _keys(desk.db, 'loved_tracks'), {'example:a', 'example:b'});
@@ -250,7 +282,7 @@ void main() {
     // Nothing new: a second sync pulls nothing and posts nothing.
     final posts = client.posts.length;
     final sent = client.sent.length;
-    await runner.syncNow();
+    await phone.sync();
     expect(client.posts.length, posts);
     expect(client.sent.length, sent);
 
@@ -265,48 +297,121 @@ void main() {
           (await desk.db.query('playlists')).single['name'] == 'Coast',
     );
     expect(await _keys(phone.db, 'loved_tracks'), {'example:b'});
-    await _eventually(
-      () async => !phone.container
-          .read(linkSyncRunnerForServerProvider('desk-1'))
-          .syncing,
-    );
-    final status = phone.container.read(
-      linkSyncRunnerForServerProvider('desk-1'),
-    );
+    await _eventually(() async => !phone.status.syncing);
+    final status = phone.status;
     expect(status.serverId, 'desk-1');
     expect(status.lastSyncedMs, isNotNull);
     expect(status.error, isNull);
   });
 
+  test('idle sync reads each collection state once and recovers from a '
+      'replaced phone database', () async {
+    final desk = await _side('desk', desktop: true, settings: _manual);
+    final phone = await _side('phone', settings: _manual);
+    final client = phone.connect(desk);
+    await phone.sync();
+    phone.collectionSync.reads = desk.collectionSync.reads = 0;
+    await Future.wait(List.generate(8, (_) => phone.sync()));
+    expect((phone.collectionSync.reads, desk.collectionSync.reads), (1, 1));
+    expect(client.posts, isEmpty);
+
+    // The saved send cursor belongs to a previous, larger phone database.
+    final prefs = await SharedPreferences.getInstance();
+    const cursor = 'link_sync_desk-1_collections_push';
+    await prefs.setInt(cursor, 100);
+    await phone.collections.toggleLoved(linkTestTrack('new'));
+    await phone.sync();
+    expect(await _keys(desk.db, 'loved_tracks'), {'example:new'});
+    expect(prefs.getInt(cursor), 1);
+    await phone.sync();
+    expect(
+      client.posts.where((post) => post.$1 == LinkOps.collections),
+      hasLength(1),
+    );
+  });
+
+  test('a change during the pull gets one follow-up sync', () async {
+    final desk = await _side('desk', desktop: true, settings: _manual);
+    final phone = await _side('phone', settings: _manual);
+    final client = phone.connect(desk);
+    await phone.sync();
+    desk.collectionSync.reads = 0;
+    client.beforeReply = (op) async {
+      if (op != LinkOps.collections) return;
+      client.beforeReply = null;
+      await desk.collections.toggleLoved(linkTestTrack('during'));
+      for (var i = 0; i < 8; i++) {
+        unawaited(phone.sync());
+      }
+    };
+    await phone.sync();
+    expect(await _keys(phone.db, 'loved_tracks'), {'example:during'});
+    // One idle page, then the sequence, changes and tracks on the next one.
+    expect(desk.collectionSync.reads, 4);
+  });
+
   test('a computer that may not sync is left alone until allowed', () async {
     final desk = await _side('desk', desktop: true);
     final phone = await _side('phone');
-    await phone.container
-        .read(libraryCollectionsProvider.notifier)
-        .toggleLoved(linkTestTrack('a'));
-    final client = _FakeClient(desk.container.read(_routerProvider));
-    addTearDown(client.close);
-    final computers = phone.container.read(
-      linkComputerPermissionsProvider.notifier,
-    );
-    await computers.set(client.server.serverId, {LinkPermission.settings});
-    final provider = linkSyncRunnerForServerProvider(client.server.serverId);
-    final runner = phone.container.read(provider.notifier);
-    phone.container.read(linkActiveClientProvider.notifier).set(client);
+    await phone.collections.toggleLoved(linkTestTrack('a'));
+    await phone.permissions.set('desk-1', {LinkPermission.settings});
+    final client = phone.connect(desk);
     await phone.container.pump();
-    expect(phone.container.read(provider).serverId, client.server.serverId);
-    await runner.syncNow();
+    expect(phone.status.serverId, client.server.serverId);
+    await phone.sync();
     expect(client.posts, isEmpty);
     expect(await _keys(desk.db, 'loved_tracks'), isEmpty);
 
     // Given back, the sync it missed runs at once.
-    await computers.set(client.server.serverId, LinkPermission.all);
+    await phone.permissions.set(client.server.serverId, LinkPermission.all);
     await _eventually(() async {
-      final status = phone.container.read(provider);
+      final status = phone.status;
       return !status.syncing && status.lastSyncedMs != null;
     });
     expect(await _keys(desk.db, 'loved_tracks'), {'example:a'});
   });
+
+  for (final revoke in [false, true]) {
+    test(
+      'a late sync stops after ${revoke ? "revocation" : "unlinking"}',
+      () async {
+        final desk = await _side('desk', desktop: true);
+        final phone = await _side('phone');
+        final client = phone.connect(desk);
+        await phone.sync();
+        await desk.collections.toggleLoved(linkTestTrack('late'));
+        final requests = client.gets;
+        client.beforeReply = (op) async {
+          if (op != LinkOps.collections) return;
+          if (revoke) {
+            await phone.permissions.set('desk-1', {LinkPermission.settings});
+          } else {
+            phone.container.read(linkActiveClientProvider.notifier).set(null);
+            await phone.container.pump();
+          }
+        };
+        await phone.sync();
+        expect(await _keys(phone.db, 'loved_tracks'), isEmpty);
+        expect(client.gets, requests + 1);
+        expect(phone.status.syncing, isFalse);
+        expect(phone.status.error, isNull);
+
+        client.beforeReply = null;
+        if (revoke) {
+          await phone.permissions.set('desk-1', LinkPermission.all);
+        } else {
+          phone.connect(desk);
+        }
+        await _eventually(
+          () async =>
+              phone.status.lastSyncedMs != null &&
+              !phone.status.syncing &&
+              (await _keys(phone.db, 'loved_tracks')).isNotEmpty,
+        );
+        expect(await _keys(phone.db, 'loved_tracks'), {'example:late'});
+      },
+    );
+  }
 
   test('an interrupted pull resumes from the last applied page', () async {
     final desk = await _side('desk', desktop: true);
@@ -321,40 +426,24 @@ void main() {
           'added_at': DateTime.now().toIso8601String(),
         },
     ]);
-    final client = _FakeClient(
-      desk.container.read(_routerProvider),
-      state: LinkConnectionState.disconnected,
-    )..failGet = 1;
-    addTearDown(client.close);
-    phone.container.read(linkActiveClientProvider.notifier).set(client);
-    final runner = phone.container.read(
-      linkSyncRunnerForServerProvider('desk-1').notifier,
-    );
+    final client = phone.connect(desk, state: LinkConnectionState.disconnected)
+      ..failGet = 1;
 
     // Disconnected: nothing happens.
-    await runner.syncNow();
+    await phone.sync();
     expect(client.gets, 0);
 
     client.state = LinkConnectionState.connected;
     client.states.add(LinkConnectionState.connected);
-    await _eventually(
-      () async =>
-          phone.container
-              .read(linkSyncRunnerForServerProvider('desk-1'))
-              .error !=
-          null,
-    );
+    await _eventually(() async => phone.status.error != null);
     expect(await _keys(phone.db, 'loved_tracks'), hasLength(500));
     final prefs = await SharedPreferences.getInstance();
     final cursor = prefs.getInt('link_sync_desk-1_collections_pull');
     expect(cursor, 500);
 
-    await runner.syncNow();
+    await phone.sync();
     expect(await _keys(phone.db, 'loved_tracks'), hasLength(1200));
-    expect(
-      phone.container.read(linkSyncRunnerForServerProvider('desk-1')).error,
-      isNull,
-    );
+    expect(phone.status.error, isNull);
     expect(
       prefs.getInt('link_sync_desk-1_collections_pull'),
       await desk.container.read(linkCollectionSyncStoreProvider).latestSeq(),
@@ -369,13 +458,8 @@ void main() {
       await desk.container.read(linkHistorySyncStoreProvider).record([
         _listen('Song', 60000),
       ]);
-      final client = _FakeClient(desk.container.read(_routerProvider));
-      addTearDown(client.close);
-      phone.container.read(linkActiveClientProvider.notifier).set(client);
-      final runner = phone.container.read(
-        linkSyncRunnerForServerProvider('desk-1').notifier,
-      );
-      await runner.syncNow();
+      phone.connect(desk);
+      await phone.sync();
       expect(
         (await phone.listening.query('listening')).single['artwork'],
         isNull,
@@ -386,7 +470,7 @@ void main() {
       await desk.listening.rawUpdate('UPDATE listening SET artwork = ?', [
         'https://example.test/late.png',
       ]);
-      await runner.syncNow();
+      await phone.sync();
       final row = (await phone.listening.query('listening')).single;
       expect(row['artwork'], 'https://example.test/late.png');
       expect(row['milliseconds'], 60000);
@@ -395,10 +479,7 @@ void main() {
         await desk.container.read(linkHistorySyncStoreProvider).latestSeq(),
         sequence,
       );
-      expect(
-        phone.container.read(linkSyncRunnerForServerProvider('desk-1')).error,
-        isNull,
-      );
+      expect(phone.status.error, isNull);
     },
   );
 
@@ -412,48 +493,70 @@ void main() {
       await desk.container.read(linkHistorySyncStoreProvider).record([
         _listen('Song', 60000),
       ]);
-      final client = _FakeClient(router);
-      addTearDown(client.close);
-      phone.container.read(linkActiveClientProvider.notifier).set(client);
-      final runner = phone.container.read(
-        linkSyncRunnerForServerProvider('desk-1').notifier,
-      );
-      await runner.syncNow();
+      phone.connect(desk);
+      await phone.sync();
       expect(
         (await phone.listening.query('listening')).single['milliseconds'],
         60000,
       );
-      expect(
-        phone.container.read(linkSyncRunnerForServerProvider('desk-1')).error,
-        isNull,
-      );
+      expect(phone.status.error, isNull);
     },
   );
+
+  test('a failing history sync is not repeated by every edit', () async {
+    final desk = await _side('desk', desktop: true);
+    final phone = await _side(
+      'phone',
+      settings: const LinkSyncSettings(
+        localDebounce: Duration(milliseconds: 20),
+        historyInterval: Duration(hours: 1),
+      ),
+    );
+    await phone.container.read(linkHistorySyncStoreProvider).record([
+      _listen('Song', 60000),
+    ]);
+    final client = phone.connect(desk);
+    var attempts = 0;
+    client.beforeReply = (op) async {
+      if (op != LinkOps.history) return;
+      attempts++;
+      throw const LinkException('timeout', 'dropped');
+    };
+    await phone.sync();
+    expect(phone.status.error, isNotNull);
+    final before = attempts;
+
+    for (final id in ['first', 'second']) {
+      await phone.collections.toggleLoved(linkTestTrack(id));
+      await _eventually(
+        () async =>
+            (await _keys(desk.db, 'loved_tracks')).contains('example:$id') &&
+            !phone.status.syncing,
+      );
+    }
+    expect(attempts, before);
+
+    // A new connection or Sync now does not wait, and nothing was skipped.
+    client.beforeReply = null;
+    await phone.sync();
+    expect(phone.status.error, isNull);
+    final heard = (await desk.listening.query('listening')).single;
+    expect((heard['milliseconds'], heard['plays']), (60000, 1));
+  });
 
   test('a replaced desktop database is pulled again from the start', () async {
     final desk = await _side('desk', desktop: true);
     final phone = await _side('phone');
-    await desk.container
-        .read(libraryCollectionsProvider.notifier)
-        .toggleLoved(linkTestTrack('old'));
-    final client = _FakeClient(desk.container.read(_routerProvider));
-    addTearDown(client.close);
-    phone.container.read(linkActiveClientProvider.notifier).set(client);
-    final runner = phone.container.read(
-      linkSyncRunnerForServerProvider('desk-1').notifier,
-    );
-    await runner.syncNow();
+    await desk.collections.toggleLoved(linkTestTrack('old'));
+    phone.connect(desk);
+    await phone.sync();
     expect(await _keys(phone.db, 'loved_tracks'), {'example:old'});
 
     // A fresh desktop database (new sync id, low sequence).
     final fresh = await _side('desk-new', desktop: true);
-    await fresh.container
-        .read(libraryCollectionsProvider.notifier)
-        .toggleLoved(linkTestTrack('new'));
-    final freshClient = _FakeClient(fresh.container.read(_routerProvider));
-    addTearDown(freshClient.close);
-    phone.container.read(linkActiveClientProvider.notifier).set(freshClient);
-    await runner.syncNow();
+    await fresh.collections.toggleLoved(linkTestTrack('new'));
+    phone.connect(fresh);
+    await phone.sync();
     expect(await _keys(phone.db, 'loved_tracks'), {
       'example:old',
       'example:new',

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/audio_output_button.dart';
+import 'package:mornye/widgets/lyrics_accessibility.dart';
 import 'package:mornye/widgets/player_fitted_pane.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -74,7 +75,7 @@ class _MornyeLandscapePlayerState extends State<MornyeLandscapePlayer> {
   bool _audioOutputOpen = false;
 
   bool get _accessibilityBlocksAutoHide =>
-      MediaQuery.accessibleNavigationOf(context) &&
+      LyricsAccessibility.accessibleNavigationOf(context) &&
       !widget.autoHideLyricsControlsWithAccessibility;
 
   @override

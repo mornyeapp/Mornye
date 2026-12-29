@@ -495,14 +495,14 @@ impl Resizes {
 
 fn resize_into(source: &Path, size: u32, dir: &Path, target: &Path) -> Option<Sniffed> {
     let bytes = fs::read(source).ok()?;
-    let reader = ImageReader::new(Cursor::new(&bytes))
+    let reader = ImageReader::new(Cursor::new(bytes.as_slice()))
         .with_guessed_format()
         .ok()?;
     let (width, height) = reader.into_dimensions().ok()?;
     if width <= size && height <= size {
         return None;
     }
-    let mut reader = ImageReader::new(Cursor::new(&bytes))
+    let mut reader = ImageReader::new(Cursor::new(bytes.as_slice()))
         .with_guessed_format()
         .ok()?;
     let mut limits = Limits::default();

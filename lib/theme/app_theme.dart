@@ -46,52 +46,11 @@ class AppTheme {
     Color? seedColor,
     bool useSystemFont = false,
     String? fontFamily,
-  }) {
-    final scheme = dynamicScheme ?? _seedScheme(seedColor, Brightness.light);
-    final family = fontFamily ?? (useSystemFont ? null : bundledFontFamily);
-    final textTheme = _expressiveTextTheme(family);
-
-    return ThemeData(
-      useMaterial3: true,
-      colorScheme: scheme,
-      typography: _typography(scheme),
-      iconButtonTheme: const IconButtonThemeData(variant: _expressive),
-      pageTransitionsTheme: materialPageTransitionsTheme,
-      hoverColor: _hoverColor(scheme),
-      focusColor: _focusColor(scheme),
-      appBarTheme: _appBarTheme(scheme, family),
-      cardTheme: _cardTheme(scheme),
-      elevatedButtonTheme: _elevatedButtonTheme,
-      filledButtonTheme: _filledButtonTheme,
-      outlinedButtonTheme: _outlinedButtonTheme,
-      textButtonTheme: _textButtonTheme,
-      floatingActionButtonTheme: _fabTheme(scheme),
-      inputDecorationTheme: _inputDecorationTheme(scheme),
-      listTileTheme: _listTileTheme(scheme),
-      dialogTheme: _dialogTheme(scheme),
-      bottomSheetTheme: _bottomSheetTheme(scheme),
-      navigationBarTheme: _navigationBarTheme(scheme),
-      snackBarTheme: _snackBarTheme(scheme, family),
-      progressIndicatorTheme: _progressIndicatorTheme(scheme),
-      sliderTheme: _sliderTheme(scheme),
-      switchTheme: _switchTheme(scheme),
-      chipTheme: _chipTheme(scheme, family),
-      popupMenuTheme: _popupMenuTheme(scheme),
-      menuTheme: _menuTheme(scheme),
-      menuButtonTheme: _menuButtonTheme,
-      tabBarTheme: _tabBarTheme(scheme, family),
-      dividerTheme: _dividerTheme(scheme),
-      tooltipTheme: _tooltipTheme(scheme, family),
-      scrollbarTheme: _scrollbarTheme(scheme),
-      extensions: <ThemeExtension<dynamic>>[
-        isDesktopPlatform ? AppTokens.desktop : AppTokens.standard,
-      ],
-      fontFamily: family,
-      fontFamilyFallback: _fontFallback(family),
-      textTheme: textTheme,
-      primaryTextTheme: textTheme,
-    );
-  }
+  }) => _build(
+    dynamicScheme ?? _seedScheme(seedColor, Brightness.light),
+    useSystemFont: useSystemFont,
+    fontFamily: fontFamily,
+  );
 
   static ThemeData dark({
     ColorScheme? dynamicScheme,
@@ -99,8 +58,19 @@ class AppTheme {
     bool isAmoled = false,
     bool useSystemFont = false,
     String? fontFamily,
+  }) => _build(
+    dynamicScheme ?? _seedScheme(seedColor, Brightness.dark),
+    useSystemFont: useSystemFont,
+    fontFamily: fontFamily,
+    isAmoled: isAmoled,
+  );
+
+  static ThemeData _build(
+    ColorScheme scheme, {
+    required bool useSystemFont,
+    required String? fontFamily,
+    bool isAmoled = false,
   }) {
-    final scheme = dynamicScheme ?? _seedScheme(seedColor, Brightness.dark);
     final family = fontFamily ?? (useSystemFont ? null : bundledFontFamily);
     final textTheme = _expressiveTextTheme(family);
 
@@ -366,6 +336,9 @@ class AppTheme {
         contentTextStyle: TextStyle(
           color: scheme.onInverseSurface,
           fontFamily: family,
+          fontSize: 15,
+          height: 1.35,
+          fontWeight: FontWeight.w600,
         ),
       );
 

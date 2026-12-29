@@ -208,12 +208,22 @@ enum MicrophoneAccess {
   blocked,
 }
 
+/// The system's settings keep the microphone from Mornye, which Windows only
+/// tells as a recording starts.
+class MicrophoneBlocked implements Exception {
+  const MicrophoneBlocked();
+}
+
 /// The microphone as the recognition screen uses it.
 abstract interface class RecognitionMicrophone {
+  /// Whether access was given before. Never asks for it.
+  Future<bool> hasAccess();
+
   /// Asks for access when the person starts listening, never earlier.
   Future<MicrophoneAccess> requestAccess();
 
-  /// 16 kHz mono 16-bit little endian PCM until [stop].
+  /// 16 kHz mono 16-bit little endian PCM until [stop]. Throws a
+  /// [MicrophoneBlocked] when only the system settings can allow it.
   Future<Stream<Uint8List>> start();
 
   Future<void> stop();
@@ -235,6 +245,16 @@ class RecordMicrophone implements RecognitionMicrophone {
   AudioRecorder? _recorder;
 
   AudioRecorder get _active => _recorder ??= AudioRecorder();
+
+  @override
+  Future<bool> hasAccess() async {
+    try {
+      return await _active.hasPermission(request: false);
+    } on Object catch (error) {
+      _log.w('Microphone permission check failed (${error.runtimeType})');
+      return false;
+    }
+  }
 
   @override
   Future<MicrophoneAccess> requestAccess() async {
@@ -259,20 +279,30 @@ class RecordMicrophone implements RecognitionMicrophone {
     }
   }
 
+  // E_ACCESSDENIED, as the plugin names it on Windows.
+  static const _accessDenied = '0x80070005';
+
   @override
-  Future<Stream<Uint8List>> start() => _active.startStream(
-    const RecordConfig(
-      encoder: AudioEncoder.pcm16bits,
-      sampleRate: recognitionSampleRate,
-      numChannels: 1,
-      // Voice processing would filter out the music being identified.
-      autoGain: false,
-      echoCancel: false,
-      noiseSuppress: false,
-      // Bluetooth headset routing needs a permission the app does not ask.
-      androidConfig: AndroidRecordConfig(manageBluetooth: false),
-    ),
-  );
+  Future<Stream<Uint8List>> start() async {
+    try {
+      return await _active.startStream(
+        const RecordConfig(
+          encoder: AudioEncoder.pcm16bits,
+          sampleRate: recognitionSampleRate,
+          numChannels: 1,
+          // Voice processing would filter out the music being identified.
+          autoGain: false,
+          echoCancel: false,
+          noiseSuppress: false,
+          // Bluetooth headset routing needs a permission the app does not ask.
+          androidConfig: AndroidRecordConfig(manageBluetooth: false),
+        ),
+      );
+    } on PlatformException catch (error) {
+      if (error.details == _accessDenied) throw const MicrophoneBlocked();
+      rethrow;
+    }
+  }
 
   @override
   Future<void> stop() async {

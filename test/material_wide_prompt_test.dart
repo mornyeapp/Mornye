@@ -11,7 +11,6 @@ import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart' show AppDialogSize;
-import 'package:mornye/widgets/error_card.dart' show StateBadge;
 import 'package:mornye/widgets/desktop/desktop_alert_panel.dart';
 import 'package:mornye/widgets/desktop/link_text_input_dialog.dart';
 import 'package:mornye/widgets/expressive_button.dart';
@@ -308,135 +307,29 @@ void main() {
     expect(isDesktopPlatform, isTrue);
   });
 
-  group('a wide update prompt', () {
-    Future<void> update(
-      WidgetTester tester, {
-      String changelog = '## Improved\n- Better playback',
-      bool forced = false,
-      ThemeData? theme,
-    }) async {
-      await tester.pumpWidget(
-        _opener(
-          theme: theme,
-          (context) => showUpdateDialog(
-            context,
-            updateInfo: UpdateInfo(
-              version: '9.0.0',
-              changelog: changelog,
-              downloadUrl: 'https://example.com/release',
-            ),
-            onDisableUpdates: () {},
-            forced: forced,
+  testWidgets('TV keeps the update dialog with its version chips', (
+    tester,
+  ) async {
+    _window(tester, const Size(960, 540), desktop: false);
+    debugAndroidTvOverride = true;
+    addTearDown(() => debugAndroidTvOverride = null);
+    await tester.pumpWidget(
+      _opener(
+        (context) => showUpdateDialog(
+          context,
+          updateInfo: const UpdateInfo(
+            version: '9.0.0',
+            changelog: '## Improved\n- Better playback',
+            downloadUrl: 'https://example.com/release',
           ),
+          onDisableUpdates: () {},
         ),
-      );
-      await tester.tap(find.text('Open'));
-      await tester.pumpAndSettle();
-    }
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
 
-    for (final desktop in [true, false]) {
-      testWidgets('on a ${desktop ? 'computer' : 'tablet'} takes the phone '
-          'prompt\'s badge, version step and headed notes', (tester) async {
-        _window(tester, const Size(1280, 800), desktop: desktop);
-        await update(tester);
-
-        expect(find.byType(StateBadge), findsOneWidget);
-        final title = DefaultTextStyle.of(
-          tester.element(find.text('Update Available')),
-        ).style;
-        expect(
-          title.fontWeight,
-          promptTitleStyle(
-            tester.element(find.text('Update Available')),
-          )!.fontWeight,
-        );
-        // One pill from the current version to the new, no labelled chips.
-        expect(find.text('v9.0.0'), findsOneWidget);
-        expect(find.text('Current'), findsNothing);
-        // The notes keep their heading and list instead of one text block.
-        expect(find.text('Improved'), findsOneWidget);
-        expect(find.text('Better playback'), findsOneWidget);
-      });
-    }
-
-    testWidgets('puts its actions at the end with the install filled', (
-      tester,
-    ) async {
-      _window(tester, const Size(1280, 800));
-      await update(tester);
-
-      final dontRemind = _button(tester, "Don't remind");
-      final later = _button(tester, 'Later');
-      final view = _button(tester, 'View Release');
-      expect(dontRemind.text && later.text, isTrue);
-      expect(view.text || view.tonal || view.outlined, isFalse);
-      final row = [
-        "Don't remind",
-        'Later',
-        'View Release',
-      ].map((label) => tester.getCenter(find.text(label))).toList();
-      expect(row.map((point) => point.dy).toSet(), hasLength(1));
-      expect(row[0].dx < row[1].dx && row[1].dx < row[2].dx, isTrue);
-
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
-      expect(find.text('Update Available'), findsNothing);
-    });
-
-    testWidgets('a required one offers the install alone and stays on '
-        'Escape', (tester) async {
-      _window(tester, const Size(1280, 800));
-      await update(tester, forced: true);
-
-      expect(find.text('Later'), findsNothing);
-      expect(find.text("Don't remind"), findsNothing);
-      expect(
-        tester.widget<StateBadge>(find.byType(StateBadge)).failure,
-        isTrue,
-      );
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
-      expect(find.text('Update required'), findsOneWidget);
-    });
-
-    testWidgets('long notes scroll inside a window shrunk by Interface size', (
-      tester,
-    ) async {
-      // 1000 x 700 at an Interface size of 1.3.
-      _window(tester, const Size(770, 540));
-      await update(
-        tester,
-        changelog: [
-          '## Added',
-          for (var i = 0; i < 40; i++) '- Change number $i',
-        ].join('\n'),
-      );
-
-      expect(tester.takeException(), isNull);
-      final card = tester.getRect(
-        find
-            .descendant(
-              of: find.byType(Dialog),
-              matching: find.byType(Material),
-            )
-            .first,
-      );
-      expect(card.top, greaterThanOrEqualTo(0));
-      expect(card.bottom, lessThanOrEqualTo(540));
-      expect(
-        card.contains(tester.getCenter(find.text('View Release'))),
-        isTrue,
-      );
-    });
-
-    testWidgets('TV keeps its version chips', (tester) async {
-      _window(tester, const Size(960, 540), desktop: false);
-      debugAndroidTvOverride = true;
-      addTearDown(() => debugAndroidTvOverride = null);
-      await update(tester);
-
-      expect(find.text('Current'), findsOneWidget);
-      expect(find.byType(StateBadge), findsNothing);
-    });
+    expect(find.text('Current'), findsOneWidget);
+    expect(find.byType(UpdateDialog), findsOneWidget);
   });
 }

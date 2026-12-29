@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart'
     show
@@ -12,10 +13,15 @@ import 'package:mornye/routes/card_entrance.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/material_expressive.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/collection_hero/album_carousel.dart';
+import 'package:mornye/widgets/collection_hero/album_row.dart';
+import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
+import 'package:mornye/widgets/collection_hero/hero_scope.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
@@ -82,6 +88,13 @@ class StaggeredListItem extends StatelessWidget {
         MediaQuery.disableAnimationsOf(context)) {
       return child;
     }
+    // The entering page or its loading fade already brings the list in.
+    // Do not spin up another controller for every row on a small device.
+    final tier = refreshed
+        ? MaterialMotionScope.of(context)
+        : MaterialMotionTier.flagship;
+    if (tier == MaterialMotionTier.low) return child;
+    final compact = tier == MaterialMotionTier.mid;
     // A shelf scrolls sideways inside a page that builds its shelves lazily
     // while it scrolls down, so a moved page skips the reveal as well.
     final scrolled =
@@ -92,7 +105,11 @@ class StaggeredListItem extends StatelessWidget {
     }
     final cappedIndex = index.clamp(
       0,
-      refreshed ? _phoneStaggerSteps : _maxAnimatedItems - 1,
+      compact
+          ? 3
+          : refreshed
+          ? _phoneStaggerSteps
+          : _maxAnimatedItems - 1,
     );
     final step =
         staggerDelay ?? (refreshed ? _phoneStaggerDelay : _staggerDelay);
@@ -100,17 +117,23 @@ class StaggeredListItem extends StatelessWidget {
     // Expressive: each item springs up after its own delay and may
     // overshoot slightly, while its opacity follows the effects spring.
     // Material rows arrive on their own, so they rise without the overshoot.
-    final rise = refreshed
+    final fade = AppMotion.effectsFast(
+      context,
+      AppMotionSpec(duration, Curves.easeOutCubic),
+    );
+    final rise = compact
+        ? fade
+        : refreshed
         ? AppMotion.materialPage
         : AppMotion.spatial(
             context,
             AppMotionSpec(duration, Curves.easeOutCubic),
           );
-    final fade = AppMotion.effectsFast(
-      context,
-      AppMotionSpec(duration, Curves.easeOutCubic),
-    );
-    final distance = materialExpressiveEnabled(context) ? 16.0 : 12.0;
+    final distance = compact
+        ? 8.0
+        : materialExpressiveEnabled(context)
+        ? 16.0
+        : 12.0;
     final span = rise.duration > fade.duration ? rise.duration : fade.duration;
     final total = span + delay;
     final lead = loadedFadeFirstFrame(context);
@@ -319,6 +342,7 @@ class _ShimmerLoadingState extends State<ShimmerLoading>
   // Keep the inherited paint stable when TickerMode pauses or resumes the
   // sweep. A new Paint would invalidate every box in the run.
   late final _ink = Paint();
+  bool _shimmer = false;
   bool _motionAllowed = false;
 
   @override
@@ -330,9 +354,8 @@ class _ShimmerLoadingState extends State<ShimmerLoading>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _motionAllowed =
-        !MediaQuery.disableAnimationsOf(context) &&
-        TickerMode.valuesOf(context).enabled;
+    _shimmer = MaterialMotionScope.allows(context, MaterialMotionTier.mid);
+    _motionAllowed = _shimmer && TickerMode.valuesOf(context).enabled;
     _syncPhase();
   }
 
@@ -363,7 +386,7 @@ class _ShimmerLoadingState extends State<ShimmerLoading>
     Widget content() => widget.surface == null
         ? widget.child
         : _SkeletonSurface(color: widget.surface!, child: widget.child);
-    if (MediaQuery.disableAnimationsOf(context)) return content();
+    if (!_shimmer) return content();
     final surface = widget.surface ?? Theme.of(context).colorScheme.surface;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -610,9 +633,12 @@ class _MaterialTrackSkeletonRun extends StatelessWidget {
     final vertical = tokens.gapXs + tokens.gapMd;
     return SingleChildScrollView(
       physics: const NeverScrollableScrollPhysics(),
-      padding: EdgeInsets.symmetric(
-        horizontal: wideListInset(context),
-      ).copyWith(top: underHeader ? collectionRunTopGap(context) : 0),
+      padding: EdgeInsets.symmetric(horizontal: wideListInset(context))
+          .copyWith(
+            top: underHeader && !PageColumn.placed(context)
+                ? collectionRunTopGap(context)
+                : 0,
+          ),
       child: !share
           ? rows
           : Stack(
@@ -1192,8 +1218,21 @@ class CollectionHeaderSkeletonRows {
     ),
   );
 
+  /// The wide header of an artist: Download in the corner, the heart beside
+  /// the details.
+  static Widget artistActions(BuildContext context) =>
+      HeroScope.placeOf(context) == HeroPlace.row
+      ? const ShimmerLoading(
+          child: SkeletonBox(
+            width: HeroRowButton.width,
+            height: HeroRowButton.height,
+            borderRadius: HeroRowButton.height / 2,
+          ),
+        )
+      : actions(context);
+
   static Widget actions(BuildContext context) {
-    if (isDesktopPlatform) {
+    if (isDesktopPlatform && HeroScope.placeOf(context) == null) {
       final target = context.isMornye ? 36.0 : 40.0;
       return ShimmerLoading(
         child: Row(
@@ -1225,6 +1264,28 @@ class CollectionHeaderSkeletonRows {
           ],
         ),
       );
+    }
+    switch (HeroScope.placeOf(context)) {
+      case HeroPlace.corner:
+        // Already the button it becomes, asleep.
+        return const ExcludeSemantics(
+          child: HeroMainButton(
+            icon: Icons.download_rounded,
+            label: '',
+            onPressed: null,
+          ),
+        );
+      case HeroPlace.row:
+        const pill = SkeletonBox(
+          width: HeroRowButton.width,
+          height: HeroRowButton.height,
+          borderRadius: HeroRowButton.height / 2,
+        );
+        return const ShimmerLoading(
+          child: HeroActionRow(children: [pill, pill]),
+        );
+      case _:
+        break;
     }
     final target = context.tokens.minTouchTarget;
     return ShimmerLoading(
@@ -1395,12 +1456,28 @@ class ArtistScreenSkeleton extends StatelessWidget {
         ),
       ),
     );
+    // The large cover leads to the albums: turned by hand on a phone, side
+    // by side on a wide page.
+    final albumsFirst = collectionHeroLayout(context);
+    final wide = wideCollection(context);
+    final margin = PageColumn.marginOf(context);
     return SingleChildScrollView(
       physics: const NeverScrollableScrollPhysics(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (showCoverHeader && !isDesktopPlatform)
+          if (albumsFirst) ...[
+            title(110, EdgeInsets.fromLTRB(margin, 25, margin, 21)),
+            ShimmerLoading(
+              child: wide
+                  ? Padding(
+                      padding: EdgeInsets.symmetric(horizontal: margin),
+                      child: const _AlbumRowSkeleton(),
+                    )
+                  : const _AlbumCarouselSkeleton(),
+            ),
+          ],
+          if (showCoverHeader && !isDesktopPlatform && !albumsFirst)
             ShimmerLoading(
               child: LayoutBuilder(
                 builder: (context, constraints) => SkeletonBox(
@@ -1417,8 +1494,9 @@ class ArtistScreenSkeleton extends StatelessWidget {
               // shelves'.
               EdgeInsetsDirectional.fromSTEB(
                 materialPhoneLayout(context) ||
+                        wide ||
                         (materialWideLayout(context) && !isDesktopPlatform)
-                    ? 16
+                    ? margin
                     : connectedRunTitleInset,
                 24,
                 16,
@@ -1429,15 +1507,120 @@ class ArtistScreenSkeleton extends StatelessWidget {
               _MaterialPopularSkeleton(index: index, count: _popularCount),
             const SizedBox(height: 16),
           ],
-          title(120, const EdgeInsets.fromLTRB(16, 8, 16, 12)),
-          ShimmerLoading(
-            child: _ArtistAlbumShelfSkeleton(itemCount: albumCount),
-          ),
+          if (!albumsFirst) ...[
+            title(120, const EdgeInsets.fromLTRB(16, 8, 16, 12)),
+            ShimmerLoading(
+              child: _ArtistAlbumShelfSkeleton(itemCount: albumCount),
+            ),
+          ],
           const SizedBox(height: 24),
         ],
       ),
     );
   }
+}
+
+/// The first albums of a phone's artist page, in the places they arrive at.
+class _AlbumCarouselSkeleton extends StatelessWidget {
+  const _AlbumCarouselSkeleton();
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final unit = AlbumCarousel.unitFor(constraints.maxWidth);
+      final small = AlbumCarousel.smallSide * unit;
+      final large = AlbumCarousel.largeSide * unit;
+      return SizedBox(
+        height: AlbumCarousel.height * unit + 56,
+        width: double.infinity,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            PositionedDirectional(
+              start:
+                  constraints.maxWidth / 2 +
+                  AlbumCarousel.sideStep * unit -
+                  small / 2,
+              top: AlbumCarousel.middle * unit - small / 2,
+              child: SkeletonBox(
+                width: small,
+                height: small,
+                borderRadius: small / 2,
+              ),
+            ),
+            Positioned(
+              left: (constraints.maxWidth - large) / 2,
+              top: AlbumCarousel.middle * unit - large / 2,
+              child: SkeletonBox(
+                width: large,
+                height: large,
+                borderRadius: 34 * unit,
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              top: AlbumCarousel.height * unit + 10,
+              child: const Column(
+                spacing: 8,
+                children: [
+                  SkeletonBox(width: 130, height: 18, borderRadius: 4),
+                  SkeletonBox(width: 90, height: 13, borderRadius: 4),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+/// The first albums of a wide artist page: the one in turn, then the shapes
+/// that wait.
+class _AlbumRowSkeleton extends StatelessWidget {
+  const _AlbumRowSkeleton();
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final big = AlbumRow.sideFor(constraints.maxWidth);
+      final small = math.min(big, 104.0);
+      return SizedBox(
+        height: big + AlbumRow.captionHeight(context),
+        child: ClipRect(
+          child: OverflowBox(
+            alignment: AlignmentDirectional.topStart,
+            maxWidth: double.infinity,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Column(
+                  children: [
+                    SkeletonBox(width: big, height: big, borderRadius: 28),
+                    const SizedBox(height: 14),
+                    SkeletonBox(width: big * 0.6, height: 16, borderRadius: 4),
+                  ],
+                ),
+                for (var index = 0; index < 5; index++)
+                  Padding(
+                    padding: EdgeInsetsDirectional.only(
+                      start: 14,
+                      top: (big - small) / 2,
+                    ),
+                    child: SkeletonBox(
+                      width: small,
+                      height: small,
+                      borderRadius: small / 2,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 /// One Material Popular row of the artist page: rank (not on a phone),
@@ -1456,8 +1639,9 @@ class _MaterialPopularSkeleton extends StatelessWidget {
     // A tablet's loaded rows are a phone's, without the rank.
     final tablet = materialWideLayout(context) && !isDesktopPlatform;
     final ranked = !materialPhoneLayout(context) && !tablet;
+    final side = PageColumn.marginOf(context);
     return Container(
-      margin: EdgeInsets.fromLTRB(16, 0, 16, last ? 0 : 2),
+      margin: EdgeInsets.fromLTRB(side, 0, side, last ? 0 : 2),
       padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 6, 8),
       decoration: BoxDecoration(
         color: fill,
@@ -2325,7 +2509,11 @@ class _TopResultsSkeleton extends StatelessWidget {
 class SkeletonCrossfade extends StatefulWidget {
   final Widget child;
 
-  const SkeletonCrossfade({super.key, required this.child});
+  /// For a part of a page rather than all of it: the child keeps the width
+  /// it is given and starts at the top.
+  final bool part;
+
+  const SkeletonCrossfade({super.key, required this.child, this.part = false});
 
   @override
   State<SkeletonCrossfade> createState() => _SkeletonCrossfadeState();
@@ -2335,18 +2523,74 @@ class _LoadingLayer {
   _LoadingLayer(
     this.child, {
     this.clock,
-    this.opacity = kAlwaysCompleteAnimation,
-  });
+    Animation<double> opacity = kAlwaysCompleteAnimation,
+  }) : opacity = ProxyAnimation(opacity);
 
   Widget child;
   final AnimationController? clock;
-  final Animation<double> opacity;
-  Animation<double>? leaving;
+  final ProxyAnimation opacity;
 }
 
 class _SkeletonCrossfadeState extends State<SkeletonCrossfade>
     with TickerProviderStateMixin {
   late final _layers = [_LoadingLayer(widget.child)];
+
+  // Heard rather than depended on: a change of tab must not build every
+  // loaded shelf again.
+  ValueListenable<TickerModeData>? _tickers;
+
+  /// As [loadedFadeEnabled].
+  bool get _fades =>
+      _tickers!.value.enabled &&
+      !MediaQuery.disableAnimationsOf(context) &&
+      (!materialRefreshedLayout(context) ||
+          MaterialMotionScope.of(context).atLeast(MaterialMotionTier.mid));
+
+  void _discard(int count) {
+    for (final layer in _layers.take(count)) {
+      layer.clock?.dispose();
+    }
+    _layers.removeRange(0, count);
+  }
+
+  void _hearTickers() {
+    final tickers = TickerMode.getValuesNotifier(context);
+    if (identical(tickers, _tickers)) return;
+    _tickers?.removeListener(_onTickers);
+    _tickers = tickers..addListener(_onTickers);
+  }
+
+  /// Hidden mid-fade: what arrived stands complete in this very frame, and
+  /// what it covered is taken out after it, since the tree may be building.
+  void _onTickers() {
+    if (_tickers!.value.enabled || _layers.length < 2) return;
+    final arrived = _layers.last;
+    for (final covered in _layers.take(_layers.length - 1)) {
+      covered.opacity.parent = kAlwaysDismissedAnimation;
+    }
+    arrived.clock?.value = 1;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final count = _layers.indexOf(arrived);
+      if (count > 0) setState(() => _discard(count));
+    });
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _hearTickers();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _hearTickers();
+    if (!_fades && _layers.length > 1) {
+      _layers.last.clock?.value = 1;
+      _discard(_layers.length - 1);
+    }
+  }
 
   @override
   void didUpdateWidget(SkeletonCrossfade oldWidget) {
@@ -2354,6 +2598,11 @@ class _SkeletonCrossfadeState extends State<SkeletonCrossfade>
     final previous = _layers.last;
     if (Widget.canUpdate(previous.child, widget.child)) {
       previous.child = widget.child;
+      return;
+    }
+    if (!_fades) {
+      _discard(_layers.length);
+      _layers.add(_LoadingLayer(widget.child));
       return;
     }
 
@@ -2368,9 +2617,6 @@ class _SkeletonCrossfadeState extends State<SkeletonCrossfade>
       duration: fade.duration,
     );
     final opacity = clock.drive(CurveTween(curve: fade.curve));
-    previous.leaving = opacity.drive(
-      Tween<double>(begin: previous.opacity.value, end: 0),
-    );
     final layer = _LoadingLayer(widget.child, clock: clock, opacity: opacity);
     _layers.add(layer);
     clock.forward().then((_) {
@@ -2379,34 +2625,49 @@ class _SkeletonCrossfadeState extends State<SkeletonCrossfade>
       if (!mounted) return;
       final covered = _layers.indexOf(layer);
       if (covered <= 0) return;
-      for (final old in _layers.take(covered)) {
-        old.clock?.dispose();
-      }
-      setState(() => _layers.removeRange(0, covered));
+      setState(() => _discard(covered));
     });
   }
 
   @override
   void dispose() {
-    for (final layer in _layers) {
-      layer.clock?.dispose();
-    }
+    _tickers?.removeListener(_onTickers);
+    _discard(_layers.length);
     super.dispose();
+  }
+
+  // A retained page can still contain a Retry button. Only the latest
+  // page owns focus, input, tickers and hero flights.
+  Widget _page(_LoadingLayer layer) {
+    final current = layer == _layers.last;
+    return HeroMode(
+      enabled: current,
+      child: TickerMode(
+        enabled: current,
+        child: IgnorePointer(
+          ignoring: !current,
+          child: ExcludeSemantics(
+            excluding: !current,
+            child: ExcludeFocus(excluding: !current, child: layer.child),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    // Material keeps the loading page whole underneath the new one. Only
-    // the incoming cover can fly, even when both pages use the same tag.
-    final dissolve = materialRefreshedLayout(context);
+    // The loading page stays whole beneath the new one: were both see-through,
+    // the page behind them would show and what they share would dim.
     return Stack(
-      alignment: Alignment.center,
+      alignment: widget.part ? Alignment.topCenter : Alignment.center,
+      fit: widget.part ? StackFit.passthrough : StackFit.loose,
       children: [
         for (final layer in _layers)
           FadeTransition(
             key: ObjectKey(layer),
-            opacity: dissolve ? layer.opacity : layer.leaving ?? layer.opacity,
-            child: HeroMode(enabled: layer == _layers.last, child: layer.child),
+            opacity: layer.opacity,
+            child: _page(layer),
           ),
       ],
     );
@@ -2461,6 +2722,39 @@ class AnimatedSelectionCheckbox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final decoration = BoxDecoration(
+      color: selected
+          ? colorScheme.primary
+          : unselectedColor ?? Colors.transparent,
+      shape: BoxShape.circle,
+      border: Border.all(
+        color: selected ? colorScheme.primary : colorScheme.outline,
+        width: 2,
+      ),
+    );
+    final mark = selected
+        ? Icon(
+            Icons.check,
+            key: const ValueKey('checked'),
+            size: size - 6,
+            color: colorScheme.onPrimary,
+          )
+        : SizedBox(
+            key: const ValueKey('unchecked'),
+            width: size - 6,
+            height: size - 6,
+          );
+    if (materialRefreshedLayout(context) &&
+        (!MaterialMotionScope.allows(context, MaterialMotionTier.mid) ||
+            !TickerMode.valuesOf(context).enabled)) {
+      // Selecting the whole list should not start two clocks per check.
+      return Container(
+        width: size,
+        height: size,
+        decoration: decoration,
+        child: mark,
+      );
+    }
     final fill = AppMotion.effectsFast(
       context,
       const AppMotionSpec(Duration(milliseconds: 200), Curves.linear),
@@ -2474,32 +2768,12 @@ class AnimatedSelectionCheckbox extends StatelessWidget {
       curve: fill.curve,
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        color: selected
-            ? colorScheme.primary
-            : unselectedColor ?? Colors.transparent,
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: selected ? colorScheme.primary : colorScheme.outline,
-          width: 2,
-        ),
-      ),
+      decoration: decoration,
       child: AnimatedSwitcher(
         duration: tick.duration,
         switchInCurve: tick.curve,
         switchOutCurve: tick.leaving,
-        child: selected
-            ? Icon(
-                Icons.check,
-                key: const ValueKey('checked'),
-                size: size - 6,
-                color: colorScheme.onPrimary,
-              )
-            : SizedBox(
-                key: const ValueKey('unchecked'),
-                width: size - 6,
-                height: size - 6,
-              ),
+        child: mark,
       ),
     );
   }

@@ -170,27 +170,6 @@ pub fn timestamp(ms: i64) -> String {
     format!("[{}]", timestamp_inline(ms))
 }
 
-pub fn source_uses_proxy(source: &str) -> bool {
-    let source = lowercase(source.trim());
-    !source.is_empty()
-        && ![
-            "lrclib",
-            "zarz-lrc",
-            "mornye lyrics",
-            // Retain credits embedded before the provider was renamed.
-            "spotiflac-mobile lyrics",
-            "kugou direct",
-            "qq music direct",
-            "genius direct",
-            "lrc.red",
-            "betterlyrics",
-            "extension:",
-            "heuristic",
-        ]
-        .iter()
-        .any(|prefix| source.starts_with(prefix))
-}
-
 pub fn extract_source(raw: &str) -> String {
     for line in raw.split('\n').map(str::trim) {
         if !lowercase(line).starts_with("[by:") {
@@ -259,12 +238,9 @@ pub fn with_metadata(lyrics: &LyricsResponse, track: &str, artist: &str) -> Stri
     } else {
         lyrics.source.trim()
     };
-    let credit = if source_uses_proxy(source) {
-        "Mornye via Paxsenix API"
-    } else {
-        "Mornye"
-    };
-    let mut output = format!("[ti:{track}]\n[ar:{artist}]\n[by:{credit}");
+    // Whether the answer was cached says nothing about the saved lyrics.
+    let source = source.strip_suffix(" (cached)").unwrap_or(source);
+    let mut output = format!("[ti:{track}]\n[ar:{artist}]\n[by:Mornye");
     if !source.is_empty() {
         output.push_str(&format!(" (source: {source})"));
     }
@@ -318,8 +294,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn first_party_lyrics_do_not_credit_paxsenix() {
+    fn saved_lyrics_credit_the_source_that_sent_them() {
         for source in [
+            "Paxsenix",
+            "Paxsenix (cached)",
+            "LyricsPlus",
             "Zarz-LRC",
             "Zarz-LRC (cached)",
             "Mornye Lyrics",
@@ -329,12 +308,10 @@ mod tests {
         ] {
             let lyrics = LyricsResponse::from_text("[00:01.00]Example", source, source);
             let saved = with_metadata(&lyrics, "Track", "Artist");
-            assert!(saved.contains("[by:Mornye (source: "));
-            assert!(!saved.contains("Paxsenix"));
+            let source = source.trim_end_matches(" (cached)");
+            assert!(saved.contains(&format!("[by:Mornye (source: {source})]")));
             assert_eq!(extract_source(&saved), source);
         }
-        let lyrics = LyricsResponse::from_text("[00:01.00]Example", "Spotify", "Spotify");
-        assert!(with_metadata(&lyrics, "Track", "Artist").contains("via Paxsenix API"));
     }
 
     #[test]

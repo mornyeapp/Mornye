@@ -25,6 +25,7 @@ import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_glass_press.dart';
 import 'package:mornye/widgets/player_artwork.dart';
+import 'package:mornye/widgets/player_track_swipe.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/link_fakes.dart';
@@ -285,9 +286,10 @@ void main() {
       final title = find.text('Song');
       final playerState = tester.state(find.byType(MiniPlayer));
       final bounds = tester.getRect(find.byType(MiniPlayer));
+      final origin = tester.getCenter(title);
 
-      await tester.timedDrag(
-        title,
+      await tester.timedDragFrom(
+        origin,
         const Offset(-100, 0),
         const Duration(milliseconds: 600),
       );
@@ -296,8 +298,10 @@ void main() {
       expect(title, findsOneWidget);
       expect(tester.getRect(find.byType(MiniPlayer)), bounds);
 
-      await tester.timedDrag(
-        title,
+      // The controller has not supplied a new title yet. Swipe the same
+      // place on the bar while the outgoing text is still held to the side.
+      await tester.timedDragFrom(
+        origin,
         const Offset(100, 0),
         const Duration(milliseconds: 600),
       );
@@ -306,6 +310,89 @@ void main() {
       expect(tester.state(find.byType(MiniPlayer)), same(playerState));
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      '${configuration.name}: a touch before the drag threshold belongs to the old song',
+      (tester) async {
+        final songs = StreamController<MediaItem?>();
+        addTearDown(songs.close);
+        final controller = await pumpPlayer(tester, mediaItems: songs.stream);
+        songs.add(const MediaItem(id: 'a', title: 'First'));
+        await tester.pumpAndSettle();
+        final finger = await tester.startGesture(
+          tester.getCenter(find.text('First')),
+        );
+        await finger.moveBy(const Offset(-4, 0));
+        songs.add(const MediaItem(id: 'b', title: 'Next'));
+        // Cross the threshold before a long press opens the song menu.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 240));
+        final next = find.text('Next');
+        // Measure inside the bar so lifting its press effect does not
+        // count as a horizontal swipe of the title.
+        Offset titleOffset() => tester
+            .renderObject<RenderBox>(next)
+            .localToGlobal(
+              Offset.zero,
+              ancestor: tester.renderObject(
+                find.ancestor(
+                  of: next,
+                  matching: find.byType(PlayerTrackSwipeTitles),
+                ),
+              ),
+            );
+        final rest = titleOffset();
+        await finger.moveBy(const Offset(-45, 0));
+        await tester.pump();
+        expect(titleOffset(), rest);
+        await finger.up();
+        await tester.pumpAndSettle();
+        expect(controller.calls, isEmpty);
+        // On the floating bar the card receives the gesture. The title
+        // supplies its position, but its marquee ignores pointers.
+        await tester.dragFrom(tester.getCenter(next), const Offset(-90, 0));
+        await tester.pumpAndSettle();
+        expect(controller.calls, ['dismiss']);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+
+    for (final playing in [true, false]) {
+      testWidgets(
+        '${configuration.name}: a sideways hold cannot act on a new song (playing: $playing)',
+        (tester) async {
+          final songs = StreamController<MediaItem?>();
+          addTearDown(songs.close);
+          final controller = await pumpPlayer(
+            tester,
+            playing: playing,
+            mediaItems: songs.stream,
+          );
+          songs.add(const MediaItem(id: 'a', title: 'First'));
+          await tester.pumpAndSettle();
+          final finger = await tester.startGesture(
+            tester.getCenter(find.text('First')),
+          );
+          await finger.moveBy(const Offset(-90, 0));
+          await tester.pump();
+          songs.add(const MediaItem(id: 'b', title: 'Next'));
+          await tester.pumpAndSettle();
+          expect(find.text('First'), findsNothing);
+          final next = find.text('Next');
+          final rest = tester.getTopLeft(next);
+          await finger.moveBy(const Offset(-85, 0));
+          await tester.pump();
+          expect(tester.getTopLeft(next), rest);
+          await finger.up();
+          await tester.pumpAndSettle();
+          expect(controller.calls, isEmpty);
+          await tester.dragFrom(tester.getCenter(next), const Offset(-90, 0));
+          await tester.pumpAndSettle();
+          expect(controller.calls, [playing ? 'next' : 'dismiss']);
+          await tester.pumpWidget(const SizedBox.shrink());
+        },
+      );
+    }
 
     {
       for (final dx in [-100.0, 100.0]) {
@@ -322,8 +409,8 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(findByTooltip('Dismiss'), findsNothing);
-          await tester.timedDrag(
-            find.text('Song'),
+          await tester.timedDragFrom(
+            tester.getCenter(find.text('Song')),
             Offset(dx, 0),
             const Duration(milliseconds: 600),
           );
@@ -345,8 +432,8 @@ void main() {
           'open', (tester) async {
         final controller = await pumpPlayer(tester, loading: true);
         for (final dx in [-100.0, 100.0]) {
-          await tester.timedDrag(
-            find.text('Song'),
+          await tester.timedDragFrom(
+            tester.getCenter(find.text('Song')),
             Offset(dx, 0),
             const Duration(milliseconds: 600),
           );
@@ -360,9 +447,10 @@ void main() {
       testWidgets('${configuration.name}: paused remote swipes keep track '
           'navigation', (tester) async {
         final controller = await pumpPlayer(tester, remote: _RemotePlayback());
+        final origin = tester.getCenter(find.text('Song'));
         for (final dx in [-100.0, 100.0]) {
-          await tester.timedDrag(
-            find.text('Song'),
+          await tester.timedDragFrom(
+            origin,
             Offset(dx, 0),
             const Duration(milliseconds: 600),
           );
@@ -435,7 +523,7 @@ void main() {
         }
         final observer = _PushObserver();
         await pumpPlayer(tester, observer: observer);
-        await tester.tap(find.text('Song'));
+        await tester.tapAt(tester.getCenter(find.text('Song')));
         final route = observer.pushed.whereType<NowPlayingRoute>().single;
         final geometry = route.miniPlayerGeometry!()!;
         // The surface without the Mornye bar's bottom padding, or the
@@ -504,7 +592,7 @@ void main() {
         final observer = _PushObserver();
         await pumpPlayer(tester, observer: observer);
         final pushedBefore = observer.pushed.length;
-        await tester.longPress(find.text('Song'));
+        await tester.longPressAt(tester.getCenter(find.text('Song')));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 600));
         if (!configuration.mornye) {
@@ -628,12 +716,12 @@ void main() {
       expect(controller.calls, isEmpty);
 
       // A cancelled drag must not contribute travel to the next gesture.
-      await tester.drag(title, const Offset(30, 0));
+      await tester.dragFrom(tester.getCenter(title), const Offset(30, 0));
       await tester.pumpAndSettle();
       expect(controller.calls, isEmpty);
 
-      await tester.timedDrag(
-        title,
+      await tester.timedDragFrom(
+        tester.getCenter(title),
         const Offset(-40, 0),
         const Duration(milliseconds: 50),
         frequency: 120,
@@ -664,6 +752,38 @@ void main() {
     });
 
     if (configuration.floating) {
+      testWidgets('the floating title reacts before the drag decision', (
+        tester,
+      ) async {
+        final controller = await pumpPlayer(tester);
+        final card = find.descendant(
+          of: find.byType(MiniPlayer),
+          matching: find.byType(FloatingChromeSurface),
+        );
+        final resting = tester.getRect(card);
+        final title = await tester.startGesture(
+          tester.getCenter(find.text('Song')),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 48));
+        expect(tester.getRect(card).width, lessThan(resting.width - .1));
+        await title.cancel();
+        await tester.pumpAndSettle();
+        expect(tester.getRect(card), rectMoreOrLessEquals(resting));
+        for (final label in ['Play', 'Next track']) {
+          final finger = await tester.startGesture(
+            tester.getCenter(findByTooltip(label)),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 48));
+          expect(tester.getRect(card), rectMoreOrLessEquals(resting));
+          await finger.cancel();
+          await tester.pumpAndSettle();
+        }
+        expect(controller.calls, isEmpty);
+        expect(tester.takeException(), isNull);
+      });
+
       testWidgets('the landscape drag preview follows a new cover and title', (
         tester,
       ) async {
@@ -696,6 +816,112 @@ void main() {
         await tester.pumpAndSettle();
         expect(preview, findsNothing);
       });
+
+      testWidgets('the caught landscape cover returns with the bar copy', (
+        tester,
+      ) async {
+        final observer = _PushObserver();
+        await pumpPlayer(tester, observer: observer);
+        final travel = tester.getTopLeft(find.byType(MiniPlayer)).dy;
+        final height =
+            tester.view.physicalSize.height / tester.view.devicePixelRatio;
+        final drag = await tester.startGesture(
+          tester.getCenter(find.text('Song')),
+        );
+        await drag.moveBy(Offset(0, -travel * 0.35));
+        await tester.pump();
+        await drag.up();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 64));
+        final route = observer.pushed.whereType<NowPlayingRoute>().single;
+        expect(route.initialOpenProgress, greaterThan(0.25));
+        final flight = find.byKey(const ValueKey('player-cover-flight'));
+        double shown() => tester
+            .widget<FadeTransition>(
+              find
+                  .ancestor(of: flight, matching: find.byType(FadeTransition))
+                  .first,
+            )
+            .opacity
+            .value;
+        expect(flight, findsOneWidget);
+        route.startDrag();
+        final down = (route.animation!.value - 0.1) * travel;
+        route.updateDrag(
+          DragUpdateDetails(
+            globalPosition: Offset.zero,
+            delta: Offset(0, down),
+            primaryDelta: down,
+          ),
+          height,
+        );
+        await tester.pump();
+        expect(route.animation!.value, closeTo(0.1, 0.001));
+        final bar = NowPlayingRoute.handoverBarOpacity(0.1);
+        expect(shown(), closeTo(bar, 0.001));
+        route.endDrag(DragEndDetails(primaryVelocity: 0), height);
+        await tester.pump();
+        expect(shown(), closeTo(bar, 0.001));
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(shown(), inExclusiveRange(bar, 1));
+        await tester.pumpAndSettle();
+        expect(flight, findsNothing);
+        expect(route.isActive, isFalse);
+      });
+
+      for (final layout in ['landscape', 'tablet']) {
+        testWidgets('the caught $layout cover follows the new song', (
+          tester,
+        ) async {
+          if (layout == 'tablet') {
+            tester.view.devicePixelRatio = 1;
+            tester.view.physicalSize = const Size(700, 1100);
+            addTearDown(tester.view.reset);
+          }
+          final songs = StreamController<MediaItem?>();
+          addTearDown(songs.close);
+          final observer = _PushObserver();
+          await pumpPlayer(
+            tester,
+            observer: observer,
+            mediaItems: songs.stream,
+          );
+          songs.add(const MediaItem(id: 'one', title: 'First'));
+          await tester.pumpAndSettle();
+          await tester.tapAt(tester.getCenter(find.text('First')));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 64));
+          final route = observer.pushed.whereType<NowPlayingRoute>().single;
+          final flight = find.byKey(const ValueKey('player-cover-flight'));
+          void expectPicture(Uri? uri) {
+            final images = tester.widgetList<PlayerArtwork>(
+              find.descendant(of: flight, matching: find.byType(PlayerArtwork)),
+            );
+            expect(images, isNotEmpty);
+            expect(
+              images.map((image) => image.artUri),
+              everyElement(equals(uri?.toString())),
+            );
+          }
+
+          expectPicture(null);
+          route.startDrag();
+          await tester.pump();
+          final lateCover = Uri.parse('content://music/cover/1');
+          songs.add(MediaItem(id: 'one', title: 'First', artUri: lateCover));
+          await tester.pump();
+          await tester.pump();
+          expectPicture(lateCover);
+          final artwork = Uri.parse('content://music/cover/2');
+          songs.add(MediaItem(id: 'two', title: 'Second', artUri: artwork));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          expectPicture(artwork);
+          route.cancelDrag();
+          await tester.pumpAndSettle();
+          expect(flight, findsNothing);
+        });
+      }
     }
 
     testWidgets(
@@ -753,6 +979,123 @@ void main() {
       },
     );
 
+    if (configuration.mornye && !configuration.compact) {
+      for (final liftsCover in [false, true]) {
+        testWidgets('Mornye follows the new song through a reversed drag '
+            '(rising cover: $liftsCover)', (tester) async {
+          final songs = StreamController<MediaItem?>();
+          addTearDown(songs.close);
+          addTearDown(() => NowPlayingRoute.debugRestingCover = null);
+          final observer = _PushObserver();
+          await pumpPlayer(
+            tester,
+            observer: observer,
+            mediaItems: songs.stream,
+          );
+          songs.add(const MediaItem(id: 'a', title: 'First'));
+          await tester.pumpAndSettle();
+          final size = tester.view.physicalSize / tester.view.devicePixelRatio;
+          NowPlayingRoute.debugRestingCover = liftsCover
+              ? (size: size, bounds: const Rect.fromLTWH(40, 100, 240, 240))
+              : null;
+          final drag = await tester.startGesture(
+            tester.getCenter(find.text('First')),
+          );
+          await drag.moveBy(const Offset(0, -150));
+          await tester.pump();
+          final held = Uri.parse('content://music/cover/1');
+          songs.add(MediaItem(id: 'a', title: 'First', artUri: held));
+          await tester.pump();
+          await tester.pump();
+          final moving = find.byKey(
+            ValueKey(
+              liftsCover
+                  ? 'mini-player-drag-cover'
+                  : 'mini-player-drag-preview',
+            ),
+          );
+          String? picture(Finder parent) => tester
+              .widget<PlayerArtwork>(
+                find.descendant(
+                  of: parent,
+                  matching: find.byType(PlayerArtwork),
+                ),
+              )
+              .artUri;
+          expect(picture(moving), '$held');
+          await drag.up();
+          await tester.pump();
+          await tester.pump();
+          final route = observer.pushed.whereType<NowPlayingRoute>().single;
+          final preview = find.byKey(
+            ValueKey(liftsCover ? 'player-rising-cover' : 'player-drag-page'),
+          );
+          expect(picture(preview), '$held');
+          route.startDrag();
+          final artwork = Uri.parse('content://music/cover/2');
+          songs.add(MediaItem(id: 'b', title: 'Second', artUri: artwork));
+          await tester.pump();
+          route.updateDrag(
+            DragUpdateDetails(
+              globalPosition: Offset.zero,
+              delta: const Offset(0, 20),
+              primaryDelta: 20,
+            ),
+            size.height,
+          );
+          await tester.pump();
+          expect(picture(preview), '$artwork');
+          if (!liftsCover) {
+            expect(
+              find.descendant(of: preview, matching: find.text('Second')),
+              findsOneWidget,
+            );
+          }
+          route.cancelDrag();
+          await tester.pumpAndSettle();
+          expect(preview, findsNothing);
+        });
+      }
+    }
+
+    if (configuration.mornye) {
+      testWidgets('${configuration.name}: the dragged page fades over the '
+          'player once let go', (tester) async {
+        NowPlayingRoute.debugRestingCover = null;
+        final observer = _PushObserver();
+        await pumpPlayer(tester, observer: observer);
+        final drag = await tester.startGesture(
+          tester.getCenter(find.text('Song')),
+        );
+        await drag.moveBy(const Offset(0, -150));
+        await tester.pump();
+        final cover = tester.getRect(find.byType(PlayerArtwork).last);
+        await drag.up();
+        await tester.pump();
+        await tester.pump();
+
+        // The same cover in the same place, over a player already whole.
+        final page = find.byKey(const ValueKey('player-drag-page'));
+        expect(tester.widget<Opacity>(page).opacity, greaterThan(0.9));
+        final carried = tester.getRect(
+          find.descendant(of: page, matching: find.byType(PlayerArtwork)),
+        );
+        expect(carried.top, closeTo(cover.top, 8));
+        final route = observer.pushed.whereType<NowPlayingRoute>().single;
+        expect(route.handoffContentOpacity.value, 1);
+
+        for (var i = 0; i < 5; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        final opacity = tester.widget<Opacity>(page).opacity;
+        expect(opacity, inExclusiveRange(0, 0.9));
+        await tester.pumpAndSettle();
+        expect(page, findsNothing);
+        expect(tester.takeException(), isNull);
+        NowPlayingRoute.debugRestingCover = null;
+      });
+    }
+
     testWidgets('${configuration.name}: a preview caught while it settles '
         'goes on from where it is drawn', (tester) async {
       const previewKey = ValueKey('mini-player-drag-preview');
@@ -777,7 +1120,7 @@ void main() {
     });
 
     testWidgets('${configuration.name}: a tap while a preview settles opens '
-        'the player without it', (tester) async {
+        'the player only once', (tester) async {
       const previewKey = ValueKey('mini-player-drag-preview');
       final observer = _PushObserver();
       await pumpPlayer(tester, observer: observer);
@@ -792,12 +1135,78 @@ void main() {
 
       await tester.tapAt(bar);
       await tester.pump();
-      expect(observer.pushed.whereType<NowPlayingRoute>(), hasLength(1));
+      final routes = observer.pushed.whereType<NowPlayingRoute>();
+      expect(routes, hasLength(1));
+      if (!configuration.mornye) {
+        expect(routes.single.initialOpenProgress, greaterThan(0));
+        // The preview covers the offstage measurement of the pushed page.
+        expect(find.byKey(previewKey), findsOneWidget);
+        await tester.pump();
+      }
       expect(find.byKey(previewKey), findsNothing);
       await tester.pumpAndSettle();
       expect(NowPlayingRoute.moving.value, isFalse);
       expect(tester.takeException(), isNull);
     });
+
+    if (configuration.floating) {
+      testWidgets('reduced motion skips both the drag preview and opening', (
+        tester,
+      ) async {
+        final dispatcher = tester.platformDispatcher;
+        addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+        dispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(reduceMotion: true);
+        final observer = _PushObserver();
+        await pumpPlayer(tester, observer: observer);
+        final drag = await tester.startGesture(
+          tester.getCenter(find.text('Song')),
+        );
+        await drag.moveBy(const Offset(0, -90));
+        await tester.pump();
+        expect(
+          find.byKey(const ValueKey('mini-player-drag-preview')),
+          findsNothing,
+        );
+        await drag.up();
+        await tester.pump();
+        await tester.pump();
+        final route = observer.pushed.whereType<NowPlayingRoute>().single;
+        expect(route.animation!.isCompleted, isTrue);
+        observer.navigator!.pop();
+        await tester.pump();
+        await tester.pump();
+        expect(route.isActive, isFalse);
+      });
+
+      testWidgets('a tap takes over the returning phone player in place', (
+        tester,
+      ) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(390, 844);
+        addTearDown(tester.view.reset);
+        final observer = _PushObserver();
+        await pumpPlayer(tester, observer: observer);
+        final bar = tester.getCenter(find.text('Song'));
+        final drag = await tester.startGesture(bar);
+        await drag.moveBy(const Offset(0, -40));
+        await tester.pump();
+        await drag.up();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        final before = NowPlayingRoute.growth.value;
+        expect(before, greaterThan(.02));
+        await tester.tapAt(bar);
+        await tester.pump();
+        expect(observer.pushed.whereType<NowPlayingRoute>(), hasLength(1));
+        expect(NowPlayingRoute.growth.value, closeTo(before, .001));
+        await tester.pump(const Duration(milliseconds: 32));
+        expect(NowPlayingRoute.growth.value, greaterThan(before));
+        await tester.pumpAndSettle();
+        expect(NowPlayingRoute.moving.value, isFalse);
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     if (configuration.mornye) {
       testWidgets('${configuration.name}: a drag up lifts the cover off toward '
@@ -887,7 +1296,7 @@ void main() {
           await drag.moveBy(const Offset(0, 90));
           await drag.up();
           await tester.pumpAndSettle();
-          await tester.tap(find.text('Song'));
+          await tester.tapAt(tester.getCenter(find.text('Song')));
           final route = observer.pushed.whereType<NowPlayingRoute>().single;
           expect(route.openingCover, motion ? isNull : isNotNull);
           // The test leaves the full player itself unbuilt.

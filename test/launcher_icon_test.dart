@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -129,11 +130,12 @@ void main() {
     test('each icon is the nearest one to its own colour', () {
       for (final icon in AppIconVariant.values) {
         // The holiday icon wears the brand's colors and is never matched.
-        expect(
-          appIconForColor(icon.background),
-          icon == AppIconVariant.holiday ? AppIconVariant.brand : icon,
-          reason: icon.id,
-        );
+        // Neither is the white one: greys take the Ink icon.
+        expect(appIconForColor(icon.background), switch (icon) {
+          AppIconVariant.holiday => AppIconVariant.brand,
+          AppIconVariant.white => AppIconVariant.ink,
+          _ => icon,
+        }, reason: icon.id);
       }
     });
 
@@ -470,6 +472,29 @@ void main() {
 
     test('a missing platform side means no choice', () async {
       expect((await AppIconService().state()).supported, isFalse);
+    });
+
+    test('Android tells when its splash screen goes', () async {
+      final service = AppIconService();
+      var shown = false;
+      unawaited(service.openingShown.then((_) => shown = true));
+      for (final method in ['taskRemovalAhead', 'openingShown']) {
+        await pumpEventQueue();
+        expect(shown, isFalse);
+        // The second one comes with a new window of the same app.
+        for (var i = 0; i < 2; i++) {
+          await TestDefaultBinaryMessengerBinding
+              .instance
+              .defaultBinaryMessenger
+              .handlePlatformMessage(
+                _channel.name,
+                _channel.codec.encodeMethodCall(MethodCall(method)),
+                (_) {},
+              );
+        }
+      }
+      await pumpEventQueue();
+      expect(shown, isTrue);
     });
 
     test(

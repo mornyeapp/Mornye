@@ -1,7 +1,6 @@
 package com.zarz.mornye
 
 import java.io.Closeable
-import java.io.FileInputStream
 
 internal interface DsdSource : Closeable {
     val rate: Int
@@ -13,7 +12,7 @@ internal interface DsdSource : Closeable {
     companion object {
         fun isDsd(path: String): Boolean {
             val header = ByteArray(32)
-            val count = FileInputStream(path).use { it.read(header) }
+            val count = SongFile.open(path).use { it.read(header) }
             if (count < 4) return false
             return when (String(header, 0, 4, Charsets.US_ASCII)) {
                 "DSD ", "FRM8" -> true
@@ -23,7 +22,7 @@ internal interface DsdSource : Closeable {
         }
         fun open(path: String): DsdSource? {
             val magic = ByteArray(4)
-            FileInputStream(path).use { if (it.read(magic) != 4) return null }
+            SongFile.open(path).use { if (it.read(magic) != 4) return null }
             return if (magic.contentEquals("wvpk".toByteArray())) WavPackDsdSource.open(path)
                 else DsdFile.open(path)
         }

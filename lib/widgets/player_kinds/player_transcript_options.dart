@@ -26,12 +26,15 @@ import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/lyrics_options_button.dart';
 import 'package:mornye/widgets/lyrics_size_setting.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/player_kinds/player_chapters_sheet.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sheet_pages.dart';
+import 'package:mornye/widgets/song_menu/song_menu_sheet.dart';
 
 /// What the transcript of [media] is stored and found under.
 TranscriptItem transcriptItemOf(MediaItem media) => (
@@ -231,51 +234,67 @@ Future<void> _translate(
         transcriptLanguageProvider(LyricsTranslationSource.cached(data).hash),
       )
       .value;
-  final choice = await showLyricsLanguagePicker(
-    context,
-    title: l10n.lyricsTranslateSheetTitle,
-    selected: (remembered ?? lyricsTranslationTargetFor(settings)).code,
-  );
-  if (choice == null || !context.mounted) return;
-  final target = lyricsTranslationLanguageFor(choice);
-  if (target == null) return;
-  final request = transcriptTranslation(
-    data,
-    target,
-    lyricsAiConfigFor(settings),
-  );
-  final cached = await ref
-      .read(lyricsTranslationCacheProvider)
-      .read(request.key);
-  if (!context.mounted) return;
+  final title = l10n.lyricsTranslateSheetTitle;
+  final selected = (remembered ?? lyricsTranslationTargetFor(settings)).code;
   final jobs = ref.read(transcriptJobsProvider.notifier);
-  if (cached == null || cached.missing > 0) {
-    final key = await ref.read(
-      lyricsAiKeyProvider(settings.lyricsAiProvider).future,
-    );
+  Future<void> shown(Future<void> work) async {
+    await work;
     if (!context.mounted) return;
-    if (!lyricsAiReady(settings, key)) {
-      await pushPage<void>(context, (_) => const LyricsAiTranslationPage());
-      return;
+    if (!ref.read(settingsProvider).playerShowTranslation) {
+      ref.read(settingsProvider.notifier).setPlayerShowTranslation(true);
     }
-    final config = lyricsAiConfigFor(settings, apiKey: key);
-    final provider = config.provider == LyricsAiProvider.custom
-        ? Uri.parse(config.openAiBase).host
-        : lyricsAiProviderName(l10n, config.provider);
-    final confirmed = await showAppConfirmDialog(
-      context,
-      title: target.nativeName,
-      message: l10n.transcriptTranslateInfo(provider),
-      confirmLabel: l10n.lyricsAiTranslation,
+  }
+
+  // What is left to do once the sheet has closed.
+  final then = await SheetFlow.run<Future<void> Function()?>(context, (
+    flow,
+  ) async {
+    final languages = flow.step<String>(
+      (_) => LyricsLanguagePage(title: title, selected: selected),
     );
-    if (!confirmed || !context.mounted) return;
-    await jobs.translate(request, media.title, config);
-  } else {
-    await jobs.rememberLanguage(request);
-  }
-  if (!ref.read(settingsProvider).playerShowTranslation) {
-    ref.read(settingsProvider.notifier).setPlayerShowTranslation(true);
-  }
+    while (true) {
+      final choice = await languages.ask();
+      if (choice == null || !context.mounted) return null;
+      final target = lyricsTranslationLanguageFor(choice);
+      if (target == null) return null;
+      final request = transcriptTranslation(
+        data,
+        target,
+        lyricsAiConfigFor(settings),
+      );
+      final cached = await ref
+          .read(lyricsTranslationCacheProvider)
+          .read(request.key);
+      if (!context.mounted) return null;
+      if (cached != null && cached.missing == 0) {
+        return () => shown(jobs.rememberLanguage(request));
+      }
+      final key = await ref.read(
+        lyricsAiKeyProvider(settings.lyricsAiProvider).future,
+      );
+      if (!context.mounted) return null;
+      if (!lyricsAiReady(settings, key)) {
+        return () =>
+            pushPage<void>(context, (_) => const LyricsAiTranslationPage());
+      }
+      final config = lyricsAiConfigFor(settings, apiKey: key);
+      final provider = config.provider == LyricsAiProvider.custom
+          ? Uri.parse(config.openAiBase).host
+          : lyricsAiProviderName(l10n, config.provider);
+      final confirmed = await flow
+          .question(
+            title: target.nativeName,
+            message: l10n.transcriptTranslateInfo(provider),
+            confirmLabel: l10n.lyricsAiTranslation,
+          )
+          .ask();
+      if (confirmed == true) {
+        return () => shown(jobs.translate(request, media.title, config));
+      }
+      if (confirmed == false) return null;
+    }
+  });
+  if (then != null && context.mounted) await then();
 }
 
 /// Text size and the item's own timing, laid out as the lyrics timing sheet.
@@ -354,6 +373,8 @@ class _TranscriptOptionsButtonState
     final chapters = ref.watch(playerChaptersProvider).isNotEmpty;
     final job = ref.watch(transcriptJobsProvider);
     if (data == null && !chapters) return const SizedBox.shrink();
+    // Read now, so the menu knows it the first time it opens.
+    ref.watch(speechModelInstalledProvider);
     final translation = data == null
         ? null
         : watchTranscriptTranslation(ref, data);
@@ -542,11 +563,52 @@ class _TranscriptOptionsButtonState
             ],
           ),
         );
+      } else if (materialRefreshedLayout(context)) {
+        await showSongMenu(
+          buttonContext,
+          at: anchor?.topRight,
+          aboveEnd: true,
+          lifts: false,
+          menu: (_, _) => SongMenu(
+            flat: true,
+            subject: MenuSubject(
+              title: media.title,
+              subtitle: media.artist,
+              art: media.artUri?.toString(),
+              icon: Icons.podcasts,
+            ),
+            groups: [
+              [
+                for (final group in groups)
+                  for (final (value, label, icon, destructive) in group)
+                    ContextMenuAction(
+                      icon: icon,
+                      label: label,
+                      kind: _kindOf(value),
+                      destructive: destructive,
+                      onSelected: () => runTranscriptAction(
+                        context,
+                        ref,
+                        value,
+                        media: media,
+                        data: data,
+                      ),
+                    ),
+              ],
+            ],
+          ),
+        );
       } else {
         action = await showAppMenuPopup<TranscriptAction>(
           context: buttonContext,
           preferAbove: true,
           fallbackAnchor: anchor,
+          subject: MenuSubject(
+            title: media.title,
+            subtitle: media.artist,
+            art: media.artUri?.toString(),
+            icon: Icons.podcasts,
+          ),
           items: [
             for (final group in groups)
               for (final (value, label, icon, destructive) in group)
@@ -573,3 +635,17 @@ class _TranscriptOptionsButtonState
     }
   }
 }
+
+/// The actions that go on in the menu's own sheet.
+MenuKind? _kindOf(TranscriptAction action) => switch (action) {
+  TranscriptAction.translate ||
+  TranscriptAction.chapters ||
+  TranscriptAction.display => MenuKind.hostedTool,
+  TranscriptAction.download ||
+  TranscriptAction.transcribe ||
+  TranscriptAction.reset ||
+  TranscriptAction.remove => MenuKind.asks,
+  TranscriptAction.import ||
+  TranscriptAction.showTranslation ||
+  TranscriptAction.cancel => null,
+};

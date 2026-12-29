@@ -69,6 +69,17 @@ class _MusicFailures {
           )) {
         return;
       }
+      // The native gapless queue can reject a file after its start hook.
+      // Reopen it through normal preparation, where recovery is bounded.
+      if (error is MediaKitFileException &&
+          handler._formats.canRecoverFile(media, resolved)) {
+        await handler._playIndex(
+          index,
+          recordHistory: false,
+          startPaused: startPaused,
+        );
+        return;
+      }
       handler._reportPlaybackError(player, error, stack);
     } finally {
       if (_checkingGeneration == generation) _checkingGeneration = null;

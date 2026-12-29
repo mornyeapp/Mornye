@@ -124,6 +124,29 @@ String formatSafUriForDisplay(String pathOrUri) {
   }
 }
 
+final _phoneStoragePath = RegExp(r'^/storage/emulated/\d+(?=/|$)');
+final _cardStoragePath = RegExp(
+  r'^/storage/[0-9a-f]{4}-[0-9a-f]{4}(?=/|$)',
+  caseSensitive: false,
+);
+
+/// A phone folder's path in words, "Music › Albums": the folder names below
+/// the phone's own storage, or below "SD Card". It is empty for that storage
+/// itself. Paths of computers and network sources come back unchanged.
+String readableFolderPath(String path) {
+  final String names;
+  if (_phoneStoragePath.hasMatch(path)) {
+    names = path.replaceFirst(_phoneStoragePath, '');
+  } else if (_cardStoragePath.hasMatch(path)) {
+    names = path.replaceFirst(_cardStoragePath, 'SD Card');
+  } else if (path == 'SD Card' || path.startsWith('SD Card/')) {
+    names = path;
+  } else {
+    return path;
+  }
+  return names.split('/').where((name) => name.isNotEmpty).join(' › ');
+}
+
 String buildSafFileDisplayPath({
   required String pathOrUri,
   String? treeUri,

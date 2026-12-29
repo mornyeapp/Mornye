@@ -21,6 +21,7 @@ import 'package:mornye/screens/playlist_screen.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/collection_hero/hero_sliver.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
@@ -134,16 +135,23 @@ class _Recent extends RecentAccessNotifier {
   }) {}
 }
 
-/// Opacity of every faded title in the pinned toolbars.
-List<double> _titleOpacities(WidgetTester tester) => [
-  for (final fade in tester.widgetList<FadeTransition>(
-    find.descendant(
-      of: find.byType(NavigationToolbar),
-      matching: find.byType(FadeTransition),
-    ),
-  ))
-    fade.opacity.value,
-];
+/// Opacity of every faded title in the pinned toolbars. A Material phone's
+/// title moves into the bar itself, so there it is how far it has come.
+List<double> _titleOpacities(WidgetTester tester) {
+  final hero = find.byType(HeroSliver);
+  if (hero.evaluate().isNotEmpty) {
+    return [tester.widget<HeroSliver>(hero).scroll.along];
+  }
+  return [
+    for (final fade in tester.widgetList<FadeTransition>(
+      find.descendant(
+        of: find.byType(NavigationToolbar),
+        matching: find.byType(FadeTransition),
+      ),
+    ))
+      fade.opacity.value,
+  ];
+}
 
 void main() {
   for (final page in [
@@ -260,6 +268,10 @@ void main() {
         final hidden = _titleOpacities(tester);
         final frames = <List<double>>[];
         Future<void> scrollTo(double offset) async {
+          // Halfway first, as a finger would: a phone's title follows it.
+          position.jumpTo((position.pixels + offset) / 2);
+          await tester.pump();
+          frames.add(_titleOpacities(tester));
           position.jumpTo(offset);
           await tester.pump();
           for (var frame = 0; frame < 20; frame++) {

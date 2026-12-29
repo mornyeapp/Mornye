@@ -53,7 +53,7 @@ abstract interface class LinkSession implements LinkClientApi {
   void updateServer(LinkServerRecord server);
 
   /// The phone joined another network, or left one. [localNetwork] says
-  /// whether Wi-Fi or Ethernet is up, where the host's LAN address can
+  /// whether a local connection is up, where the host's LAN address can
   /// answer. Reconnects at once when the current route may be gone, and
   /// moves back to the LAN when the host answers there again.
   void networkChanged({required bool localNetwork});
@@ -132,7 +132,11 @@ bool linkLanOnlyAddress(Uri origin) {
   final host = origin.host.toLowerCase();
   if (host.endsWith('.local') || host.endsWith('.local.')) return true;
   final address = InternetAddress.tryParse(host.split('%').first);
-  if (address == null) return false;
+  return address != null && linkLanIpAddress(address);
+}
+
+/// The same LAN ranges for a peer and for a local sharing interface.
+bool linkLanIpAddress(InternetAddress address) {
   var bytes = address.rawAddress;
   if (bytes.length == 16) {
     final mapped =
@@ -319,7 +323,7 @@ class LinkClientSession
   var _paused = false;
   var _disposed = false;
 
-  /// Whether Wi-Fi or Ethernet is up, as the controller last reported.
+  /// Whether the controller last saw a local connection.
   var _localNetwork = true;
 
   /// The public origin worked on this network: reconnects skip the LAN
@@ -539,7 +543,7 @@ class LinkClientSession
       return;
     }
     if (!_localNetwork && lanOnly && _publicOrigin != null) {
-      // A LAN-only address cannot answer without Wi-Fi: go public now.
+      // The phone lost its local route. Go public now.
       _log.i('Left the local network; reconnecting over the public route');
       _reconnect();
       return;
@@ -648,11 +652,16 @@ class LinkClientSession
   }
 
   Future<void> _discardSocket() async {
-    await _subscription?.cancel();
+    // A new network can install another socket while cancellation is pending.
+    final subscription = _subscription;
     _subscription = null;
     final socket = _socket;
     _socket = null;
-    if (socket != null) await socket.close(1001).catchError((Object _) {});
+    try {
+      await subscription?.cancel();
+    } finally {
+      if (socket != null) await socket.close(1001).catchError((Object _) {});
+    }
   }
 
   /// Checks that [origin] answers as the paired host before any key is sent
@@ -823,7 +832,7 @@ class LinkClientSession
       final publicOrigin = _publicOrigin;
       Map<String, dynamic>? reply;
       var suggestedPublicAddress = _server.suggestedPublicAddress;
-      // Without Wi-Fi a LAN-only address cannot answer, and on a network
+      // Without a local route a LAN-only address cannot answer. On a network
       // where the public origin already worked it is not worth the wait.
       final lanOnly = linkLanOnlyAddress(localOrigin);
       var tryLan =
@@ -859,8 +868,8 @@ class LinkClientSession
           _log.i('The LAN address did not answer, trying public: $error');
           lanError = error;
           await _discardSocket();
-          _activeOrigin = null;
           if (attempt != _attempt) return;
+          _activeOrigin = null;
         }
       }
       if (reply == null) {
@@ -930,10 +939,9 @@ class LinkClientSession
       _setState(LinkConnectionState.connected);
       _scheduleLanRecheck();
     } catch (error) {
-      if (attempt != _attempt || _disposed) {
-        await _discardSocket();
-        return;
-      }
+      // _dropSocket detached this attempt. A late open closes its own
+      // socket in openSocketAt, and the session may already have a new one.
+      if (attempt != _attempt || _disposed) return;
       _issue = _issueFor(error);
       // The route that worked here failed: try the LAN first again.
       _preferPublic = false;

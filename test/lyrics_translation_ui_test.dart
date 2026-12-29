@@ -847,6 +847,108 @@ void main() {
   }
 
   for (final mornye in [false, true]) {
+    testWidgets('the lyrics menu swaps the original and its romanization '
+        '($mornye)', (tester) async {
+      tester.view.physicalSize = const Size(420, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final playback = StreamController<PlaybackState>.broadcast();
+      addTearDown(playback.close);
+      // Timed word by word, with a romanization that is only there as text.
+      final metadata = _Lyrics(
+        ParsedLyrics(
+          synced: true,
+          wordSynced: true,
+          lines: const [
+            LyricLine(
+              time: Duration.zero,
+              end: Duration(seconds: 3),
+              text: '君の名前',
+              words: [
+                LyricWord(time: Duration.zero, text: '君の'),
+                LyricWord(time: Duration(seconds: 1), text: '名前'),
+              ],
+              romanization: 'kimi no namae',
+            ),
+          ],
+          plainText: '君の名前',
+        ),
+      );
+      final preview = PlaybackSeekPreview();
+      addTearDown(metadata.dispose);
+      addTearDown(preview.dispose);
+      await tester.pumpWidget(
+        _app(
+          mornye: mornye,
+          overrides: [
+            initialSettingsProvider.overrideWithValue(
+              const AppSettings(playerShowPronunciation: false),
+            ),
+            playbackStateProvider.overrideWith((ref) => playback.stream),
+            musicPlayerControllerProvider.overrideWith(
+              (ref) => throw StateError('Unexpected audio access'),
+            ),
+            currentMediaItemProvider.overrideWith(_MediaItems.new),
+            lyricsAiKeyStoreProvider.overrideWithValue(
+              MemoryLyricsAiKeyStore(),
+            ),
+            lyricsTranslationCacheProvider.overrideWithValue(_MemoryCache()),
+          ],
+          home: Scaffold(
+            body: PlayerLyricsSection(
+              metadata: metadata,
+              seekPreview: preview,
+              colorScheme: const ColorScheme.dark(),
+              isActive: true,
+              options: LyricsOptionsButton(
+                metadata: metadata,
+                colorScheme: const ColorScheme.dark(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(PlayerLyricsSection)),
+      );
+      AppSettings settings() => container.read(settingsProvider);
+      LyricLine line() => tester
+          .widget<SyncedLyricsView>(find.byType(SyncedLyricsView))
+          .lyrics
+          .lines
+          .single;
+      Future<void> choose(String label) async {
+        await tester.tap(find.byKey(const ValueKey('lyrics-language-options')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+
+      expect(line().text, '君の名前');
+      await choose('Romanization as main line');
+      expect(line().text, 'kimi no namae');
+      expect(line().hasWordTiming, isTrue);
+      expect(line().romanization, '君の名前');
+      // The original is there to be read, though the pronunciation was hidden.
+      expect(settings().playerShowPronunciation, isTrue);
+
+      await choose('Hide Original');
+      expect(settings().playerShowPronunciation, isFalse);
+      expect(line().text, 'kimi no namae');
+      await choose('Show Original');
+      expect(settings().playerShowPronunciation, isTrue);
+
+      await choose('Original as main line');
+      expect(line().text, '君の名前');
+      expect(line().romanization, 'kimi no namae');
+      expect(settings().lyricsRomanizedMainLine, isFalse);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  for (final mornye in [false, true]) {
     testWidgets('the lyrics menu saves the translation to the file ($mornye)', (
       tester,
     ) async {

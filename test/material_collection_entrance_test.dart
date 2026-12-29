@@ -119,18 +119,19 @@ void main() {
   tearDownAll(() => dir.deleteSync(recursive: true));
   setUp(() => MotionPace.speed = 1);
 
-  testWidgets('a Material phone collection page waits for its cover, '
-      'backdrop and colours, and comes in with them', (tester) async {
+  testWidgets('a Material phone collection page comes in with its cover, '
+      'backdrop and colours', (tester) async {
     final cover = (await tester.runAsync(() => _writeCover(dir, 'phone')))!;
     final route = await _push(tester, const Size(412, 915), cover);
 
     // Nothing is decoded yet: the page stays at its start, unseen.
-    await _frames(tester, 6);
+    await _frames(tester, 1);
     expect(route.animation!.value, 0);
 
     await _decode(tester);
-    await _frames(tester, 1);
+    await _frames(tester, 2);
     expect(route.animation!.value, greaterThan(0));
+    expect(route.animation!.value, lessThan(0.5));
     final images = tester.widgetList<RawImage>(find.byType(RawImage));
     expect(images, hasLength(2), reason: 'the cover and its backdrop');
     for (final image in images) {
@@ -139,10 +140,13 @@ void main() {
     await _finish(tester);
   });
 
-  testWidgets('the wait never passes the hold limit', (tester) async {
+  testWidgets('a cover that takes longer does not hold the page', (
+    tester,
+  ) async {
     final cover = (await tester.runAsync(() => _writeCover(dir, 'slow')))!;
     final route = await _push(tester, const Size(412, 915), cover);
-    await _frames(tester, 14);
+    // Two frames of head start, then the entrance.
+    await _frames(tester, 5);
     expect(route.animation!.value, greaterThan(0));
     await _finish(tester);
   });
@@ -152,10 +156,10 @@ void main() {
   ) async {
     final cover = (await tester.runAsync(() => _writeCover(dir, 'tablet')))!;
     final route = await _push(tester, const Size(1280, 800), cover);
-    await _frames(tester, 6);
+    await _frames(tester, 1);
     expect(route.animation!.value, 0);
     await _decode(tester);
-    await _frames(tester, 1);
+    await _frames(tester, 2);
     expect(route.animation!.value, greaterThan(0));
     await _finish(tester);
   });

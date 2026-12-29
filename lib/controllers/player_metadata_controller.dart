@@ -436,20 +436,6 @@ class PlayerMetadataController extends ChangeNotifier {
     }
   }
 
-  /// The song's `.mlrc` lyrics, or null when it has none or they cannot be
-  /// read.
-  Future<ParsedLyrics?> _readSaved(String source) async {
-    try {
-      final raw = await _sidecar.read(source);
-      if (raw == null || raw.trim().isEmpty) return null;
-      final saved = await readMlrc(raw, _parseLyrics);
-      return saved.isEmpty ? null : saved;
-    } catch (error) {
-      _log.w('Could not read the .mlrc lyrics: $error');
-      return null;
-    }
-  }
-
   /// Reads deferred file tags when opening technical details. Already loaded
   /// metadata, including online lyrics, stays cached for the current item.
   Future<void> ensureFileMetadata() async {
@@ -574,7 +560,7 @@ class PlayerMetadataController extends ChangeNotifier {
   /// Lays the song's `.mlrc` lyrics over its own once they are read. While
   /// the song's lyrics still load, publishing them applies these.
   Future<void> _loadSaved(String source, int generation) async {
-    final saved = await _readSaved(source);
+    final saved = await _sidecar.readSaved(source, _parseLyrics);
     if (_disposed || generation != _generation || saved == null) return;
     _saved = saved;
     if (_loading) return;

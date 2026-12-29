@@ -2,6 +2,22 @@ part of 'track_metadata_screen.dart';
 
 const double _desktopInfoCoverSize = 136;
 
+/// Round the flying cover at paint time. Its picture has a fixed layout
+/// while the Hero supplies the changing bounds.
+class _TrackFlightClipper extends CustomClipper<RRect> {
+  _TrackFlightClipper(this.corners) : super(reclip: corners);
+
+  final Animation<BorderRadius?> corners;
+
+  @override
+  RRect getClip(Size size) =>
+      (corners.value ?? BorderRadius.zero).toRRect(Offset.zero & size);
+
+  @override
+  bool shouldReclip(_TrackFlightClipper oldClipper) =>
+      corners != oldClipper.corners;
+}
+
 extension _TrackMetadataHeader on _TrackMetadataScreenState {
   List<Widget> _headerMetadataItems(BuildContext context) => [
     if (_displayAudioQuality case final quality? when quality.isNotEmpty)
@@ -22,21 +38,35 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
       HeaderMetaItem(_service[0].toUpperCase() + _service.substring(1)),
   ];
 
+  /// The song's cover: the one in its file, a stored one or the online one.
+  String? get _artworkSource => resolveMetadataArtworkSource(
+    embeddedCoverPath: _hasPath(_embeddedCoverPreviewPath)
+        ? _embeddedCoverPreviewPath
+        : DownloadedEmbeddedCoverResolver.resolve(_filePath),
+    localCoverPath: _localCoverPath,
+    remoteCoverUrl: _coverUrl,
+  );
+
   /// The cover on its way between a list row and the header: this page's
   /// cover, with corners that go from the row thumbnail's to the header's.
   /// Without it the cover would fly with square corners and get them back
   /// on landing. The flight's animation is at 1 on this page both ways.
+  /// [landing] is the corners of a cover that is not clipped by its parents.
   Widget _coverFlight(
     BuildContext flight,
     Animation<double> animation,
     HeroFlightDirection direction,
     BuildContext from,
     BuildContext to,
-  ) {
+    double coverSize,
+    bool hasArtwork, {
+    BorderRadiusGeometry? landing,
+  }) {
     final push = direction == HeroFlightDirection.push;
     final header = push ? to : from;
     // The desktop Mornye header clips with continuous corners instead.
     final headerCorners =
+        landing ??
         header.findAncestorWidgetOfExactType<ClipRRect>()?.borderRadius ??
         header.findAncestorWidgetOfExactType<ClipRSuperellipse>()?.borderRadius;
     final corners = BorderRadiusTween(
@@ -53,21 +83,26 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
       _flownCover = rowPicture;
       _flownCoverItem = _itemId;
     }
-    final cover = AnimatedBuilder(
-      animation: corners,
-      builder: (context, cover) => ClipRRect(
-        borderRadius: corners.value ?? BorderRadius.zero,
-        child: cover,
-      ),
-      // Opening, this page's cover may still be decoding and would fly as
-      // nothing: the row's own picture flies under it until it is there.
-      child: push
-          ? Stack(
-              fit: StackFit.expand,
-              children: [rowPicture, (header.widget as Hero).child],
-            )
-          : (header.widget as Hero).child,
+    // The header already shows the row picture until its own image decodes.
+    // Stacking it underneath would mount the same thumbnail twice. A song
+    // without artwork keeps its row picture for the trip to the placeholder.
+    final picture = push && !hasArtwork
+        ? SizedBox.square(dimension: coverSize, child: rowPicture)
+        : (header.widget as Hero).child;
+    final shown = FittedBox(
+      fit: BoxFit.fill,
+      child: RepaintBoundary(child: picture),
     );
+    final wide = header.findAncestorRenderObjectOfType<RenderHeroSliver>();
+    final cover = wide == null
+        ? ClipRRect(clipper: _TrackFlightClipper(corners), child: shown)
+        : HeroCoverFlight(
+            header: wide,
+            along: animation,
+            corners: corners,
+            leaving: !push,
+            child: shown,
+          );
     if (marked == null) return cover;
     // The mark fades over the flight's row end, out on the way to the header
     // and in on the way back, instead of being cut with the row's cover.
@@ -95,20 +130,11 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
   /// The slivers go straight into the page's scroll view, so the toolbar
   /// stays pinned once the cover and details have scrolled away.
   List<Widget> _buildHeader(BuildContext context, ColorScheme colorScheme) {
-    final coverCacheWidth = coverCacheWidthForViewport(context);
-    final backdropCacheWidth = metadataBackdropCacheExtent(context);
-    // Downloaded-item entry points must await resolveOrExtract before pushing
-    // this route. That precondition keeps the Hero, foreground, and backdrop
-    // on one source from the first frame; this synchronous lookup also covers
-    // cached rebuilds and in-screen swipe navigation.
-    final sharedEmbeddedCoverPath = _hasPath(_embeddedCoverPreviewPath)
-        ? _embeddedCoverPreviewPath
-        : DownloadedEmbeddedCoverResolver.resolve(_filePath);
-    final artworkSource = resolveMetadataArtworkSource(
-      embeddedCoverPath: sharedEmbeddedCoverPath,
-      localCoverPath: _localCoverPath,
-      remoteCoverUrl: _coverUrl,
-    );
+    final coverCacheWidth = detailHeaderCoverCacheWidth(context);
+    // Downloaded-item entry points must await resolveOrExtract within the
+    // opening budget. This lookup shares its cache or pending read so the
+    // Hero and backdrop always agree, including on an in-page swipe.
+    final artworkSource = _artworkSource;
 
     Widget placeholder(double iconSize) => ColoredBox(
       color: colorScheme.surfaceContainerHighest,
@@ -123,20 +149,14 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
 
     // [landing] is the cover a list row's picture flies into: until its own
     // picture is decoded it shows the row's, read when it is built.
-    Widget artworkImage({
-      required int cacheWidth,
-      int? cacheHeight,
-      required double iconSize,
-      bool landing = false,
-    }) {
+    Widget artworkImage({required double iconSize, bool landing = false}) {
       final source = artworkSource;
       if (source == null) return placeholder(iconSize);
       if (isHttpCoverUrl(source)) {
         return CachedCoverImage(
           imageUrl: source,
           fit: BoxFit.cover,
-          memCacheWidth: cacheWidth,
-          memCacheHeight: cacheHeight,
+          memCacheWidth: coverCacheWidth,
           placeholder: (_, _) =>
               (landing ? _landedCover : null) ??
               ColoredBox(color: colorScheme.surface),
@@ -149,8 +169,7 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
         File(filePath),
         key: landing ? null : ValueKey<String>('metadata_backdrop_$_itemId'),
         fit: BoxFit.cover,
-        cacheWidth: cacheWidth,
-        cacheHeight: cacheHeight,
+        cacheWidth: coverCacheWidth,
         gaplessPlayback: true,
         filterQuality: FilterQuality.low,
         frameBuilder: landing
@@ -161,19 +180,11 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
       );
     }
 
-    final backdropKey = (
-      _itemId,
-      artworkSource,
-      backdropCacheWidth,
-      colorScheme,
-    );
+    final backdropKey = (_itemId, artworkSource, coverCacheWidth, colorScheme);
     if (backdropKey != _backdropKey) {
       _backdropKey = backdropKey;
-      final picture = artworkImage(
-        cacheWidth: backdropCacheWidth,
-        cacheHeight: backdropCacheWidth,
-        iconSize: 80,
-      );
+      // The cover's own decode: blurred, a smaller one looks the same.
+      final picture = artworkImage(iconSize: 80);
       // SettledBlur is itself a repaint boundary and can reuse a ready photo
       // on the first visible frame. Keep network fades on their own layer.
       _backdrop = picture is Image
@@ -224,14 +235,19 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
         child: Hero(
           tag: _coverHeroTag,
           transitionOnUserGestures: heroFollowsBackSwipe(context),
-          flightShuttleBuilder: _coverFlight,
+          flightShuttleBuilder: (flight, animation, direction, from, to) =>
+              _coverFlight(
+                flight,
+                animation,
+                direction,
+                from,
+                to,
+                coverSize,
+                artworkSource != null,
+              ),
           child: SizedBox.square(
             dimension: coverSize,
-            child: artworkImage(
-              cacheWidth: coverCacheWidth,
-              iconSize: 48,
-              landing: true,
-            ),
+            child: artworkImage(iconSize: 48, landing: true),
           ),
         ),
       ),
@@ -331,7 +347,7 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
       label: l10n.trackMetadataPlay,
       onPressed: hasFile ? () => _openFile(context, rawFilePath) : null,
     );
-    final edit = (unchecked ? !_isNetworkItem : _canEditMetadataFile)
+    final edit = _offersEdit
         ? HeaderCircleButton(
             icon: Icons.edit_outlined,
             tooltip: l10n.trackEditMetadata,

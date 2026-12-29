@@ -34,7 +34,7 @@ internal fun RustCoreBackend.dispatchApplication(method: String, arguments: Any?
                             current.customSearchJson(string("extension_id"), string("query"), string("options"), it)
                         "getExtensionRelatedTracks" ->
                             current.getExtensionRelatedTracksJson(string("extension_id"), string("seeds"), string("options"), it)
-                        else -> current.getExtensionHomeFeedJson(string("extension_id"), it)
+                        else -> current.getExtensionHomeFeedJson(string("extension_id"), string("options"), it)
                     }
                 } finally {
                     it.release()

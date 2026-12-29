@@ -17,6 +17,20 @@ const _actions = ValueKey('actions');
 class _Collections extends LibraryCollectionsNotifier {
   @override
   LibraryCollectionsState build() => LibraryCollectionsState(isLoaded: true);
+
+  void replace(LibraryCollectionsState value) => state = value;
+}
+
+class _Loved extends LibraryCollectionsState {
+  _Loved() : super(loved: []);
+
+  int checks = 0;
+
+  @override
+  bool isLoved(Track track) {
+    checks++;
+    return true;
+  }
 }
 
 final _tracks = [
@@ -79,7 +93,7 @@ Future<void> _pump(
                   tracks: _tracks,
                   onLoveAll: () {},
                   downloadIcon: Icons.download_rounded,
-                  onDownloadAll: () {},
+                  onDownloadAll: () async {},
                   addToPlaylistIcon: Icons.add_rounded,
                   onAddToPlaylist: () {},
                 ),
@@ -94,6 +108,39 @@ Future<void> _pump(
 }
 
 void main() {
+  testWidgets('a header rebuild reuses the current favorite check', (
+    tester,
+  ) async {
+    await _pump(tester, const Size(430, 920));
+    final header = tester.element(find.byKey(_actions));
+    bool? favorite() => tester
+        .widgetList<HeaderCircleButton>(
+          find.descendant(
+            of: find.byKey(_actions),
+            matching: find.byType(HeaderCircleButton),
+          ),
+        )
+        .singleWhere((button) => button.selected != null)
+        .selected;
+    final collections =
+        ProviderScope.containerOf(
+              header,
+              listen: false,
+            ).read(libraryCollectionsProvider.notifier)
+            as _Collections;
+    final loved = _Loved();
+    collections.replace(loved);
+    await tester.pump();
+    expect(favorite(), isTrue);
+    expect(loved.checks, _tracks.length);
+    header.markNeedsBuild();
+    await tester.pump();
+    expect(loved.checks, _tracks.length);
+    collections.replace(LibraryCollectionsState());
+    await tester.pump();
+    expect(favorite(), isFalse);
+  });
+
   testWidgets('a landscape tablet sets the details beside the cover, '
       'above the floating chrome', (tester) async {
     // A landscape tablet at the largest interface size.

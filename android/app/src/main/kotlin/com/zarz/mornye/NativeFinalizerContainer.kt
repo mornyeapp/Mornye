@@ -153,11 +153,19 @@ internal fun NativeDownloadFinalizer.finalizeContainerConversion(
     state: NativeDownloadFinalizer.FinalizeState,
     shouldCancel: () -> Boolean,
 ) {
-    if (outputExt(input) != ".flac") return
-    val forceContainerConversion = shouldForceContainerConversion(input, state)
+    val policy = NativeFinalizationPolicy.ContainerPolicy(
+        requestedService = input.request.optString("service", "")
+            .ifBlank { input.item.optString("service", "") },
+        requestedExtension = outputExt(input),
+        actualService = input.result.optString("service", ""),
+        requestRequiresConversion = input.request.optBoolean("requires_container_conversion", false),
+        resultRequiresConversion = input.result.optBoolean("requires_container_conversion", false) ||
+            input.result.optBoolean("requiresContainerConversion", false),
+    )
+    if (!policy.shouldProbe) return
     // The decrypted container may still contain FLAC. Only the measured
     // stream codec can decide whether an M4A/MP4 should be preserved.
-    val mayNeedContainerConversion = forceContainerConversion ||
+    val mayNeedContainerConversion = policy.forceConversion ||
         looksLikeM4a(state.filePath, state.fileName) ||
         isMP4ContainerFile(state.filePath) ||
         state.filePath.startsWith("content://")
@@ -172,11 +180,7 @@ internal fun NativeDownloadFinalizer.finalizeContainerConversion(
     try {
         val codec = probePrimaryAudioCodec(localInput, shouldCancel)
         val isAlreadyNativeFlac = codec == "flac" && isNativeFlacFile(localInput)
-        if (!NativeFinalizationPolicy.shouldAttemptLosslessContainerConversion(
-                forceContainerConversion,
-                codec,
-            )
-        ) {
+        if (!policy.shouldConvert(codec)) {
             Log.d(TAG, "Preserving native container; audio codec is ${codec.ifBlank { "unknown" }}")
             // The preserved stream is not FLAC but still carries the
             // requested .flac name. Rename to the real container so the
@@ -229,7 +233,7 @@ internal fun NativeDownloadFinalizer.finalizeContainerConversion(
     }
 }
 
-/// Renames a preserved lossy/unknown stream away from its requested .flac
+/// Renames a preserved native stream away from its requested .flac
 /// name to match its actual container (mirrors the Dart pipeline's
 /// post-download rename). Local files only: legacy content:// outputs are
 /// left untouched. No-op when the container cannot be identified.

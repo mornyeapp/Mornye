@@ -1,9 +1,11 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/radio_provider.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -327,6 +329,61 @@ double radioDesktopShift(BuildContext context) =>
 double radioPageInset(BuildContext context) =>
     wideListInset(context) + radioDesktopShift(context);
 
+/// Fades the genre choices over as the chosen country's own replace the
+/// usual ones. Any other change shows at once.
+class RadioGenreSwitcher extends StatefulWidget {
+  const RadioGenreSwitcher({
+    super.key,
+    required this.genres,
+    required this.child,
+  });
+
+  final List<String> genres;
+  final Widget child;
+
+  @override
+  State<RadioGenreSwitcher> createState() => _RadioGenreSwitcherState();
+}
+
+class _RadioGenreSwitcherState extends State<RadioGenreSwitcher> {
+  int _changes = 0;
+
+  @override
+  void didUpdateWidget(RadioGenreSwitcher oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!listEquals(oldWidget.genres, widget.genres)) _changes++;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fade = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
+    return AnimatedSwitcher(
+      duration: fade.duration,
+      switchInCurve: fade.curve,
+      switchOutCurve: fade.leaving,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: AlignmentDirectional.topStart,
+        children: [
+          // The leaving choices take no room and no taps.
+          for (final leaving in previous)
+            Positioned(
+              key: leaving.key,
+              top: 0,
+              left: 0,
+              right: 0,
+              child: IgnorePointer(child: ExcludeSemantics(child: leaving)),
+            ),
+          ?current,
+        ],
+      ),
+      child: KeyedSubtree(key: ValueKey(_changes), child: widget.child),
+    );
+  }
+}
+
 /// A section title of the Radio tab's pages. A link to the whole list is the
 /// Show all button in Material and a chevron after the title in Mornye, as
 /// on the album pages' shelves. [trailing] sits at the end of the row.
@@ -537,53 +594,6 @@ class RadioDirectoryErrorView extends StatelessWidget {
           ),
           Transform.translate(offset: const Offset(-12, 0), child: retry),
         ],
-      ),
-    );
-  }
-}
-
-/// A section with nothing in it yet, in the refreshed Material look: one
-/// boxed row with a glyph, a short title and how to fill it.
-class MediaEmptyNote extends StatelessWidget {
-  const MediaEmptyNote({
-    super.key,
-    required this.icon,
-    required this.title,
-    required this.message,
-  });
-
-  final IconData icon;
-  final String title;
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final radius = BorderRadius.circular(materialRowCoverRadius);
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: radioPageInset(context)),
-      child: TrackCardSegment.at(
-        index: 0,
-        count: 1,
-        child: TrackCard(
-          style: TrackCardStyle.filled,
-          leading: ClipRRect(
-            borderRadius: radius,
-            child: SizedBox.square(
-              dimension: materialRowCoverSize,
-              child: ColoredBox(
-                color: colors.surfaceContainerHighest,
-                child: Center(
-                  child: AppIcon.adaptive(icon, color: colors.onSurfaceVariant),
-                ),
-              ),
-            ),
-          ),
-          leadingWidth: materialRowCoverSize,
-          leadingRadius: radius,
-          title: title,
-          subtitle: Text(message),
-        ),
       ),
     );
   }

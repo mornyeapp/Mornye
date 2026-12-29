@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/models/library_source.dart';
 import 'package:mornye/providers/library_counts_provider.dart';
@@ -145,9 +146,13 @@ void main() {
   });
   tearDown(() => db.close());
 
-  QueueLibraryDbQuery query(String? source) => QueueLibraryDbQuery(
+  QueueLibraryDbQuery query(
+    String? source, {
+    LibraryArtistGrouping? grouping,
+  }) => QueueLibraryDbQuery(
     limit: 100,
     sortMode: 'a-z',
+    artistGrouping: grouping,
     source: LibrarySource.kind(source),
     sourceId: LibrarySource.folderId(source),
   );
@@ -338,13 +343,23 @@ void main() {
       albumArtist: 'Guest; Shelf Artist',
     );
 
-    expect(await browse(studio, artists: true), [
+    // The default lists each name of the album credit. Switching to all
+    // credits adds the track artists from the same sources.
+    expect(await browse(studio, artists: true), ['Guest', 'Studio Artist']);
+    Future<List<String>> allCredits(String? source) async {
+      final rows = await store.artistPage(
+        query(source, grouping: LibraryArtistGrouping.all),
+      );
+      return [for (final row in rows) row['artist_name'] as String]..sort();
+    }
+
+    expect(await allCredits(studio), [
       'Duo Artist', 'Guest', 'Studio Artist', //
     ]);
-    expect(await browse(LibrarySource.downloaded, artists: true), [
+    expect(await allCredits(LibrarySource.downloaded), [
       'Down Artist', 'Far Artist', 'Guest', 'Pair Artist', //
     ]);
-    expect(await browse(LibrarySource.onDevice, artists: true), [
+    expect(await allCredits(LibrarySource.onDevice), [
       'Down Artist', 'Duo Artist', 'Guest', 'Home Artist', 'Pair Artist',
       'Studio Artist', //
     ]);

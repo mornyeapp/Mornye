@@ -1,7 +1,12 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/rendering.dart' show OverflowBoxFit;
+import 'package:flutter/rendering.dart'
+    show
+        BoxParentData,
+        OverflowBoxFit,
+        PipelineOwner,
+        RenderConstrainedOverflowBox;
 import 'package:flutter/widgets.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 
@@ -82,14 +87,24 @@ class _LyricLineScrollerState extends State<LyricLineScroller>
   /// The playback position in milliseconds, advanced between builds.
   late final AnimationController _clock = AnimationController.unbounded(
     vsync: this,
-  );
+  )..addListener(_move);
+  final _offset = ValueNotifier(0.0);
   Timer? _wait;
+  ({Duration at, double position, double speed})? _stepReport;
   _LineLayout? _layout;
   bool _tickerEnabled = true;
 
   /// When the line starts and stops sliding, in milliseconds, or null while
   /// it fits.
-  ({double from, double until})? _window;
+  ({
+    _LineLayout layout,
+    double from,
+    double until,
+    double extent,
+    double lead,
+    double step,
+  })?
+  _window;
 
   bool get _visible =>
       _tickerEnabled &&
@@ -139,6 +154,7 @@ class _LyricLineScrollerState extends State<LyricLineScroller>
     WidgetsBinding.instance.removeObserver(this);
     _wait?.cancel();
     _clock.dispose();
+    _offset.dispose();
     super.dispose();
   }
 
@@ -147,6 +163,41 @@ class _LyricLineScrollerState extends State<LyricLineScroller>
   /// [milliseconds] of the song as time passes at the playback speed.
   Duration _real(double milliseconds) =>
       Duration(microseconds: (milliseconds * 1000 / widget.speed).ceil());
+
+  double _offsetAt(double ms) {
+    final window = _window;
+    if (window == null) return 0;
+    final x = (window.layout.smoothXAt(ms, _ease) - window.lead).clamp(
+      0.0,
+      window.extent,
+    );
+    final step = window.step;
+    return step == 0 ? x : math.min(window.extent, (x / step).round() * step);
+  }
+
+  void _move() => _offset.value = _offsetAt(_clock.value);
+
+  /// The stepped version follows exactly the same easing and word timings,
+  /// but needs no frames while a half-width of text stays in place.
+  void _nextStep(double now, double until) {
+    final held = _offset.value;
+    if (now >= until || _offsetAt(until) <= held) return;
+    var low = math.max(now, _clock.value);
+    var high = until;
+    while (high - low > .25) {
+      final mid = (low + high) / 2;
+      if (_offsetAt(mid) <= held) {
+        low = mid;
+      } else {
+        high = mid;
+      }
+    }
+    _wait = Timer(_real(high - now), () {
+      if (!mounted) return;
+      _clock.value = high;
+      _nextStep(high, until);
+    });
+  }
 
   /// Moves the clock to the reported position and, while playback
   /// advances, runs it only for the stretch where the line slides.
@@ -159,6 +210,25 @@ class _LyricLineScrollerState extends State<LyricLineScroller>
         widget.advancing &&
         widget.speed.isFinite &&
         widget.speed > 0;
+    _wait?.cancel();
+    final report = _stepReport;
+    _stepReport = null;
+    if (advancing && window.step > 0) {
+      // The clock sleeps between steps. Judge a seek against the song's
+      // progress at the previous speed, even if the text has not moved.
+      final at = WidgetsBinding.instance.currentSystemFrameTimeStamp;
+      final expected = report == null
+          ? _clock.value
+          : report.position + _ms(at - report.at) * report.speed;
+      _stepReport = (at: at, position: now, speed: widget.speed);
+      final held = _clock.value;
+      _clock.value =
+          held > now && math.max(held, expected) - now < _seekThreshold
+          ? held
+          : now;
+      _nextStep(now, window.until);
+      return;
+    }
     if (advancing && (now - _clock.value).abs() < _seekThreshold) {
       if (_clock.isAnimating) {
         // Retime the rest of the slide so it ends when playback does.
@@ -172,7 +242,6 @@ class _LyricLineScrollerState extends State<LyricLineScroller>
       // A finished slide stays at its end.
       if (_clock.value >= window.until) return;
     }
-    _wait?.cancel();
     _clock.value = now;
     if (!advancing || now >= window.until) return;
     void slide(double from) => _clock.animateTo(
@@ -270,71 +339,129 @@ class _LyricLineScrollerState extends State<LyricLineScroller>
         final extent = constraints.hasBoundedWidth
             ? layout.width - viewport
             : 0.0;
-        final window = extent > 0.5
+        final window = viewport > 0 && extent > 0.5
             ? (
+                layout: layout,
                 from: layout.timeAt(viewport * _lead) - _ease,
                 until: layout.timeAt(extent + viewport * _lead) + _ease,
+                extent: extent,
+                lead: viewport * _lead,
+                step: stepped ? viewport / 2 : 0.0,
               )
             : null;
         if (window != _window) {
           _window = window;
+          _move();
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _sync();
+            if (mounted && _window == window) _sync();
           });
         }
         if (window == null) return widget.child;
-        return AnimatedBuilder(
-          animation: _clock,
-          child: RepaintBoundary(child: widget.child),
-          builder: (context, child) {
-            var offset =
-                (layout.smoothXAt(_clock.value, _ease) - viewport * _lead)
-                    .clamp(0.0, extent);
-            if (stepped) {
-              final step = viewport / 2;
-              offset = math.min(extent, (offset / step).round() * step);
-            }
-            final startFade = offset > 0.5;
-            final endFade = offset < extent - 0.5;
-            return ClipRect(
-              child: ShaderMask(
-                blendMode: BlendMode.dstIn,
-                shaderCallback: (bounds) {
-                  final edge = (_fade / bounds.width).clamp(0.0, 0.5);
-                  return LinearGradient(
-                    begin: AlignmentDirectional.centerStart,
-                    end: AlignmentDirectional.centerEnd,
-                    colors: [
-                      startFade
-                          ? const Color(0x00FFFFFF)
-                          : const Color(0xFFFFFFFF),
-                      const Color(0xFFFFFFFF),
-                      const Color(0xFFFFFFFF),
-                      endFade
-                          ? const Color(0x00FFFFFF)
-                          : const Color(0xFFFFFFFF),
-                    ],
-                    stops: [0, edge, 1 - edge, 1],
-                  ).createShader(bounds, textDirection: direction);
-                },
-                child: OverflowBox(
-                  alignment: AlignmentDirectional.centerStart,
-                  maxWidth: double.infinity,
-                  fit: OverflowBoxFit.deferToChild,
-                  child: Transform.translate(
-                    offset: Offset(
-                      direction == TextDirection.rtl ? offset : -offset,
-                      0,
-                    ),
-                    child: child,
-                  ),
-                ),
-              ),
-            );
-          },
+        // A slide changes the mask only when a text edge enters the view.
+        (Rect, bool, bool)? edges;
+        Shader? mask;
+        return ClipRect(
+          child: ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (bounds) {
+              final startFade = _offset.value > .5;
+              final endFade = _offset.value < extent - .5;
+              final next = (bounds, startFade, endFade);
+              if (next == edges) return mask!;
+              edges = next;
+              final edge = (_fade / bounds.width).clamp(0.0, 0.5);
+              return mask = LinearGradient(
+                begin: AlignmentDirectional.centerStart,
+                end: AlignmentDirectional.centerEnd,
+                colors: [
+                  startFade ? const Color(0x00FFFFFF) : const Color(0xFFFFFFFF),
+                  const Color(0xFFFFFFFF),
+                  const Color(0xFFFFFFFF),
+                  endFade ? const Color(0x00FFFFFF) : const Color(0xFFFFFFFF),
+                ],
+                stops: [0, edge, 1 - edge, 1],
+              ).createShader(bounds, textDirection: direction);
+            },
+            child: _SlidingLine(
+              offset: _offset,
+              direction: direction,
+              child: RepaintBoundary(child: widget.child),
+            ),
+          ),
         );
       },
     );
+  }
+}
+
+/// The text is laid out once at its full width. Update its paint and hit
+/// test origin without rebuilding the clip, mask or line on clock ticks.
+class _SlidingLine extends SingleChildRenderObjectWidget {
+  const _SlidingLine({
+    required this.offset,
+    required this.direction,
+    required super.child,
+  });
+
+  final ValueNotifier<double> offset;
+  final TextDirection direction;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderSlidingLine(offset, direction);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderSlidingLine renderObject,
+  ) {
+    renderObject.textDirection = direction;
+  }
+}
+
+class _RenderSlidingLine extends RenderConstrainedOverflowBox {
+  _RenderSlidingLine(this._offset, TextDirection direction)
+    : super(
+        alignment: AlignmentDirectional.centerStart,
+        textDirection: direction,
+        maxWidth: double.infinity,
+        fit: OverflowBoxFit.deferToChild,
+      );
+
+  final ValueNotifier<double> _offset;
+  Offset _start = Offset.zero;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _offset.addListener(_move);
+    _move();
+  }
+
+  @override
+  void detach() {
+    _offset.removeListener(_move);
+    super.detach();
+  }
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    _start = (child!.parentData! as BoxParentData).offset;
+    _move();
+  }
+
+  void _move() {
+    final data = child?.parentData as BoxParentData?;
+    if (data == null) return;
+    final dx = textDirection == TextDirection.rtl
+        ? _offset.value
+        : -_offset.value;
+    final next = _start.translate(dx, 0);
+    if (data.offset == next) return;
+    data.offset = next;
+    markNeedsPaint();
+    markNeedsSemanticsUpdate();
   }
 }
 

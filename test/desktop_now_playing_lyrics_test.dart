@@ -654,6 +654,35 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
+    testWidgets('Material keeps the player inside a tall, narrow window', (
+      tester,
+    ) async {
+      for (final window in const [Size(420, 800), Size(360, 900)]) {
+        await pumpPage(tester, readMetadata: withLyrics, window: window);
+        final cover = tester.getRect(
+          find.byWidgetPredicate(
+            (widget) => widget is PlayerArtwork && widget.iconSize == 96,
+          ),
+        );
+        for (final part in [
+          cover,
+          tester.getRect(find.byType(PlayerPlaybackControls)),
+        ]) {
+          expect(part.left, greaterThanOrEqualTo(16));
+          expect(part.right, lessThanOrEqualTo(window.width - 16));
+        }
+        final buttons = tester.getRect(
+          find.byKey(const ValueKey('desktop-now-playing-tempo')),
+        );
+        expect(
+          tester.getRect(find.byType(PlayerPlaybackControls)).bottom,
+          lessThan(buttons.top - 8),
+        );
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    });
+
     testWidgets('Mornye keeps the player in its half beside the lyrics', (
       tester,
     ) async {

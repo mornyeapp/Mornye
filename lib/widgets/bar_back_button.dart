@@ -42,6 +42,16 @@ List<Widget>? barActions(
   ];
 }
 
+/// Keeps a bar's leading [control] at its own size, at the start of its slot:
+/// an app bar hands the slot out tight, which would stretch the circle until
+/// it touches the title.
+Widget barLeadingCircle(Widget control) => Align(
+  alignment: AlignmentDirectional.centerStart,
+  widthFactor: 1,
+  heightFactor: 1,
+  child: control,
+);
+
 /// The back button of every refreshed Material bar: a 40 dp tonal circle on
 /// a 48 dp target, at the header edge inset of a 56 dp row. Give the bar a
 /// `leadingWidth` of [slotWidth].
@@ -70,13 +80,15 @@ class BarBackButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsetsDirectional.only(start: detailHeaderEdgeInset(context)),
-    // Its own layer, as the bar's actions have.
-    child: RepaintBoundary(
-      child: AppIconButton.filledTonal(
-        tooltip: _tooltip(context),
-        icon: const AppIcon(Icons.arrow_back),
-        style: barControlStyle(scheme ?? Theme.of(context).colorScheme),
-        onPressed: onPressed ?? () => Navigator.maybePop(context),
+    child: barLeadingCircle(
+      // Its own layer, as the bar's actions have.
+      RepaintBoundary(
+        child: AppIconButton.filledTonal(
+          tooltip: _tooltip(context),
+          icon: const AppIcon(Icons.arrow_back),
+          style: barControlStyle(scheme ?? Theme.of(context).colorScheme),
+          onPressed: onPressed ?? () => Navigator.maybePop(context),
+        ),
       ),
     ),
   );

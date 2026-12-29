@@ -1,18 +1,15 @@
-import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/utils/raster_snapshots.dart';
-import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/mornye_artwork_contrast.dart'
     show mornyeLabelBackgroundLuminance;
+import 'package:mornye/widgets/mornye_cover_effect.dart';
 import 'package:mornye/widgets/mornye_player_background.dart';
-import 'package:mornye/widgets/player_artwork.dart';
 
 /// The cover's colours drifting behind the Mornye player where no artwork
 /// fills the page: a soft copy of the whole cover, and two softer patches
@@ -24,13 +21,16 @@ import 'package:mornye/widgets/player_artwork.dart';
 ///
 /// It goes over [MornyePlayerBackground], whose gradient shows until the
 /// cover is read and wherever this is not [visible]. One shade over the
-/// whole keeps the brightest cover dark enough for white labels.
+/// whole keeps the brightest cover dark enough for white labels. The
+/// Material player lays its own tint over it instead (not [shaded]).
 class MornyeMovingBackdrop extends StatefulWidget {
   const MornyeMovingBackdrop({
     super.key,
     required this.artUri,
     required this.visible,
     required this.moving,
+    this.shaded = true,
+    this.songChange,
   });
 
   final String? artUri;
@@ -41,6 +41,13 @@ class MornyeMovingBackdrop extends StatefulWidget {
   /// False while nothing plays and on a device kept from decorative motion.
   /// Reduced motion and a page that is not on screen stop it by themselves.
   final bool moving;
+
+  /// Whether the black shade that white labels need lies over the colours.
+  final bool shaded;
+
+  /// How one cover's colours give way to the next. Null follows the Mornye
+  /// player ([mornyePlayerPanelMotion]).
+  final AppMotionSpec? songChange;
 
   /// One round of the patches. Their turns are whole numbers of it, so the
   /// loop has no seam.
@@ -61,8 +68,9 @@ extension on _Fields {
   }
 }
 
-class _MornyeMovingBackdropState extends State<MornyeMovingBackdrop>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+class _MornyeMovingBackdropState
+    extends MornyeCoverEffectState<MornyeMovingBackdrop>
+    with SingleTickerProviderStateMixin {
   /// The side of each drawn image: nothing in one is finer than its blur.
   static const _extent = 192;
 
@@ -70,17 +78,17 @@ class _MornyeMovingBackdropState extends State<MornyeMovingBackdrop>
   /// each pixel's lightness (Rec. 709 weights).
   static final _vivid = _saturation(1.8);
 
-  late final _listener = ImageStreamListener(
-    _setArt,
-    onError: (_, _) => _setArt(null, false),
-  );
-  ImageStream? _stream;
-  ImageInfo? _art;
+  @override
+  String? get coverSource => widget.artUri;
+
+  @override
+  bool get stillCover => true;
+
   _Fields? _fields;
 
   /// The previous cover's fields, which give way to the new ones.
   _Fields? _outgoing;
-  late final _fade = AnimationController(vsync: this, value: 1)
+  late final _fade = MornyeCoverFade(vsync: this)
     ..addStatusListener((status) {
       if (status.isCompleted && _outgoing != null && mounted) {
         setState(_dropOutgoing);
@@ -93,15 +101,13 @@ class _MornyeMovingBackdropState extends State<MornyeMovingBackdrop>
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    RasterSnapshots.readiness.addListener(_snapshotsChanged);
-    _resolve();
+    resolveCover();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _motion = mornyePlayerPanelMotion(context);
+    _motion = widget.songChange ?? mornyePlayerPanelMotion(context);
     _mayMove =
         !MediaQuery.disableAnimationsOf(context) &&
         TickerMode.valuesOf(context).enabled;
@@ -111,24 +117,13 @@ class _MornyeMovingBackdropState extends State<MornyeMovingBackdrop>
   @override
   void didUpdateWidget(MornyeMovingBackdrop oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.artUri != widget.artUri) _resolve();
+    _motion = widget.songChange ?? mornyePlayerPanelMotion(context);
+    if (oldWidget.artUri != widget.artUri) resolveCover();
     _syncDrift();
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    // A hidden surface may lose its GPU context. Draw the fields again, once
-    // a surface shows the app; until then the old fields stay.
-    if (state != AppLifecycleState.resumed || !mounted) return;
-    if (RasterSnapshots.ready) {
-      setState(_redraw);
-    } else {
-      _redrawOnSurface = true;
-    }
-  }
-
   void _redraw() {
-    final art = _art;
+    final art = coverArt;
     _dropOutgoing();
     _fade.value = 1;
     _fields?.dispose();
@@ -137,12 +132,9 @@ class _MornyeMovingBackdropState extends State<MornyeMovingBackdrop>
 
   // Draws that wait for a surface that shows the app.
   bool _artOnSurface = false;
-  bool _redrawOnSurface = false;
 
-  void _snapshotsChanged() {
-    if (!RasterSnapshots.ready || !mounted) return;
-    final redraw = _redrawOnSurface;
-    _redrawOnSurface = false;
+  @override
+  void surfaceReady({required bool redraw}) {
     if (_artOnSurface) {
       _showArt();
     } else if (redraw) {
@@ -151,44 +143,20 @@ class _MornyeMovingBackdropState extends State<MornyeMovingBackdrop>
   }
 
   void _syncDrift() {
+    if ((_motion.duration == Duration.zero || !coverVisible) &&
+        !_fade.isCompleted) {
+      _dropOutgoing();
+      _fade.value = 1;
+    }
     final moves =
         widget.moving && widget.visible && _mayMove && _fields != null;
     moves ? _drift.start() : _drift.stop();
   }
 
-  /// Requests the decode the mini player already holds. A cover that is
-  /// still being fetched is asked for once more when it is [stored].
-  void _resolve({bool stored = false}) {
-    final source = widget.artUri;
-    final provider = coverImageProvider(
-      source,
-      cacheWidth: PlayerArtwork.miniCacheWidth,
-    );
-    _stream?.removeListener(_listener);
-    _stream = provider == null
-        ? null
-        : (provider.resolve(ImageConfiguration.empty)..addListener(_listener));
-    if (provider != null) return;
-    _setArt(null, false);
-    if (stored || !CoverStore.fetches(source)) return;
-    unawaited(
-      CoverStore.instance.file(source!).then((path) {
-        if (path != null && mounted && widget.artUri == source) {
-          _resolve(stored: true);
-        }
-      }),
-    );
-  }
-
   /// The previous cover's fields stay until the next cover is decoded; a
   /// cover that is gone fades them out.
-  void _setArt(ImageInfo? art, bool _) {
-    if (!mounted || (art == null && _art == null)) {
-      art?.dispose();
-      return;
-    }
-    _art?.dispose();
-    _art = art;
+  @override
+  void coverChanged(ImageInfo? art) {
     // A cover decoded while no surface shows the app waits for one.
     if (art != null && !RasterSnapshots.ready) {
       _artOnSurface = true;
@@ -199,7 +167,7 @@ class _MornyeMovingBackdropState extends State<MornyeMovingBackdrop>
 
   void _showArt() {
     _artOnSurface = false;
-    final art = _art;
+    final art = coverArt;
     setState(() {
       final previous = _fields;
       _fields = art == null ? null : _draw(art.image);
@@ -225,12 +193,8 @@ class _MornyeMovingBackdropState extends State<MornyeMovingBackdrop>
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    RasterSnapshots.readiness.removeListener(_snapshotsChanged);
-    _stream?.removeListener(_listener);
     _fade.dispose();
     _drift.dispose();
-    _art?.dispose();
     _fields?.dispose();
     _outgoing?.dispose();
     super.dispose();
@@ -263,12 +227,7 @@ class _MornyeMovingBackdropState extends State<MornyeMovingBackdrop>
     final recorder = ui.PictureRecorder();
     final bounds = Rect.fromLTWH(0, 0, _extent.toDouble(), _extent.toDouble());
     draw(Canvas(recorder, bounds), bounds);
-    final picture = recorder.endRecording();
-    try {
-      return picture.toImageSync(_extent, _extent);
-    } finally {
-      picture.dispose();
-    }
+    return finishCoverImage(recorder, _extent, _extent);
   }
 
   /// The whole cover, soft enough that no shape of it is left.
@@ -342,8 +301,9 @@ class _MornyeMovingBackdropState extends State<MornyeMovingBackdrop>
             painter: _Drift(
               fields,
               outgoing,
-              _fade.drive(CurveTween(curve: _motion.curve)),
+              _fade.progress(_motion.curve),
               _drift,
+              shaded: widget.shaded,
             ),
             child: const SizedBox.expand(),
           ),
@@ -356,19 +316,34 @@ class _MornyeMovingBackdropState extends State<MornyeMovingBackdrop>
 /// Places a cover's fields for the clock's phase; the [outgoing] cover's
 /// give way to them as [change] runs.
 class _Drift extends CustomPainter {
-  _Drift(this.fields, this.outgoing, this.change, this.phase)
-    : super(repaint: Listenable.merge([change, phase]));
+  _Drift(
+    this.fields,
+    this.outgoing,
+    this.change,
+    this.phase, {
+    required this.shaded,
+  }) : super(repaint: Listenable.merge([change, phase]));
 
   final _Fields? fields;
   final _Fields? outgoing;
   final Animation<double> change;
   final ValueListenable<double> phase;
+  final bool shaded;
 
   /// Black over the fields: a white cover then ends at the lightest
   /// background white labels sit on. An opacity scales the encoded values,
   /// so the luminance falls by about that scale to the power 2.2.
-  static final _shade =
-      1 - math.pow(mornyeLabelBackgroundLuminance, 1 / 2.2).toDouble();
+  static final _shade = Paint()
+    ..color = Color.fromRGBO(
+      0,
+      0,
+      0,
+      1 - math.pow(mornyeLabelBackgroundLuminance, 1 / 2.2).toDouble(),
+    );
+  static final _whole = Paint()..filterQuality = FilterQuality.low;
+  static final _patch = Paint()
+    ..filterQuality = FilterQuality.low
+    ..color = const Color.fromRGBO(0, 0, 0, 0.92);
 
   static final _source = Rect.fromLTWH(
     0,
@@ -380,6 +355,8 @@ class _Drift extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
+    // The fields reach past the page, which may be sliding over another.
+    canvas.clipRect(Offset.zero & size);
     final change = this.change.value.clamp(0.0, 1.0);
     final fields = this.fields, outgoing = this.outgoing;
     if (fields == null) {
@@ -400,7 +377,6 @@ class _Drift extends CustomPainter {
         Paint()..color = Color.fromRGBO(0, 0, 0, opacity),
       );
     }
-    final paint = Paint()..filterQuality = FilterQuality.low;
     canvas.drawImageRect(
       fields.whole,
       _source,
@@ -409,15 +385,12 @@ class _Drift extends CustomPainter {
         width: size.width * 1.25,
         height: size.height * 1.25,
       ),
-      paint,
+      _whole,
     );
     // The patches sit either side of the centre and go round it once a
     // loop. One keeps its side up; the other turns once on the way.
     final turn = 2 * math.pi * phase.value;
     final side = size.longestSide * 1.38;
-    final patch = Paint()
-      ..filterQuality = FilterQuality.low
-      ..color = const Color.fromRGBO(0, 0, 0, 0.92);
     canvas
       ..save()
       ..translate(bounds.center.dx, bounds.center.dy)
@@ -433,7 +406,7 @@ class _Drift extends CustomPainter {
           width: side * 0.96,
           height: side * 0.96,
         ),
-        patch,
+        _patch,
       )
       ..restore()
       ..translate(-side * 0.16, -side * 0.16)
@@ -446,10 +419,10 @@ class _Drift extends CustomPainter {
           width: side * 0.9,
           height: side * 0.9,
         ),
-        patch,
+        _patch,
       )
-      ..restore()
-      ..drawRect(bounds, Paint()..color = Color.fromRGBO(0, 0, 0, _shade));
+      ..restore();
+    if (shaded) canvas.drawRect(bounds, _shade);
     if (fading) canvas.restore();
   }
 
@@ -457,6 +430,7 @@ class _Drift extends CustomPainter {
   bool shouldRepaint(_Drift oldDelegate) =>
       oldDelegate.fields != fields ||
       oldDelegate.outgoing != outgoing ||
+      oldDelegate.shaded != shaded ||
       oldDelegate.change != change ||
       oldDelegate.phase != phase;
 }

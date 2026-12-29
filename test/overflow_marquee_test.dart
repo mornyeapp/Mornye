@@ -143,6 +143,33 @@ void main() {
     expect(tester.binding.transientCallbackCount, 0);
   });
 
+  testWidgets('a short title after a scrolled long one is alone from its '
+      'first frame', (tester) async {
+    final title = ValueNotifier(longTitle);
+    addTearDown(title.dispose);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: SizedBox(
+            width: 160,
+            child: ValueListenableBuilder(
+              valueListenable: title,
+              builder: (context, title, _) =>
+                  OverflowMarquee(resetKey: title, child: Text(title)),
+            ),
+          ),
+        ),
+      ),
+    );
+    await startScrolling(tester);
+    expect(find.text(longTitle), findsNWidgets(2));
+    title.value = 'Next';
+    await tester.pump();
+    expect(find.text('Next'), findsOneWidget);
+    expect(controller(tester).offset, 0);
+  });
+
   testWidgets('scrolling retains text painting and track changes refresh it', (
     tester,
   ) async {

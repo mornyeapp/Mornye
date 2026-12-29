@@ -98,6 +98,20 @@ class MpvAudioFilterChain {
       1 / (frequencies.length - 1),
     );
     final q = math.sqrt(step) / (step - 1);
+    final correction =
+        settings.correction.every((filter) => has(_filterName(filter)))
+        ? settings.correction
+        : EqualizerSettings.asPeaks(settings.correction);
+    MpvAudioFilter section(String id, EqualizerFilter filter) => MpvAudioFilter(
+      id,
+      _filterName(filter),
+      options: {
+        'f': _number(math.min(filter.frequency, rate * 0.45)),
+        't': 'q',
+        'w': _number(filter.q),
+        'g': _number(filter.gain),
+      },
+    );
     return MpvAudioFilterChain(
       volumeGainDb: has('volume') ? 0 : settings.inputGain,
       [
@@ -114,16 +128,7 @@ class MpvAudioFilterChain {
           // The same cookbook sections as the other platforms' own DSP.
           for (final (i, filter) in settings.filters.indexed)
             if (filter.enabled && filter.gain != 0 && has(_filterName(filter)))
-              MpvAudioFilter(
-                'filter$i',
-                _filterName(filter),
-                options: {
-                  'f': _number(math.min(filter.frequency, rate * 0.45)),
-                  't': 'q',
-                  'w': _number(filter.q),
-                  'g': _number(filter.gain),
-                },
-              ),
+              section('filter$i', filter),
         ] else
           for (var i = 0; i < gains.length; i++)
             MpvAudioFilter(
@@ -136,6 +141,8 @@ class MpvAudioFilterChain {
                 'g': _number(gains[i]),
               },
             ),
+        for (final (i, filter) in correction.indexed)
+          section('headphones$i', filter),
         // Applied only when set: the filter converts its input to stereo.
         if (settings.balance != 0 && has('stereotools'))
           MpvAudioFilter(

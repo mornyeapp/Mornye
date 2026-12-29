@@ -7,7 +7,7 @@ use mornye_core::cancellation::RequestLease;
 use mornye_core::lyrics::{file, lrc};
 use mornye_core::metadata::TrackMetadata;
 use mornye_core::metadata::reenrich::{self, Candidate, Match, Request, text};
-use mornye_core::tags::{embed_flac_metadata, extract_cover, rewrite_audio_tags};
+use mornye_core::tags::{extract_cover, rewrite_audio_tags, sniff_container};
 use mornye_providers::deezer::MetadataLookup;
 use mornye_providers::resolver::{Check, availability};
 use serde_json::{Value, json};
@@ -30,7 +30,7 @@ struct Resolved {
 }
 
 impl Backend {
-    /// Write FLAC and WAV tags or return a plan for the FFmpeg writer.
+    /// Apply partial tag edits natively or return a plan for the FFmpeg writer.
     /// Returned cover files belong to the caller, which removes them after use.
     pub fn reenrich_file(&self, request_json: &str, check: &Check<'_>) -> Result<String, String> {
         let _operation = self.enter()?;
@@ -59,9 +59,22 @@ impl Backend {
             return Ok(response.to_string());
         }
         let files = self.environment().native_files()?;
-        files.resolve_legacy(&request.file_path)?.native_display()?;
+        let target = files.resolve_legacy(&request.file_path)?;
+        target.native_display()?;
         let lower_path = request.file_path.to_ascii_lowercase();
-        let format = lower_path.rsplit_once('.').map_or("", |(_, ext)| ext);
+        let extension = lower_path.rsplit_once('.').map_or("", |(_, ext)| ext);
+        // A staged document may have a temporary suffix or the codec's name.
+        // Remuxing an MP4 drops unselected freeform atoms and advisory flags.
+        let format = match extension {
+            "m4a" | "m4b" | "mp4" => "m4a",
+            "flac" | "wav" => extension,
+            _ => {
+                let mut file = target
+                    .open(OpenOptions::new().read(true))
+                    .map_err(|error| error.to_string())?;
+                sniff_container(&mut file)?
+            }
+        };
         let wants_cover = !request.cover_url.is_empty() && request.selected("cover", "cover");
         let fetch_cover = || {
             if wants_cover {
@@ -150,34 +163,20 @@ impl Backend {
             Ok::<_, String>((cover, lyrics?))
         })?;
         let external = request.write_external_lrc(&lyrics);
-        if matches!(format, "flac" | "wav") {
+        if matches!(format, "flac" | "wav" | "m4a" | "mp3") {
             let cover = cover.as_deref().filter(|data| !data.is_empty());
+            let fields = request.write_editor_fields(&lyrics);
             let prefix = if cover.is_some() {
                 "failed to embed metadata with cover"
             } else {
                 "failed to embed metadata"
             };
             self.rewrite_tag_file(&request.file_path, &check, |source, output, _| {
-                if format == "wav" {
-                    rewrite_audio_tags(
-                        source,
-                        output,
-                        format,
-                        &request.write_editor_fields(&lyrics),
-                        cover,
-                        &check,
-                    )
-                } else {
-                    embed_flac_metadata(
-                        source,
-                        output,
-                        &request.write_metadata(&lyrics),
-                        &request.artist_tag_mode,
-                        cover,
-                        &check,
-                    )
+                if cover.is_none() && fields.keys().all(|key| key == "artist_tag_mode") {
+                    return Ok(false);
                 }
-                .map_err(|error| format!("{prefix}: {error}"))?;
+                rewrite_audio_tags(source, output, format, &fields, cover, &check)
+                    .map_err(|error| format!("{prefix}: {error}"))?;
                 // Verify the staged result before replacing the user's audio.
                 if cover.is_some() {
                     let picture = extract_cover(output, format, &check).map_err(|error| {

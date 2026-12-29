@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/l10n/supported_locales.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
@@ -84,6 +86,16 @@ final linkPhoneHostIdentityProvider =
       final environment = ref.watch(linkClientEnvironmentProvider);
       return (name: environment.deviceName, platform: environment.platform);
     });
+
+/// Only a sharing Android phone requests the connected-device service.
+final linkPhoneHostServiceProvider = Provider<AndroidLinkHostService?>((ref) {
+  if (!Platform.isAndroid) return null;
+  final locale = ref.watch(
+    settingsProvider.select((settings) => settings.locale),
+  );
+  final strings = appLocalizationsFor(locale);
+  return AndroidLinkHostService(strings.linkPhoneHostActive);
+});
 
 /// The computer's host name without a `.local` or domain suffix.
 String linkDefaultDeviceName() {
@@ -295,9 +307,8 @@ class LinkDesktopHostState {
 /// stops it, exports the catalog, answers forwarded requests through
 /// [linkHostRouterProvider] and pushes the desktop player to phones.
 ///
-/// On a phone the same host shares the phone with other phones while the
-/// owner turned it on and the app is open or plays
-/// ([LinkPhoneHostLifetime]). It leaves out what only a computer does
+/// On a phone the same host shares the phone while enabled and allowed by
+/// [LinkPhoneHostLifetime]. It leaves out what only a computer does
 /// (downloads, opening links, file changes) and announces so.
 class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   static const exportDelay = Duration(seconds: 10);
@@ -361,7 +372,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   /// The digest of the catalog the server of [_serverRun] read last.
   ({int run, String digest})? _pushedCatalog;
 
-  /// On a phone: whether the app is open or plays, while sharing is on.
+  /// Activity, playback and background service while sharing on a phone.
   LinkPhoneHostLifetime? _lifetime;
   AppLifecycleListener? _lifecycle;
   ProviderSubscription<bool>? _playing;
@@ -375,7 +386,6 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
 
   String get _nameKey => _phone ? linkPhoneHostNameKey : linkDesktopNameKey;
 
-  /// A phone host runs only while the app is open or plays.
   bool get _mayRun => !_phone || (_lifetime?.allowed ?? false);
 
   /// The phones told of that catalog: the server's push reaches only the
@@ -409,23 +419,30 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   void _watchPhone() {
     if (_lifetime != null) return;
     final lifecycle = WidgetsBinding.instance.lifecycleState;
+    final platform = ref.read(linkPhoneHostIdentityProvider).platform;
     final lifetime = _lifetime = LinkPhoneHostLifetime(
       foreground:
           lifecycle != AppLifecycleState.paused &&
           lifecycle != AppLifecycleState.hidden &&
           lifecycle != AppLifecycleState.detached,
       playing: ref.read(playbackPlayingProvider),
+      service: platform == 'android'
+          ? ref.read(linkPhoneHostServiceProvider)
+          : null,
       // iOS suspends a silent app within seconds and may take its listening
       // socket, so it stops at once instead of serving from a dead socket.
-      grace: ref.read(linkPhoneHostIdentityProvider).platform == 'ios'
-          ? Duration.zero
-          : const Duration(seconds: 10),
+      grace: platform == 'ios' ? Duration.zero : const Duration(seconds: 10),
       onChanged: (allowed, reason) {
         if (!ref.mounted || !state.enabled) return;
         if (allowed) {
           unawaited(_queue(_start));
         } else {
-          unawaited(_queue(() => _stop(reason: reason)));
+          unawaited(
+            _queue(() async {
+              // A foreground promotion or resume can overtake a slow start.
+              if (ref.mounted && !_mayRun) await _stop(reason: reason);
+            }),
+          );
         }
       },
     );
@@ -651,6 +668,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       state = state.copyWith(name: name);
     }
     await _persist((prefs) => prefs.setBool(_enabledKey, enabled));
+    if (!ref.mounted || state.enabled != enabled) return;
     if (_phone) {
       if (enabled) {
         _watchPhone();
@@ -659,6 +677,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
         _unwatchPhone();
       }
     }
+    if (!ref.mounted || state.enabled != enabled) return;
     await _queue(enabled ? _start : () => _stop(reason: 'sharing was off'));
   }
 
@@ -728,6 +747,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     _listenBackend();
     _registerFeatures(ref.read(linkHostRouterProvider));
     try {
+      _lifetime?.hosting = true;
       // A phone's server never outlives the app, so there is none to adopt.
       var server = _phone ? null : await _runningServer();
       if (server != null && server.name != state.name) {
@@ -754,6 +774,11 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
                 LinkHostFeatures.connectDevices,
               ],
       );
+      if (!ref.mounted) {
+        // Disposal while start was pending could not stop this server yet.
+        await _backend.stop();
+        return;
+      }
       if (!_phone) await _applyTrustNetwork();
       _serverStarted = true;
       _serverRun++;
@@ -766,6 +791,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       if (!ref.mounted) return;
       state = state.copyWith(phase: LinkHostPhase.running, server: server);
     } on Object catch (error, stack) {
+      _lifetime?.hosting = false;
       _log.e('Could not start Mornye Link', error, stack);
       _cancelBackend();
       if (ref.mounted) {
@@ -799,6 +825,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
 
   /// Stops the server; [reason] goes to the log.
   Future<void> _stop({String reason = 'stopped'}) async {
+    _lifetime?.hosting = false;
     _cancelApp();
     _cancelBackend();
     _exportAgain = false;
@@ -2333,6 +2360,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   }
 
   void _onClients(List<LinkClientInfo> clients) {
+    _lifetime?.connected = clients.isNotEmpty;
     final ids = {for (final client in clients) client.deviceId};
     final known = {for (final client in state.clients) client.deviceId};
     // A new connection, also one replacing the last, tells its own features.
@@ -2594,6 +2622,29 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   }
 
   Future<LinkPairingWindow> beginPairing() => _backend.beginPairing();
+
+  /// The listener stays bound when a cable is plugged in or the network
+  /// changes. Only its contact addresses need updating, never its clients,
+  /// pairing window or trusted networks.
+  Future<void> refreshAddresses() async {
+    final before = state.server;
+    if (before == null || !state.running) return;
+    try {
+      final latest = (await _backend.status()).server;
+      if (!ref.mounted ||
+          latest == null ||
+          !identical(before, state.server) ||
+          before.serverId != latest.serverId ||
+          before.fingerprint != latest.fingerprint ||
+          before.port != latest.port ||
+          listEquals(before.addresses, latest.addresses)) {
+        return;
+      }
+      state = state.copyWith(server: latest);
+    } on Exception {
+      // A temporary failure to read the interfaces leaves the last list.
+    }
+  }
 
   Future<void> endPairing() async {
     try {

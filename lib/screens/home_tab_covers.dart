@@ -165,8 +165,10 @@ class _HomeCoversHeader extends ConsumerWidget {
   /// The content width from which the chips carry their names.
   static const _namedChipsMinWidth = 1040.0;
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  /// Whether the chips have room for their names in a pane of a width, and
+  /// the line then for how a first folder is read.
+  static ({bool chips, ({bool named, bool reading}) Function(double) fit})
+  _measure(BuildContext context, WidgetRef ref, String greeting) {
     final tokens = context.tokens;
     final showsShortcuts =
         ref.watch(
@@ -181,28 +183,78 @@ class _HomeCoversHeader extends ConsumerWidget {
       fontSize: tokens.headerExpandedTitleSize,
       fontWeight: FontWeight.bold,
     );
+    final around =
+        _homeTextWidth(context, greeting, style) +
+        tokens.gapXl +
+        tokens.gapSm * math.max(0, names.length - 1);
     final namedWidth = names.fold(
-      _homeTextWidth(context, greeting, style) +
-          tokens.gapXl +
-          tokens.gapSm * math.max(0, names.length - 1),
+      around,
       (sum, name) => sum + _HomeHeaderChip.widthOf(context, name),
     );
-    return SliverLayoutInfoBuilder<bool>(
-      select: (constraints) {
-        final width =
-            constraints.crossAxisExtent - _homeCoversStart - _homeCoversEnd;
-        return width >= _namedChipsMinWidth && namedWidth <= width;
+    final reading = _HomeFirstReading.widthOf(context) + tokens.gapSm;
+    return (
+      chips: names.isNotEmpty,
+      fit: (pane) {
+        final width = pane - _homeCoversStart - _homeCoversEnd;
+        final named = width >= _namedChipsMinWidth && namedWidth <= width;
+        final taken = named
+            ? namedWidth
+            : around + _HomeHeaderChip.iconSize * names.length;
+        return (named: named, reading: taken + reading <= width);
       },
-      builder: (context, named) => AppSliverHeader.tabRoot(
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final (:chips, :fit) = _measure(context, ref, greeting);
+    final first = HomeFirstScope.maybeOf(context);
+    return SliverLayoutInfoBuilder(
+      select: (constraints) => fit(constraints.crossAxisExtent),
+      builder: (context, shown) => AppSliverHeader.tabRoot(
         alignToContent: true,
         // The header adds its own page margin.
         contentInset: _homeCoversStart - _homeCoversEnd,
         title: greeting,
         markTitle: context.l10n.homeTitle,
-        headingEnd: names.isEmpty
+        // An empty Home greets nobody: the greeting comes with the songs.
+        arrival: first == null
+            ? kAlwaysCompleteAnimation
+            : HomeFirstArrival(first, .95),
+        headingEnd: !chips
             ? null
-            : _HomeShortcuts(layout: _HomeShortcutsLayout.chips, named: named),
+            : _HomeShortcuts(
+                layout: _HomeShortcutsLayout.chips,
+                named: shown.named,
+                reading: shown.reading,
+              ),
       ),
+    );
+  }
+}
+
+/// How a first folder is still being read, on a line of its own where the
+/// greeting's has no room for it.
+class _HomeReadingLine extends ConsumerWidget {
+  const _HomeReadingLine({required this.greeting});
+
+  final String greeting;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final (:chips, :fit) = _HomeCoversHeader._measure(context, ref, greeting);
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          chips && fit(constraints.maxWidth).reading
+          ? const SizedBox.shrink()
+          : const Padding(
+              padding: _homeCoversPadding,
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                heightFactor: 1,
+                child: _HomeFirstReading(under: 8),
+              ),
+            ),
     );
   }
 }
@@ -319,10 +371,18 @@ class _HomeHeaderChip extends StatelessWidget {
 /// A computer section's heading, with [onShowAll] as a text button at its
 /// end where a page shows the section in full.
 class _HomeCoversHeading extends StatelessWidget {
-  const _HomeCoversHeading({required this.title, this.onShowAll, this.note});
+  const _HomeCoversHeading({
+    required this.title,
+    this.onShowAll,
+    this.note,
+    this.trailing,
+  });
 
   final String title;
   final VoidCallback? onShowAll;
+
+  /// A quiet word before the button.
+  final Widget? trailing;
 
   /// The button's tooltip.
   final String? note;
@@ -382,19 +442,28 @@ class _HomeCoversHeading extends StatelessWidget {
             Expanded(
               child: Semantics(
                 header: true,
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    color: colorScheme.onSurface,
-                    fontSize: 18,
-                    height: 24 / 18,
-                    fontWeight: const FontWeight(650),
+                child: _HomeFoldHeading(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    heightFactor: 1,
+                    child: FoldTitle(
+                      words: title,
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _homeHeadingStyle(context),
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
+            if (trailing case final trailing?)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 16),
+                child: trailing,
+              ),
             if (onShowAll != null)
               note == null
                   ? button(onShowAll)
@@ -421,9 +490,6 @@ class _HomeCover {
     this.playback,
     this.progress,
     this.round = false,
-    this.corner,
-    this.shownAs,
-    this.onShown,
   });
 
   /// Its key, unique in the shelf.
@@ -452,14 +518,6 @@ class _HomeCover {
 
   /// An artist's round picture.
   final bool round;
-
-  /// Another button in Play's corner, told whether the pointer or the
-  /// keyboard is on the item.
-  final Widget Function(BuildContext context, bool lit)? corner;
-
-  /// What [onShown] reports, once for each value.
-  final Object? shownAs;
-  final VoidCallback? onShown;
 }
 
 /// A computer section of covers under its heading.
@@ -469,19 +527,30 @@ class _HomeCoverSection extends StatelessWidget {
     required this.covers,
     this.onShowAll,
     this.note,
+    this.trailing,
+    this.onLead,
   });
 
   final String title;
   final List<_HomeCover> covers;
   final VoidCallback? onShowAll;
   final String? note;
+  final Widget? trailing;
+
+  /// Told which cover leads the row as it scrolls.
+  final ValueChanged<int>? onLead;
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _HomeCoversHeading(title: title, onShowAll: onShowAll, note: note),
-      _HomeCoverRow(covers: covers),
+      _HomeCoversHeading(
+        title: title,
+        onShowAll: onShowAll,
+        note: note,
+        trailing: trailing,
+      ),
+      _HomeCoverRow(covers: covers, onLead: onLead),
     ],
   );
 }
@@ -498,9 +567,10 @@ double _homeCaptionHeight(BuildContext context) {
 /// Covers over the pane's whole width: a shelf that pages by whole covers,
 /// or, with too few to fill it, covers grown to fit or equal wide cards.
 class _HomeCoverRow extends StatelessWidget {
-  const _HomeCoverRow({required this.covers});
+  const _HomeCoverRow({required this.covers, this.onLead});
 
   final List<_HomeCover> covers;
+  final ValueChanged<int>? onLead;
 
   static Widget _oneTabStop(Widget child) => ListTabStop(
     itemOf: (control) => control,
@@ -530,12 +600,12 @@ class _HomeCoverRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: _homeCoverGap,
                 children: [
-                  for (final cover in covers)
+                  for (final (index, cover) in covers.indexed)
                     Expanded(
-                      child: _HomeCoverItem(
-                        key: ValueKey(cover.id),
-                        cover: cover,
-                        size: size,
+                      key: ValueKey(cover.id),
+                      child: CoverKickPlace(
+                        index: index,
+                        child: _HomeCoverItem(cover: cover, size: size),
                       ),
                     ),
                 ],
@@ -555,22 +625,33 @@ class _HomeCoverRow extends StatelessWidget {
             builder: (context, controller) => Padding(
               padding: reach,
               child: _oneTabStop(
-                ListView.builder(
-                  controller: controller,
-                  scrollDirection: Axis.horizontal,
-                  physics: const _WholeCoverPhysics(),
-                  itemCount: count,
-                  itemExtentBuilder: (index, _) => index >= count
-                      ? null
-                      : fit.size + (index < count - 1 ? _homeCoverGap : 0),
-                  itemBuilder: (context, index) => Align(
-                    key: ValueKey(covers[index].id),
-                    alignment: AlignmentDirectional.topStart,
-                    child: SizedBox(
-                      width: fit.size,
-                      child: _HomeCoverItem(
-                        cover: covers[index],
-                        size: fit.size,
+                _HomeLeadListener(
+                  extent: fit.size + _homeCoverGap,
+                  onLead: onLead,
+                  child: ClipRect(
+                    clipper: const SidesClipper(),
+                    child: ListView.builder(
+                      controller: controller,
+                      clipBehavior: Clip.none,
+                      scrollDirection: Axis.horizontal,
+                      physics: const _WholeCoverPhysics(),
+                      itemCount: count,
+                      itemExtentBuilder: (index, _) => index >= count
+                          ? null
+                          : fit.size + (index < count - 1 ? _homeCoverGap : 0),
+                      itemBuilder: (context, index) => Align(
+                        key: ValueKey(covers[index].id),
+                        alignment: AlignmentDirectional.topStart,
+                        child: SizedBox(
+                          width: fit.size,
+                          child: CoverKickPlace(
+                            index: index,
+                            child: _HomeCoverItem(
+                              cover: covers[index],
+                              size: fit.size,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -645,7 +726,7 @@ class _WholeCoverPhysics extends ScrollPhysics {
 /// A [_HomeCover] with its [size] given as a cover over its name, or else
 /// as a wide card. The pointer or the keyboard on it brings up Play.
 class _HomeCoverItem extends ConsumerStatefulWidget {
-  const _HomeCoverItem({super.key, required this.cover, required this.size});
+  const _HomeCoverItem({required this.cover, required this.size});
 
   final _HomeCover cover;
   final double? size;
@@ -663,20 +744,6 @@ class _HomeCoverItemState extends ConsumerState<_HomeCoverItem> {
   bool _hovered = false;
   bool _focused = false;
   bool _menuOpen = false;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.cover.onShown?.call();
-  }
-
-  @override
-  void didUpdateWidget(_HomeCoverItem oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.cover.shownAs != widget.cover.shownAs) {
-      widget.cover.onShown?.call();
-    }
-  }
 
   Future<void> _openMenu(Offset position) async {
     setState(() => _menuOpen = true);
@@ -841,23 +908,27 @@ class _HomeCoverItemState extends ConsumerState<_HomeCoverItem> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(
-              cover.round ? size / 2 : _homeCoverRadius,
-            ),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                cover.art(context, size),
-                AnimatedOpacity(
-                  opacity: lit ? 1 : 0,
-                  duration: motion.duration,
-                  curve: motion.curve,
-                  child: ColoredBox(
-                    color: Colors.black.withValues(alpha: 0.18),
+          KickedCover(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(
+                cover.round ? size / 2 : _homeCoverRadius,
+              ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  cover.art(context, size),
+                  IgnorePointer(
+                    child: AnimatedOpacity(
+                      opacity: lit ? 1 : 0,
+                      duration: motion.duration,
+                      curve: motion.curve,
+                      child: ColoredBox(
+                        color: Colors.black.withValues(alpha: 0.18),
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           if (progress != null)
@@ -890,12 +961,6 @@ class _HomeCoverItemState extends ConsumerState<_HomeCoverItem> {
                 ),
               ),
             ),
-          if (cover.corner case final corner?)
-            PositionedDirectional(
-              end: _buttonInset,
-              bottom: _buttonInset,
-              child: corner(context, lit),
-            ),
         ],
       ),
     );
@@ -903,20 +968,18 @@ class _HomeCoverItemState extends ConsumerState<_HomeCoverItem> {
 }
 
 /// A wide card: a [cover] 8 from its edges and what [children] say beside
-/// it, with [trailing] at its end.
+/// it.
 class _HomeCardSurface extends StatelessWidget {
   const _HomeCardSurface({
     required this.lit,
     required this.cover,
     required this.children,
-    this.trailing,
   });
 
   /// Whether the pointer or the keyboard is on it.
   final bool lit;
   final Widget cover;
   final List<Widget> children;
-  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -950,7 +1013,6 @@ class _HomeCardSurface extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          ?trailing,
         ],
       ),
     );
@@ -1064,39 +1126,6 @@ class _HomePlayButton extends StatelessWidget {
   }
 }
 
-/// A recommended song's preview in Play's corner: with the pointer or
-/// the keyboard on the song, and while it previews.
-class _HomePreviewCorner extends ConsumerWidget {
-  const _HomePreviewCorner({
-    required this.track,
-    required this.lit,
-    required this.onPreview,
-  });
-
-  final Track track;
-  final bool lit;
-  final VoidCallback onPreview;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final active = ref.watch(
-      previewPlayerProvider.select((s) => s.isActiveUrl(track.previewUrl)),
-    );
-    return _HomeReveal(
-      shown: lit || active,
-      child: ExcludeFocus(
-        child: PreviewButton(
-          track: track,
-          size: 28,
-          dense: true,
-          overArtwork: true,
-          onPreview: onPreview,
-        ),
-      ),
-    );
-  }
-}
-
 /// A quiet panel of rows, on the navigation panel's surface.
 class _HomeBox extends StatelessWidget {
   const _HomeBox({required this.child});
@@ -1178,6 +1207,9 @@ class _HomeBoxRow extends StatelessWidget {
   }
 }
 
+/// The height each row of a box gives the song on air.
+const _homeSongRowGives = 8.0;
+
 /// Library songs one click from playing, in boxes of four rows that are
 /// always full.
 class _HomeQuickBoxes extends ConsumerWidget {
@@ -1188,7 +1220,7 @@ class _HomeQuickBoxes extends ConsumerWidget {
     final songs =
         ref.watch(homeQuickSongsProvider.select((s) => s.value)) ??
         const <UnifiedLibraryItem>[];
-    return Padding(
+    final grid = Padding(
       key: const ValueKey('home-quick-play-grid'),
       padding: _homeCoversPadding,
       child: LayoutBuilder(
@@ -1198,6 +1230,11 @@ class _HomeQuickBoxes extends ConsumerWidget {
             songs.length,
           );
           final shown = songs.take(boxes * rows).toList();
+          final current = _homeCurrentSong(ref, shown);
+          final rowHeight = math.max(
+            48.0,
+            MediaQuery.textScalerOf(context).scale(36) + 12,
+          );
           return _HomeCoverRow._oneTabStop(
             Row(
               spacing: _homeBoxGap,
@@ -1205,7 +1242,13 @@ class _HomeQuickBoxes extends ConsumerWidget {
                 for (var box = 0; box < boxes; box++)
                   Expanded(
                     child: _HomeBox(
-                      child: Column(
+                      child: SharedRun(
+                        axis: Axis.vertical,
+                        height: rowHeight * rows,
+                        grown: current >= 0 && current ~/ rows == box
+                            ? current % rows
+                            : null,
+                        extra: (_) => _homeSongRowGives * (rows - 1),
                         children: [
                           for (
                             var index = box * rows;
@@ -1216,6 +1259,7 @@ class _HomeQuickBoxes extends ConsumerWidget {
                               key: ValueKey(
                                 'home-quick-play-${shown[index].id}',
                               ),
+                              index: index,
                               song: shown[index],
                               onPlay: () => _homePlayLibraryItems(
                                 context,
@@ -1234,14 +1278,22 @@ class _HomeQuickBoxes extends ConsumerWidget {
         },
       ),
     );
+    return PlayingInView(child: grid);
   }
 }
 
 /// A Quick play song: a click plays it, and More, a right click or the menu
-/// key opens its menu. The song on air is filled.
+/// key opens its menu. The song on air takes its cover's colours and shows
+/// how far it is.
 class _HomeSongRow extends ConsumerStatefulWidget {
-  const _HomeSongRow({super.key, required this.song, required this.onPlay});
+  const _HomeSongRow({
+    super.key,
+    required this.index,
+    required this.song,
+    required this.onPlay,
+  });
 
+  final int index;
   final UnifiedLibraryItem song;
   final VoidCallback onPlay;
 
@@ -1251,6 +1303,7 @@ class _HomeSongRow extends ConsumerStatefulWidget {
 
 class _HomeSongRowState extends ConsumerState<_HomeSongRow> {
   static const _moreSize = 32.0;
+  static const _playingCover = 50.0;
 
   bool _hovered = false;
   bool _focused = false;
@@ -1271,22 +1324,22 @@ class _HomeSongRowState extends ConsumerState<_HomeSongRow> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final colorScheme = Theme.of(context).colorScheme;
     final song = widget.song;
     final playback = ref.watch(
       mediaItemPlaybackUiProvider((id: song.id, path: song.filePath)),
     );
     final current = playback.isCurrent;
     final lit = _hovered || _focused || _menuOpen;
-    final content = current
-        ? colorScheme.onPrimaryContainer
-        : colorScheme.onSurface;
-    final note = _homeNoteStyle(
-      context,
-    )?.copyWith(color: current ? content : null);
-    final hover = content.withValues(alpha: lit ? 0.08 : 0);
-    final seconds = song.historyItem?.duration ?? song.localItem?.duration ?? 0;
-    final length = seconds > 0 ? formatClock(seconds) : '';
+    final cover = KickedCover(
+      index: widget.index,
+      turn: 0.5,
+      child: _homeLibraryCover(
+        song,
+        Theme.of(context).colorScheme,
+        _playingCover,
+        _homeCacheWidth(context, _playingCover),
+      ),
+    );
     final row = DesktopContextMenuRegion(
       onContextMenu: _openMenu,
       child: MouseRegion(
@@ -1300,43 +1353,11 @@ class _HomeSongRowState extends ConsumerState<_HomeSongRow> {
           focused: _focused,
           onTap: widget.onPlay,
           excludeSemantics: true,
-          child: InkWell(
-            onTap: widget.onPlay,
-            onLongPress: () {
-              final origin = contextMenuOriginOf(context);
-              if (origin != null) _openMenu(origin);
-            },
-            onFocusChange: (focused) => setState(() => _focused = focused),
-            mouseCursor: controlCursor(context),
-            borderRadius: BorderRadius.circular(_homeBoxRowRadius),
-            hoverColor: Colors.transparent,
-            focusColor: Colors.transparent,
-            splashFactory: NoSplash.splashFactory,
-            highlightColor: content.withValues(alpha: 0.04),
-            child: _HomeBoxRow(
-              fill: current
-                  ? Color.alphaBlend(hover, colorScheme.primaryContainer)
-                  : hover,
-              leading: _cover(context, playback, lit),
-              trailing: _trailing(context, content, note, length, lit),
-              children: [
-                Text(
-                  song.trackName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: _homeNameStyle(
-                    context,
-                    line: 19,
-                  )?.copyWith(color: content),
-                ),
-                Text(
-                  song.artistName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: note,
-                ),
-              ],
-            ),
+          child: PlayingTile(
+            current: current,
+            cover: _homeCoverSource(song),
+            builder: (context, on) =>
+                _tile(context, on.clamp(0.0, 1.0), playback, lit, cover),
           ),
         ),
       ),
@@ -1344,76 +1365,182 @@ class _HomeSongRowState extends ConsumerState<_HomeSongRow> {
     return SongDragSource(drag: SongDrag.single(song), child: row);
   }
 
-  /// The song's cover, a disc with Play while lit and with bars while it is
-  /// on air. Only the disc pauses: the row plays from the song.
-  Widget _cover(BuildContext context, MediaPlaybackUi playback, bool lit) {
-    const size = _HomeBoxRow.leadingSize;
-    final current = playback.isCurrent;
-    final playing = playback.isPlaying;
-    final motion = AppMotion.spatialFast(
-      context,
-      const AppMotionSpec(Duration(milliseconds: 200), Curves.easeOut),
-    );
+  Widget _tile(
+    BuildContext context,
+    double on,
+    MediaPlaybackUi playback,
+    bool lit,
+    Widget cover,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
+    final song = widget.song;
+    final content = Color.lerp(
+      scheme.onSurface,
+      scheme.onPrimaryContainer,
+      on,
+    )!;
+    final note = _homeNoteStyle(context);
+    final quiet = note?.copyWith(color: Color.lerp(note.color, content, on));
     final fade = AppMotion.effectsFast(
       context,
-      const AppMotionSpec(Duration(milliseconds: 150), Curves.linear),
+      const AppMotionSpec(Duration.zero, Curves.linear),
     );
-    final Widget glyph;
-    if (playback.isLoading) {
-      glyph = const AppLoadingIndicator(size: 18, color: Colors.white);
-    } else if (current && !lit) {
-      glyph = NowPlayingIndicator(playing: playing, color: Colors.white);
-    } else {
-      glyph = Icon(
-        playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-        size: 22,
-        color: Colors.white,
-      );
-    }
-    return TweenAnimationBuilder<double>(
-      tween: Tween(end: lit || current ? size / 2 : size / 3),
-      duration: motion.duration,
-      curve: motion.curve,
-      builder: (context, radius, child) => ClipRRect(
-        borderRadius: BorderRadius.circular(radius.clamp(0, size / 2)),
-        child: child,
-      ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          _homeLibraryCover(
-            widget.song,
-            Theme.of(context).colorScheme,
-            size,
-            _homeCacheWidth(context, size),
+    return InkWell(
+      onTap: widget.onPlay,
+      onLongPress: () {
+        final origin = contextMenuOriginOf(this.context);
+        if (origin != null) _openMenu(origin);
+      },
+      onFocusChange: (focused) => setState(() => _focused = focused),
+      mouseCursor: controlCursor(context),
+      borderRadius: BorderRadius.circular(_homeBoxRowRadius),
+      hoverColor: Colors.transparent,
+      focusColor: Colors.transparent,
+      splashFactory: NoSplash.splashFactory,
+      highlightColor: content.withValues(alpha: 0.04),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: scheme.primaryContainer.withValues(alpha: on),
+          borderRadius: BorderRadius.circular(_homeBoxRowRadius),
+        ),
+        child: AnimatedContainer(
+          duration: fade.duration,
+          curve: fade.curve,
+          decoration: BoxDecoration(
+            color: content.withValues(alpha: lit ? 0.08 : 0),
+            borderRadius: BorderRadius.circular(_homeBoxRowRadius),
           ),
-          AnimatedOpacity(
-            opacity: lit || current ? 1 : 0,
-            duration: fade.duration,
-            curve: fade.curve,
-            child: ColoredBox(
-              color: Colors.black.withValues(alpha: 0.45),
-              child: Center(child: glyph),
-            ),
+          child: Row(
+            children: [
+              SizedBox(width: _HomeBoxRow.start + 2 * on),
+              SizedBox.square(
+                dimension: ui.lerpDouble(
+                  _HomeBoxRow.leadingSize,
+                  _playingCover,
+                  on,
+                ),
+                child: _cover(context, on, playback, lit, cover),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                song.trackName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: _homeNameStyle(
+                                  context,
+                                  line: 19,
+                                )?.copyWith(color: content),
+                              ),
+                              Text(
+                                song.artistName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: quiet,
+                              ),
+                            ],
+                          ),
+                        ),
+                        _trailing(context, content, quiet, on > 0.5, lit),
+                      ],
+                    ),
+                    if (on > 0)
+                      ClipRect(
+                        child: Align(
+                          heightFactor: on,
+                          child: Opacity(
+                            opacity: on,
+                            child: Padding(
+                              padding: const EdgeInsetsDirectional.only(
+                                end: 16,
+                              ),
+                              child: ProgressWave(
+                                duration: _homeSongLength(song),
+                                playing: playback.isPlaying,
+                                color: scheme.onPrimaryContainer,
+                                stroke: 3.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          if (current)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => ref
-                  .read(musicPlayerControllerProvider)
-                  .togglePlayPause(playing),
-            ),
-        ],
+        ),
       ),
     );
   }
 
-  /// The song's length, giving its place to More while the row is lit.
+  /// The song's cover, with Play over it while lit. Only the cover pauses:
+  /// the row plays from the song.
+  Widget _cover(
+    BuildContext context,
+    double on,
+    MediaPlaybackUi playback,
+    bool lit,
+    Widget cover,
+  ) {
+    const size = _HomeBoxRow.leadingSize;
+    final motion = AppMotion.spatialFast(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
+    final face = TweenAnimationBuilder<double>(
+      tween: Tween(end: lit ? size / 2 : size / 3),
+      duration: motion.duration,
+      curve: motion.curve,
+      child: cover,
+      builder: (context, corner, cover) => PlayingTileCover(
+        on: on,
+        current: playback.isCurrent,
+        playing: playback.isPlaying,
+        loading: playback.isLoading,
+        side: _playingCover,
+        corner: corner.clamp(0, size / 2),
+        lit: lit,
+        child: cover!,
+      ),
+    );
+    return _homeFirstCover(
+      context,
+      slot: _homeFirstDeskQuickSlot(widget.index),
+      song: widget.song,
+      radius: BorderRadius.circular(size / 3),
+      // The same widget either way, or the cover starts over as its song ends.
+      child: GestureDetector(
+        behavior: playback.isCurrent
+            ? HitTestBehavior.opaque
+            : HitTestBehavior.deferToChild,
+        onTap: playback.isCurrent
+            ? () => ref
+                  .read(musicPlayerControllerProvider)
+                  .togglePlayPause(playback.isPlaying)
+            : null,
+        child: face,
+      ),
+    );
+  }
+
+  /// The song's length, or where it is while on air, giving its place to
+  /// More while the row is lit.
   Widget _trailing(
     BuildContext context,
     Color content,
     TextStyle? note,
-    String length,
+    bool onAir,
     bool lit,
   ) => Stack(
     alignment: AlignmentDirectional.centerEnd,
@@ -1423,12 +1550,17 @@ class _HomeSongRowState extends ConsumerState<_HomeSongRow> {
         padding: const EdgeInsetsDirectional.only(start: 8, end: 16),
         child: Opacity(
           opacity: lit ? 0 : 1,
-          child: Text(
-            length,
-            style: note?.copyWith(
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
+          child: onAir
+              ? PlayingClock(style: note)
+              : Text(
+                  switch (_homeSongLength(widget.song).inSeconds) {
+                    0 => '',
+                    final seconds => formatClock(seconds),
+                  },
+                  style: note?.copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
         ),
       ),
       if (lit)
@@ -1586,120 +1718,19 @@ class _HomeNoteRowState extends State<_HomeNoteRow> {
   }
 }
 
-/// The saved session on a computer's Home, while nothing is loaded: a wide
-/// card with how far it got and one Play. A click resumes it in the player.
-class _HomeResumeCard extends StatefulWidget {
-  const _HomeResumeCard({
+/// Holds a section's place while its first read runs, in the sizes its
+/// content takes: a shelf, or with [boxes] a Quick play.
+class _HomeCoversSkeleton extends StatelessWidget {
+  const _HomeCoversSkeleton({
     required this.title,
-    required this.artist,
-    required this.artwork,
-    required this.progress,
-    required this.time,
-    required this.loading,
-    required this.onPlay,
-    required this.onOpen,
+    this.count = 0,
+    this.boxes = false,
   });
 
   final String title;
-  final String artist;
-  final Widget Function(double extent) artwork;
-  final Widget progress;
 
-  /// "1:02 / 3:45", or empty when the length is unknown.
-  final String time;
-  final bool loading;
-  final VoidCallback? onPlay;
-  final VoidCallback? onOpen;
-
-  @override
-  State<_HomeResumeCard> createState() => _HomeResumeCardState();
-}
-
-class _HomeResumeCardState extends State<_HomeResumeCard> {
-  static const _coverSize = 96.0;
-  bool _hovered = false;
-  bool _focused = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final note = _homeNoteStyle(context);
-    return Padding(
-      padding: _homeCoversPadding,
-      child: InkWell(
-        onTap: widget.onOpen,
-        onHover: (hovered) => setState(() => _hovered = hovered),
-        onFocusChange: (focused) => setState(() => _focused = focused),
-        mouseCursor: controlCursor(context),
-        borderRadius: BorderRadius.circular(context.tokens.radiusSheet),
-        hoverColor: Colors.transparent,
-        focusColor: Colors.transparent,
-        highlightColor: Colors.transparent,
-        splashFactory: NoSplash.splashFactory,
-        child: _HomeCardSurface(
-          lit: _hovered || _focused,
-          cover: ClipRRect(
-            borderRadius: BorderRadius.circular(_homeCoverRadius),
-            child: SizedBox.square(
-              dimension: _coverSize,
-              child: widget.artwork(_coverSize),
-            ),
-          ),
-          trailing: Padding(
-            // As far from the card's end as from its top and bottom.
-            padding: const EdgeInsetsDirectional.only(start: 12, end: 26),
-            child: _HomePlayButton(
-              size: 44,
-              playback: (
-                isCurrent: false,
-                isPlaying: false,
-                isLoading: widget.loading,
-              ),
-              onPressed: widget.onPlay,
-            ),
-          ),
-          children: [
-            Text(
-              widget.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: _homeNameStyle(context, size: 16),
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    widget.artist,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: note,
-                  ),
-                ),
-                if (widget.time.isNotEmpty) ...[
-                  const SizedBox(width: 12),
-                  Text(
-                    widget.time,
-                    style: note?.copyWith(
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            SizedBox(height: context.tokens.gapSm),
-            widget.progress,
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Holds a section's place while its first read runs, in the sizes its
-/// content takes: a full shelf, or with [boxes] a full Quick play.
-class _HomeCoversSkeleton extends StatelessWidget {
-  const _HomeCoversSkeleton({required this.title, this.boxes = false});
-
-  final String title;
+  /// How many covers or songs are expected; 0 for a full section.
+  final int count;
   final bool boxes;
 
   @override
@@ -1723,7 +1754,36 @@ class _HomeCoversSkeleton extends StatelessWidget {
   }
 
   Widget _covers(BuildContext context, double width) {
-    final (:count, :size) = homeCoverFit(width);
+    final fit = homeCoverFit(width);
+    final shown = count > 0 ? math.min(count, fit.count) : fit.count;
+    final size = _homeCoverShare(width, shown);
+    // A short shelf grows its covers, then turns them into wide cards.
+    if (size > _homeCoverMaxSize && shown < fit.count) {
+      return ShimmerLoading(
+        surface: Theme.of(context).colorScheme.surfaceContainerLow,
+        child: Row(
+          spacing: _homeCoverGap,
+          children: [
+            for (var index = 0; index < shown; index++)
+              const Expanded(
+                child: _HomeCardSurface(
+                  lit: false,
+                  cover: SkeletonBox(
+                    width: _HomeCoverItemState._cardCoverSize,
+                    height: _HomeCoverItemState._cardCoverSize,
+                    borderRadius: _homeCoverRadius,
+                  ),
+                  children: [
+                    SkeletonBox(width: 120, height: 14, borderRadius: 7),
+                    SizedBox(height: 10),
+                    SkeletonBox(width: 72, height: 10, borderRadius: 5),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      );
+    }
     return SizedBox(
       height: size + _homeCaptionHeight(context),
       child: ShimmerLoading(
@@ -1731,7 +1791,7 @@ class _HomeCoversSkeleton extends StatelessWidget {
           spacing: _homeCoverGap,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            for (var index = 0; index < count; index++)
+            for (var index = 0; index < shown; index++)
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1753,7 +1813,10 @@ class _HomeCoversSkeleton extends StatelessWidget {
   }
 
   Widget _boxes(BuildContext context, double width) {
-    final (:boxes, :rows) = homeQuickBoxes(width, _homeComputerQuickSongCount);
+    final (:boxes, :rows) = homeQuickBoxes(
+      width,
+      count > 0 ? count : _homeComputerQuickSongCount,
+    );
     return Row(
       spacing: _homeBoxGap,
       children: [
@@ -1839,22 +1902,27 @@ Future<void> _homePlay(BuildContext tile, Future<void> Function() play) async {
   }
 }
 
-/// Plays the songs of a mix that are still there, as the mix's page does.
+/// Plays the songs of a mix that are still there, as the mix's page does,
+/// from its first one or [from].
 Future<void> _homePlayMix(
   BuildContext tile,
   WidgetRef ref,
   LibraryMixView view, {
   bool shuffle = false,
+  UnifiedLibraryItem? from,
 }) => _homePlay(tile, () async {
   final page = Scaffold.of(tile).context;
   final controller = ref.read(musicPlayerControllerProvider);
   final present = await Future.wait([
     for (final item in view.items) fileExists(item.filePath),
   ]);
-  final songs = [
-    for (final (index, item) in view.items.indexed)
-      if (present[index]) ?_homePlayableFromLibrary(item),
-  ];
+  final songs = <PlayableMedia>[];
+  var first = 0;
+  for (final (index, item) in view.items.indexed) {
+    if (identical(item, from)) first = songs.length;
+    if (!present[index]) continue;
+    if (_homePlayableFromLibrary(item) case final song?) songs.add(song);
+  }
   if (songs.isEmpty) {
     if (!page.mounted) return;
     showAppSnackBar(page, content: Text(page.l10n.collectionNothingPlayable));
@@ -1862,7 +1930,11 @@ Future<void> _homePlayMix(
   }
   if (!shuffle) {
     await controller.setShuffle(false);
-    return controller.playMix(view.mix.kind, songs);
+    return controller.playMix(
+      view.mix.kind,
+      songs,
+      initialIndex: math.min(first, songs.length - 1),
+    );
   }
   await controller.playMix(
     view.mix.kind,
@@ -1899,8 +1971,9 @@ _HomeCover _homeSongCover(
   BuildContext context,
   WidgetRef ref,
   List<UnifiedLibraryItem> songs,
-  int index,
-) {
+  int index, {
+  int? slot,
+}) {
   final song = songs[index];
   void play() => _homePlayLibraryItems(context, ref, songs, index);
   return _HomeCover(
@@ -1908,11 +1981,17 @@ _HomeCover _homeSongCover(
     title: song.trackName,
     subtitle: song.artistName,
     label: context.l10n.a11yOpenTrackByArtist(song.trackName, song.artistName),
-    art: (context, size) => _homeLibraryCover(
-      song,
-      Theme.of(context).colorScheme,
-      size,
-      _homeCacheWidth(context, size),
+    art: (context, size) => _homeFirstCover(
+      context,
+      slot: slot,
+      song: song,
+      radius: BorderRadius.circular(_homeCoverRadius),
+      child: _homeLibraryCover(
+        song,
+        Theme.of(context).colorScheme,
+        size,
+        _homeCacheWidth(context, size),
+      ),
     ),
     onTap: play,
     onPlay: play,
@@ -1937,13 +2016,10 @@ _HomeCover _homeMixCover(
     title: title,
     subtitle: subtitle,
     label: subtitle.isEmpty ? title : '$title, $subtitle',
-    art: (context, size) => view.mix.kind == LibraryMixKind.artistRadio
-        ? LibraryRadioCover(
-            artists: view.mix.artists,
-            items: view.items,
-            size: size,
-          )
-        : LibraryMixCover(items: view.items, size: size),
+    art: (context, size) => CollectionPress.mix(
+      view.items,
+      child: LibraryMixCover(items: view.items, size: size),
+    ),
     onTap: open,
     onPlay: () => _homePlayMix(context, ref, view),
     onMenu: (tile, position) {
@@ -1959,26 +2035,37 @@ _HomeCover _homeMixCover(
         position: position,
         title: title,
         subtitle: subtitle,
+        subject: MenuSubject(
+          title: title,
+          subtitle: subtitle,
+          note: l10n.tracksCount(view.items.length),
+          arts: menuCoversOf(view.items),
+          icon: Icons.auto_awesome,
+        ),
         groups: [
           [
             ContextMenuAction(
               icon: Icons.play_arrow_rounded,
               label: l10n.tooltipPlay,
+              kind: MenuKind.play,
               onSelected: () => _homePlayMix(context, ref, view),
             ),
             ContextMenuAction(
               icon: Icons.shuffle,
               label: l10n.actionShuffle,
+              kind: MenuKind.shuffle,
               onSelected: () => _homePlayMix(context, ref, view, shuffle: true),
             ),
             ContextMenuAction(
               icon: Icons.playlist_play,
               label: l10n.trackPlayNext,
+              kind: MenuKind.playNext,
               onSelected: () => enqueue(playNext: true),
             ),
             ContextMenuAction(
               icon: Icons.queue_music,
               label: l10n.trackAddToQueue,
+              kind: MenuKind.addToQueue,
               onSelected: () => enqueue(playNext: false),
             ),
           ],
@@ -1991,6 +2078,7 @@ _HomeCover _homeMixCover(
             ContextMenuAction(
               icon: Icons.playlist_add,
               label: l10n.homeMixSaveAsPlaylist,
+              kind: MenuKind.asks,
               onSelected: () => showAddTracksToPlaylistSheet(root, ref, [
                 for (final item in view.items) item.toTrack(),
               ], playlistNamePrefill: title),
@@ -2017,7 +2105,8 @@ _HomeCover _homeLovedCover(BuildContext context, WidgetRef ref, int count) {
     title: title,
     subtitle: subtitle,
     label: '$title, $subtitle',
-    art: (context, size) => _HomeLovedArt(size: size),
+    art: (context, size) =>
+        CollectionPress.loved(child: _HomeLovedArt(size: size)),
     onTap: open,
     onPlay: play,
     onMenu: (tile, position) => showContextMenu(
@@ -2025,6 +2114,11 @@ _HomeCover _homeLovedCover(BuildContext context, WidgetRef ref, int count) {
       position: position,
       title: title,
       subtitle: subtitle,
+      subject: MenuSubject(
+        title: title,
+        subtitle: subtitle,
+        icon: Icons.favorite,
+      ),
       groups: [
         _homeListActions(l10n, play: play, open: open),
         [homePinMenuAction(context, ref, HomePin.loved)],
@@ -2043,12 +2137,14 @@ List<ContextMenuAction> _homeListActions(
   ContextMenuAction(
     icon: Icons.play_arrow_rounded,
     label: l10n.tooltipPlay,
+    kind: MenuKind.play,
     onSelected: play,
   ),
   if (shuffles)
     ContextMenuAction(
       icon: Icons.shuffle,
       label: l10n.actionShuffle,
+      kind: MenuKind.shuffle,
       onSelected: () => play(shuffle: true),
     ),
   ContextMenuAction(
@@ -2077,27 +2173,7 @@ _HomeCover _homeAlbumCover(
     title: album.name,
     subtitle: album.artist,
     label: context.l10n.a11yOpenAlbum(album.name),
-    art: (context, size) => album.source == 'local'
-        ? LocalLibraryArtworkBuilder(
-            coverPath: album.cover,
-            filePath: album.samplePath,
-            builder: (context, cover) => PlayerArtwork(
-              artUri: cover,
-              colorScheme: Theme.of(context).colorScheme,
-              cacheWidth: _homeCacheWidth(context, size),
-              iconSize: 32,
-            ),
-          )
-        : _DownloadedOrRemoteCover(
-            downloadedFilePath: album.samplePath,
-            imageUrl: album.cover,
-            width: size,
-            height: size,
-            borderRadius: BorderRadius.zero,
-            fallbackIcon: Icons.album_outlined,
-            fallbackIconSize: 32,
-            colorScheme: Theme.of(context).colorScheme,
-          ),
+    art: (context, size) => _homeAlbumArtwork(context, album, size),
     onTap: open,
     onPlay: play,
     onMenu: (tile, position) => showContextMenu(
@@ -2155,21 +2231,25 @@ _HomeCover _homePinCover(BuildContext context, WidgetRef ref, HomePin pin) {
     round: pin.kind == HomePinKind.artist,
     art: (context, size) {
       final colorScheme = Theme.of(context).colorScheme;
-      if (pin.kind == HomePinKind.loved) return _HomeLovedArt(size: size);
-      return _homePinArtwork(
-        context,
-        shown,
-        size,
-        fallback: ColoredBox(
-          color: colorScheme.surfaceContainerHighest,
-          child: Center(
-            child: Icon(
-              _homePinIcon(pin.kind),
-              size: size * 0.3,
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
+      return _homePinPress(
+        pin,
+        pin.kind == HomePinKind.loved
+            ? _HomeLovedArt(size: size)
+            : _homePinArtwork(
+                context,
+                shown,
+                size,
+                fallback: ColoredBox(
+                  color: colorScheme.surfaceContainerHighest,
+                  child: Center(
+                    child: Icon(
+                      _homePinIcon(pin.kind),
+                      size: size * 0.3,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
       );
     },
     onTap: open,
@@ -2282,57 +2362,6 @@ _HomeCover _homeStationCover(
   );
 }
 
-/// A recommended song: a click downloads it, and learning logs that it
-/// showed at [rank] and what the listener did with it.
-_HomeCover _homeRecommendationCover(
-  BuildContext context,
-  WidgetRef ref,
-  Track track,
-  int rank,
-) {
-  final outcomes = ref.read(musicPlayerRuntimeProvider).suggestionOutcomes;
-  void acted(SuggestionAction action) => outcomes.recommendationActed(
-    artist: track.artistName,
-    title: track.name,
-    action: action,
-  );
-  return _HomeCover(
-    id: '$rank:${track.id}',
-    title: track.name,
-    subtitle: track.artistName,
-    label: '${context.l10n.dialogDownload}: ${track.name}, ${track.artistName}',
-    art: (context, size) => PlayerArtwork(
-      artUri: track.coverUrl,
-      colorScheme: Theme.of(context).colorScheme,
-      cacheWidth: _homeCacheWidth(context, size),
-      iconSize: 32,
-    ),
-    shownAs: (track, rank),
-    onShown: () => outcomes.recommendationShown(
-      artist: track.artistName,
-      title: track.name,
-      rank: rank,
-    ),
-    corner: (context, lit) => _HomePreviewCorner(
-      track: track,
-      lit: lit,
-      onPreview: () => acted(SuggestionAction.previewed),
-    ),
-    onTap: () {
-      acted(SuggestionAction.downloaded);
-      downloadSingleTrack(context, ref, track);
-    },
-    onMenu: (tile, position) async =>
-        TrackCollectionQuickActions.showTrackOptionsSheet(
-          tile,
-          ref,
-          track,
-          position: position,
-          onAction: acted,
-        ),
-  );
-}
-
 _HomeCover _homeRepeatCover(
   BuildContext context,
   WidgetRef ref,
@@ -2380,14 +2409,24 @@ class _HomeRecentlyAddedCovers extends ConsumerWidget {
     final shelf = ref.watch(homeRecentlyAddedProvider.select((s) => s.value));
     if (shelf == null) return const SizedBox.shrink();
     final (:items, :trackCount) = shelf;
-    return _HomeCoverSection(
-      title: context.l10n.homeRecentlyAdded,
-      onShowAll: () => ShellNavigationService.requestTab(ShellTab.library),
-      note: context.l10n.tracksCount(trackCount),
-      covers: [
-        for (var index = 0; index < items.length; index++)
-          _homeSongCover(context, ref, items, index),
-      ],
+    return _HomeArrivals(
+      builder: (context, day, onLead) => _HomeCoverSection(
+        title: context.l10n.homeRecentlyAdded,
+        onShowAll: () => ShellNavigationService.requestTab(ShellTab.library),
+        note: context.l10n.tracksCount(trackCount),
+        trailing: day,
+        onLead: onLead,
+        covers: [
+          for (var index = 0; index < items.length; index++)
+            _homeSongCover(
+              context,
+              ref,
+              items,
+              index,
+              slot: _homeFirstDeskAddedSlot(index),
+            ),
+        ],
+      ),
     );
   }
 }

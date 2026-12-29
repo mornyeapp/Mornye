@@ -9,19 +9,20 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/screens/settings/lyrics_ai_translation_page.dart';
 import 'package:mornye/screens/settings/lyrics_settings_page.dart';
+import 'package:mornye/screens/settings/places/place_parts.dart';
+import 'package:mornye/screens/settings/places/settings_place.dart';
 import 'package:mornye/services/lyrics_translation.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
-import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_previews.dart';
 import 'package:mornye/widgets/settings_previews_lyrics.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'lyrics_translation_provider_test.dart' show MemoryLyricsAiKeyStore;
-import 'support/page_back.dart';
+import 'support/settings_part_page.dart';
 import 'support/tooltip_finder.dart';
 
 class _Extensions extends ExtensionNotifier {
@@ -84,8 +85,7 @@ Future<ProviderContainer> _pump(
   return container;
 }
 
-AppLocalizations _l10n(WidgetTester tester) =>
-    AppLocalizations.of(tester.element(find.byType(Scaffold).first));
+final _l10n = lookupAppLocalizations(const Locale('en'));
 
 Finder _switch(String title) => find.byWidgetPredicate(
   (widget) => widget is SettingsSwitchItem && widget.title == title,
@@ -97,264 +97,217 @@ T _preview<T extends Widget>(WidgetTester tester) => tester.widget<T>(
 );
 
 void main() {
-  testWidgets('a phone lists the parts and opens each', (tester) async {
-    await _pump(tester, const LyricsSettingsPage());
-    final l10n = _l10n(tester);
-    final titles = [
-      for (final row in tester.widgetList<SettingsCategoryRow>(
-        find.byType(SettingsCategoryRow),
-      ))
-        row.title,
-    ];
-    expect(titles, [
-      l10n.lyricsSettingsView,
-      l10n.lyricsSettingsLine,
-      l10n.lyricsAiTranslation,
-      l10n.lyricsSettingsDownloads,
-    ]);
-    // No AI provider is set up yet.
-    expect(find.text(l10n.lyricsAiTranslationOff), findsOneWidget);
-    expect(find.byType(SettingsPreviewRow), findsNothing);
-
-    for (final title in [
-      l10n.lyricsSettingsView,
-      l10n.lyricsSettingsLine,
-      l10n.lyricsSettingsDownloads,
-    ]) {
-      await tester.tap(find.text(title));
-      await tester.pumpAndSettle();
-      expect(find.byType(SettingsPreviewRow), findsWidgets);
-      expect(find.text(title), findsOneWidget);
-      await pageBack(tester);
-      await tester.pumpAndSettle();
-    }
-    await tester.tap(find.text(l10n.lyricsAiTranslation));
-    await tester.pumpAndSettle();
-    expect(find.byType(LyricsAiTranslationPage), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
   testWidgets('every Lyrics search result lands on its row', (tester) async {
-    await _pump(tester, const Scaffold());
-    final l10n = _l10n(tester);
-    final entries = SettingsSearchCatalog(l10n).lyrics;
+    final parts = settingsPartEntries(
+      _l10n,
+      SettingsSearchCatalog(_l10n, mornye: false),
+    );
     // Lock screen rows are hidden and the lyric line is off, so the
     // results also open reveals.
-    for (final entry in entries) {
-      // A fresh page, which reads its search target once.
-      await tester.pumpWidget(const SizedBox.shrink());
-      await _pump(
-        tester,
-        SettingsSearchHighlightScope(
-          targetLabel: entry.targetLabel,
-          child: const LyricsSettingsPage(),
-        ),
-      );
-      await tester.pump(const Duration(seconds: 1));
-      expect(
-        find.byKey(ValueKey('settings-highlight:${entry.targetLabel}')),
-        findsOneWidget,
-        reason: entry.title,
-      );
-      await tester.pumpAndSettle(const Duration(seconds: 2));
+    for (final part in SettingsPlace.lyrics.parts) {
+      expect(parts[part], isNotEmpty, reason: part.name);
+      for (final entry in parts[part]!) {
+        // A fresh page, which reads its search target once.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _pump(tester, SettingsPartPage(part, target: entry.targetLabel));
+        await tester.pump(const Duration(seconds: 1));
+        expect(
+          find.byKey(ValueKey('settings-highlight:${entry.targetLabel}')),
+          findsOneWidget,
+          reason: entry.title,
+        );
+        await tester.pumpAndSettle(const Duration(seconds: 2));
+      }
     }
     expect(tester.takeException(), isNull);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-  testWidgets('the view part draws text size, romanization and timing', (
-    tester,
-  ) async {
+  testWidgets('reading has the text size and the timing', (tester) async {
     final container = await _pump(
       tester,
-      const LyricsSettingsPage(section: LyricsSettingsSection.view),
+      const SettingsPartPage(SettingsPart.reading),
     );
-    final l10n = _l10n(tester);
-    expect(_preview<LyricsViewPreview>(tester).scale, 1);
+    expect(find.text('100%'), findsOneWidget);
     container
         .read(themeProvider.notifier)
         .setLyricsTextScale(1.2, persist: false);
     await tester.pumpAndSettle();
-    expect(_preview<LyricsViewPreview>(tester).scale, 1.2);
     expect(find.text('120%'), findsOneWidget);
     // The slider row carries its own reset.
-    await tester.tap(findByTooltip(l10n.libraryFilterReset).first);
+    await tester.tap(findByTooltip(_l10n.libraryFilterReset).first);
     await tester.pumpAndSettle();
     expect(container.read(themeProvider).lyricsTextScale, 1);
 
-    RomanizationPreview romanization() =>
-        tester.widget(find.byType(RomanizationPreview));
-    expect(romanization().romanize, isTrue);
-    expect(romanization().mainLine, isFalse);
-    await tester.tap(_switch(l10n.lyricsRomanizedMainLine));
+    expect(find.byKey(const ValueKey('lyrics-offset-all-songs')), findsOne);
+    final awake = container.read(settingsProvider).keepScreenOnLyrics;
+    await tester.tap(_switch(_l10n.lyricsKeepScreenOn));
     await tester.pumpAndSettle();
-    expect(romanization().mainLine, isTrue);
-    await tester.tap(_switch(l10n.lyricsRomanize));
+    expect(container.read(settingsProvider).keepScreenOnLyrics, !awake);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('language has the romanization and opens AI translation', (
+    tester,
+  ) async {
+    final container = await _pump(
+      tester,
+      const SettingsPartPage(SettingsPart.language),
+    );
+    AppSettings settings() => container.read(settingsProvider);
+    expect(settings().lyricsRomanize, isTrue);
+    expect(settings().lyricsRomanizedMainLine, isFalse);
+    await tester.tap(_switch(_l10n.lyricsRomanizedMainLine));
     await tester.pumpAndSettle();
-    expect(romanization().romanize, isFalse);
+    expect(settings().lyricsRomanizedMainLine, isTrue);
+    await tester.tap(_switch(_l10n.lyricsRomanize));
+    await tester.pumpAndSettle();
+    expect(settings().lyricsRomanize, isFalse);
     // The main line works without the switch above it, from files or AI.
     expect(
       tester
-          .widget<SettingsSwitchItem>(_switch(l10n.lyricsRomanizedMainLine))
+          .widget<SettingsSwitchItem>(_switch(_l10n.lyricsRomanizedMainLine))
           .enabled,
       isTrue,
     );
 
-    expect(
-      tester
-          .widget<LyricsTimingPreview>(find.byType(LyricsTimingPreview))
-          .offsetMs,
-      0,
-    );
-    expect(find.byKey(const ValueKey('lyrics-offset-all-songs')), findsOne);
+    // No AI provider is set up yet.
+    expect(find.text(_l10n.lyricsAiTranslationOff), findsOneWidget);
+    await tester.tap(find.text(_l10n.lyricsAiTranslation));
+    await tester.pumpAndSettle();
+    expect(find.byType(LyricsAiTranslationPage), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
     testWidgets('the lyric line and lock screen show their rows when on '
         '(${platform.name})', (tester) async {
-      await _pump(
+      final container = await _pump(
         tester,
-        const LyricsSettingsPage(section: LyricsSettingsSection.line),
+        const SettingsPartPage(SettingsPart.reading),
       );
-      final l10n = _l10n(tester);
+      AppSettings settings() => container.read(settingsProvider);
       final android = platform == TargetPlatform.android;
       final translation = find.byKey(
         const ValueKey('lyric-snippet-translation'),
       );
       expect(translation, findsNothing);
-      expect(_preview<PlayerLyricLinePreview>(tester).line, isFalse);
-      await tester.tap(_switch(l10n.lyricsPlayerPreview));
+      expect(settings().playerShowLyricSnippet, isFalse);
+      await tester.tap(_switch(_l10n.lyricsPlayerPreview));
       await tester.pumpAndSettle();
       expect(translation, findsOneWidget);
-      expect(_preview<PlayerLyricLinePreview>(tester).line, isTrue);
+      expect(settings().playerShowLyricSnippet, isTrue);
+      expect(settings().playerLyricSnippetTranslation, isFalse);
       await tester.tap(translation);
       await tester.pumpAndSettle();
-      expect(_preview<PlayerLyricLinePreview>(tester).translation, isTrue);
+      expect(settings().playerLyricSnippetTranslation, isTrue);
 
-      LockScreenLyricsPreview lock() =>
-          tester.widget(find.byType(LockScreenLyricsPreview));
       final options = [
-        l10n.lyricsLockScreenPreference,
-        l10n.lyricsLockScreenKeepTitle,
-        l10n.lyricsLockScreenNotification,
-        l10n.lyricsLockScreenWidget,
+        _l10n.lyricsLockScreenPreference,
+        _l10n.lyricsLockScreenKeepTitle,
+        _l10n.lyricsLockScreenNotification,
+        _l10n.lyricsLockScreenWidget,
       ];
       for (final option in options) {
         expect(find.text(option), findsNothing);
       }
-      expect(lock().on, isFalse);
-      // iOS shows the line wherever the app is in the background.
-      expect(lock().notification, android ? isFalse : isNull);
-      await tester.tap(_switch(l10n.lyricsLockScreen));
+      expect(settings().lockScreenLyrics, isFalse);
+      await tester.tap(_switch(_l10n.lyricsLockScreen));
       await tester.pumpAndSettle();
-      expect(lock().on, isTrue);
+      expect(settings().lockScreenLyrics, isTrue);
       for (final option in options) {
+        // iOS shows the line wherever the app is in the background.
         expect(
           find.text(option),
-          option == l10n.lyricsLockScreenNotification && !android
+          option == _l10n.lyricsLockScreenNotification && !android
               ? findsNothing
               : findsOneWidget,
         );
       }
-      await tester.tap(find.text(l10n.lyricsLockScreenKeepTitle));
+      await tester.tap(find.text(_l10n.lyricsLockScreenKeepTitle));
       await tester.pumpAndSettle();
-      expect(lock().keepTitle, isTrue);
-      await tester.tap(find.text(l10n.lyricsLockScreenWidget));
+      expect(settings().lockScreenLyricsKeepTitle, isTrue);
+      await tester.tap(find.text(_l10n.lyricsLockScreenWidget));
       await tester.pumpAndSettle();
-      expect(lock().widget, isTrue);
-      await tester.tap(find.text(l10n.lyricsLockScreenPreference));
+      expect(settings().lockScreenLyricsInWidget, isTrue);
+      await tester.tap(find.text(_l10n.lyricsLockScreenPreference));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(l10n.lyricsRomanization).last);
+      await tester.tap(find.text(_l10n.lyricsRomanization).last);
       await tester.pumpAndSettle();
-      expect(lock().preference, LockScreenLyricsPreference.romanization);
+      expect(
+        settings().lockScreenLyricsPreference,
+        LockScreenLyricsPreference.romanization,
+      );
       expect(tester.takeException(), isNull);
     }, variant: TargetPlatformVariant.only(platform));
   }
 
-  testWidgets('downloads draw the saved files and say what holds them back', (
-    tester,
-  ) async {
+  testWidgets('sources say what holds the saved lyrics back', (tester) async {
     final container = await _pump(
       tester,
-      const LyricsSettingsPage(section: LyricsSettingsSection.downloads),
+      const SettingsPartPage(SettingsPart.sources),
     );
-    final l10n = _l10n(tester);
-    LyricsFilesPreview files() => _preview<LyricsFilesPreview>(tester);
-    expect(files().embedded, isTrue);
-    expect(files().separate, isFalse);
-    expect(find.text(l10n.lyricsProvidersTitle), findsOneWidget);
+    expect(find.text(_l10n.lyricsMode), findsOneWidget);
+    expect(find.text(_l10n.lyricsProvidersTitle), findsOneWidget);
+    expect(find.text(_l10n.lyricsPreferBestTiming), findsOneWidget);
     // Each provider's options are ordinary rows in a group of their own.
     expect(
       find.widgetWithText(
         SettingsSectionHeader,
-        l10n.lyricsSectionFromProviders,
+        _l10n.lyricsSectionFromProviders,
       ),
       findsOneWidget,
     );
     for (final option in [
-      l10n.downloadNeteaseIncludeTranslation,
-      l10n.downloadNeteaseIncludeRomanization,
-      l10n.downloadAppleQqMultiPerson,
-      l10n.downloadAppleElrcWordSync,
-      l10n.downloadMusixmatchLanguage,
+      _l10n.downloadAppleQqMultiPerson,
+      _l10n.downloadAppleElrcWordSync,
     ]) {
       expect(find.text(option).hitTestable(), findsOneWidget, reason: option);
     }
 
-    container.read(settingsProvider.notifier).setLyricsMode('both');
-    await tester.pumpAndSettle();
-    expect(files().embedded, isTrue);
-    expect(files().separate, isTrue);
-
-    // The switch on the Metadata page gates every row here.
+    // The switch among the tags gates every row here.
     container.read(settingsProvider.notifier).setEmbedMetadata(false);
     await tester.pumpAndSettle();
-    expect(files().embedded, isFalse);
-    expect(files().separate, isFalse);
     expect(
       tester
-          .widget<SettingsSwitchItem>(_switch(l10n.optionsEmbedLyrics))
+          .widget<SettingsSwitchItem>(_switch(_l10n.optionsEmbedLyrics))
           .enabled,
       isFalse,
     );
     expect(
       find.text(
-        l10n.lyricsEmbedNeedsMetadata(
-          l10n.optionsEmbedMetadata,
-          l10n.settingsMetadata,
+        _l10n.lyricsEmbedNeedsMetadata(
+          _l10n.optionsEmbedMetadata,
+          _l10n.settingsPartTags,
         ),
       ),
       findsOneWidget,
     );
-    expect(find.text(l10n.lyricsProvidersTitle), findsNothing);
-    expect(find.text(l10n.lyricsSectionFromProviders), findsNothing);
-    expect(find.text(l10n.downloadMusixmatchLanguage), findsNothing);
+    expect(find.text(_l10n.lyricsMode), findsNothing);
+    expect(find.text(_l10n.lyricsProvidersTitle), findsNothing);
+    expect(find.text(_l10n.lyricsSectionFromProviders), findsNothing);
+    expect(find.text(_l10n.downloadAppleElrcWordSync), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('a search shows a provider option while downloads save none', (
     tester,
   ) async {
-    await _pump(tester, const Scaffold());
-    final l10n = _l10n(tester);
-    await tester.pumpWidget(const SizedBox.shrink());
     await _pump(
       tester,
-      SettingsSearchHighlightScope(
-        targetLabel: l10n.downloadMusixmatchLanguage,
-        child: const LyricsSettingsPage(),
+      SettingsPartPage(
+        SettingsPart.sources,
+        target: _l10n.downloadAppleElrcWordSync,
       ),
       settings: const AppSettings(embedMetadata: false),
     );
     await tester.pump(const Duration(seconds: 1));
-    expect(find.byType(LyricsFilesPreview), findsOneWidget);
     expect(
       find.byKey(
-        ValueKey('settings-highlight:${l10n.downloadMusixmatchLanguage}'),
+        ValueKey('settings-highlight:${_l10n.downloadAppleElrcWordSync}'),
       ),
       findsOneWidget,
     );
-    expect(find.text(l10n.lyricsSectionFromProviders), findsOneWidget);
+    expect(find.text(_l10n.lyricsSectionFromProviders), findsOneWidget);
     await tester.pumpAndSettle(const Duration(seconds: 2));
     expect(tester.takeException(), isNull);
   });
@@ -363,14 +316,13 @@ void main() {
     tester,
   ) async {
     final container = await _pump(tester, const LyricsAiTranslationPage());
-    final l10n = _l10n(tester);
     expect(find.byType(SettingsInfoCard), findsNothing);
-    expect(find.text(l10n.lyricsAiTranslationNoticeShort), findsOneWidget);
-    expect(find.text(l10n.lyricsAiBaseUrl), findsNothing);
+    expect(find.text(_l10n.lyricsAiTranslationNoticeShort), findsOneWidget);
+    expect(find.text(_l10n.lyricsAiBaseUrl), findsNothing);
     LyricsTranslationPreview preview() =>
         _preview<LyricsTranslationPreview>(tester);
     expect(preview().translated, isFalse);
-    await tester.tap(_switch(l10n.lyricsAiAutoTranslate));
+    await tester.tap(_switch(_l10n.lyricsAiAutoTranslate));
     await tester.pumpAndSettle();
     expect(preview().translated, isTrue);
     expect(preview().romanized, isTrue);
@@ -379,12 +331,12 @@ void main() {
     // Every row shows without an expander; clearing comes last, with the
     // files.
     final rows = [
-      l10n.lyricsAiInstruction,
-      l10n.lyricsAiSectionFiles,
-      l10n.lyricsAiSaveTo,
-      l10n.lyricsAiAutoSave,
-      l10n.lyricsAiTranslateDownloads,
-      l10n.lyricsAiClearCache,
+      _l10n.lyricsAiInstruction,
+      _l10n.lyricsAiSectionFiles,
+      _l10n.lyricsAiSaveTo,
+      _l10n.lyricsAiAutoSave,
+      _l10n.lyricsAiTranslateDownloads,
+      _l10n.lyricsAiClearCache,
     ];
     for (final row in rows) {
       expect(find.text(row).hitTestable(), findsOneWidget, reason: row);
@@ -397,26 +349,24 @@ void main() {
     // A server address matters only for a custom server.
     container.read(settingsProvider.notifier).setLyricsAiProvider('custom');
     await tester.pumpAndSettle();
-    expect(find.text(l10n.lyricsAiBaseUrl), findsOneWidget);
+    expect(find.text(_l10n.lyricsAiBaseUrl), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('Mornye keeps one page', (tester) async {
     await _pump(
       tester,
-      const LyricsSettingsPage(section: LyricsSettingsSection.view),
+      const LyricsSettingsPage(section: LyricsSettingsSection.reading),
       mornye: true,
       tablet: true,
     );
-    final l10n = _l10n(tester);
     expect(find.byType(SettingsPreviewRow), findsNothing);
-    expect(find.byType(SettingsCategoryRow), findsNothing);
     expect(
-      find.widgetWithText(SettingsSectionHeader, l10n.sectionLyrics),
+      find.widgetWithText(SettingsSectionHeader, _l10n.sectionLyrics),
       findsOneWidget,
     );
-    expect(find.text(l10n.optionsEmbedLyrics), findsOneWidget);
-    expect(find.text(l10n.downloadEmbedLyricsDisabled), findsNothing);
+    expect(find.text(_l10n.optionsEmbedLyrics), findsOneWidget);
+    expect(find.text(_l10n.downloadEmbedLyricsDisabled), findsNothing);
 
     await _pump(
       tester,
@@ -426,52 +376,45 @@ void main() {
     );
     expect(find.byType(SettingsInfoCard), findsOneWidget);
     expect(find.byType(SettingsPreviewRow), findsNothing);
-    expect(find.text(l10n.lyricsAiClearCache), findsOneWidget);
+    expect(find.text(_l10n.lyricsAiClearCache), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a Material tablet lists the parts, drawings above their rows', (
-    tester,
-  ) async {
-    await _pump(tester, const LyricsSettingsPage(), tablet: true);
-    final l10n = _l10n(tester);
-    expect(
-      [
-        for (final row in tester.widgetList<SettingsCategoryRow>(
-          find.byType(SettingsCategoryRow),
-        ))
-          row.title,
-      ],
-      [
-        l10n.lyricsSettingsView,
-        l10n.lyricsSettingsLine,
-        l10n.lyricsAiTranslation,
-        l10n.lyricsSettingsDownloads,
-      ],
-    );
-
-    await _pump(
-      tester,
-      const LyricsSettingsPage(section: LyricsSettingsSection.view),
-      tablet: true,
-    );
-    // The drawing heads the rows it explains, in their group.
-    final romanize = _switch(l10n.lyricsRomanize);
-    final group = find
-        .ancestor(of: romanize, matching: find.byType(SettingsGroup))
-        .first;
-    expect(
-      find.descendant(of: group, matching: find.byType(RomanizationPreview)),
-      findsOneWidget,
-    );
-    final drawing = tester.getRect(find.byType(RomanizationPreview));
-    expect(drawing.bottom, lessThanOrEqualTo(tester.getRect(romanize).top));
-    expect(
-      drawing.center.dx,
-      moreOrLessEquals(tester.getRect(romanize).center.dx, epsilon: 1),
-    );
-    // The lock screen keeps its part on a tablet.
-    expect(find.byType(PlayerLyricLinePreview), findsNothing);
+  testWidgets('a Material tablet has the rows of a phone, and the AI drawing '
+      'above its rows', (tester) async {
+    for (final (part, rows) in [
+      (
+        SettingsPart.reading,
+        [
+          _l10n.lyricsTextSize,
+          _l10n.lyricsKeepScreenOn,
+          _l10n.lyricsOffset,
+          _l10n.lyricsPlayerPreview,
+          _l10n.lyricsLockScreen,
+        ],
+      ),
+      (
+        SettingsPart.language,
+        [
+          _l10n.lyricsRomanize,
+          _l10n.lyricsRomanizedMainLine,
+          _l10n.lyricsAiTranslation,
+        ],
+      ),
+      (
+        SettingsPart.sources,
+        [_l10n.optionsEmbedLyrics, _l10n.lyricsProvidersTitle],
+      ),
+    ]) {
+      await _pump(
+        tester,
+        SettingsPartPage(part, key: UniqueKey()),
+        tablet: true,
+      );
+      for (final row in rows) {
+        expect(find.text(row), findsWidgets, reason: row);
+      }
+    }
 
     await _pump(tester, const LyricsAiTranslationPage(), tablet: true);
     expect(find.byType(SettingsInfoCard), findsNothing);
@@ -499,43 +442,35 @@ void main() {
     ) async {
       debugDesktopPlatformOverride = true;
       addTearDown(() => debugDesktopPlatformOverride = null);
-      final pages = mornye
-          ? [const LyricsSettingsPage()]
-          : [
-              const LyricsSettingsPage(),
-              const LyricsSettingsPage(section: LyricsSettingsSection.view),
-            ];
-      for (final page in pages) {
+      for (final page in <Widget>[
+        if (mornye)
+          const LyricsSettingsPage()
+        else
+          for (final part in SettingsPlace.lyrics.parts)
+            SettingsPartPage(part, key: UniqueKey()),
+      ]) {
         await _pump(tester, page, tablet: true, mornye: mornye);
         // Tall enough to build every row.
         tester.view.physicalSize = const Size(900, 8000);
         await tester.pumpAndSettle();
-        final l10n = _l10n(tester);
-        expect(find.text(l10n.lyricsSettingsLine), findsNothing);
-        if (page.section != null || mornye) {
-          expect(find.text(l10n.lyricsRomanize), findsOneWidget);
+        if (mornye ||
+            page is SettingsPartPage && page.part == SettingsPart.language) {
+          expect(find.text(_l10n.lyricsRomanize), findsOneWidget);
         }
         for (final label in [
-          l10n.lyricsPlayerPreview,
-          l10n.lyricsPlayerPreviewTranslation,
+          _l10n.lyricsPlayerPreview,
+          _l10n.lyricsPlayerPreviewTranslation,
+          if (!mornye) _l10n.lyricsLockScreen,
         ]) {
           expect(find.text(label, skipOffstage: false), findsNothing);
         }
-        expect(
-          find.byType(PlayerLyricLinePreview, skipOffstage: false),
-          findsNothing,
-        );
-        expect(
-          find.byType(LockScreenLyricsPreview, skipOffstage: false),
-          findsNothing,
-        );
         expect(tester.takeException(), isNull);
       }
       // Search has nothing to land on.
       final titles = SettingsSearchCatalog(
-        _l10n(tester),
+        _l10n,
       ).lyrics.map((entry) => entry.title);
-      expect(titles, isNot(contains(_l10n(tester).lyricsPlayerPreview)));
+      expect(titles, isNot(contains(_l10n.lyricsPlayerPreview)));
     });
   }
 
@@ -544,16 +479,18 @@ void main() {
         '(${dark ? 'dark' : 'light'})', (tester) async {
       final handle = tester.ensureSemantics();
       for (final page in <Widget>[
-        const LyricsSettingsPage(),
-        for (final section in LyricsSettingsSection.values)
-          LyricsSettingsPage(section: section),
+        for (final part in SettingsPlace.lyrics.parts)
+          SettingsPartPage(part, key: UniqueKey()),
         const LyricsAiTranslationPage(),
       ]) {
         await _pump(
           tester,
           page,
           dark: dark,
-          settings: const AppSettings(lockScreenLyrics: true),
+          settings: const AppSettings(
+            lockScreenLyrics: true,
+            playerShowLyricSnippet: true,
+          ),
         );
         await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));

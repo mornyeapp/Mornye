@@ -14,6 +14,82 @@ Future<void> _advance(WidgetTester tester, int milliseconds) async {
 }
 
 void main() {
+  testWidgets('root flights use only the selected tab during a quick switch', (
+    tester,
+  ) async {
+    final root = GlobalKey<NavigatorState>();
+    final selected = ValueNotifier(0);
+    addTearDown(selected.dispose);
+    final tabs = [for (var i = 0; i < 3; i++) GlobalKey<NavigatorState>()];
+    final flights = <(int, HeroFlightDirection)>{};
+    Widget cover(int tab) => Hero(
+      tag: 'cover-$tab',
+      flightShuttleBuilder: (_, _, direction, _, _) {
+        flights.add((tab, direction));
+        return const SizedBox.square(dimension: 48);
+      },
+      child: const SizedBox.square(dimension: 48),
+    );
+    final pages = [
+      for (var tab = 0; tab < tabs.length; tab++)
+        KeyedSubtree(
+          key: ValueKey(tab),
+          child: Navigator(
+            key: tabs[tab],
+            observers: [MaterialApp.createMaterialHeroController()],
+            onGenerateRoute: (_) => MaterialPageRoute<void>(
+              builder: (_) => Center(child: cover(tab)),
+            ),
+          ),
+        ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: root,
+        home: ValueListenableBuilder<int>(
+          valueListenable: selected,
+          builder: (_, index, _) => LazyTabView(
+            index: index,
+            fade: const AppMotionSpec(
+              Duration(milliseconds: 140),
+              Curves.linear,
+            ),
+            children: pages,
+          ),
+        ),
+      ),
+    );
+    selected.value = 1;
+    await tester.pumpAndSettle();
+    selected.value = 2;
+    await tester.pump();
+    // All three tabs are mounted, one still fading out.
+    root.currentState!.push(
+      MaterialPageRoute<void>(
+        builder: (_) => Row(children: [for (var i = 0; i < 3; i++) cover(i)]),
+      ),
+    );
+    await tester.pumpAndSettle();
+    root.currentState!.pop();
+    await tester.pumpAndSettle();
+    expect(flights, {
+      (2, HeroFlightDirection.push),
+      (2, HeroFlightDirection.pop),
+    });
+
+    // A parked tab's own navigator can still fly its cover when resumed.
+    tabs.first.currentState!.push(
+      MaterialPageRoute<void>(builder: (_) => Align(child: cover(0))),
+    );
+    await tester.pump();
+    selected.value = 0;
+    await tester.pumpAndSettle();
+    expect(flights, contains((0, HeroFlightDirection.push)));
+    tabs.first.currentState!.pop();
+    await tester.pumpAndSettle();
+    expect(flights, contains((0, HeroFlightDirection.pop)));
+  });
+
   testWidgets(
     'Search preloads at idle without mounting other tabs or taking focus',
     (tester) async {
@@ -481,6 +557,14 @@ void main() {
           .first,
     );
     expect(fade.opacity.value, closeTo(8333 / 150000, 0.001));
+    // Recover the missed ticks in small steps, even after the opening.
+    const tick = Duration(microseconds: 8333);
+    for (var i = 0; i < 7; i++) {
+      await tester.pump(tick);
+    }
+    final before = fade.opacity.value;
+    await tester.pump(tick * 4);
+    expect(fade.opacity.value - before, inExclusiveRange(0, 2 * 8333 / 150000));
     await tester.pumpAndSettle();
     expect(fade.opacity.value, 1);
     final home = tester.widget<Visibility>(

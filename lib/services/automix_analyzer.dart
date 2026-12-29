@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -8,7 +7,7 @@ import 'package:mornye/models/automix_options.dart';
 import 'package:mornye/services/audio_analysis_jobs.dart';
 import 'package:mornye/services/automix_analysis.dart';
 import 'package:mornye/services/ffmpeg_support.dart';
-import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/services/pcm_analysis.dart';
 import 'package:mornye/utils/logger.dart';
 
 /// Only short head/tail windows are decoded. Summaries are bounded in memory;
@@ -18,48 +17,23 @@ class AutoMixAnalyzer {
   final _log = AppLogger('AutoMixAnalyzer');
   final _cache = <String, AutoMixBeatGrid>{};
   final _jobs = AudioAnalysisJobs<bool>(
-    start: (arguments) async {
-      final session = await FFmpegExecution.start(arguments);
-      final id = session.id;
-      final timeout = Timer(const Duration(seconds: 20), () {
-        unawaited(FFmpegExecution.cancel(id));
-      });
-      return (
-        id: id,
-        completed: session.completed
-            .then((result) => result.success)
-            .whenComplete(timeout.cancel),
-      );
-    },
+    start: (arguments) =>
+        startPcmWindow(arguments, const Duration(seconds: 20)),
     cancel: FFmpegExecution.cancel,
   );
   int _generation = 0;
-  final _nativeRequests = <String>{};
-
-  void _cancelNativeRequests() {
-    for (final request in _nativeRequests) {
-      unawaited(_cancelNativeRequest(request));
-    }
-  }
-
-  Future<void> _cancelNativeRequest(String request) async {
-    try {
-      await PlatformBridge.cancelNativeDataJob(request);
-    } catch (_) {
-      // Completion still owns temp cleanup; unsupported hosts have no lease.
-    }
-  }
+  final _nativeRequests = NativeAnalysisRequests();
 
   void cancel() {
     _generation++;
     _jobs.invalidate();
-    _cancelNativeRequests();
+    _nativeRequests.cancel();
   }
 
   void dispose() {
     _generation++;
     _jobs.dispose();
-    _cancelNativeRequests();
+    _nativeRequests.cancel();
     _cache.clear();
   }
 
@@ -137,79 +111,51 @@ class AutoMixAnalyzer {
         return cached;
       }
       if (generation != _generation) return null;
-      final temp = await getTemporaryDirectory();
-      work = await Directory(temp.path).createTemp('automix-');
+      work = await (await getTemporaryDirectory()).createTemp('automix-');
       final output = File('${work.path}/window.pcm');
-      final success = await _jobs.run([
-        '-hide_banner',
-        '-loglevel',
-        'error',
-        '-nostdin',
-        '-y',
-        '-threads',
-        '1',
-        '-filter_threads',
-        '1',
-        '-ss',
-        offset.toStringAsFixed(6),
-        '-i',
+      final success = await _jobs.decodeMonoPcm(
         path,
-        '-t',
-        '$windowSeconds',
-        '-vn',
-        '-sn',
-        '-dn',
-        '-ac',
-        '1',
-        '-ar',
-        '11025',
-        '-c:a',
-        'pcm_s16le',
-        '-f',
-        's16le',
         output.path,
-      ]);
+        offset: offset.toStringAsFixed(6),
+        seconds: windowSeconds,
+        sampleRate: 11025,
+      );
       if (generation != _generation) return null;
       if (!success) {
         _log.w('AutoMix beat analysis unavailable: native decoding failed');
         return null;
       }
-      if (!await output.exists()) {
+      final window = await output.stat();
+      if (window.type != FileSystemEntityType.file) {
         _log.w('AutoMix beat analysis unavailable: decoded window is missing');
         return null;
       }
-      if (await output.length() > 11025 * 2 * 25) {
+      if (window.size > 11025 * 2 * 25) {
         _log.w(
           'AutoMix beat analysis unavailable: decoded window exceeds limit',
         );
         return null;
       }
-      final request = 'automix-${work.path}';
-      _nativeRequests.add(request);
       late final AutoMixBeatGrid grid;
       try {
-        try {
-          final result = await PlatformBridge.runNativeDataJob({
-            'operation': 'automix',
-            'path': output.path,
-          }, requestId: request);
-          double field(String key) {
-            final value = (result[key] as num).toDouble();
-            if (!value.isFinite) throw StateError('Invalid AutoMix beat grid');
-            return value;
-          }
-
-          grid = AutoMixBeatGrid(
-            bpm: field('bpm'),
-            phase: field('phase'),
-            confidence: field('confidence'),
-            firstSound: field('first_sound'),
-          );
-        } on MissingPluginException {
-          grid = await compute(analyzeAutoMixPcm, await output.readAsBytes());
+        final result = await _nativeRequests.run('automix-${work.path}', {
+          'operation': 'automix',
+          'path': output.path,
+        });
+        double field(String key) {
+          final value = (result[key] as num).toDouble();
+          if (!value.isFinite) throw StateError('Invalid AutoMix beat grid');
+          return value;
         }
-      } finally {
-        _nativeRequests.remove(request);
+
+        grid = AutoMixBeatGrid(
+          bpm: field('bpm'),
+          phase: field('phase'),
+          confidence: field('confidence'),
+          firstSound: field('first_sound'),
+        );
+      } on MissingPluginException {
+        grid = await compute(analyzeAutoMixPcm, await output.readAsBytes());
       }
       if (generation != _generation) return null;
       _cache[key] = grid;

@@ -5,17 +5,14 @@ import 'package:mornye/utils/desktop_platform.dart';
 
 enum ShellTab { home, library, radio, repository, settings, search }
 
-/// Whether a window of [size] has the phone layout, where Settings opens from
-/// Home's profile button instead of the bar.
+/// Whether a window of [size] has the phone layout.
 bool shellPhoneLayout(Size size) => size.shortestSide < 600;
 
-/// Whether Settings is a destination. Desktop and TV always list it, Material
-/// tablets while Radio leaves the bar room, phones never.
-bool shellSettingsIsTab({
-  required bool mornye,
-  required bool showRadio,
-  required bool phone,
-}) => isDesktopPlatform || isAndroidTv || (!mornye && !phone && !showRadio);
+/// Whether Settings is a destination. Desktop and TV always list it, a
+/// Material phone or tablet while Radio leaves the bar room. Elsewhere Home's
+/// profile button opens it.
+bool shellSettingsIsTab({required bool mornye, required bool showRadio}) =>
+    isDesktopPlatform || isAndroidTv || (!mornye && !showRadio);
 
 /// The destinations in order: Home, Library, Radio when switched on, the
 /// Store when shown, Search, then Settings where it is a destination.
@@ -148,7 +145,9 @@ class ShellNavigationService {
         return;
       }
       searchTabNavigatorKey.currentState?.popUntil((route) => route.isFirst);
-      _pendingSearchQuery = query?.trim();
+      // An empty query still asks for focus. Keep it pending until the
+      // field mounts or becomes visible after a page transition.
+      _pendingSearchQuery = query?.trim() ?? '';
       _pendingIdentify = identify;
       searchRequests.value++;
       // Search scrolls to its field and requests focus after layout.
@@ -294,8 +293,37 @@ class ShellNavigationService {
     _settingsDetailNavigator = null;
   }
 
+  static Object? _pageSearchOwner;
+  static ValueGetter<bool>? _pageSearch;
+
+  /// Lets [owner], a page with a search of its own, answer the Search
+  /// command. [open] returns whether that search came up.
+  static void registerPageSearch({
+    required Object owner,
+    required ValueGetter<bool> open,
+  }) {
+    _pageSearchOwner = owner;
+    _pageSearch = open;
+  }
+
+  static void unregisterPageSearch(Object owner) {
+    if (!identical(_pageSearchOwner, owner)) return;
+    _pageSearchOwner = null;
+    _pageSearch = null;
+  }
+
+  /// Opens the search of the page in front, if it has one.
+  static bool openPageSearch() => _pageSearch?.call() ?? false;
+
   static NavigatorState? activeTabNavigator() =>
       _activeTabNavigatorKey()?.currentState;
+
+  /// A snapshot for asynchronous openers. Looking up the modal route on
+  /// the whole tab would subscribe it to every push and pop.
+  static Route<dynamic>? visibleTabPage(NavigatorState navigator) {
+    final key = navigator.widget.key;
+    return key is GlobalKey<NavigatorState> ? _visiblePages[key] : null;
+  }
 
   /// The navigator whose pages Back closes in the active destination.
   /// Settings has no tab navigator; on desktop its detail pane stands in.

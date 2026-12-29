@@ -407,18 +407,24 @@ void main() {
 [00:15.00]
 ''');
     final view = await pumpPreview(tester, metadata: await _metadata(lyrics));
-    Finder slide() => find.descendant(
-      of: find.byType(LyricLineScroller),
-      matching: find.byType(Transform),
+    final viewport = find.ancestor(
+      of: find.text(long),
+      matching: find.byType(LyricLineScroller),
     );
     double offset() =>
-        tester.widget<Transform>(slide()).transform.getTranslation().x;
+        tester.getTopLeft(find.text(long)).dx - tester.getTopLeft(viewport).dx;
 
     // A line that fits stays still.
     view.playback.add(_at(const Duration(seconds: 1), playing: false));
     await tester.pumpAndSettle();
     expect(find.text('Short line'), findsOneWidget);
-    expect(slide(), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(LyricLineScroller),
+        matching: find.byType(ShaderMask),
+      ),
+      findsNothing,
+    );
 
     view.playback.add(_at(const Duration(seconds: 5)));
     await tester.pump();
@@ -475,16 +481,6 @@ void main() {
         metadata: await _metadata(lyrics),
         mornye: mornye,
       );
-      double offset() => tester
-          .widget<Transform>(
-            find.descendant(
-              of: find.byType(LyricLineScroller),
-              matching: find.byType(Transform),
-            ),
-          )
-          .transform
-          .getTranslation()
-          .x;
       Rect line() => tester.getRect(
         find.ancestor(
           of: find.text(long),
@@ -492,6 +488,7 @@ void main() {
         ),
       );
       Rect text() => tester.getRect(find.text(long));
+      double offset() => text().right - line().right;
 
       view.playback.add(_at(const Duration(seconds: 5)));
       await tester.pump();
@@ -539,16 +536,9 @@ void main() {
         LyricsParser.parse('[00:05.00]$long\n[00:15.00]\n'),
       ),
     );
-    double offset() => tester
-        .widget<Transform>(
-          find.descendant(
-            of: find.byType(LyricLineScroller),
-            matching: find.byType(Transform),
-          ),
-        )
-        .transform
-        .getTranslation()
-        .x;
+    double offset() =>
+        tester.getTopLeft(find.text(long)).dx -
+        tester.getTopLeft(find.byType(LyricLineScroller)).dx;
 
     view.playback.add(_at(const Duration(seconds: 5)));
     await tester.pump();

@@ -4,6 +4,8 @@ use crate::signed_session::pow::{Offer, Policy};
 const OP: &str = "00112233445566778899aabbccddeeff";
 const CHALLENGE: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
+mod download;
+
 fn discovery() -> Value {
     json!({
         "status":"ok", "version":"v2", "device_verification":1,
@@ -272,11 +274,12 @@ fn only_a_supported_package_and_current_discovery_can_enable_work() {
 #[test]
 fn unsupported_auth_and_invalid_work_cannot_change_a_valid_session() {
     for (field, value) in [
-        ("auth_type", json!("verified_supporter")),
+        ("auth_type", json!("example_account")),
         ("auth_type", json!("byoa")),
         ("auth_type", json!("api_key")),
         ("auth_type", Value::Null),
-        ("supporter_access_expires_at", json!("2099-01-01T00:00:00Z")),
+        ("example_access_expires_at", json!("2099-01-01T00:00:00Z")),
+        ("Other_Access_Expires_At", Value::Null),
         ("bits", json!(0)),
         ("bits", json!(17)),
         ("bits", json!("8")),
@@ -289,7 +292,7 @@ fn unsupported_auth_and_invalid_work_cannot_change_a_valid_session() {
     ] {
         let dir = fresh();
         let mut reply = offer();
-        if matches!(field, "auth_type" | "supporter_access_expires_at") {
+        if field == "auth_type" || field.to_ascii_lowercase().ends_with("_access_expires_at") {
             reply.1[field] = value;
         } else {
             reply.1["pow_v2"][field] = value;
@@ -357,11 +360,14 @@ fn slow_check_is_in_the_background_and_cancellation_clears_progress() {
 }
 
 #[test]
-fn logout_unload_and_shutdown_stop_work_without_replays() {
-    for mode in ["logout", "unload", "shutdown"] {
+fn power_pause_logout_unload_and_shutdown_stop_work_without_replays() {
+    for mode in ["power", "logout", "unload", "shutdown"] {
         let dir = fresh();
         let gateway = Gateway::new(vec![advertised(), offer(), (200, json!({"delay_ms":4000}))]);
         let client = with_receipt(&gateway, dir.path());
+        if mode == "power" {
+            client.registry.set_optional_work_power(false, true);
+        }
         assert!(!client.preflight(|| Ok(())).unwrap());
         let start = Instant::now();
         while gateway.requests.lock().unwrap().len() < 3 {
@@ -369,6 +375,11 @@ fn logout_unload_and_shutdown_stop_work_without_replays() {
             thread::sleep(Duration::from_millis(5));
         }
         match mode {
+            "power" => {
+                client.registry.set_optional_work_power(true, true);
+                client.registry.set_optional_work_power(false, true);
+                assert!(client.load().unwrap().usable(client.registry.auth.now()));
+            }
             "logout" => client.clear().unwrap(),
             "unload" => client.registry.forget_extension("example"),
             _ => client.registry.shutdown(),
@@ -386,7 +397,12 @@ fn session_routes_and_proof_headers_are_not_script_controls() {
     let client = with_receipt(&gateway, dir.path());
     assert!(!client.preflight(|| Ok(())).unwrap());
     assert!(send(&client, "/PoW/answer/?query", "").is_err());
+    assert!(send(&client, "/pow/download/answer", "").is_err());
     for header in [
+        "X-Mornye-Download-PoW-Answer-Signature",
+        "X-Mornye-Download-ID",
+        "x-mornye-download-signature",
+        "X-Mornye-Download-PoW-Opt-In",
         "X-Mornye-PoW-Answer-Signature",
         "x-mornye-package-sha256",
         "X-Mornye-Auth-Intent",
@@ -417,6 +433,7 @@ fn catalog_no_store_is_per_request_and_duplicate_versions_are_denied() {
         catalog
             .authorize(&network, &package, &|| Ok(()))
             .unwrap()
+            .pow
             .is_some()
     );
     assert!(catalog.authorize(&network, &package, &|| Ok(())).is_err());
@@ -441,9 +458,13 @@ fn expiry_limits_and_duplicate_fields_fail_closed_without_a_network_request() {
         Instant::now() - Duration::from_secs(31),
     )
     .unwrap();
-    assert!(stale.solve(&|| Ok(())).is_none());
+    assert!(stale.solve(&|| Ok(()), Duration::from_secs(2)).is_none());
     let active = Offer::parse(policy, raw.as_bytes(), &record, Instant::now()).unwrap();
-    assert!(active.solve(&|| Err("cancelled".into())).is_none());
+    assert!(
+        active
+            .solve(&|| Err("cancelled".into()), Duration::from_secs(2))
+            .is_none()
+    );
     let mut broken = discovery();
     broken["pow_v2"]["max_bits"] = 17.into();
     assert!(
@@ -477,7 +498,7 @@ fn gateway_interoperability_fixture() {
         Instant::now(),
     )
     .unwrap();
-    let body = work.solve(&|| Ok(())).unwrap();
+    let body = work.solve(&|| Ok(()), Duration::from_secs(2)).unwrap();
     assert_eq!(body, data["cases"]["valid"]["body_utf8"]);
     let key = signature::UnparsedPublicKey::new(
         &signature::ED25519,

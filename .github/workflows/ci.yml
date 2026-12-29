@@ -47,6 +47,7 @@ jobs:
               - 'pubspec.lock'
               - 'analysis_options.yaml'
               - '.fvmrc'
+              - 'scripts/filter_native_assets.dart'
               - 'scripts/prepare_flutter_sdk.dart'
               - 'scripts/gen_l10n.dart'
               - 'patches/flutter/**'
@@ -94,7 +95,9 @@ jobs:
               - 'third_party/discord/*.zip.gpg'
               - 'android/**'
               - 'rust_backend/**'
+              - 'scripts/filter_native_assets.dart'
               - 'scripts/build_android.sh'
+              - 'scripts/build_android_dolby.sh'
               - 'scripts/flutter_git_commit.sh'
               - 'scripts/test_flutter_git_commit.py'
               - 'scripts/prepare_flutter_sdk.dart'
@@ -157,7 +160,7 @@ jobs:
           dart scripts/gen_l10n.dart
 
       - name: Check formatting
-        run: dart format --output=none --set-exit-if-changed lib test integration_test scripts/prepare_flutter_sdk.dart scripts/gen_l10n.dart
+        run: dart format --output=none --set-exit-if-changed lib test integration_test scripts/prepare_flutter_sdk.dart scripts/gen_l10n.dart scripts/filter_native_assets.dart
 
       - name: Analyze
         run: flutter analyze

@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:mornye/services/audio_analysis_jobs.dart';
+import 'package:mornye/services/pcm_analysis.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/logger.dart' show AppLogger;
@@ -283,7 +284,7 @@ class MusicHapticsAnalyzer {
   final AudioAnalysisJobs<bool> _jobs;
   final Future<Directory> Function() _temporaryDirectory;
   final _cache = <String, HapticTrack>{};
-  final _nativeRequests = <String>{};
+  final _nativeRequests = NativeAnalysisRequests();
   int _generation = 0;
 
   static Future<({int id, Future<bool> completed})> _start(
@@ -321,17 +322,7 @@ class MusicHapticsAnalyzer {
   void cancel() {
     _generation++;
     _jobs.invalidate();
-    for (final request in _nativeRequests) {
-      unawaited(_cancelNative(request));
-    }
-  }
-
-  Future<void> _cancelNative(String request) async {
-    try {
-      await PlatformBridge.cancelNativeDataJob(request);
-    } catch (_) {
-      // The worker's completion still owns the temporary PCM.
-    }
+    _nativeRequests.cancel();
   }
 
   void dispose() {
@@ -369,56 +360,32 @@ class MusicHapticsAnalyzer {
       work = await (await _temporaryDirectory()).createTemp('haptics-');
       if (generation != _generation) return null;
       final output = File('${work.path}/song.pcm');
-      final success = await _jobs.run([
-        '-hide_banner',
-        '-loglevel',
-        'error',
-        '-nostdin',
-        '-y',
-        '-threads',
-        '1',
-        '-i',
+      final success = await _jobs.decodeMonoPcm(
         path,
-        '-t',
-        '$_maxSeconds',
-        '-vn',
-        '-sn',
-        '-dn',
-        '-ac',
-        '1',
-        '-ar',
-        '$musicHapticsSampleRate',
-        '-c:a',
-        'pcm_s16le',
-        '-f',
-        's16le',
         output.path,
-      ]);
-      if (!success || generation != _generation || !await output.exists()) {
-        return null;
-      }
-      final size = await output.length();
+        seconds: _maxSeconds,
+        sampleRate: musicHapticsSampleRate,
+      );
+      if (!success || generation != _generation) return null;
+      final stat = await output.stat();
       if (generation != _generation ||
-          size > musicHapticsSampleRate * 2 * (_maxSeconds + 1)) {
+          stat.type != FileSystemEntityType.file ||
+          stat.size > musicHapticsSampleRate * 2 * (_maxSeconds + 1)) {
         return null;
       }
-      final request = 'haptics-${work.path}';
-      _nativeRequests.add(request);
       late final HapticTrack track;
       try {
-        final result = await PlatformBridge.runNativeDataJob({
+        final result = await _nativeRequests.run('haptics-${work.path}', {
           'operation': 'analyze_music_haptics',
           'path': output.path,
-        }, requestId: request);
+        });
         if (generation != _generation) return null;
-        track = HapticTrack._fromNative(result, size ~/ (2 * _hop));
+        track = HapticTrack._fromNative(result, stat.size ~/ (2 * _hop));
       } on MissingPluginException {
         if (generation != _generation) return null;
         final pcm = await output.readAsBytes();
         if (generation != _generation) return null;
         track = await compute(analyzeHapticPcm, pcm);
-      } finally {
-        _nativeRequests.remove(request);
       }
       if (generation != _generation) return null;
       if (key != null) _cache[key] = track;

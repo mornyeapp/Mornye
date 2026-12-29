@@ -28,12 +28,16 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/provider_resource_ids.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_snack_bar.dart'
+    show showCannotOpenFileSnackBar;
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/collection_hero/collection_press.dart';
 import 'package:mornye/widgets/cover_caption.dart';
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/late_part.dart';
 import 'package:mornye/widgets/playlist_cover.dart';
 import 'package:mornye/widgets/track_card.dart' show connectedRunTitleInset;
 import 'package:mornye/widgets/tv_navigation.dart';
@@ -89,7 +93,7 @@ class CatalogAlbumRelatedShelves extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final provider = providerId?.trim() ?? '';
     final artist = _artist();
-    if (provider.isEmpty || artist == null) return const _NoShelves();
+    if (provider.isEmpty || artist == null) return const _ShelvesSliver();
     // The artist page this header opens reads the same resource, so the
     // bridge's metadata cache serves both.
     final request = CatalogArtistAlbumsRequest(
@@ -102,12 +106,12 @@ class CatalogAlbumRelatedShelves extends ConsumerWidget {
     );
     final source = catalogArtistAlbumsProvider(request);
     if (CardEntrance.openingOf(context) && !ref.read(source.exists)) {
-      return const _NoShelves();
+      return const _ShelvesSliver();
     }
     final albums = ref
         .watch(source)
         .maybeWhen(data: (value) => value, orElse: () => const <ArtistAlbum>[]);
-    if (albums.isEmpty) return const _NoShelves();
+    if (albums.isEmpty) return const _ShelvesSliver();
     final l10n = context.l10n;
     return _ShelvesSliver(
       shelves: [
@@ -120,6 +124,7 @@ class CatalogAlbumRelatedShelves extends ConsumerWidget {
             artistName: artist.name,
             artistId: artist.id,
             extensionId: extensionId,
+            askFirst: false,
           ),
           items: [
             for (final album in albums)
@@ -245,7 +250,9 @@ class LibraryAlbumRelatedShelves extends ConsumerWidget {
               );
     return _ShelvesSliver(
       shelves: [
-        if (moreBy.isNotEmpty)
+        if (moreBy.isEmpty)
+          null
+        else
           _AlbumShelf(
             key: const ValueKey('album-more-by'),
             title: l10n.albumMoreByArtist(artist),
@@ -259,7 +266,9 @@ class LibraryAlbumRelatedShelves extends ConsumerWidget {
                 _libraryAlbumItem(context, album, subtitle: album.year),
             ],
           ),
-        if (playlists.isNotEmpty)
+        if (playlists.isEmpty)
+          null
+        else
           _AlbumShelf(
             key: const ValueKey('album-featured-on'),
             title: l10n.albumFeaturedOn,
@@ -270,8 +279,11 @@ class LibraryAlbumRelatedShelves extends ConsumerWidget {
                   title: playlist.name,
                   subtitle: l10n.tracksCount(playlist.trackCount),
                   semanticLabel: playlist.name,
-                  cover: (context, size) =>
-                      PlaylistCover(playlist: playlist, size: size),
+                  onPlay: (_, ref) => playSavedPlaylist(ref, playlist.id),
+                  cover: (context, size) => CollectionPress.playlist(
+                    playlist.id,
+                    child: PlaylistCover(playlist: playlist, size: size),
+                  ),
                   onTap: () => pushCardPage<void>(
                     context,
                     (_) => LibraryTracksFolderScreen(
@@ -282,7 +294,9 @@ class LibraryAlbumRelatedShelves extends ConsumerWidget {
                 ),
             ],
           ),
-        if (similar.isNotEmpty)
+        if (similar.isEmpty)
+          null
+        else
           _AlbumShelf(
             key: const ValueKey('album-you-might-also-like'),
             title: l10n.albumYouMightAlsoLike,
@@ -309,9 +323,39 @@ class LibraryAlbumRelatedShelves extends ConsumerWidget {
       entry: album,
       cacheWidth: _decodeWidth(context, size),
     ),
+    onPlay: (context, ref) => playLibraryAlbum(context, ref, album),
     onTap: () => openLibraryAlbum(context, album),
   );
 }
+
+/// Plays a Library album from its first song.
+Future<void> playLibraryAlbum(
+  BuildContext context,
+  WidgetRef ref,
+  LibraryBrowseEntry album,
+) async {
+  try {
+    await switch (album.source) {
+      'mixed' => playMixedAlbum(ref, album.key),
+      'local' => playLocalAlbum(ref, await _localTracks(album)),
+      _ => playDownloadedAlbum(
+        ref,
+        albumName: album.name,
+        artistName: album.artist,
+      ),
+    };
+  } catch (error) {
+    if (context.mounted) showCannotOpenFileSnackBar(context, error);
+  }
+}
+
+Future<List<LocalLibraryItem>> _localTracks(LibraryBrowseEntry album) async => [
+  for (final row
+      in await LibraryDatabase.instance.getQueueLocalAlbumTracksByKey(
+        album.key,
+      ))
+    LocalLibraryItem.fromJson(row),
+];
 
 /// Opens a Library album as the Library's album grid does.
 Future<void> openLibraryAlbum(
@@ -327,17 +371,13 @@ Future<void> openLibraryAlbum(
             albumName: album.name,
             artistName: album.artist,
             coverPath: album.cover,
-            loadTracks: () async => [
-              for (final row
-                  in await LibraryDatabase.instance
-                      .getQueueLocalAlbumTracksByKey(album.key))
-                LocalLibraryItem.fromJson(row),
-            ],
+            loadTracks: () => _localTracks(album),
           )
         : DownloadedAlbumScreen(
             albumName: album.name,
             artistName: album.artist,
             coverUrl: album.cover,
+            sampleFile: album.samplePath,
           ),
   );
 }
@@ -345,14 +385,6 @@ Future<void> openLibraryAlbum(
 int _decodeWidth(BuildContext context, double size) {
   final pixels = (size * MediaQuery.devicePixelRatioOf(context)).round();
   return ((pixels + 63) ~/ 64) * 64;
-}
-
-class _NoShelves extends StatelessWidget {
-  const _NoShelves();
-
-  @override
-  Widget build(BuildContext context) =>
-      const SliverToBoxAdapter(child: SizedBox.shrink());
 }
 
 class _ShelfItem {
@@ -363,7 +395,11 @@ class _ShelfItem {
     required this.semanticLabel,
     required this.cover,
     required this.onTap,
+    this.onPlay,
   });
+
+  /// Plays it from the button on a computer's cover, null without one.
+  final Future<void> Function(BuildContext context, WidgetRef ref)? onPlay;
 
   final String id;
   final String title;
@@ -373,24 +409,26 @@ class _ShelfItem {
   final VoidCallback onTap;
 }
 
+/// Each shelf opens in its own place once its albums are known.
 class _ShelvesSliver extends StatelessWidget {
-  const _ShelvesSliver({required this.shelves});
+  const _ShelvesSliver({this.shelves = const [null]});
 
-  final List<Widget> shelves;
+  final List<Widget?> shelves;
 
   @override
-  Widget build(BuildContext context) {
-    if (shelves.isEmpty) return const _NoShelves();
-    return SliverToBoxAdapter(
-      child: Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: shelves,
+  Widget build(BuildContext context) => SliverToBoxAdapter(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LatePart(
+          child: shelves.every((shelf) => shelf == null)
+              ? null
+              : const SizedBox(height: 8),
         ),
-      ),
-    );
-  }
+        for (final shelf in shelves) LatePart(child: shelf),
+      ],
+    ),
+  );
 }
 
 /// Cover geometry of the shelves: the artist page's album rows in Material,
@@ -443,8 +481,9 @@ class _AlbumShelf extends StatelessWidget {
     final mornye = context.isMornye;
     // Headings line up with the footer and the suggestions heading; Mornye
     // covers with the heading, Material covers with the song cards' edge.
-    final titleStart = inset + connectedRunTitleInset;
-    final edge = mornye ? titleStart : inset + context.tokens.gapLg;
+    final edge =
+        inset +
+        (mornye ? connectedRunTitleInset : PageColumn.marginOf(context));
     final geometry = _geometry(context);
     final styles = _CaptionStyles.of(context);
     final hasSubtitle = items.any((item) => item.subtitle != null);
@@ -460,11 +499,11 @@ class _AlbumShelf extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          // A Material phone sets the heading over the first cover.
+          // The heading stands over the first cover.
           padding: EdgeInsetsDirectional.fromSTEB(
-            !mornye && !isDesktopPlatform ? edge : titleStart,
+            edge,
             24,
-            mornye ? titleStart : inset + 8,
+            mornye ? edge : edge - 8,
             mornye ? 8 : 4,
           ),
           child: _ShelfHeading(
@@ -667,7 +706,16 @@ class _ShelfCard extends StatelessWidget {
                   borderRadius: radius,
                   child: item.cover(context, size),
                 ),
-                DesktopCoverHover(borderRadius: radius),
+                if (item.onPlay case final play? when isDesktopPlatform)
+                  Consumer(
+                    builder: (context, ref, _) => DesktopCoverHover(
+                      borderRadius: radius,
+                      playTooltip: context.l10n.tooltipPlay,
+                      onPlay: () => play(context, ref),
+                    ),
+                  )
+                else
+                  DesktopCoverHover(borderRadius: radius),
               ],
             ),
           ),

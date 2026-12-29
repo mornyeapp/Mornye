@@ -22,11 +22,17 @@ import 'package:mornye/services/collection_suggestions.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/desktop/desktop_selection.dart';
+import 'package:mornye/widgets/desktop/track_table.dart';
+import 'package:mornye/widgets/library_album_rows.dart';
+import 'package:mornye/widgets/library_selection_playback_actions.dart';
+import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/settings_group.dart' show settingsGroupColor;
 import 'package:mornye/widgets/song_row_tap.dart';
@@ -34,6 +40,27 @@ import 'package:mornye/widgets/track_card.dart';
 
 import 'support/app_icon_finder.dart';
 import 'support/tooltip_finder.dart';
+
+class _CountedSong extends LocalLibraryItem {
+  _CountedSong(int number)
+    : super(
+        id: '$number',
+        trackNumber: number,
+        trackName: 'Song $number',
+        artistName: 'Artist',
+        albumName: 'Album',
+        filePath: 'content://library/$number.flac',
+        scannedAt: DateTime(2026),
+      );
+
+  static int reads = 0;
+
+  @override
+  String get id {
+    reads++;
+    return super.id;
+  }
+}
 
 class _Playing extends Notifier<bool> {
   @override
@@ -49,9 +76,10 @@ class _Player extends MusicPlayerController {
 
   final void Function(bool) _emit;
   final _toggles = <bool>[];
+  final _shuffle = <bool>[];
 
   @override
-  Future<void> setShuffle(bool enabled) async {}
+  Future<void> setShuffle(bool enabled) async => _shuffle.add(enabled);
 
   @override
   Future<void> togglePlayPause(bool isPlaying) async {
@@ -85,6 +113,79 @@ Future<void> _settle(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('desktop album selections and Enter reuse the original rows', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final playback = _Playback((_) {});
+    final player = _Player((_) {});
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          playbackProvider.overrideWith(() => playback),
+          musicPlayerControllerProvider.overrideWithValue(player),
+          currentMediaItemProvider.overrideWithBuild(
+            (ref, notifier) => Stream.value(null),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: LocalAlbumScreen(
+            albumName: 'Album',
+            artistName: 'Artist',
+            tracks: [
+              for (var number = 1; number <= 1000; number++)
+                _CountedSong(number),
+            ],
+          ),
+        ),
+      ),
+    );
+    await _settle(tester);
+    final page = tester
+        .state<LibraryAlbumRows<LocalAlbumScreen, LocalLibraryItem>>(
+          find.byType(LocalAlbumScreen),
+        );
+    final table = tester.widget<SliverTrackTable>(
+      find.byType(SliverTrackTable),
+    );
+    final scope = tester.widget<DesktopListScope>(
+      find.byType(DesktopListScope),
+    );
+    // One is the button on the cover, the other the row beside the details.
+    final header = tester.widget<AlbumPlayActions>(
+      find.byType(AlbumPlayActions).first,
+    );
+    header.onShuffle();
+    await tester.pump();
+    expect(player._shuffle, [true]);
+    expect(page.slideSelectIds, contains(playback._started.single));
+    playback._started.clear();
+    table.onSelect('1000', DesktopClick.replace, page.slideSelectIds);
+    _CountedSong.reads = 0;
+    scope.onActivate!();
+    expect(playback._started, ['1000']);
+    expect(_CountedSong.reads, 1);
+
+    table.onSelect('1', DesktopClick.toggle, page.slideSelectIds);
+    await _settle(tester);
+    final selection = tester.widget<LibraryTrackSelectionBar>(
+      find.byType(LibraryTrackSelectionBar),
+    );
+    final songs =
+        (selection.playbackActions! as LibrarySelectionPlaybackActions).items;
+    expect(songs.first, same(page.albumActions.items.last));
+    expect(songs.last, same(page.albumActions.items.first));
+    expect(selection.flacEligibleCount, 0);
+  });
+
   group('Material album card', () {
     final song = LocalLibraryItem(
       id: 'song',
@@ -302,21 +403,17 @@ void main() {
       testWidgets(
         'local album controls pause and resume without restarting '
         '($mornye, tapPlays: $tapPlays)',
-        (tester) => _pauseAndResume(tester, mornye: mornye, tapPlays: tapPlays),
+        (tester) => _pauseAndResume(
+          tester,
+          mornye: mornye,
+          tapPlays: tapPlays,
+          // Upright Material phones and tablets turn the playing row into the
+          // player: row_player_test.dart. A phone on its side does not.
+          size: mornye ? const Size(430, 1200) : const Size(900, 430),
+        ),
       );
     }
   }
-
-  // A Material tablet boxes the rows and keeps the tonal circle, as a phone.
-  testWidgets(
-    'local album controls on a Material tablet',
-    (tester) => _pauseAndResume(
-      tester,
-      mornye: false,
-      tapPlays: false,
-      size: const Size(1280, 800),
-    ),
-  );
 }
 
 /// With [tapPlays] the row tap does what the row's Play button does
@@ -327,7 +424,7 @@ Future<void> _pauseAndResume(
   WidgetTester tester, {
   required bool mornye,
   required bool tapPlays,
-  Size size = const Size(430, 1200),
+  required Size size,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = size;

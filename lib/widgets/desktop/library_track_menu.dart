@@ -24,6 +24,9 @@ import 'package:mornye/widgets/device_transfer_sheet.dart';
 import 'package:mornye/widgets/hires_batch_check_sheet.dart';
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
+import 'package:mornye/widgets/sheet_pages.dart' show SheetFlow;
 import 'package:mornye/widgets/song_share_sheet.dart' show showSongShare;
 import 'package:mornye/widgets/track_collection_quick_actions.dart';
 import 'package:mornye/services/network_offline_saver.dart';
@@ -93,6 +96,7 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
         ContextMenuAction(
           icon: Icons.play_arrow_rounded,
           label: l10n.trackMetadataPlay,
+          kind: MenuKind.play,
           onSelected: () {
             onDone?.call();
             onPlay();
@@ -102,12 +106,14 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
         ContextMenuAction(
           icon: Icons.playlist_play,
           label: l10n.trackPlayNext,
+          kind: MenuKind.playNext,
           onSelected: () => enqueue(playNext: true),
         ),
       if (showPlayer)
         ContextMenuAction(
           icon: Icons.queue_music,
           label: l10n.trackAddToQueue,
+          kind: MenuKind.addToQueue,
           onSelected: () => enqueue(playNext: false),
         ),
     ],
@@ -115,16 +121,14 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
       ContextMenuAction(
         icon: Icons.playlist_add,
         label: l10n.collectionAddToPlaylist,
-        onSelected: () {
-          final tracks = [for (final item in items) item.toTrack()];
-          onDone?.call();
-          showAddTracksToPlaylistSheet(
-            root,
-            ref,
-            tracks,
-            playlistNamePrefill: playlistName,
-          );
-        },
+        kind: MenuKind.addToPlaylist,
+        onSelected: () => _endingWith(
+          root,
+          () => showAddTracksToPlaylistSheet(root, ref, [
+            for (final item in items) item.toTrack(),
+          ], playlistNamePrefill: playlistName),
+          onDone,
+        ),
       ),
     ],
     desktopLinkTransferActions(context, ref, items, onDone: onDone),
@@ -139,9 +143,10 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
         ContextMenuAction(
           icon: Icons.download_for_offline_outlined,
           label: l10n.offlineSave,
-          onSelected: () {
+          kind: MenuKind.asks,
+          onSelected: () async {
             onDone?.call();
-            saveNetworkOffline(root, ref, items);
+            await saveNetworkOffline(root, ref, items);
           },
         ),
       if (networkUploadOffered(
@@ -151,9 +156,11 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
         ContextMenuAction(
           icon: Icons.cloud_upload_outlined,
           label: l10n.networkUpload,
-          onSelected: () {
+          kind: MenuKind.send,
+          hosted: true,
+          onSelected: () async {
             onDone?.call();
-            uploadToNetworkStorage(root, ref, items);
+            await uploadToNetworkStorage(root, ref, items);
           },
         ),
     ],
@@ -164,14 +171,36 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
         ContextMenuAction(
           icon: Icons.album_outlined,
           label: l10n.homeGoToAlbum,
+          kind: MenuKind.album,
+          short: _named(items.single.albumName),
+          value: _named(items.single.albumName) == null
+              ? null
+              : l10n.trackAlbum,
           onSelected: () {
             onDone();
             navigateToTrackAlbum(root, items.single.toTrack());
           },
         ),
+        if (materialRefreshedLayout(context) &&
+            _named(items.single.artistName) != null)
+          ContextMenuAction(
+            icon: Icons.person_outline_rounded,
+            label: l10n.mornyeGoToArtist,
+            kind: MenuKind.artist,
+            short: items.single.artistName,
+            value: l10n.trackArtist,
+            onSelected: () {
+              onDone();
+              navigateToArtistCredits(
+                root,
+                artistNames: items.single.artistName,
+              );
+            },
+          ),
         ContextMenuAction(
           icon: Icons.copy_all_rounded,
           label: l10n.trackOptionCopyTrackAndArtist,
+          kind: MenuKind.copy,
           onSelected: () {
             onDone();
             copyTrackText(root, trackAndArtistText(items.single.toTrack()));
@@ -181,6 +210,7 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
           ContextMenuAction(
             icon: Icons.article_outlined,
             label: l10n.trackOptionCopyTrackInfo,
+            kind: MenuKind.copy,
             onSelected: () {
               onDone();
               copyTrackText(root, trackInfo);
@@ -191,10 +221,16 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
         ContextMenuAction(
           icon: Icons.ios_share,
           label: l10n.trackMetadataShare,
-          onSelected: () {
+          kind: MenuKind.share,
+          hosted: true,
+          onSelected: () async {
             onDone();
             final track = items.single.toTrack();
-            showSongShare(root, title: track.name, artist: track.artistName);
+            await showSongShare(
+              root,
+              title: track.name,
+              artist: track.artistName,
+            );
           },
         ),
       ],
@@ -212,12 +248,14 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
         ContextMenuAction(
           icon: Icons.download_outlined,
           label: l10n.trackRedownload,
+          kind: MenuKind.hostedTool,
           onSelected: redownloadAction,
         ),
       if (flacEligible.isNotEmpty)
         ContextMenuAction(
           icon: Icons.download_for_offline_outlined,
           label: '${l10n.queueFlacAction} (${flacEligible.length})',
+          kind: MenuKind.hostedTool,
           onSelected: () => queueLocalTracksAsFlac(
             root,
             ref,
@@ -231,11 +269,13 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
         ContextMenuAction(
           icon: Icons.edit_outlined,
           label: '${l10n.selectionEditDetails} ($count)',
+          kind: MenuKind.editDetails,
           onSelected: () => onReEnrich(ReEnrichTask.editDetails),
         ),
         ContextMenuAction(
           icon: Icons.lyrics_outlined,
           label: '${l10n.selectionFindLyrics} ($count)',
+          kind: MenuKind.findLyrics,
           onSelected: () => onReEnrich(ReEnrichTask.findLyrics),
         ),
       ],
@@ -245,22 +285,23 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
           label: count == 1
               ? l10n.trackReEnrich
               : '${l10n.trackReEnrich} ($count)',
+          kind: MenuKind.findDetails,
           onSelected: () => onReEnrich(ReEnrichTask.reEnrich),
         ),
       if (onConvert != null)
         ContextMenuAction(
           icon: Icons.swap_horiz,
           label: l10n.selectionConvertCount(count),
+          kind: MenuKind.convert,
           onSelected: onConvert,
         ),
       if (count > 1 && hiResCheckableItems(items).isNotEmpty)
         ContextMenuAction(
           icon: Icons.verified_outlined,
           label: l10n.hiResBatchAction,
-          onSelected: () {
-            onDone?.call();
-            showHiResBatchCheckSheet(root, items);
-          },
+          kind: MenuKind.roomyTool,
+          onSelected: () =>
+              showHiResBatchCheckSheet(root, items, onLeave: onDone),
         ),
     ],
     if (count == 1 && onDone != null)
@@ -271,10 +312,12 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
           icon: Icons.cloud_off_outlined,
           label: l10n.offlineDeleteServer,
           destructive: true,
-          onSelected: () {
-            onDone?.call();
-            deleteOfflineServerCopies(root, ref, items);
-          },
+          kind: MenuKind.asks,
+          onSelected: () => _endingWith(
+            root,
+            () => deleteOfflineServerCopies(root, ref, items),
+            onDone,
+          ),
         ),
       if (onDelete != null)
         ContextMenuAction(
@@ -283,10 +326,80 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
               ? l10n.offlineRemove
               : l10n.selectionDeleteTracksCount(count),
           destructive: true,
+          kind: MenuKind.asks,
           onSelected: onDelete,
         ),
     ],
   ];
+}
+
+/// Runs [action] and then [onDone], which ends the selection. A menu the
+/// person went back to keeps it.
+Future<void> _endingWith(
+  BuildContext context,
+  Future<void> Function() action,
+  VoidCallback? onDone,
+) async {
+  final paged = materialRefreshedLayout(context);
+  if (!paged) onDone?.call();
+  if (await SheetFlow.leavesMenu(action) && paged) onDone?.call();
+}
+
+String? _named(String name) => name.trim().isEmpty ? null : name;
+
+/// Covers of [items] for a menu's fan, each album's once.
+List<String> menuCoversOf(Iterable<UnifiedLibraryItem> items) =>
+    _firstThree(items, _coverOf);
+
+// Stop as soon as the header is full, even for Select all.
+List<String> _firstThree(
+  Iterable<UnifiedLibraryItem> items,
+  String? Function(UnifiedLibraryItem) read,
+) {
+  final values = <String>{};
+  for (final item in items) {
+    if (read(item) case final value?) values.add(value);
+    if (values.length == 3) break;
+  }
+  return values.toList();
+}
+
+String? _coverOf(UnifiedLibraryItem item) {
+  final cover = item.localCoverPath ?? item.coverUrl;
+  return cover == null || cover.trim().isEmpty ? null : cover;
+}
+
+/// What the header of [libraryTrackMenuGroups] shows of its songs: one
+/// song with its quality, or how many there are with a few of their covers.
+/// A menu for a whole album or folder gives its own [title] and [subtitle].
+MenuSubject libraryTrackMenuSubject(
+  BuildContext context,
+  List<UnifiedLibraryItem> items, {
+  String? title,
+  String? subtitle,
+}) {
+  final count = context.l10n.queueTrackCount(items.length);
+  if (title != null || items.length == 1) {
+    final song = items.firstOrNull;
+    return MenuSubject(
+      title: title ?? song!.trackName,
+      subtitle: title == null ? song!.artistName : subtitle ?? count,
+      note: title == null
+          ? song!.quality
+          : subtitle == null
+          ? null
+          : count,
+      art: song == null ? null : _coverOf(song),
+      songFile: song?.filePath,
+      icon: Icons.music_note,
+    );
+  }
+  return MenuSubject(
+    title: count,
+    subtitle: _firstThree(items, (item) => item.artistName).join(', '),
+    arts: menuCoversOf(items),
+    icon: Icons.library_music_outlined,
+  );
 }
 
 /// The menu of one library song where rows have no selection of their own.
@@ -303,6 +416,7 @@ Future<void> showLibrarySongMenu(
     position: position,
     title: song.trackName,
     subtitle: song.artistName,
+    subject: libraryTrackMenuSubject(context, [song]),
     groups: libraryTrackMenuGroups(
       context,
       ref,
@@ -386,18 +500,36 @@ ContextMenuAction _favoriteAction(
 }) {
   final l10n = context.l10n;
   final track = item.toTrack();
-  final loved = ref.read(libraryCollectionsProvider).isLoved(track);
   final mornye = context.isMornye;
-  return ContextMenuAction(
-    icon: loved ? Icons.star_rounded : Icons.star_outline_rounded,
+  // Material's menu has a heart that fills, and stays open for it.
+  final heart = materialRefreshedLayout(context);
+  ContextMenuAction action(bool loved, [WidgetRef? menu]) => ContextMenuAction(
+    icon: heart
+        ? (loved ? Icons.favorite : Icons.favorite_border)
+        : (loved ? Icons.star_rounded : Icons.star_outline_rounded),
     label: mornye
         ? (loved ? l10n.mornyeFavorited : l10n.mornyeFavorite)
         : (loved
               ? l10n.trackOptionRemoveFromLoved
               : l10n.trackOptionAddToLoved),
+    kind: MenuKind.love,
+    checked: heart && loved,
+    stays: true,
+    live: !heart
+        ? null
+        : (menu) => action(
+            menu.watch(
+              libraryCollectionsProvider.select((all) => all.isLoved(track)),
+            ),
+            menu,
+          ),
     onSelected: () {
-      onDone();
-      ref.read(libraryCollectionsProvider.notifier).toggleLoved(track);
+      if (!heart) onDone();
+      (menu ?? ref)
+          .read(libraryCollectionsProvider.notifier)
+          .toggleLoved(track);
     },
   );
+
+  return action(ref.read(libraryCollectionsProvider).isLoved(track));
 }

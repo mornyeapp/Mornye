@@ -44,6 +44,7 @@ void main() {
     DownloadContainerFinalizer stage,
     DownloadResult result, {
     String path = '/Song.m4a',
+    String service = 'primary',
     String extension = '.flac',
     bool force = false,
     bool saf = false,
@@ -51,6 +52,7 @@ void main() {
   }) => stage.finalize(
     result: result,
     filePath: path,
+    requestedService: service,
     requestedExtension: extension,
     forceConversion: force,
     useSaf: saf,
@@ -73,6 +75,88 @@ void main() {
       );
     }
   });
+
+  test(
+    'fallback keeps native ALAC despite the original FLAC request',
+    () async {
+      for (final saf in [false, true]) {
+        final path = saf ? '${directory.path}/staging.m4a' : '/Song.m4a';
+        final result = DownloadResult.fromMap({
+          'service': 'alternate',
+          'file_path': path,
+          'file_name': 'Song.m4a',
+          'audio_codec': 'alac',
+          'actual_extension': '.m4a',
+          'saf_deferred_publish': saf,
+        });
+        final stage = finalizer(probe: (_) async => 'alac');
+        expect(
+          await finalize(stage, result, path: path, force: true, saf: saf),
+          path,
+        );
+        expect(result.audioCodec, 'alac');
+        expect(result.fileName, 'Song.m4a');
+        expect(result.outputExtension(), '.m4a');
+      }
+    },
+  );
+
+  test('fallback still extracts measured FLAC from an MP4 container', () async {
+    final file = await File('${directory.path}/Song.m4a').writeAsString('MP4');
+    final result = DownloadResult.fromMap({
+      'service': 'alternate',
+      'actual_container': 'm4a',
+      'audio_codec': 'm4a',
+    });
+    final stage = finalizer(
+      probe: (_) async => 'flac',
+      convert: (_) async => '/Song.flac',
+    );
+    expect(
+      await finalize(stage, result, path: file.path, extension: '.m4a'),
+      '/Song.flac',
+    );
+    expect(result.audioCodec, 'flac');
+    expect(result.fileName, 'Song.flac');
+  });
+
+  test(
+    'provider conversion requests match the Android fallback cases',
+    () async {
+      final source = await File(
+        '${directory.path}/Song.m4a',
+      ).writeAsString('MP4');
+      for (final row in File(
+        'android/app/src/test/resources/finalization_provider_cases.tsv',
+      ).readAsLinesSync()) {
+        if (row.startsWith('#') || row.trim().isEmpty) continue;
+        final fields = row.split('\t');
+        expect(fields, hasLength(7));
+        final result = DownloadResult.fromMap({
+          'service': fields[1],
+          'requires_container_conversion': bool.parse(fields[4]),
+          'actual_container': 'm4a',
+        });
+        final stage = finalizer(
+          probe: (_) async => fields[5],
+          convert: (_) async => '/Song.flac',
+        );
+        final path = await finalize(
+          stage,
+          result,
+          path: source.path,
+          service: fields[0],
+          extension: fields[2],
+          force: bool.parse(fields[3]),
+        );
+        expect(
+          path,
+          bool.parse(fields[6]) ? '/Song.flac' : source.path,
+          reason: row,
+        );
+      }
+    },
+  );
 
   test(
     'container hints cannot override measured FLAC or lossy audio',

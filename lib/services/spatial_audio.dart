@@ -125,7 +125,7 @@ SpatialAudioStatus? spatialAudioStatus({
       return on ? SpatialAudioStatus.outputOn : SpatialAudioStatus.outputOff;
     case SpatialAudioPlatform.android:
       if (usb?.reason == 'active') {
-        return usb?.driver == 'aaudio_exclusive'
+        return usb!.driver.startsWith('aaudio_')
             ? SpatialAudioStatus.directAAudio
             : SpatialAudioStatus.directUsb;
       }

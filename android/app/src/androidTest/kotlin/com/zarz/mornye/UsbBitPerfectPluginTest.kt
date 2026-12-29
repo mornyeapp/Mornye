@@ -39,7 +39,7 @@ class UsbBitPerfectPluginTest {
                     9, 5, 1, 0x0d, 0xc0.toByte(), 0, 1, 0, 0,
                 )
                 assertThrows(Exception::class.java) {
-                    UsbDirectOutput.open(fd.fd, descriptors, 48000u, 2u, 16u, false, false)
+                    UsbDirectOutput.open(fd.fd, descriptors, 48000u, 2u, 16u, false, false, 0u, 0u)
                 }
                 assertEquals(64L, fd.statSize)
             }
@@ -149,7 +149,10 @@ class UsbBitPerfectPluginTest {
             val direct = invoke("prepare", mapOf("path" to "/unopened.dsf", "token" to 2, "direct" to true)) as Map<*, *>
             assertEquals("no_usb", direct["reason"])
             assertNull(direct["ready"])
+            // Task removal and engine teardown can both end the same session.
+            assertNull(invoke("endSession"))
             invoke("stop")
+            assertNull(invoke("endSession"))
         } finally {
             instrumentation.runOnMainSync { engine.destroy() }
         }

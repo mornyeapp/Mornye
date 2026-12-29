@@ -26,6 +26,7 @@ import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_underlay.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/painted_objects.dart';
 
 const _title = 'A Long Song Title That Takes Two Lines Here';
 const _surface = ValueKey('player-surface');
@@ -226,6 +227,11 @@ Future<void> _arrive(WidgetTester tester) async {
 /// The width of the player's cover as drawn.
 double _coverWidth(WidgetTester tester) => _drawnCover(tester).width;
 
+/// Whether the page draws its own cover yet, not the mini player's copy.
+bool _coverShows(WidgetTester tester) => tester.allRenderObjects
+    .whereType<RenderPlayerMorphPart>()
+    .any((part) => part.role == PlayerMorphRole.cover && part.shown > 0);
+
 /// The player's cover as drawn, in the window's pixels.
 Rect _drawnCover(WidgetTester tester) {
   // A cover across the page is drawn by the backdrop, behind an empty slot.
@@ -238,6 +244,57 @@ Rect _drawnCover(WidgetTester tester) {
     child.getTransformTo(null),
     Offset.zero & child.size,
   );
+}
+
+/// The top of each part of the open player, and of its surface, as drawn.
+Map<String, double> _partTops(WidgetTester tester) {
+  final page = find.byType(NowPlayingScreen);
+  final title = find.descendant(of: page, matching: find.text(_title));
+  return {
+    'cover': _drawnCover(tester).top,
+    'title': tester.getRect(title).top,
+    'play': tester.getRect(_transportButtons(page).at(1)).top,
+    'surface': tester.getRect(find.byKey(_surface)).top,
+  };
+}
+
+/// The rows of controls that show, but are cut by a clip of their own inside
+/// the surface.
+List<Rect> _cutControls(WidgetTester tester) {
+  final surface = tester.renderObject(find.byKey(_surface));
+  Rect drawn(RenderBox box) => MatrixUtils.transformRect(
+    box.getTransformTo(null),
+    Offset.zero & box.size,
+  );
+  return [
+    for (final part
+        in tester.allRenderObjects.whereType<RenderPlayerMorphPart>())
+      if (part.role == PlayerMorphRole.band && part.shown > 0)
+        for (
+          RenderObject? node = part.parent;
+          node != null && node != surface;
+          node = node.parent
+        )
+          if (node is RenderClipRect &&
+              node.clipBehavior != Clip.none &&
+              drawn(node).inflate(0.5).intersect(drawn(part.child!)) !=
+                  drawn(part.child!))
+            drawn(part.child!),
+  ];
+}
+
+/// Opens the player from the mini player by a tap, or by a drag let go a
+/// third of the way up.
+Future<void> _openPlayer(WidgetTester tester, {required bool dragged}) async {
+  final mini = tester.getRect(find.byType(FloatingChromeSurface).first);
+  final from = Offset(mini.left + 120, mini.center.dy);
+  if (!dragged) return tester.tapAt(from);
+  final gesture = await tester.startGesture(from);
+  for (var step = 0; step < 12; step++) {
+    await gesture.moveBy(const Offset(0, -20));
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  await gesture.up();
 }
 
 /// Where the first line of [finder]'s text starts and sits, as drawn.
@@ -280,6 +337,61 @@ double _inside(WidgetTester tester, Finder finder, Rect screen) {
 }
 
 void main() {
+  testWidgets('a portrait player moves its square cover and buttons without '
+      'repainting them', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2424);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final routes = _Routes();
+    await tester.pumpWidget(_app(routes, square: true));
+    await _arrive(tester);
+    final mini = tester.getRect(find.byType(MiniPlayer));
+    await tester.tapAt(Offset(mini.left + 120, mini.center.dy));
+
+    Future<void> follow({required int leadFrames}) async {
+      await tester.pump();
+      for (var i = 0; i < leadFrames; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final cover = tester.renderObject(
+        find.descendant(
+          of: find.byType(MaterialPlayerLayout),
+          matching: find.byType(PlayerArtwork),
+        ),
+      );
+      final still = {
+        cover,
+        for (final button
+            in find
+                .descendant(
+                  of: find.byType(NowPlayingScreen),
+                  matching: find.byType(IconButton),
+                )
+                .evaluate())
+          button.renderObject,
+      };
+      expect(still.length, greaterThan(5));
+      final width = _coverWidth(tester);
+      final painted = await paintedObjects(() async {
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+      });
+      expect(_coverWidth(tester), isNot(width));
+      expect(painted, isNotEmpty);
+      expect(painted, isNot(contains(cover)));
+      // A button may appear in these frames, but is then only moved.
+      final once = painted.where(still.contains).toList();
+      expect(once, hasLength(once.toSet().length));
+      await tester.pumpAndSettle();
+    }
+
+    // After the handover on opening, before it on the faster return.
+    await follow(leadFrames: 5);
+    routes.last!.navigator!.pop();
+    await follow(leadFrames: 2);
+  });
+
   for (final square in [false, true]) {
     testWidgets('a phone player opens and closes with its title and play '
         'button in view (square cover: $square)', (tester) async {
@@ -355,7 +467,7 @@ void main() {
               widths.add((open, _coverWidth(tester)));
             }
           }
-          if (open > 0.6) {
+          if (open > 0.62) {
             if (!closing) {
               expect(_shown(tester, play), greaterThan(0.9), reason: '$open');
             }
@@ -522,8 +634,11 @@ void main() {
       // Nothing on the page is built again while it moves.
       expect(builds, isEmpty, reason: 'at $open');
       final surface = tester.getRect(find.byKey(_surface));
-      // It goes on from where the finger left it, upward only.
-      expect(surface.top, lessThanOrEqualTo(previous.top + 0.5));
+      // It goes on from where the finger left it, upward until its spring
+      // has passed the top edge.
+      if (previous.top > 0) {
+        expect(surface.top, lessThanOrEqualTo(previous.top + 0.5));
+      }
       expect(previous.top - surface.top, lessThan(80));
       expect(_shown(tester, pageTitle), greaterThan(0.9));
       expect(page, findsOneWidget);
@@ -542,6 +657,50 @@ void main() {
     expect(builds[NowPlayingScreen] ?? 0, lessThanOrEqualTo(1));
     expect(builds[MaterialPlayerLayout] ?? 0, lessThanOrEqualTo(1));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a finger resting on the card has the player built before it '
+      'opens, and leaves nothing behind when it slides away', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2424);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final routes = _Routes();
+    await tester.pumpWidget(_app(routes, square: true));
+    await _arrive(tester);
+    final mini = tester.getRect(find.byType(FloatingChromeSurface).first);
+    final at = Offset(mini.left + 120, mini.center.dy);
+    final page = find.byType(NowPlayingScreen);
+    final ahead = find.byType(NowPlayingScreen, skipOffstage: false);
+
+    var finger = await tester.startGesture(at);
+    await tester.pump();
+    expect(page, findsNothing);
+    expect(ahead, findsOneWidget);
+    expect(NowPlayingRoute.moving.value, isFalse);
+    await finger.moveBy(const Offset(-60, 0));
+    await tester.pump();
+    expect(ahead, findsNothing);
+    await finger.up();
+    await tester.pumpAndSettle();
+
+    finger = await tester.startGesture(at);
+    await tester.pump();
+    final built = tester.state(ahead);
+    var builds = 0;
+    debugOnRebuildDirtyWidget = (element, _) {
+      if (element.widget is MaterialPlayerLayout) builds++;
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = null);
+    await finger.up();
+    for (var frame = 0; frame < 10; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    debugOnRebuildDirtyWidget = null;
+    expect((routes.last! as NowPlayingRoute).morphFrame, isNotNull);
+    expect(tester.state(page), same(built));
+    expect(builds, 0);
+    await tester.pumpAndSettle();
+    expect(tester.state(page), same(built));
   });
 
   for (final interrupt in ['back', 'drag down']) {
@@ -588,6 +747,78 @@ void main() {
       expect(route.isActive, isFalse);
       expect(page, findsNothing);
       expect(find.text(_title), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final square in [false, true]) {
+    for (final dragged in [false, true]) {
+      testWidgets('a phone player opened by ${dragged ? 'a drag' : 'a tap'} '
+          'carries its parts past their places and back '
+          '(square cover: $square)', (tester) async {
+        tester.view.physicalSize = const Size(1080, 2424);
+        tester.view.devicePixelRatio = 3;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(_app(_Routes(), square: square));
+        await _arrive(tester);
+        final screen = Offset.zero & tester.view.physicalSize / 3;
+        await _openPlayer(tester, dragged: dragged);
+
+        final page = find.byType(NowPlayingScreen);
+        final highest = <String, double>{};
+        for (var frame = 0; frame < 60; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          if (page.evaluate().isEmpty || !_coverShows(tester)) continue;
+          _partTops(tester).forEach((part, top) {
+            highest[part] = math.min(highest[part] ?? double.infinity, top);
+          });
+          expect(_cutControls(tester), isEmpty, reason: 'frame $frame');
+          // What is behind the parts stays, so no gap opens under them.
+          expect(tester.getRect(page), screen);
+          final surface = tester.getRect(find.byKey(_surface));
+          if (surface.top < 0) {
+            expect(surface.bottom, greaterThanOrEqualTo(screen.bottom));
+          }
+        }
+        await tester.pumpAndSettle();
+        expect(tester.getRect(find.byKey(_surface)), screen);
+        _partTops(tester).forEach((part, rest) {
+          final passed = rest - highest[part]!;
+          expect(passed, greaterThan(5), reason: part);
+          expect(passed, lessThan(24), reason: part);
+        });
+      });
+    }
+  }
+
+  for (final dragged in [false, true]) {
+    testWidgets('Back while a phone player opened by '
+        '${dragged ? 'a drag' : 'a tap'} is past its place shrinks it from '
+        'there', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2424);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final routes = _Routes();
+      await tester.pumpWidget(_app(routes, square: true));
+      await _arrive(tester);
+      await _openPlayer(tester, dragged: dragged);
+
+      final surface = find.byKey(_surface);
+      var frames = 0;
+      do {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(frames++, lessThan(60));
+      } while (surface.evaluate().isEmpty || tester.getRect(surface).top > -5);
+      final lifted = _partTops(tester);
+      final route = routes.last! as NowPlayingRoute;
+      route.navigator!.pop();
+      await tester.pump();
+      _partTops(tester).forEach((part, top) {
+        expect(top, closeTo(lifted[part]!, 1), reason: part);
+      });
+      await tester.pumpAndSettle();
+      expect(route.isActive, isFalse);
+      expect(find.byType(NowPlayingScreen), findsNothing);
       expect(tester.takeException(), isNull);
     });
   }

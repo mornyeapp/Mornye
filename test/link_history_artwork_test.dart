@@ -162,6 +162,34 @@ void main() {
     },
   );
 
+  test('an empty history skips the artwork inventory', () async {
+    final phone = await _side('phone');
+    final desk = await _side('desk');
+    await _heard(desk.db, 'desk:a', 'Song');
+    final peer = _Peer(desk.artwork);
+    expect(await phone.artwork.sync(peer), 0);
+    expect(peer.gets, 0);
+  });
+
+  test('a full last artwork page needs no empty follow-up request', () async {
+    final desk = await _side('desk');
+    for (var i = 0; i < 200; i++) {
+      await _heard(desk.db, 'row:${100 + i}', 'Song $i');
+    }
+    final peer = _Peer(desk.artwork);
+    final first =
+        await peer.get(LinkOps.historyArtwork) as Map<String, dynamic>;
+    expect(first['cursor'], 'row:199');
+    expect(first['more'], isTrue);
+    // An earlier cursor may no longer exist in the refreshed inventory.
+    final last =
+        await peer.get(LinkOps.historyArtwork, {'after': 'row:199a'})
+            as Map<String, dynamic>;
+    expect(last['tracks'], hasLength(100));
+    expect(last['cursor'], 'row:299');
+    expect(last['more'], isFalse);
+  });
+
   test('pagination does not skip songs as earlier pages gain covers', () async {
     final phone = await _side('phone');
     final desk = await _side('desk');
@@ -194,6 +222,63 @@ void main() {
     peer.posts.clear();
     await phone.artwork.sync(peer);
     expect(peer.posts, isEmpty);
+  });
+
+  test('a long history gets every cover and lets other work in', () async {
+    final phone = await _side('phone');
+    final desk = await _side('desk');
+    for (var i = 0; i < 120; i++) {
+      await _heard(phone.db, 'phone:$i', 'Song $i');
+      await _heard(
+        desk.db,
+        'desk:$i',
+        'Song $i',
+        artwork: 'https://example.test/$i.png',
+      );
+    }
+    final counts = await _counts(phone.db);
+    final peer = _Peer(desk.artwork);
+    expect(await phone.artwork.sync(peer), 120);
+    final covers = await _covers(phone.db);
+    for (var i = 0; i < 120; i++) {
+      expect(covers['phone:$i'], 'https://example.test/$i.png');
+    }
+    expect(await _counts(phone.db), counts);
+  });
+
+  test('a sync can be stopped while it compares a long history', () async {
+    final phone = await _side('phone');
+    final desk = await _side('desk');
+    await _heard(desk.db, 'desk', 'Other', artwork: 'https://example.test/a');
+    for (var i = 0; i < 60; i++) {
+      await _heard(phone.db, 'phone:$i', 'Song $i');
+    }
+    var checks = 0;
+    await expectLater(
+      phone.artwork.sync(
+        _Peer(desk.artwork),
+        checkActive: () {
+          // One page of the peer takes two checks.
+          if (++checks > 2) throw StateError('stopped');
+        },
+      ),
+      throwsStateError,
+    );
+  });
+
+  test('a song with new tags is compared by its new names', () async {
+    final phone = await _side('phone');
+    final desk = await _side('desk');
+    await _heard(phone.db, 'phone', 'Old title');
+    await _heard(desk.db, 'desk', 'New', artwork: 'https://example.test/n.png');
+    final peer = _Peer(desk.artwork);
+    expect(await phone.artwork.sync(peer), 0);
+    await phone.db.update('listening', {'title': 'New'});
+    expect(await phone.artwork.sync(peer), 1);
+    // A cover lost later is found missing again with the kept hashes.
+    await phone.db.update('listening', {'artwork': '/missing/cover.jpg'});
+    expect(await phone.artwork.sync(peer), 1);
+    expect((await _covers(phone.db))['phone'], 'https://example.test/n.png');
   });
 
   test(

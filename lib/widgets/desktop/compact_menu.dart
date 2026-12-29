@@ -46,6 +46,9 @@ const Duration _blinkOn = Duration(milliseconds: 50);
 /// closes it; a shorter one was a click and leaves it open, as measured.
 const Duration _clickHold = Duration(milliseconds: 430);
 
+/// Ignore small mouse movements while pressing and releasing a menu button.
+const double _dragDistance = 6;
+
 const double _radius = 12;
 const double _highlightRadius = 7;
 const double _highlightInset = 5;
@@ -369,6 +372,7 @@ class _CompactMenuState extends State<CompactMenu>
   /// Pointers pressed since the menu opened. The release of any other one
   /// ends the press that opened the menu.
   final Set<int> _laterPresses = {};
+  final _dragStarts = <int, Offset>{};
   final Timer _clickWindow = Timer(_clickHold, () {});
 
   @override
@@ -388,21 +392,30 @@ class _CompactMenuState extends State<CompactMenu>
     super.dispose();
   }
 
-  /// A press that opened the menu and was dragged onto a row chooses it on
-  /// release, as in the reference app; a long one released elsewhere closes
-  /// the menu.
+  /// A tall menu can open with a row already under the mouse. Only a drag
+  /// during the opening press can choose a row on release. Subsequent clicks
+  /// go through the row's own tap handler.
   void _trackPress(PointerEvent event) {
+    if (event.kind != PointerDeviceKind.mouse) return;
     if (event is PointerDownEvent) {
       _laterPresses.add(event.pointer);
-    } else if (event is PointerCancelEvent) {
-      _laterPresses.remove(event.pointer);
-    } else if (event is PointerUpEvent &&
-        !_laterPresses.remove(event.pointer) &&
-        event.kind == PointerDeviceKind.mouse &&
-        _chosen == null &&
-        (ModalRoute.isCurrentOf(context) ?? false)) {
+    } else if (event is PointerMoveEvent &&
+        !_laterPresses.contains(event.pointer)) {
+      // The down event preceded this route. Recover the position before
+      // the first move, including a drag delivered in a single event.
+      _dragStarts[event.pointer] ??= event.position - event.delta;
+    } else if (event is PointerUpEvent || event is PointerCancelEvent) {
+      final start = _dragStarts.remove(event.pointer);
+      if (_laterPresses.remove(event.pointer) ||
+          event is PointerCancelEvent ||
+          _chosen != null ||
+          !(ModalRoute.isCurrentOf(context) ?? false)) {
+        return;
+      }
       final index = _highlighted;
-      if (index != null) {
+      if (index != null &&
+          start != null &&
+          (event.position - start).distance >= _dragDistance) {
         _choose(index);
       } else if (!_clickWindow.isActive) {
         Navigator.maybePop(context);

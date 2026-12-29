@@ -163,6 +163,28 @@ void main() {
     }
   });
 
+  testWidgets('a paused backdrop skips repaints on parent rebuilds', (
+    tester,
+  ) async {
+    final cover = await _cover(tester, directory, const Color(0xff2040d0));
+    await pumpBackdrop(tester, artUri: cover, moving: false);
+    await tester.pumpAndSettle();
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.descendant(
+        of: find.byType(MornyeMovingBackdrop),
+        matching: find.byType(RepaintBoundary),
+      ),
+    );
+    boundary.debugResetMetrics();
+    for (var i = 0; i < 5; i++) {
+      await pumpBackdrop(tester, artUri: cover, moving: false);
+    }
+    expect(
+      boundary.debugAsymmetricPaintCount + boundary.debugSymmetricPaintCount,
+      0,
+    );
+  });
+
   testWidgets('drifts while music plays and stands still otherwise', (
     tester,
   ) async {

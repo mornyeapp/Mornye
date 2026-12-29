@@ -59,7 +59,7 @@ void main() {
       targetFormat: 'MP3',
       failures: ['Song', 'Other'],
     );
-    expect(failed, 'Could not convert 2 tracks');
+    expect(failed, 'Could not convert 2 songs');
     expect(
       batchConvertResultMessage(
         l10n,
@@ -68,7 +68,7 @@ void main() {
         targetFormat: 'MP3',
         failures: ['Song'],
       ),
-      'Converted 1 of 2 tracks to MP3 • Could not convert Song',
+      'Converted 1 of 2 songs to MP3 • Could not convert Song',
     );
     expect(
       batchConvertResultMessage(
@@ -88,7 +88,7 @@ void main() {
         targetFormat: 'MP3',
         failures: const [],
       ),
-      'Converted 1 of 1 track to MP3',
+      'Converted 1 of 1 song to MP3',
     );
   });
 
@@ -139,7 +139,7 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('open-batch-convert')));
     await tester.pumpAndSettle();
-    expect(find.text('No convertible tracks selected'), findsOneWidget);
+    expect(find.text('No convertible songs selected'), findsOneWidget);
     expect(find.byKey(const Key('open-batch-convert')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -165,7 +165,7 @@ void main() {
 
       final convertButton = find.widgetWithText(
         AppActionButton,
-        'Convert 1 track',
+        'Convert 1 song',
       );
       await tester.scrollUntilVisible(
         convertButton,

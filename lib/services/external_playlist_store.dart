@@ -13,6 +13,7 @@ Future<void> createExternalPlaylistSchema(Database db) => db.execute('''
     remote_id TEXT NOT NULL,
     name TEXT NOT NULL,
     last_sync TEXT NOT NULL,
+    complete INTEGER NOT NULL DEFAULT 1,
     revision TEXT NOT NULL DEFAULT (hex(randomblob(16)))
   )
 ''');
@@ -29,6 +30,7 @@ Future<Map<String, ExternalPlaylistLink>> readExternalPlaylistLinks(
       'remote_id',
       'name',
       'last_sync',
+      'complete',
       'revision',
     ],
   );
@@ -41,6 +43,7 @@ Future<Map<String, ExternalPlaylistLink>> readExternalPlaylistLinks(
         remoteId: row['remote_id'] as String,
         name: row['name'] as String,
         lastSync: DateTime.parse(row['last_sync'] as String),
+        complete: row['complete'] != 0,
         revision: row['revision'] as String,
       ),
   };
@@ -131,19 +134,21 @@ Future<void> saveExternalPlaylistLink(
       'remote_id': remote.remoteId,
       'name': remote.name,
       'last_sync': now.toUtc().toIso8601String(),
+      'complete': remote.complete ? 1 : 0,
     });
     return;
   }
   final changed = await txn.rawUpdate(
     '''
     UPDATE $_table SET provider_name = ?, name = ?, last_sync = ?,
-      revision = hex(randomblob(16))
+      complete = ?, revision = hex(randomblob(16))
     WHERE playlist_id = ? AND provider_id = ? AND remote_id = ? AND revision = ?
   ''',
     [
       remote.providerName,
       remote.name,
       now.toUtc().toIso8601String(),
+      remote.complete ? 1 : 0,
       playlistId,
       remote.providerId,
       remote.remoteId,

@@ -24,8 +24,8 @@
                                 </constraints>
                             </imageView>
                         </subviews>
-                        <!-- Mornye Ink background color #121616 -->
-                        <color key="backgroundColor" red="0.07058823529" green="0.08627450980" blue="0.08627450980" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                        <!-- The brand icon's background, #1E4E4F. lib/widgets/opening goes on from it. -->
+                        <color key="backgroundColor" red="0.11764705882" green="0.30588235294" blue="0.30980392157" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
                         <constraints>
                             <constraint firstItem="YRO-k0-Ey4" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="1a2-6s-vTC"/>
                             <constraint firstItem="YRO-k0-Ey4" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" id="4X2-HB-R7a"/>

@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -11,6 +12,7 @@ Future<void> _pump(
   WidgetTester tester,
   Widget child, {
   bool reduceMotion = false,
+  double? slop,
 }) async {
   tester.view.physicalSize = const Size(400, 900);
   tester.view.devicePixelRatio = 1;
@@ -22,7 +24,12 @@ Future<void> _pump(
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
+        data: MediaQuery.of(context).copyWith(
+          disableAnimations: reduceMotion,
+          gestureSettings: slop == null
+              ? null
+              : DeviceGestureSettings(touchSlop: slop),
+        ),
         child: child!,
       ),
       home: Scaffold(body: SingleChildScrollView(child: child)),
@@ -63,8 +70,262 @@ class _GroupState extends State<_Group> {
 }
 
 void main() {
+  testWidgets('a row closing under a scroll leaves a short drag alone', (
+    tester,
+  ) async {
+    final show = ValueNotifier(true);
+    addTearDown(show.dispose);
+    await _pump(
+      tester,
+      Column(
+        children: [
+          const SizedBox(height: 260),
+          ValueListenableBuilder(
+            valueListenable: show,
+            builder: (context, visible, child) =>
+                SettingsReveal(visible: visible, child: child!),
+            child: TextButton(onPressed: () {}, child: const Text('Option')),
+          ),
+          const SizedBox(height: 1400),
+        ],
+      ),
+      slop: 4,
+    );
+    final point = tester.getCenter(find.text('Option'));
+    final scroll = tester.state<ScrollableState>(find.byType(Scrollable));
+    final drag = await tester.startGesture(point);
+    await drag.moveBy(const Offset(0, -10));
+    await tester.pump();
+    show.value = false;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    final before = scroll.position.pixels;
+    await drag.moveBy(const Offset(0, -70));
+    await tester.pump();
+    expect(scroll.position.pixels - before, closeTo(70, 1));
+    await drag.up();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a form with dividers never schedules hidden row motion', (
+    tester,
+  ) async {
+    final show = ValueNotifier(true);
+    addTearDown(show.dispose);
+    await _pump(
+      tester,
+      ValueListenableBuilder(
+        valueListenable: show,
+        builder: (context, visible, _) => SettingsMovingRows(
+          rows: [
+            const Text('First'),
+            const Divider(),
+            if (visible) const Text('Option'),
+          ],
+          builder: (_, rows) => Column(children: rows),
+        ),
+      ),
+    );
+    for (final next in [false, true, false]) {
+      show.value = next;
+      await tester.pump();
+      expect(find.text('Option'), next ? findsOneWidget : findsNothing);
+      expect(tester.hasRunningAnimations, isFalse);
+    }
+  });
+
+  testWidgets('fixed rows need no reveal controllers', (tester) async {
+    final rows = [for (var i = 0; i < 12; i++) SettingsItem(title: 'Row $i')];
+    await _pump(tester, SettingsRevealGroup(children: rows));
+    expect(
+      find.byWidgetPredicate(
+        (widget) => switch (widget) {
+          AnimatedBuilder(animation: AnimationController(), :final child) =>
+            rows.contains(child),
+          FadeTransition(opacity: AnimationController(), :final child) =>
+            rows.contains(child),
+          _ => false,
+        },
+      ),
+      findsNothing,
+    );
+    expect(
+      tester.getTopLeft(find.text('Row 0')).dx,
+      tester.getTopLeft(find.text('Row 11')).dx,
+    );
+  });
+
+  testWidgets('removing a moving option releases its controller', (
+    tester,
+  ) async {
+    final option = ValueNotifier<bool?>(true);
+    addTearDown(option.dispose);
+    await _pump(
+      tester,
+      ValueListenableBuilder(
+        valueListenable: option,
+        builder: (context, visible, child) => SettingsRevealGroup(
+          children: [
+            if (visible != null)
+              SettingsReveal(
+                key: const ValueKey('option'),
+                visible: visible,
+                child: child!,
+              ),
+          ],
+        ),
+        child: const SettingsItem(title: 'Option'),
+      ),
+    );
+    final full = tester.getSize(_slot('Option'));
+    option.value = false;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 64));
+    expect(tester.hasRunningAnimations, isTrue);
+    option.value = null;
+    await tester.pump();
+    expect(tester.hasRunningAnimations, isFalse);
+    option.value = true;
+    await tester.pump();
+    expect(tester.getSize(_slot('Option')), full);
+  });
+
+  for (final kind in ['dependent', 'section', 'moving']) {
+    Widget reveal(bool show, Widget row) => switch (kind) {
+      'dependent' => SettingsRevealGroup(
+        children: [SettingsReveal(visible: show, child: row)],
+      ),
+      'section' => SettingsRevealSlot(child: show ? row : null),
+      _ => SettingsMovingGroup(children: [if (show) row]),
+    };
+
+    testWidgets('a closing $kind row retires its controls immediately', (
+      tester,
+    ) async {
+      final visible = ValueNotifier(true);
+      final focus = FocusNode();
+      addTearDown(visible.dispose);
+      addTearDown(focus.dispose);
+      var taps = 0;
+      await _pump(
+        tester,
+        ValueListenableBuilder(
+          valueListenable: visible,
+          builder: (context, show, child) => reveal(show, child!),
+          child: TextButton(
+            focusNode: focus,
+            onPressed: () => taps++,
+            child: const Text('Option'),
+          ),
+        ),
+      );
+      final option = find.text('Option');
+      final label = find.semantics.byLabel('Option');
+      expect(label, findsOne);
+      await tester.tap(option);
+      expect(taps, 1);
+      visible.value = false;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      // Still present for the fade, with the control already disabled.
+      expect(option, findsOneWidget);
+      await tester.tapAt(tester.getCenter(option));
+      expect(taps, 1);
+      expect(label, findsNothing);
+      expect(focus.canRequestFocus, isFalse);
+      visible.value = true;
+      await tester.pumpAndSettle();
+      expect(focus.canRequestFocus, isTrue);
+      expect(label, findsOne);
+      await tester.tap(option);
+      expect(taps, 2);
+    });
+
+    testWidgets('a held tap is cancelled when a $kind row closes', (
+      tester,
+    ) async {
+      final visible = ValueNotifier(true);
+      addTearDown(visible.dispose);
+      var taps = 0;
+      await _pump(
+        tester,
+        ValueListenableBuilder(
+          valueListenable: visible,
+          builder: (context, show, child) => reveal(show, child!),
+          child: TextButton(
+            onPressed: () => taps++,
+            child: const Text('Option'),
+          ),
+        ),
+      );
+      final option = find.text('Option');
+      for (final pointer in [
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+      ]) {
+        final held = await tester.startGesture(
+          tester.getCenter(option),
+          kind: pointer,
+        );
+        if (pointer == PointerDeviceKind.mouse) {
+          await held.moveBy(const Offset(2, 0));
+        }
+        visible.value = false;
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(option, findsOneWidget);
+        await held.up();
+        await tester.pump();
+        expect(taps, 0, reason: pointer.name);
+        visible.value = true;
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(option);
+      expect(taps, 1);
+    });
+
+    testWidgets('Reduce Motion finishes a live $kind reveal', (tester) async {
+      final state = ValueNotifier((show: true, still: false));
+      addTearDown(state.dispose);
+      const key = ValueKey('room');
+      double height() => tester.getSize(find.byKey(key)).height;
+      await _pump(
+        tester,
+        ValueListenableBuilder(
+          valueListenable: state,
+          builder: (context, value, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(disableAnimations: value.still),
+            child: KeyedSubtree(key: key, child: reveal(value.show, child!)),
+          ),
+          child: const SettingsItem(title: 'Option'),
+        ),
+      );
+      final option = find.text('Option');
+      final full = height();
+      state.value = (show: false, still: false);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(option, findsOneWidget);
+      state.value = (show: false, still: true);
+      await tester.pump();
+      expect(option, findsNothing);
+      state.value = (show: true, still: false);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(height(), inExclusiveRange(0, full));
+      state.value = (show: true, still: true);
+      await tester.pump();
+      expect(height(), full);
+      await tester.pumpAndSettle();
+      expect(height(), full);
+    });
+  }
+
   testWidgets('a dependent row follows its parent switch', (tester) async {
     await _pump(tester, const _Group());
+    expect(find.byType(SettingsSearchTarget), findsNothing);
     expect(find.text('Dependent'), findsNothing);
 
     await tester.tap(find.text('Parent'));
@@ -118,6 +379,10 @@ void main() {
         targetLabel: 'Parent',
         child: _Group(),
       ),
+    );
+    expect(
+      find.byKey(const ValueKey('settings-highlight:Parent')),
+      findsOneWidget,
     );
     expect(find.text('Dependent'), findsNothing);
   });
@@ -177,17 +442,7 @@ void main() {
     await _pump(
       tester,
       const Column(
-        children: [
-          SettingsPreviewRow(
-            height: 112,
-            child: PlayerCoverPreview(
-              fullScreen: true,
-              size: 0.8,
-              fade: 'long',
-              whole: true,
-            ),
-          ),
-        ],
+        children: [SettingsPreviewRow(height: 112, child: Text('Drawn'))],
       ),
     );
     for (final preview in find.byType(SettingsPreviewRow).evaluate()) {

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 
 /// Tells the pages below how far their right edge is from the window's:
@@ -54,6 +55,21 @@ class DesktopWindowButtonRoom extends InheritedWidget {
   /// [of] for the leading end of the row.
   static double leadingOf(BuildContext context) =>
       Directionality.of(context) == TextDirection.rtl ? of(context) : 0;
+
+  /// The width of a toolbar's search field: [width], or what [buttons]
+  /// beside it, the window's own and a Mornye title leave in a narrow pane.
+  static double searchWidth(
+    BuildContext context, {
+    double width = 220,
+    int buttons = 1,
+  }) {
+    final title = context.isMornye ? 136 : 40;
+    return (MediaQuery.sizeOf(context).width -
+            of(context) -
+            buttons * 48 -
+            title)
+        .clamp(math.min(96, width), width);
+  }
 
   @override
   bool updateShouldNotify(DesktopWindowButtonRoom oldWidget) =>

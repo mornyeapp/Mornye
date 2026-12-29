@@ -102,12 +102,10 @@ void main() {
           downloadedAt: DateTime.utc(2026, 10, 3),
         );
 
-    expect(
-      historyItemsReferToSameStoredFile(
-        item('old-id', parent, 'Album'),
-        item('new-id', album, 'Unknown Album'),
-      ),
-      isTrue,
-    );
+    final previous = item('old-id', parent, 'Album');
+    final incoming = item('new-id', album, 'Unknown Album');
+    final history = DownloadHistoryState(items: [previous]);
+    expect(history.getById(incoming.id), isNull);
+    expect(history.getByFilePath(incoming.filePath), same(previous));
   });
 }

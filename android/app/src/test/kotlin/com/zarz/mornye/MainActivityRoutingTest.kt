@@ -1,10 +1,18 @@
 package com.zarz.mornye
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * MainActivity routes a backend call to its own `when` only when the method
@@ -13,6 +21,35 @@ import java.io.File
  * call is handled, so this test keeps them in step by reading the source.
  */
 class MainActivityRoutingTest {
+    @Test
+    fun dataJobRegistrationAndCancellationKeepChannelOrderOffMain() {
+        val start = backendMethodDispatcher("runNativeDataJob")
+        val cancel = backendMethodDispatcher("cancelNativeDataJob")
+        assertNotSame(Dispatchers.Main, start)
+        assertSame(start, cancel)
+        assertSame(Dispatchers.Main, backendMethodDispatcher("getAndroidSdkVersion"))
+        assertSame(Dispatchers.IO, backendMethodDispatcher("ensureInstallMarker"))
+
+        val calls = mutableListOf<String>()
+        val cancelled = CountDownLatch(1)
+        runBlocking {
+            launch(start) {
+                calls.add("acquire")
+                // The actual job switches to IO. Cancellation must still run
+                // while the worker is blocked, before it releases the lease.
+                withContext(Dispatchers.IO) {
+                    assertTrue(cancelled.await(5, TimeUnit.SECONDS))
+                }
+                calls.add("release")
+            }
+            launch(cancel) {
+                calls.add("cancel")
+                cancelled.countDown()
+            }
+        }
+        assertEquals(listOf("acquire", "cancel", "release"), calls)
+    }
+
     @Test
     fun nativeBackendMethodsMatchDispatchCases() {
         val source = mainActivitySource()

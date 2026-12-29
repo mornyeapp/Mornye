@@ -119,7 +119,7 @@ void main() {
         settings: const AppSettings(usbBitPerfect: true),
       );
       await tester.scrollUntilVisible(
-        find.text('Direct USB driver'),
+        find.text(mornye ? 'Direct USB driver' : _l10n.outputUsbDirect),
         300,
         scrollable: find.byType(Scrollable).first,
       );

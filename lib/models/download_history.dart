@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:mornye/models/download_item.dart';
 import 'package:mornye/utils/path_match_keys.dart';
 import 'package:mornye/utils/string_utils.dart';
 
@@ -277,134 +279,112 @@ class DownloadHistoryItem {
   }
 }
 
-Map<String, DownloadHistoryItem> _indexRecentHistoryItems(
-  Iterable<DownloadHistoryItem> items,
-  String? Function(DownloadHistoryItem item) keyOf,
-) {
-  final index = <String, DownloadHistoryItem>{};
-  for (final item in items) {
-    final key = keyOf(item);
-    if (key != null && key.isNotEmpty) {
-      index.putIfAbsent(key, () => item);
-    }
-  }
-  return index;
+enum _HistoryKey {
+  id,
+  file,
+  catalog,
+  isrc,
+  song;
+
+  String? read(DownloadHistoryItem item) => switch (this) {
+    id => item.id,
+    file => item.filePath,
+    catalog => item.spotifyId,
+    isrc => item.isrc,
+    song => DownloadHistoryState.trackArtistKey(
+      item.trackName,
+      item.artistName,
+    ),
+  };
 }
 
-Map<String, DownloadHistoryItem> _indexWithNewest(
-  Map<String, DownloadHistoryItem> index,
-  String? key,
-  DownloadHistoryItem item,
-) => key == null || key.isEmpty ? index : ({...index, key: item});
+typedef _HistoryIndex = Map<String, DownloadHistoryItem>;
+
+/// State copies share this snapshot, including indexes first read after the
+/// copy. Build oldest to newest so the first item wins each duplicate key.
+class _HistoryLookup {
+  _HistoryLookup(List<DownloadHistoryItem> source)
+    : items = List.unmodifiable(source);
+
+  final List<DownloadHistoryItem> items;
+  final _indexes = <_HistoryKey, _HistoryIndex>{};
+  _HistoryIndex? _paths;
+
+  DownloadHistoryItem? find(_HistoryKey field, String key) {
+    if (key.isEmpty) return null;
+    final index = _indexes[field] ??= {
+      for (final item in items.reversed)
+        if (field.read(item) case final value? when value.isNotEmpty)
+          value: item,
+    };
+    return index[key];
+  }
+
+  DownloadHistoryItem? byPath(String path) {
+    final keys = buildPathMatchKeys(path);
+    if (keys.isEmpty) return null;
+    final index = _paths ??= {
+      for (final item in items.reversed)
+        for (final key in buildPathMatchKeys(item.filePath)) key: item,
+    };
+    for (final key in keys) {
+      if (index[key] case final item?) return item;
+    }
+    return null;
+  }
+
+  DownloadHistoryItem? completion(DownloadItem item, {required bool exact}) {
+    final path = item.filePath?.trim() ?? '';
+    return (exact ? find(_HistoryKey.file, path) : byPath(path)) ??
+        find(_HistoryKey.id, item.id) ??
+        find(_HistoryKey.catalog, item.track.id.trim()) ??
+        find(_HistoryKey.isrc, item.track.isrc?.trim() ?? '');
+  }
+
+  /// Carry forward only the indexes in use. Published maps never change,
+  /// so a missing key can keep its map without retaining the old snapshot.
+  _HistoryLookup prepend(DownloadHistoryItem item) {
+    final next = _HistoryLookup([item, ...items]);
+    for (final MapEntry(key: field, value: index) in _indexes.entries) {
+      final key = field.read(item);
+      next._indexes[field] = key == null || key.isEmpty
+          ? index
+          : {...index, key: item};
+    }
+    if (_paths case final paths?) {
+      final keys = buildPathMatchKeys(item.filePath);
+      next._paths = keys.isEmpty
+          ? paths
+          : {...paths, for (final key in keys) key: item};
+    }
+    return next;
+  }
+}
 
 class DownloadHistoryState {
   final List<DownloadHistoryItem> items;
   final int totalCount;
   final int loadedIndexVersion;
-  final List<DownloadHistoryItem> _lookupItems;
-  final Map<String, DownloadHistoryItem> _bySpotifyId;
-  final Map<String, DownloadHistoryItem> _byIsrc;
-  final Map<String, DownloadHistoryItem> _byTrackArtistKey;
-  Map<String, DownloadHistoryItem>? _byId;
-  Map<String, DownloadHistoryItem>? _byPathKey;
+  final _HistoryLookup _lookup;
 
   DownloadHistoryState({
     this.items = const [],
     this.totalCount = 0,
     this.loadedIndexVersion = 0,
     List<DownloadHistoryItem>? lookupItems,
-  }) : _lookupItems = List.unmodifiable(lookupItems ?? items),
-       _bySpotifyId = _indexRecentHistoryItems(
-         lookupItems ?? items,
-         (item) => item.spotifyId,
-       ),
-       _byIsrc = _indexRecentHistoryItems(
-         lookupItems ?? items,
-         (item) => item.isrc,
-       ),
-       _byTrackArtistKey = _indexRecentHistoryItems(
-         lookupItems ?? items,
-         (item) => trackArtistKey(item.trackName, item.artistName),
-       );
+  }) : _lookup = _HistoryLookup(lookupItems ?? items);
 
-  DownloadHistoryState._withExistingLookup({
-    required DownloadHistoryState source,
+  DownloadHistoryState._(
+    this._lookup, {
     required this.items,
     required this.totalCount,
     required this.loadedIndexVersion,
-  }) : _lookupItems = source._lookupItems,
-       _bySpotifyId = source._bySpotifyId,
-       _byIsrc = source._byIsrc,
-       _byTrackArtistKey = source._byTrackArtistKey,
-       _byId = source._byId,
-       _byPathKey = source._byPathKey;
+  });
 
-  DownloadHistoryState._withPrependedLookup({
-    required DownloadHistoryState source,
-    required DownloadHistoryItem item,
-    required this.items,
-    required this.totalCount,
-  }) : loadedIndexVersion = source.loadedIndexVersion,
-       _lookupItems = List.unmodifiable([item, ...source._lookupItems]),
-       _bySpotifyId = _indexWithNewest(
-         source._bySpotifyId,
-         item.spotifyId,
-         item,
-       ),
-       _byIsrc = _indexWithNewest(source._byIsrc, item.isrc, item),
-       _byTrackArtistKey = _indexWithNewest(
-         source._byTrackArtistKey,
-         trackArtistKey(item.trackName, item.artistName),
-         item,
-       ),
-       _byId = source._byId == null
-           ? null
-           : _indexWithNewest(source._byId!, item.id, item),
-       _byPathKey = source._byPathKey == null
-           ? null
-           : _indexPathKeysWithNewest(source._byPathKey!, item);
+  DownloadHistoryItem? getById(String id) => _lookup.find(_HistoryKey.id, id);
 
-  static Map<String, DownloadHistoryItem> _indexPathKeysWithNewest(
-    Map<String, DownloadHistoryItem> index,
-    DownloadHistoryItem item,
-  ) {
-    final keys = buildPathMatchKeys(item.filePath);
-    if (keys.isEmpty) return index;
-    final next = Map<String, DownloadHistoryItem>.of(index);
-    for (final key in keys) {
-      next[key] = item;
-    }
-    return next;
-  }
-
-  DownloadHistoryItem? getById(String id) {
-    if (id.isEmpty) return null;
-    final byId = _byId ??= _indexRecentHistoryItems(
-      _lookupItems,
-      (item) => item.id,
-    );
-    return byId[id];
-  }
-
-  DownloadHistoryItem? getByFilePath(String filePath) {
-    final targetKeys = buildPathMatchKeys(filePath);
-    if (targetKeys.isEmpty) return null;
-    var byPath = _byPathKey;
-    if (byPath == null) {
-      byPath = <String, DownloadHistoryItem>{};
-      for (final item in _lookupItems) {
-        for (final key in buildPathMatchKeys(item.filePath)) {
-          byPath.putIfAbsent(key, () => item);
-        }
-      }
-      _byPathKey = byPath;
-    }
-    for (final key in targetKeys) {
-      final hit = byPath[key];
-      if (hit != null) return hit;
-    }
-    return null;
-  }
+  DownloadHistoryItem? getByFilePath(String filePath) =>
+      _lookup.byPath(filePath);
 
   /// The key [findByTrackArtistKey] reads; '' for an empty track name.
   static String trackArtistKey(String trackName, String artistName) {
@@ -414,12 +394,13 @@ class DownloadHistoryState {
     return '$normalizedTrack|$normalizedArtist';
   }
 
-  bool isDownloaded(String spotifyId) => _bySpotifyId.containsKey(spotifyId);
+  bool isDownloaded(String spotifyId) => getBySpotifyId(spotifyId) != null;
 
   DownloadHistoryItem? getBySpotifyId(String spotifyId) =>
-      _bySpotifyId[spotifyId];
+      _lookup.find(_HistoryKey.catalog, spotifyId);
 
-  DownloadHistoryItem? getByIsrc(String isrc) => _byIsrc[isrc];
+  DownloadHistoryItem? getByIsrc(String isrc) =>
+      _lookup.find(_HistoryKey.isrc, isrc);
 
   DownloadHistoryItem? findByTrackAndArtist(
     String trackName,
@@ -427,31 +408,40 @@ class DownloadHistoryState {
   ) => findByTrackArtistKey(trackArtistKey(trackName, artistName));
 
   DownloadHistoryItem? findByTrackArtistKey(String key) =>
-      key.isEmpty ? null : _byTrackArtistKey[key];
+      _lookup.find(_HistoryKey.song, key);
 
-  List<DownloadHistoryItem> get lookupItems => _lookupItems;
+  List<DownloadHistoryItem> get lookupItems => _lookup.items;
+
+  // Metadata can add older songs to the lookup without showing them in the
+  // recent list. File probes must only refresh exact paths in that list.
+  late final _recent = listEquals(items, lookupItems)
+      ? _lookup
+      : _HistoryLookup(items);
+
+  DownloadHistoryItem? completedDownload(
+    DownloadItem item, {
+    bool recentOnly = false,
+  }) {
+    if (!recentOnly) {
+      final match = _lookup.completion(item, exact: false);
+      if (match != null || identical(_recent, _lookup)) return match;
+    }
+    return _recent.completion(item, exact: true);
+  }
 
   DownloadHistoryState copyWith({
     List<DownloadHistoryItem>? items,
     int? totalCount,
     int? loadedIndexVersion,
     List<DownloadHistoryItem>? lookupItems,
-  }) {
-    if (lookupItems == null || identical(lookupItems, _lookupItems)) {
-      return DownloadHistoryState._withExistingLookup(
-        source: this,
-        items: items ?? this.items,
-        totalCount: totalCount ?? this.totalCount,
-        loadedIndexVersion: loadedIndexVersion ?? this.loadedIndexVersion,
-      );
-    }
-    return DownloadHistoryState(
-      items: items ?? this.items,
-      totalCount: totalCount ?? this.totalCount,
-      loadedIndexVersion: loadedIndexVersion ?? this.loadedIndexVersion,
-      lookupItems: lookupItems,
-    );
-  }
+  }) => DownloadHistoryState._(
+    lookupItems == null || identical(lookupItems, _lookup.items)
+        ? _lookup
+        : _HistoryLookup(lookupItems),
+    items: items ?? this.items,
+    totalCount: totalCount ?? this.totalCount,
+    loadedIndexVersion: loadedIndexVersion ?? this.loadedIndexVersion,
+  );
 
   /// Same lookups as `copyWith(lookupItems: [item, ...lookupItems])`: the
   /// first occurrence wins each key, so [item] only overwrites its own keys.
@@ -459,10 +449,10 @@ class DownloadHistoryState {
     DownloadHistoryItem item, {
     required List<DownloadHistoryItem> items,
     required int totalCount,
-  }) => DownloadHistoryState._withPrependedLookup(
-    source: this,
-    item: item,
+  }) => DownloadHistoryState._(
+    _lookup.prepend(item),
     items: items,
     totalCount: totalCount,
+    loadedIndexVersion: loadedIndexVersion,
   );
 }

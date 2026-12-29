@@ -10,6 +10,8 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/listening_statistics_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/listening_rewind_screen.dart';
+import 'package:mornye/screens/listening_statistics/desk/listening_desk_page.dart';
+import 'package:mornye/screens/listening_statistics/listening_touch_page.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -18,11 +20,8 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
-import 'package:mornye/widgets/album_detail_header.dart'
-    show HeaderFilledButton;
 import 'package:mornye/widgets/animation_utils.dart' show SkeletonBox;
 import 'package:mornye/widgets/app_alert_dialog.dart';
-import 'package:mornye/widgets/app_choice_chip.dart' show AppChoiceChipGroup;
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -34,15 +33,15 @@ import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
-import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
-import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart'
+    show LoadedSliverFadeIn;
 import 'package:mornye/widgets/mornye_chrome.dart' show MornyeSegmentedControl;
 import 'package:mornye/widgets/played_songs_actions.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/radio/radio_common.dart'
-    show MediaRowColumns, RadioSectionHeading, mediaRowColumns;
+    show RadioSectionHeading;
 import 'package:mornye/widgets/settings_group.dart';
-import 'package:mornye/widgets/sliver_layout_info_builder.dart';
+import 'package:mornye/widgets/settings_reveal_group.dart' show SettingsReveal;
 
 export 'package:mornye/providers/listening_statistics_provider.dart';
 
@@ -63,6 +62,9 @@ class _ListeningStatisticsScreenState
   int _year = DateTime.now().year;
   bool _clearing = false;
 
+  /// The last period read, which stays until the next one is.
+  ListeningSummary? _shown;
+
   Future<void> _clear() async {
     final confirmed = await showAppConfirmDialog(
       context,
@@ -77,8 +79,9 @@ class _ListeningStatisticsScreenState
     try {
       await listeningRecorder.clear(ListeningStatisticsStore.instance.clear);
       ref.invalidate(listeningSummaryProvider);
-      ref.invalidate(listeningRewindProvider);
-      ref.invalidate(listeningRewindSpotlightProvider);
+      ref.invalidate(listeningChartProvider);
+      ref.invalidate(listeningBarProvider);
+      listeningRewindProviders.forEach(ref.invalidate);
     } catch (_) {
       if (mounted) {
         showAppSnackBar(
@@ -93,14 +96,23 @@ class _ListeningStatisticsScreenState
 
   @override
   Widget build(BuildContext context) {
+    if (isDesktopPlatform && !context.isMornye) {
+      return ListeningDeskPage(clearing: _clearing, onClear: _clear);
+    }
+    if (materialRefreshedLayout(context)) {
+      return ListeningTouchPage(clearing: _clearing, onClear: _clear);
+    }
     final period = (days: _days, year: _year);
-    final summary = ref.watch(listeningSummaryProvider(period));
+    var summary = ref.watch(listeningSummaryProvider(period));
+    if (summary.value case final read?) {
+      _shown = read;
+    } else if (_shown case final shown? when summary.isLoading) {
+      summary = AsyncData(shown);
+    }
     final colors = Theme.of(context).colorScheme;
-    if (context.isMornye && isDesktopPlatform) {
+    if (isDesktopPlatform) {
       return _buildDesktop(context, period, summary);
     }
-    // Material joins Rewind to the switch as one connected group.
-    final joined = materialRefreshedLayout(context);
     return MornyeSettingsTheme(
       child: Scaffold(
         body: AppRefreshIndicator(
@@ -129,43 +141,52 @@ class _ListeningStatisticsScreenState
                                 .setListeningStatisticsEnabled(value),
                             showDivider: false,
                           ),
-                          if (joined)
-                            SettingsItem(
-                              icon: Icons.auto_awesome,
-                              title: context.l10n.listeningRewind,
-                              subtitle: context.l10n.listeningRewindDescription,
-                              showDivider: false,
-                              onTap: () => showListeningRewind(context),
-                            ),
                         ],
                       ),
                     ),
-                    if (!joined)
-                      const SliverToBoxAdapter(child: ListeningRewindEntry()),
+                    SliverToBoxAdapter(
+                      child: ListeningRewindStrip(
+                        margin: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                        heading: Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+                          child: Semantics(
+                            header: true,
+                            child: Text(
+                              context.l10n.listeningRewind,
+                              style: Theme.of(context).textTheme.titleLarge
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                     _periodSliver(context),
-                    ...fadeLoadedState(
-                      context,
-                      loading: !summary.hasValue && !summary.hasError,
+                    LoadedSliverFadeIn(
                       key: const ValueKey('listening-summary-state'),
-                      summary.when(
-                        loading: () => [
-                          SliverToBoxAdapter(child: _summarySkeleton(context)),
-                        ],
-                        error: (error, _) => [
-                          SliverToBoxAdapter(
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: ErrorCard(
-                                error: context.l10n.listeningStatsLoadError,
-                                colorScheme: colors,
-                                onRetry: () => ref.invalidate(
-                                  listeningSummaryProvider(period),
+                      loading: !summary.hasValue && !summary.hasError,
+                      sliver: SliverMainAxisGroup(
+                        slivers: summary.when(
+                          loading: () => [
+                            SliverToBoxAdapter(
+                              child: _summarySkeleton(context),
+                            ),
+                          ],
+                          error: (error, _) => [
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: ErrorCard(
+                                  error: context.l10n.listeningStatsLoadError,
+                                  colorScheme: colors,
+                                  onRetry: () => ref.invalidate(
+                                    listeningSummaryProvider(period),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
-                        data: (data) => _summarySlivers(context, data),
+                          ],
+                          data: (data) => _summarySlivers(context, data),
+                        ),
                       ),
                     ),
                     SliverToBoxAdapter(
@@ -193,9 +214,7 @@ class _ListeningStatisticsScreenState
     );
   }
 
-  /// The period: a connected group across a phone; on a wider Material pane
-  /// pills sized to their labels, as the Library's views, with the year's
-  /// arrows ending their row.
+  /// The period: a connected group with the year's arrows under it.
   Widget _periodSliver(BuildContext context) {
     String label(int days) =>
         days == 0 ? '$_year' : context.l10n.listeningStatsDays(days);
@@ -213,47 +232,6 @@ class _ListeningStatisticsScreenState
         icon: const Icon(Icons.chevron_right),
       ),
     ];
-    if (materialWideLayout(context)) {
-      return SliverPadding(
-        // Pills carry 4 of their gap on each side.
-        padding: const EdgeInsetsDirectional.fromSTEB(12, 16, 16, 16),
-        sliver: SliverToBoxAdapter(
-          child: Row(
-            children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Semantics(
-                    container: true,
-                    label: context.l10n.listeningStats,
-                    child: AppChoiceChipGroup(
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          for (final days in _periods)
-                            LibraryPill(
-                              key: ValueKey('listening-period-$days'),
-                              label: label(days),
-                              selection: days == _days ? 1 : 0,
-                              selected: days == _days,
-                              onTap: () {
-                                if (days != _days) {
-                                  setState(() => _days = days);
-                                }
-                              },
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              if (_days == 0) ...arrows,
-            ],
-          ),
-        ),
-      );
-    }
     return SliverPadding(
       padding: const EdgeInsets.all(16),
       sliver: SliverToBoxAdapter(
@@ -269,10 +247,16 @@ class _ListeningStatisticsScreenState
                   SettingsSegmentOption(value: days, label: label(days)),
               ],
             ),
-            if (_days == 0) ...[
-              const SizedBox(height: 8),
-              Row(mainAxisAlignment: MainAxisAlignment.end, children: arrows),
-            ],
+            SettingsReveal(
+              visible: _days == 0,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: arrows,
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -287,7 +271,7 @@ class _ListeningStatisticsScreenState
     AsyncValue<ListeningSummary> summary,
   ) {
     final edge = wideListInset(context) + desktopPageEdge;
-    final data = summary.value;
+    final loading = !summary.hasValue && !summary.hasError;
     final recording = ref.watch(
       settingsProvider.select((s) => s.listeningStatisticsEnabled),
     );
@@ -300,53 +284,86 @@ class _ListeningStatisticsScreenState
             AppRefreshIndicator.sliver(),
             SliverPadding(
               padding: EdgeInsets.fromLTRB(edge, 4, edge, 48),
-              sliver: SliverList.list(
-                children: [
-                  _desktopPeriodBar(context),
-                  const SizedBox(height: 22),
-                  _desktopHero(context, summary),
-                  const SizedBox(height: 20),
-                  const DesktopHairline(),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: DesktopCheckRow(
-                      title: context.l10n.listeningStatsRecord,
-                      note: context.l10n.listeningStatsDescription,
-                      value: recording,
-                      onChanged: _clearing
-                          ? null
-                          : (value) => ref
-                                .read(settingsProvider.notifier)
-                                .setListeningStatisticsEnabled(value),
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  SliverList.list(
+                    children: [
+                      _desktopPeriodBar(context),
+                      const SizedBox(height: 22),
+                    ],
+                  ),
+                  LoadedSliverFadeIn(
+                    key: const ValueKey('listening-figures'),
+                    loading: loading,
+                    sliver: SliverToBoxAdapter(
+                      child: _desktopFigures(context, summary),
                     ),
                   ),
-                  const DesktopHairline(),
-                  ...summary.when(
-                    loading: () => [_desktopSkeleton(context)],
-                    error: (_, _) => [
-                      _desktopNote(
-                        context,
-                        context.l10n.listeningStatsLoadError,
-                        action: DesktopTextAction(
-                          label: context.l10n.dialogRetry,
-                          onPressed: () =>
-                              ref.invalidate(listeningSummaryProvider(period)),
+                  SliverList.list(
+                    children: [
+                      ListeningRewindStrip(
+                        margin: const EdgeInsets.only(top: 20),
+                        heading: RadioSectionHeading(
+                          title: context.l10n.listeningRewind,
+                          inset: 0,
                         ),
                       ),
-                    ],
-                    data: (data) => _desktopSections(context, data, recording),
-                  ),
-                  if (data != null || !summary.isLoading) ...[
-                    const SizedBox(height: 32),
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: DesktopTextAction(
-                        label: context.l10n.listeningStatsClear,
-                        color: CupertinoColors.systemRed.resolveFrom(context),
-                        onPressed: _clearing ? null : _clear,
+                      const SizedBox(height: 20),
+                      const DesktopHairline(),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: DesktopCheckRow(
+                          title: context.l10n.listeningStatsRecord,
+                          note: context.l10n.listeningStatsDescription,
+                          value: recording,
+                          onChanged: _clearing
+                              ? null
+                              : (value) => ref
+                                    .read(settingsProvider.notifier)
+                                    .setListeningStatisticsEnabled(value),
+                        ),
                       ),
+                      const DesktopHairline(),
+                    ],
+                  ),
+                  LoadedSliverFadeIn(
+                    key: const ValueKey('listening-summary-state'),
+                    loading: loading,
+                    sliver: SliverList.list(
+                      children: [
+                        ...summary.when(
+                          loading: () => [_desktopSkeleton(context)],
+                          error: (_, _) => [
+                            _desktopNote(
+                              context,
+                              context.l10n.listeningStatsLoadError,
+                              action: DesktopTextAction(
+                                label: context.l10n.dialogRetry,
+                                onPressed: () => ref.invalidate(
+                                  listeningSummaryProvider(period),
+                                ),
+                              ),
+                            ),
+                          ],
+                          data: (data) =>
+                              _desktopSections(context, data, recording),
+                        ),
+                        if (!loading) ...[
+                          const SizedBox(height: 32),
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: DesktopTextAction(
+                              label: context.l10n.listeningStatsClear,
+                              color: CupertinoColors.systemRed.resolveFrom(
+                                context,
+                              ),
+                              onPressed: _clearing ? null : _clear,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                  ],
+                  ),
                 ],
               ),
             ),
@@ -393,44 +410,57 @@ class _ListeningStatisticsScreenState
               onChanged: (index) => setState(() => _days = _periods[index]),
             ),
           ),
-          if (_days == 0)
-            PositionedDirectional(
-              end: 0,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DesktopGlyphButton(
-                    icon: Icons.chevron_left,
-                    label: context.l10n.listeningStatsPreviousYear,
-                    onPressed: () => setState(() => _year--),
-                  ),
-                  DesktopGlyphButton(
-                    icon: Icons.chevron_right,
-                    label: context.l10n.listeningStatsNextYear,
-                    onPressed: _year >= DateTime.now().year
-                        ? null
-                        : () => setState(() => _year++),
-                  ),
-                ],
+          PositionedDirectional(
+            end: 0,
+            child: _yearArrows(context, [
+              DesktopGlyphButton(
+                icon: Icons.chevron_left,
+                label: context.l10n.listeningStatsPreviousYear,
+                onPressed: () => setState(() => _year--),
               ),
-            ),
+              DesktopGlyphButton(
+                icon: Icons.chevron_right,
+                label: context.l10n.listeningStatsNextYear,
+                onPressed: _year >= DateTime.now().year
+                    ? null
+                    : () => setState(() => _year++),
+              ),
+            ]),
+          ),
         ],
       ),
     );
   }
 
+  /// The arrows at the end of the periods' row, which fade in and out with
+  /// the year.
+  Widget _yearArrows(BuildContext context, List<Widget> arrows) =>
+      AnimatedSwitcher(
+        duration: AppMotion.effects(
+          context,
+          const AppMotionSpec(Duration(milliseconds: 150), Curves.easeOut),
+        ).duration,
+        child: _days == 0
+            ? Row(
+                // Without a key the switcher drops the row at once.
+                key: const ValueKey('year-arrows'),
+                mainAxisSize: MainAxisSize.min,
+                children: arrows,
+              )
+            : const SizedBox.shrink(),
+      );
+
   /// The total as an album page sets its title (26 pt bold) with the counts
-  /// as its 12 pt gray details, and Rewind as a small capsule at the end.
-  Widget _desktopHero(
+  /// as its 12 pt gray details.
+  Widget _desktopFigures(
     BuildContext context,
     AsyncValue<ListeningSummary> summary,
   ) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final data = summary.value;
-    final Widget figures;
     if (data != null) {
-      figures = Column(
+      return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
@@ -457,35 +487,17 @@ class _ListeningStatisticsScreenState
           ),
         ],
       );
-    } else if (summary.isLoading) {
-      figures = const ExcludeSemantics(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SkeletonBox(width: 140, height: 28),
-            SizedBox(height: 6),
-            SkeletonBox(width: 220, height: 12),
-          ],
-        ),
-      );
-    } else {
-      figures = const SizedBox.shrink();
     }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Expanded(child: figures),
-        const SizedBox(width: 16),
-        Semantics(
-          hint: context.l10n.listeningRewindDescription,
-          child: HeaderFilledButton(
-            icon: Icons.auto_awesome,
-            label: context.l10n.listeningRewind,
-            tonal: true,
-            onPressed: () => showListeningRewind(context),
-          ),
-        ),
-      ],
+    if (!summary.isLoading) return const SizedBox.shrink();
+    return const ExcludeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SkeletonBox(width: 140, height: 28),
+          SizedBox(height: 6),
+          SkeletonBox(width: 220, height: 12),
+        ],
+      ),
     );
   }
 
@@ -721,22 +733,9 @@ class _ListeningStatisticsScreenState
     );
   }
 
-  /// The totals' card. Material keeps it on the quiet group fill: a figure
-  /// is not an action, so it takes no accent container.
+  /// The totals' card.
   Widget _heroCard(BuildContext context, {required Widget child}) {
     final mornye = context.isMornye;
-    if (materialRefreshedLayout(context)) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: settingsGroupColor(context),
-            borderRadius: context.tokens.borderRadiusCard,
-          ),
-          child: Padding(padding: const EdgeInsets.all(24), child: child),
-        ),
-      );
-    }
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: AppContentCard(
@@ -748,26 +747,12 @@ class _ListeningStatisticsScreenState
     );
   }
 
-  /// The recent days' bars, in a box of their own on Material.
-  Widget _activityBox(BuildContext context, List<Widget> rows) {
-    final column = Column(children: rows);
-    if (!materialRefreshedLayout(context)) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24),
-        // Painted once, as a settings group is.
-        child: RepaintBoundary(child: column),
-      );
-    }
-    return SettingsGroup(
-      connected: false,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          child: column,
-        ),
-      ],
-    );
-  }
+  /// The recent days' bars.
+  Widget _activityBox(List<Widget> rows) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 24),
+    // Painted once, as a settings group is.
+    child: RepaintBoundary(child: Column(children: rows)),
+  );
 
   Widget _summarySkeleton(BuildContext context) {
     return ExcludeSemantics(
@@ -787,7 +772,7 @@ class _ListeningStatisticsScreenState
             ),
           ),
           SettingsSectionHeader(title: context.l10n.listeningStatsActivity),
-          _activityBox(context, [
+          _activityBox([
             for (var index = 0; index < 7; index++)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 6),
@@ -868,9 +853,7 @@ class _ListeningStatisticsScreenState
     final recording = ref.watch(
       settingsProvider.select((s) => s.listeningStatisticsEnabled),
     );
-    final refreshed = materialRefreshedLayout(context);
-    // Rows' covers follow the boxed rows of the other pages.
-    final cover = refreshed ? 52.0 : 48.0;
+    const cover = 48.0;
     final songs = PlayedSongsList.watch(ref, topTracks);
     return [
       SliverToBoxAdapter(
@@ -885,10 +868,7 @@ class _ListeningStatisticsScreenState
                     ? textTheme.headlineMedium
                     : textTheme.displaySmall?.copyWith(
                         fontWeight: FontWeight.w700,
-                        // The box stays quiet; the figure takes the accent.
-                        color: refreshed
-                            ? colors.primary
-                            : colors.onPrimaryContainer,
+                        color: colors.onPrimaryContainer,
                       ),
               ),
               const SizedBox(height: 8),
@@ -901,32 +881,14 @@ class _ListeningStatisticsScreenState
                 style: mornye
                     ? null
                     : textTheme.bodyLarge?.copyWith(
-                        color: refreshed
-                            ? colors.onSurfaceVariant
-                            : colors.onPrimaryContainer,
+                        color: colors.onPrimaryContainer,
                       ),
               ),
             ],
           ),
         ),
       ),
-      if (data.tracks.isEmpty && refreshed)
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: EmptyState(
-              inline: true,
-              icon: recording ? Icons.insights : Icons.pause_circle_outline,
-              title: recording
-                  ? context.l10n.listeningStatsEmptyTitle
-                  : context.l10n.listeningStatsRecordingOffTitle,
-              message: recording
-                  ? context.l10n.listeningStatsEmpty
-                  : context.l10n.listeningStatsRecordingOff,
-            ),
-          ),
-        )
-      else if (data.tracks.isEmpty)
+      if (data.tracks.isEmpty)
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -944,7 +906,7 @@ class _ListeningStatisticsScreenState
           ),
         ),
         SliverToBoxAdapter(
-          child: _activityBox(context, [
+          child: _activityBox([
             for (final day in recentDays)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
@@ -1030,7 +992,7 @@ class _ListeningStatisticsScreenState
               child: ListTile(
                 leading: ExcludeSemantics(
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(refreshed ? 10 : 8),
+                    borderRadius: BorderRadius.circular(8),
                     child: SizedBox.square(
                       dimension: cover,
                       child: PlayerArtwork(
@@ -1074,9 +1036,7 @@ class _ListeningStatisticsScreenState
     ];
   }
 
-  /// The top artists and tracks under their headings: one after the other,
-  /// or side by side from an 840 pane on a tablet or computer, as Mornye's
-  /// computer sets them.
+  /// The top artists and tracks under their headings, one after the other.
   List<Widget> _rankedLists(
     BuildContext context, {
     required List<Widget> artists,
@@ -1091,36 +1051,9 @@ class _ListeningStatisticsScreenState
           if (actions != null) SliverToBoxAdapter(child: actions),
           SliverList.list(children: rows),
         ];
-    final stacked = [
+    return [
       ...slivers(l10n.listeningStatsTopArtists, artists),
       ...slivers(l10n.listeningStatsTopTracks, tracks, trackActions),
-    ];
-    if (!materialWideLayout(context) || artists.isEmpty || tracks.isEmpty) {
-      return stacked;
-    }
-    Widget column(String title, List<Widget> rows, [Widget? actions]) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SettingsSectionHeader(title: title),
-        ?actions,
-        ...rows,
-      ],
-    );
-    return [
-      SliverLayoutInfoBuilder<double>(
-        select: (constraints) => constraints.crossAxisExtent,
-        builder: (context, width) {
-          if (mediaRowColumns(context, width) < 2) {
-            return SliverMainAxisGroup(slivers: stacked);
-          }
-          return SliverToBoxAdapter(
-            child: MediaRowColumns.halves(width, [
-              column(l10n.listeningStatsTopArtists, artists),
-              column(l10n.listeningStatsTopTracks, tracks, trackActions),
-            ]),
-          );
-        },
-      ),
     ];
   }
 }

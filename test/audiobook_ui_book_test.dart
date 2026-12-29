@@ -18,11 +18,14 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/audiobooks/audiobook_view_data.dart';
+import 'package:mornye/widgets/audiobooks/book_line.dart';
+import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart' show Database;
 
 import 'support/fixed_settings.dart';
+import 'support/menu_flow.dart' show backButton, openSurfaces;
 import 'support/tooltip_finder.dart';
 
 /// No database at all: every call the screens make is overridden below.
@@ -39,10 +42,18 @@ class _Store extends MediaProgressStore {
 
   final items = <String, MediaProgress>{};
   final saved = <({String mediaId, Duration position})>[];
+  final speeds = <String, double?>{};
   final _changes = ValueNotifier<int>(0);
 
   @override
   ValueListenable<int> get revision => _changes;
+
+  @override
+  Future<double?> speedFor(String collectionId) async => speeds[collectionId];
+
+  @override
+  Future<void> setSpeed(String collectionId, double? speed) async =>
+      speeds[collectionId] = speed;
 
   void put(
     Audiobook book,
@@ -193,6 +204,21 @@ class _Books extends AudiobooksNotifier {
 
 const _hour = Duration(hours: 1);
 
+class _Player extends MusicPlayerController {
+  final seeks = <Duration>[];
+  final toggles = <bool>[];
+  int skips = 0;
+
+  @override
+  Future<void> skipForward() async => skips++;
+
+  @override
+  Future<void> seek(Duration position) async => seeks.add(position);
+
+  @override
+  Future<void> togglePlayPause(bool isPlaying) async => toggles.add(isPlaying);
+}
+
 /// A book of [parts] files of half an hour each, or one file of an hour.
 Audiobook _book({int parts = 3}) {
   const root = '/storage/books/Novel';
@@ -219,10 +245,11 @@ Audiobook _book({int parts = 3}) {
 typedef _Played = ({List<PlayableMedia> items, int index, Duration? position});
 
 class _Harness {
-  _Harness(this.books, this.store, this.played);
+  _Harness(this.books, this.store, this.player, this.played);
 
   final _Books books;
   final _Store store;
+  final _Player player;
   final List<_Played> played;
 }
 
@@ -236,9 +263,10 @@ Future<_Harness> _pump(
   void Function(_Store store)? progress,
   int? playingPart,
   Duration position = Duration.zero,
+  Size size = const Size(390, 1600),
 }) async {
   SharedPreferences.setMockInitialValues({});
-  tester.view.physicalSize = const Size(390, 1600);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final books = _Books(AudiobooksState(isLoaded: true, books: [book]), [
@@ -246,12 +274,14 @@ Future<_Harness> _pump(
   ]);
   final store = _Store();
   progress?.call(store);
+  final player = _Player();
   final played = <_Played>[];
   final item = playingPart == null
       ? null
       : MediaItem(
           id: book.partMediaId(playingPart),
           title: book.parts[playingPart].title,
+          duration: book.parts[playingPart].duration,
           extras: {'kind': MediaKind.book.name, 'collectionId': book.id},
         );
   await tester.pumpWidget(
@@ -262,6 +292,7 @@ Future<_Harness> _pump(
         ),
         audiobooksProvider.overrideWith(() => books),
         audiobookProgressStoreProvider.overrideWithValue(store),
+        musicPlayerControllerProvider.overrideWithValue(player),
         audiobookPlayerProvider.overrideWithValue((
           items, {
           required index,
@@ -300,35 +331,33 @@ Future<_Harness> _pump(
     ),
   );
   await tester.pumpAndSettle();
-  return _Harness(books, store, played);
+  return _Harness(books, store, player, played);
 }
 
 /// The row of the chapter or bookmark list holding [text].
 Finder _row(String text) =>
     find.ancestor(of: find.text(text), matching: find.byType(TrackCard)).first;
 
-void _forBothStyles(
-  String description,
-  Future<void> Function(WidgetTester tester, bool mornye) body,
-) {
-  for (final mornye in [false, true]) {
-    testWidgets('$description (${mornye ? 'Mornye' : 'Material'})', (
-      tester,
-    ) async {
-      await body(tester, mornye);
-    });
-  }
-}
+/// Two chapters and an unnamed third inside a file of an hour.
+const _chapters = [
+  MediaChapter(title: 'Opening', start: Duration.zero),
+  MediaChapter(title: 'Middle', start: Duration(minutes: 20)),
+  MediaChapter(title: '', start: Duration(minutes: 40)),
+];
 
 void main() {
-  _forBothStyles('a book of many files lists each file as a chapter', (
+  group('Mornye', _mornyeTests);
+  group('Material', _materialTests);
+}
+
+void _mornyeTests() {
+  testWidgets('a book of many files lists each file as a chapter', (
     tester,
-    mornye,
   ) async {
     final book = _book();
     final harness = await _pump(
       tester,
-      mornye: mornye,
+      mornye: true,
       book: book,
       missing: {book.parts[2].source},
       progress: (store) {
@@ -378,20 +407,15 @@ void main() {
     expect(harness.played.last.position, isNull);
   });
 
-  _forBothStyles('a book of one file lists the chapters inside it', (
+  testWidgets('a book of one file lists the chapters inside it', (
     tester,
-    mornye,
   ) async {
     final book = _book(parts: 1);
     final harness = await _pump(
       tester,
-      mornye: mornye,
+      mornye: true,
       book: book,
-      chapters: const [
-        MediaChapter(title: 'Opening', start: Duration.zero),
-        MediaChapter(title: 'Middle', start: Duration(minutes: 20)),
-        MediaChapter(title: '', start: Duration(minutes: 40)),
-      ],
+      chapters: _chapters,
     );
 
     expect(find.widgetWithText(HeaderFilledButton, 'Start'), findsOne);
@@ -415,14 +439,13 @@ void main() {
     expect(harness.played.last.position, Duration.zero);
   });
 
-  _forBothStyles('the chapter playing now is marked and a bookmark is added', (
+  testWidgets('the chapter playing now is marked and a bookmark is added', (
     tester,
-    mornye,
   ) async {
     final book = _book();
     final harness = await _pump(
       tester,
-      mornye: mornye,
+      mornye: true,
       book: book,
       playingPart: 1,
       position: const Duration(minutes: 5),
@@ -441,14 +464,11 @@ void main() {
     expect(find.text('5:00'), findsOneWidget);
   });
 
-  _forBothStyles('bookmarks play, take a note and can be deleted', (
-    tester,
-    mornye,
-  ) async {
+  testWidgets('bookmarks play, take a note and can be deleted', (tester) async {
     final book = _book();
     final harness = await _pump(
       tester,
-      mornye: mornye,
+      mornye: true,
       book: book,
       bookmarks: [
         AudiobookBookmark(
@@ -505,12 +525,11 @@ void main() {
     expect(find.text('Bookmark deleted'), findsOneWidget);
   });
 
-  _forBothStyles('More marks the book finished and starts it over', (
+  testWidgets('More marks the book finished and starts it over', (
     tester,
-    mornye,
   ) async {
     final book = _book();
-    final harness = await _pump(tester, mornye: mornye, book: book);
+    final harness = await _pump(tester, mornye: true, book: book);
 
     await tester.tap(find.byType(HeaderMoreButton));
     await tester.pumpAndSettle();
@@ -533,5 +552,354 @@ void main() {
     expect(harness.store.items.values.where((p) => p.finished), isEmpty);
     expect(harness.played.single.index, 0);
     expect(find.widgetWithText(HeaderFilledButton, 'Start'), findsOne);
+  });
+}
+
+/// A label of the page, such as a tool's or Play's.
+Finder _label(String label) => find.bySemanticsLabel(label);
+
+void _materialTests() {
+  testWidgets('a book opens with the time it takes, its line and its files', (
+    tester,
+  ) async {
+    final book = _book();
+    final harness = await _pump(
+      tester,
+      mornye: false,
+      book: book,
+      missing: {book.parts[2].source},
+      progress: (store) {
+        store.put(
+          book,
+          0,
+          position: const Duration(minutes: 30),
+          finished: true,
+        );
+        store.put(book, 1, position: const Duration(minutes: 10));
+      },
+    );
+
+    expect(find.text('Writer, read by Reader'), findsOne);
+    expect(find.text('50 min'), findsOne);
+    expect(find.text('left'), findsOne);
+    expect(find.text('Chapter 2 of 3'), findsOne);
+    expect(find.text('1 h 30 min in all'), findsOne);
+    expect(find.text('You stopped here · 20 min left'), findsOne);
+    expect(find.text('File missing'), findsOne);
+    expect(
+      find.textContaining("Some files of this book can't be found"),
+      findsOne,
+    );
+    // One chapter heard is not worth a fold.
+    expect(find.text('Part 1'), findsOne);
+    expect(find.textContaining('Chapters 1 to'), findsNothing);
+
+    // Play goes on where listening stopped.
+    await tester.tap(find.byType(HeroMainButton));
+    await tester.pumpAndSettle();
+    expect(harness.played.single.index, 1);
+    expect(harness.played.single.position, isNull);
+
+    // A file already heard starts again, and a missing one does not play.
+    await tester.tap(find.text('Part 1'));
+    await tester.pumpAndSettle();
+    expect(harness.played.last.index, 0);
+    expect(harness.played.last.position, Duration.zero);
+    await tester.tap(find.text('Part 3'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(harness.played, hasLength(2));
+  });
+
+  testWidgets('a chapter inside a file plays from its start', (tester) async {
+    final book = _book(parts: 1);
+    final harness = await _pump(
+      tester,
+      mornye: false,
+      book: book,
+      chapters: _chapters,
+    );
+
+    expect(find.text('1 h'), findsOne);
+    expect(find.text('long'), findsOne);
+    expect(find.text('3 chapters'), findsOne);
+    // A chapter without a title is named by its number.
+    expect(find.text('Chapter 3'), findsOne);
+
+    await tester.tap(find.text('Middle'));
+    await tester.pumpAndSettle();
+    expect(harness.played.single.index, 0);
+    expect(harness.played.single.position, const Duration(minutes: 20));
+
+    // The player reads a zero start as "resume", so the file's place is set
+    // to zero first.
+    await tester.tap(find.text('Opening'));
+    await tester.pumpAndSettle();
+    expect(harness.store.saved.last.position, Duration.zero);
+    expect(harness.played.last.position, Duration.zero);
+  });
+
+  testWidgets('chapters heard fold into one row', (tester) async {
+    final book = _book(parts: 1);
+    await _pump(
+      tester,
+      mornye: false,
+      book: book,
+      chapters: _chapters,
+      progress: (store) =>
+          store.put(book, 0, position: const Duration(minutes: 45)),
+    );
+
+    expect(find.text('Chapters 1 to 2'), findsOne);
+    expect(find.text('Played · 40 min'), findsOne);
+    expect(find.text('Opening'), findsNothing);
+    expect(find.text('Chapter 3 of 3'), findsOne);
+
+    await tester.tap(find.text('Chapters 1 to 2'));
+    await tester.pumpAndSettle();
+    expect(find.text('Opening'), findsOne);
+    expect(find.text('Middle'), findsOne);
+
+    await tester.tap(find.text('Chapters 1 to 2'));
+    await tester.pumpAndSettle();
+    expect(find.text('Opening'), findsNothing);
+  });
+
+  testWidgets('the line moves a book that waits without playing it', (
+    tester,
+  ) async {
+    final book = _book();
+    final harness = await _pump(
+      tester,
+      mornye: false,
+      book: book,
+      progress: (store) =>
+          store.put(book, 0, position: const Duration(minutes: 10)),
+    );
+    final line = tester.getRect(find.byType(BookLine));
+    await tester.tapAt(Offset(line.left + line.width / 2, line.center.dy));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(harness.played, isEmpty);
+    expect(harness.store.saved.single.mediaId, book.partMediaId(1));
+    expect(harness.store.saved.single.position.inSeconds, closeTo(15 * 60, 1));
+    expect(find.text('45 min'), findsOne);
+
+    // The way back stands there for a while.
+    await tester.tap(find.text('Back to 10:00'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(harness.store.saved.last.mediaId, book.partMediaId(0));
+    expect(harness.store.saved.last.position, const Duration(minutes: 10));
+    expect(find.text('Back to 10:00'), findsNothing);
+    expect(harness.played, isEmpty);
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+  });
+
+  testWidgets('turning a tablet shows the line as it was', (tester) async {
+    await _pump(
+      tester,
+      mornye: false,
+      book: _book(),
+      size: const Size(800, 1280),
+    );
+    final upright = tester.element(find.byType(BookLine));
+
+    tester.view.physicalSize = const Size(1280, 800);
+    await tester.pump();
+    final line = find.byType(BookLine);
+    expect(tester.element(line), isNot(upright));
+    expect(tester.widget<BookLine>(line).opens, isFalse);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('the way back goes away by itself', (tester) async {
+    final book = _book();
+    await _pump(
+      tester,
+      mornye: false,
+      book: book,
+      progress: (store) =>
+          store.put(book, 0, position: const Duration(minutes: 10)),
+    );
+    await tester.tapAt(tester.getCenter(find.byType(BookLine)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Back to 10:00'), findsOne);
+    await tester.pump(const Duration(seconds: 9));
+    await tester.pumpAndSettle();
+    expect(find.text('Back to 10:00'), findsNothing);
+    expect(find.text('Chapter 2 of 3'), findsOne);
+  });
+
+  testWidgets('the line seeks in the file the player has', (tester) async {
+    final book = _book(parts: 1);
+    final harness = await _pump(
+      tester,
+      mornye: false,
+      book: book,
+      chapters: _chapters,
+      playingPart: 0,
+      position: const Duration(minutes: 5),
+    );
+    await tester.tapAt(tester.getCenter(find.byType(BookLine)));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(harness.player.seeks.single.inSeconds, closeTo(30 * 60, 1));
+    expect(harness.player.toggles, isEmpty);
+    expect(harness.played, isEmpty);
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a bookmark is added once for a place', (tester) async {
+    final book = _book();
+    final harness = await _pump(
+      tester,
+      mornye: false,
+      book: book,
+      playingPart: 1,
+      position: const Duration(minutes: 5),
+    );
+    // The file that plays is the player, and counts its own time.
+    expect(find.byKey(const ValueKey('row-player-play-pause')), findsOne);
+    expect(find.text('25 min left'), findsOne);
+    await tester.tap(find.byKey(const ValueKey('row-player-skip-true')));
+    await tester.pump();
+    expect(harness.player.skips, 1);
+
+    await tester.tap(find.byKey(const ValueKey('audiobook-add-bookmark')));
+    await tester.pumpAndSettle();
+    final added = harness.books.bookmarks.single;
+    expect(added.partIndex, 1);
+    expect(added.position, const Duration(minutes: 5));
+    expect(find.text('Bookmark added'), findsOne);
+    // The next message waits for this one to leave.
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('audiobook-add-bookmark')));
+    await tester.pumpAndSettle();
+    expect(harness.books.bookmarks, hasLength(1));
+    expect(find.text('Already marked here'), findsOne);
+  });
+
+  testWidgets('bookmarks play, take a note and can be deleted', (tester) async {
+    final book = _book();
+    final harness = await _pump(
+      tester,
+      mornye: false,
+      book: book,
+      bookmarks: [
+        AudiobookBookmark(
+          id: 'late',
+          bookId: book.id,
+          partIndex: 1,
+          position: const Duration(minutes: 5),
+          note: 'Big reveal',
+          createdAt: DateTime(2026, 11, 1),
+        ),
+        AudiobookBookmark(
+          id: 'early',
+          bookId: book.id,
+          partIndex: 0,
+          position: const Duration(seconds: 90),
+          createdAt: DateTime(2026, 11, 1),
+        ),
+      ],
+    );
+    Future<void> openTab() async {
+      await tester.tap(find.text('Bookmarks'));
+      await tester.pumpAndSettle();
+    }
+
+    expect(find.text('Big reveal'), findsNothing);
+    await openTab();
+    expect(find.text('Big reveal'), findsOne);
+    expect(find.text('Part 2 · 5:00'), findsOne);
+    expect(find.text('1:30'), findsOne);
+
+    // Playing one leads back to the chapters.
+    await tester.tap(find.text('Big reveal'));
+    await tester.pumpAndSettle();
+    expect(harness.played.single.index, 1);
+    expect(harness.played.single.position, const Duration(minutes: 5));
+    expect(find.text('Big reveal'), findsNothing);
+
+    await openTab();
+    await tester.tap(findByTooltip('Show menu').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit note'));
+    await tester.pumpAndSettle();
+    // The note is the menu's next page, and Back is the menu again.
+    expect(openSurfaces(), 1);
+    await tester.tap(backButton());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit note'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText), 'Where it turns');
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(openSurfaces(), 0);
+    expect(find.text('Where it turns'), findsOne);
+
+    await tester.tap(findByTooltip('Show menu').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete bookmark'));
+    await tester.pumpAndSettle();
+    expect(harness.books.bookmarks.map((b) => b.id), ['early']);
+    expect(find.text('Bookmark deleted'), findsOne);
+  });
+
+  testWidgets('More marks the book finished and starts it over', (
+    tester,
+  ) async {
+    final book = _book();
+    final harness = await _pump(tester, mornye: false, book: book);
+    expect(_label('Start'), findsWidgets);
+
+    await tester.tap(find.byType(HeaderMoreButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mark as finished'));
+    await tester.pumpAndSettle();
+    for (final part in book.parts) {
+      expect(harness.store.items[book.partMediaId(part.index)]!.finished, true);
+    }
+    expect(_label('Listen again'), findsWidgets);
+    expect(find.text('Finished'), findsOne);
+    expect(find.text('long'), findsOne);
+
+    await tester.tap(find.byType(HeaderMoreButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start over'));
+    await tester.pumpAndSettle();
+    expect(openSurfaces(), 1);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mark as not finished').hitTestable(), findsOne);
+    expect(harness.played, isEmpty);
+    await tester.tap(find.text('Start over'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Start over'));
+    await tester.pumpAndSettle();
+    expect(openSurfaces(), 0);
+    expect(harness.store.items.values.where((p) => p.finished), isEmpty);
+    expect(harness.played.single.index, 0);
+  });
+
+  testWidgets('speed is kept for the book and counts its time', (tester) async {
+    final book = _book();
+    final harness = await _pump(
+      tester,
+      mornye: false,
+      book: book,
+      progress: (store) => store.speeds[book.id] = 1.5,
+    );
+    expect(find.text('1 h'), findsOne);
+
+    await tester.tap(find.byKey(const ValueKey('audiobook-speed')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2x').last);
+    await tester.pumpAndSettle();
+    expect(harness.store.speeds[book.id], 2);
   });
 }

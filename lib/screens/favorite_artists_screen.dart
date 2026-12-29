@@ -54,6 +54,10 @@ class FavoriteArtistsScreen extends ConsumerWidget {
         ? null
         : extensionNames[artist.providerId] ?? artist.providerId!;
 
+    void openReleases() => Navigator.of(
+      context,
+    ).push(slidePageRoute<void>(page: const WeeklyReleasesScreen()));
+
     if (mornye && isDesktopPlatform) {
       return Scaffold(
         body: CustomScrollView(
@@ -64,11 +68,7 @@ class FavoriteArtistsScreen extends ConsumerWidget {
                 padding: EdgeInsets.symmetric(
                   horizontal: _desktopGridInset + wideListInset(context),
                 ),
-                child: _DesktopReleasesLink(
-                  onTap: () => Navigator.of(context).push(
-                    slidePageRoute<void>(page: const WeeklyReleasesScreen()),
-                  ),
-                ),
+                child: _DesktopReleasesLink(onTap: openReleases),
               ),
             ),
             if (artists.isEmpty)
@@ -94,8 +94,58 @@ class FavoriteArtistsScreen extends ConsumerWidget {
       );
     }
 
-    if (materialPhoneLayout(context)) {
-      return _phonePage(context, ref, artists, providerName);
+    final phone = materialPhoneLayout(context);
+    Widget artistRow(BuildContext context, int index) {
+      final artist = artists[index];
+      final provider = providerName(artist);
+      final subtitle = provider == null
+          ? null
+          : Text(provider, maxLines: 1, overflow: TextOverflow.ellipsis);
+      final remove = AppIconButton(
+        tooltip: context.l10n.artistOptionRemoveFromFavorites,
+        icon: Icon(Icons.favorite, color: colorScheme.error),
+        onPressed: () => _removeArtist(context, ref, artist),
+      );
+      void open() => _openArtist(context, artist);
+
+      if (phone) {
+        return TrackCardSegment.at(
+          key: ValueKey(artist.key),
+          index: index,
+          count: artists.length,
+          child: TrackCard(
+            style: TrackCardStyle.filled,
+            leading: _ArtistThumbnail(
+              artist: artist,
+              size: materialRowCoverSize,
+            ),
+            leadingWidth: materialRowCoverSize,
+            title: artist.name,
+            subtitle: subtitle,
+            trailing: remove,
+            onTap: open,
+          ),
+        );
+      }
+      final tile = ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        leading: _ArtistThumbnail(artist: artist),
+        title: Text(artist.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: subtitle,
+        trailing: remove,
+        onTap: open,
+      );
+      if (mornye) return tile;
+      return Material(
+        color: settingsGroupColor(context),
+        clipBehavior: Clip.antiAlias,
+        borderRadius: connectedRowRadius(
+          context,
+          first: index == 0,
+          last: index == artists.length - 1,
+        ),
+        child: tile,
+      );
     }
 
     return Scaffold(
@@ -109,11 +159,11 @@ class FavoriteArtistsScreen extends ConsumerWidget {
                   icon: Icons.new_releases_outlined,
                   showIconInMornye: true,
                   title: context.l10n.weeklyReleases,
-                  subtitle: context.l10n.weeklyReleasesDescription,
+                  subtitle: phone
+                      ? null
+                      : context.l10n.weeklyReleasesDescription,
                   showDivider: false,
-                  onTap: () => Navigator.of(context).push(
-                    slidePageRoute<void>(page: const WeeklyReleasesScreen()),
-                  ),
+                  onTap: openReleases,
                 ),
               ],
             ),
@@ -136,151 +186,24 @@ class FavoriteArtistsScreen extends ConsumerWidget {
                 )
               else
                 SliverPadding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: wideListInset(context) + (mornye ? 0 : 16),
-                  ),
-                  sliver: SliverList.separated(
-                    itemCount: artists.length,
-                    separatorBuilder: (_, _) => mornye
-                        ? const Divider(height: 1)
-                        : const SizedBox(height: 2),
-                    itemBuilder: (context, index) {
-                      final artist = artists[index];
-                      final tile = ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 4,
+                  padding: phone
+                      ? EdgeInsets.only(top: context.tokens.gapLg)
+                      : EdgeInsets.symmetric(
+                          horizontal:
+                              wideListInset(context) + (mornye ? 0 : 16),
                         ),
-                        leading: _ArtistThumbnail(artist: artist),
-                        title: Text(
-                          artist.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                  sliver: phone
+                      ? SliverList.builder(
+                          itemCount: artists.length,
+                          itemBuilder: artistRow,
+                        )
+                      : SliverList.separated(
+                          itemCount: artists.length,
+                          itemBuilder: artistRow,
+                          separatorBuilder: (_, _) => mornye
+                              ? const Divider(height: 1)
+                              : const SizedBox(height: 2),
                         ),
-                        subtitle:
-                            artist.providerId == null ||
-                                artist.providerId!.isEmpty
-                            ? null
-                            : Text(
-                                extensionNames[artist.providerId] ??
-                                    artist.providerId!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                        trailing: AppIconButton(
-                          tooltip: context.l10n.artistOptionRemoveFromFavorites,
-                          icon: Icon(Icons.favorite, color: colorScheme.error),
-                          onPressed: () => _removeArtist(context, ref, artist),
-                        ),
-                        onTap: () => _openArtist(context, artist),
-                      );
-                      if (mornye) return tile;
-                      return Material(
-                        color: settingsGroupColor(context),
-                        clipBehavior: Clip.antiAlias,
-                        borderRadius: connectedRowRadius(
-                          context,
-                          first: index == 0,
-                          last: index == artists.length - 1,
-                        ),
-                        child: tile,
-                      );
-                    },
-                  ),
-                ),
-            ],
-          ),
-          const NavBarSliverSpacer(),
-        ],
-      ),
-    );
-  }
-
-  /// A Material phone: New releases as one short row, then the artists as
-  /// a connected run of the Library's 52dp artist rows.
-  Widget _phonePage(
-    BuildContext context,
-    WidgetRef ref,
-    List<CollectionArtistEntry> artists,
-    String? Function(CollectionArtistEntry artist) providerName,
-  ) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final tokens = context.tokens;
-    return Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          AppSliverHeader.page(title: context.l10n.collectionFavoriteArtists),
-          SliverToBoxAdapter(
-            child: SettingsGroup(
-              children: [
-                SettingsItem(
-                  icon: Icons.new_releases_outlined,
-                  title: context.l10n.weeklyReleases,
-                  showDivider: false,
-                  onTap: () => Navigator.of(context).push(
-                    slidePageRoute<void>(page: const WeeklyReleasesScreen()),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          ...fadeLoadedState(
-            context,
-            loading: artists.isNotEmpty,
-            key: const ValueKey('favorite-artists-state'),
-            [
-              if (artists.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: EmptyState(
-                    icon: Icons.favorite,
-                    title: context.l10n.collectionFavoriteArtistsEmptyTitle,
-                    message:
-                        context.l10n.collectionFavoriteArtistsEmptySubtitle,
-                  ),
-                )
-              else
-                SliverPadding(
-                  padding: EdgeInsets.only(top: tokens.gapLg),
-                  sliver: SliverList.builder(
-                    itemCount: artists.length,
-                    itemBuilder: (context, index) {
-                      final artist = artists[index];
-                      final provider = providerName(artist);
-                      return TrackCardSegment.at(
-                        key: ValueKey(artist.key),
-                        index: index,
-                        count: artists.length,
-                        child: TrackCard(
-                          style: TrackCardStyle.filled,
-                          leading: _ArtistThumbnail(
-                            artist: artist,
-                            size: materialRowCoverSize,
-                          ),
-                          leadingWidth: materialRowCoverSize,
-                          title: artist.name,
-                          subtitle: provider == null
-                              ? null
-                              : Text(
-                                  provider,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                          trailing: AppIconButton(
-                            tooltip:
-                                context.l10n.artistOptionRemoveFromFavorites,
-                            icon: Icon(
-                              Icons.favorite,
-                              color: colorScheme.error,
-                            ),
-                            onPressed: () =>
-                                _removeArtist(context, ref, artist),
-                          ),
-                          onTap: () => _openArtist(context, artist),
-                        ),
-                      );
-                    },
-                  ),
                 ),
             ],
           ),

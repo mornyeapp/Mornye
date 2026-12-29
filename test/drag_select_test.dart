@@ -134,6 +134,25 @@ void main() {
     expect(state.selectedIds, {'row0', 'row1', 'row5'});
   });
 
+  testWidgets('a slide cannot restore a row removed during the gesture', (
+    tester,
+  ) async {
+    final state = await _pump(tester, count: 5);
+    state.enterSelectionMode('row4');
+    await tester.pump();
+    final gesture = await _hold(tester, 'row0');
+    await gesture.moveBy(const Offset(0, _rowHeight));
+    await tester.pump();
+    expect(state.selectedIds, {'row4', 'row0', 'row1'});
+
+    expect(await _pump(tester, count: 4), same(state));
+    state.pruneSelection(state.slideSelectIds.toSet());
+    await gesture.moveBy(const Offset(0, _rowHeight));
+    await gesture.up();
+    await tester.pump();
+    expect(state.selectedIds, {'row0', 'row1', 'row2'});
+  });
+
   testWidgets('resting near the bottom edge scrolls and keeps selecting', (
     tester,
   ) async {

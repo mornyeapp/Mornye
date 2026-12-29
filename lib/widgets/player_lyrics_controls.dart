@@ -93,6 +93,9 @@ class PlayerLyricsControlsCollapse extends StatelessWidget {
           duration: motion.duration,
           curve: motion.curve,
           builder: (context, shown, child) => ClipRect(
+            // Only while it folds: an opening player moves the controls
+            // through this box's edges.
+            clipBehavior: shown < 1 ? Clip.hardEdge : Clip.none,
             child: Align(
               alignment: Alignment.topCenter,
               heightFactor: shown.clamp(0, 1),

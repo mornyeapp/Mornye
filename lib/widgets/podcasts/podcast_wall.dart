@@ -7,10 +7,12 @@ import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/screens/podcasts/podcast_list_screens.dart';
 import 'package:mornye/widgets/browse_widgets.dart';
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/podcasts/podcast_shelves.dart';
 import 'package:mornye/widgets/podcasts/podcast_show_tiles.dart';
 import 'package:mornye/widgets/radio/media_wall.dart';
+import 'package:mornye/widgets/spoken/spoken_press.dart';
 
 /// The Podcasts page on a computer: the listener's own shows, the popular
 /// ones and the categories in a column at the start, and what is chosen as
@@ -18,12 +20,16 @@ import 'package:mornye/widgets/radio/media_wall.dart';
 class PodcastWall extends ConsumerStatefulWidget {
   const PodcastWall({
     super.key,
+    this.loading = false,
     required this.header,
     required this.results,
     required this.own,
     required this.onLeaveSearch,
     required this.refreshing,
   });
+
+  /// Until the listener's own shows and episodes are read.
+  final bool loading;
 
   /// The slivers over the wall, with the page's title and tools.
   final List<Widget> header;
@@ -72,7 +78,10 @@ class _PodcastWallState extends ConsumerState<PodcastWall> {
     final l10n = context.l10n;
     final shows = ref.watch(podcastsProvider.select((state) => state.shows));
     final hasOwn = shows.isNotEmpty || widget.own.isNotEmpty;
-    final pick = _pick ?? (own: hasOwn, category: null);
+    // Which of the two leads is known once the shows are read.
+    final waiting =
+        widget.loading && (_pick?.own ?? true) && widget.results == null;
+    final pick = _pick ?? (own: waiting || hasOwn, category: null);
     final results = widget.results;
     final choices = <({String label, _Pick pick})>[
       (label: l10n.podcastYourShows, pick: (own: true, category: null)),
@@ -80,7 +89,8 @@ class _PodcastWallState extends ConsumerState<PodcastWall> {
       for (final category in PodcastCategory.values)
         (label: category.label(l10n), pick: (own: false, category: category)),
     ];
-    bool selected(_Pick choice) => results == null && choice == pick;
+    bool selected(_Pick choice) =>
+        results == null && !(waiting && _pick == null) && choice == pick;
     return MediaWallPane(
       storageId: 'podcasts',
       controller: _scroll,
@@ -107,14 +117,33 @@ class _PodcastWallState extends ConsumerState<PodcastWall> {
               for (final sliver in results)
                 SliverPadding(padding: _rows(pane), sliver: sliver),
             ]
-          : pick.own
-          ? _ownSlivers(context, pane, shows)
-          : [
-              SliverPadding(
-                padding: pane,
-                sliver: _chart(context, pick.category?.genreId),
-              ),
-            ],
+          : fadeLoadedState(
+              context,
+              [
+                if (waiting)
+                  SliverPadding(
+                    padding: pane,
+                    sliver: const MediaWallSkeleton(),
+                  )
+                else if (pick.own)
+                  ..._ownSlivers(context, pane, shows)
+                else
+                  SliverPadding(
+                    padding: pane,
+                    sliver: _chart(context, pick.category?.genreId),
+                  ),
+              ],
+              loading:
+                  waiting ||
+                  !pick.own &&
+                      ref.watch(
+                        podcastChartProvider(
+                          pick.category?.genreId,
+                        ).select((chart) => !chart.hasValue && !chart.hasError),
+                      ),
+              key: const ValueKey('podcast-wall-state'),
+              delayLoading: true,
+            ),
     );
   }
 
@@ -249,8 +278,17 @@ class _ShowTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final count = show.newEpisodes;
-    void open() => openPodcastShow(context, show.feedUrl);
-    return Semantics(
+    void open() => openPodcastShow(
+      context,
+      show.feedUrl,
+      known: PodcastSearchResult(
+        title: show.title,
+        author: show.author,
+        feedUrl: show.feedUrl,
+        imageUrl: show.imageUrl,
+      ),
+    );
+    final tile = Semantics(
       button: true,
       label: count > 0
           ? l10n.podcastShowNewLabel(show.title, count)
@@ -272,6 +310,10 @@ class _ShowTile extends StatelessWidget {
           lines: 2,
         ),
       ),
+    );
+    return SpokenPress(
+      reads: () => podcastShowReads(podcastShowId(show.feedUrl)),
+      child: tile,
     );
   }
 }

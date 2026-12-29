@@ -14,6 +14,7 @@ import 'package:mornye/services/lyrics_output.dart';
 import 'package:mornye/services/playback_equalizer.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -268,9 +269,46 @@ void main() {
       return (container, source);
     }
 
+    testWidgets('gives the output playing now its own setting from its '
+        'sheet and removes it there', (tester) async {
+      final (container, source) = await pump(tester, mornye: false);
+      expect(find.text('On every output'), findsOneWidget);
+      await tester.tap(find.text('Car Audio'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Only for Car Audio'));
+      await tester.pumpAndSettle();
+      expect(container.read(equalizerProvider).outputs.keys, [_car.key]);
+      expect(find.text('Only this output'), findsOneWidget);
+
+      // Still listed while something else plays.
+      source.value = _speaker;
+      await tester.pumpAndSettle();
+      expect(find.text('Only for Phone speaker'), findsOneWidget);
+      expect(find.text('Car Audio'), findsOneWidget);
+      await tester.tap(findByTooltip('Remove'));
+      await tester.pumpAndSettle();
+      expect(find.text('Remove the setting for Car Audio?'), findsOneWidget);
+      // The sheet of the outputs asks it, and Cancel leads back to them.
+      final sheets = find.byType(BottomSheet, skipOffstage: false);
+      expect(sheets, findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(container.read(equalizerProvider).outputs.keys, [_car.key]);
+      await tester.tap(findByTooltip('Remove'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Remove'));
+      await tester.pumpAndSettle();
+      expect(container.read(equalizerProvider).outputs, isEmpty);
+      expect(sheets, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    // A television keeps the page with rows.
     for (final mornye in [false, true]) {
       testWidgets('binds the output playing now, says so and removes it '
           '(Mornye: $mornye)', (tester) async {
+        debugAndroidTvOverride = !mornye;
+        addTearDown(() => debugAndroidTvOverride = null);
         final (container, source) = await pump(tester, mornye: mornye);
         expect(find.text('Equalizer per output'), findsNothing);
         await tester.tap(find.text('Use this for Car Audio'));
@@ -309,6 +347,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await pump(tester, mornye: false, output: null);
       expect(find.textContaining('Use this for'), findsNothing);
+      expect(find.text('On every output'), findsNothing);
       expect(find.text('Equalizer per output'), findsNothing);
       debugDesktopPlatformOverride = null;
     });

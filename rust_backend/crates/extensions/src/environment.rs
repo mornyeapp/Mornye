@@ -619,6 +619,10 @@ impl ExtensionEnvironment {
         Arc::clone(&self.downloads)
     }
 
+    pub fn set_optional_work_power(&self, paused: bool, constrained: bool) {
+        self.sessions.set_optional_work_power(paused, constrained);
+    }
+
     pub fn set_runtime_state(&self, raw: &str) -> Result<(), EnvironmentError> {
         let _operation = self.enter()?;
         self.sessions

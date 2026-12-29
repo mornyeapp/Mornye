@@ -115,6 +115,7 @@ class AppIconChoices extends StatelessWidget {
       AppIconVariant.orange => l10n.appIconOrange,
       AppIconVariant.pink => l10n.appIconPink,
       AppIconVariant.ink => l10n.appIconBlack,
+      AppIconVariant.white => l10n.appIconWhite,
       AppIconVariant.holiday => l10n.appIconHoliday,
     };
   }
@@ -202,12 +203,23 @@ class AppIconTile extends StatelessWidget {
     // Android, 55 on iOS (the asset adds two percent of padding).
     final markHeight =
         size * (defaultTargetPlatform == TargetPlatform.iOS ? 0.56 : 0.60);
+    final scale = MediaQuery.devicePixelRatioOf(context);
+    // The 608 by 800 mark is 19:25. Decode one size for all its tints,
+    // keeping the intrinsic aspect ratio exact even at fractional scales.
+    final markPixels = (markHeight * scale / 25).ceil().clamp(1, 32) * 25;
+    final white = icon == AppIconVariant.white;
+    // On a light page a hairline keeps the white tile's edge.
+    final side = white && scheme.brightness == Brightness.light
+        ? BorderSide(color: scheme.outlineVariant)
+        : BorderSide.none;
     final shape = mornye
         ? RoundedSuperellipseBorder(
             borderRadius: BorderRadius.circular(size * 0.225),
+            side: side,
           )
         : RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(size * 20 / 64),
+            side: side,
           );
     // The tile gives under the finger, as the color swatches beside it.
     final face = PhonePressGive(
@@ -222,11 +234,18 @@ class AppIconTile extends StatelessWidget {
           child: SizedBox.square(
             dimension: size,
             child: icon == AppIconVariant.holiday
-                ? Image.asset(_holiday, filterQuality: FilterQuality.medium)
+                ? Image.asset(
+                    _holiday,
+                    cacheHeight: (size * scale).ceil().clamp(1, 256),
+                    gaplessPlayback: true,
+                    filterQuality: FilterQuality.medium,
+                  )
                 : Center(
                     child: Image.asset(
                       _mark,
                       height: markHeight,
+                      cacheHeight: markPixels,
+                      gaplessPlayback: true,
                       color: icon.mark,
                       filterQuality: FilterQuality.medium,
                     ),
@@ -237,11 +256,12 @@ class AppIconTile extends StatelessWidget {
     );
     // A check on a white disc, as on the color swatches, in the corner so
     // the chosen icon stays in view; in the icon's own color, which reads
-    // in dark mode too. Mornye uses its check circle.
+    // in dark mode too. The white icon swaps the two. Mornye uses its check
+    // circle.
     final badge = Container(
       padding: EdgeInsets.all(mornye ? 1 : 3),
-      decoration: const BoxDecoration(
-        color: Colors.white,
+      decoration: BoxDecoration(
+        color: white && !mornye ? icon.mark : Colors.white,
         shape: BoxShape.circle,
       ),
       child: mornye

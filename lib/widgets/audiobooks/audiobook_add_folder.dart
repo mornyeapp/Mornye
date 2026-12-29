@@ -10,12 +10,16 @@ import 'package:mornye/providers/audiobook_provider.dart';
 import 'package:mornye/screens/audiobooks/audiobook_network_folder_screen.dart';
 import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/utils/desktop_folders.dart';
 import 'package:mornye/utils/saf_display_path.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
+import 'package:mornye/widgets/sheet_pages.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 /// A folder the listener chose to hold audiobooks, ready for
@@ -110,42 +114,117 @@ Future<AudiobookPickedFolder?> pickAudiobookDeviceFolder(
 enum _FolderPlace { device, network }
 
 /// Asks where the folder is, lets the listener pick it and adds it, which
-/// starts its scan. Returns the folder, or null when nothing was added.
+/// starts its scan. Returns the folder, or null when nothing was added. In
+/// the Material style it is one sheet, and Back from a server or the system's
+/// picker is back to the two places.
 Future<AudiobookFolder?> addAudiobookFolder(
   BuildContext context,
   WidgetRef ref,
 ) async {
-  final place = await showAppModalBottomSheet<_FolderPlace>(
-    context: context,
-    useRootNavigator: true,
-    builder: (sheet) => AppBottomSheet(
-      title: sheet.l10n.audiobookAddFolder,
-      child: SingleChildScrollView(
-        child: AppSheetOptions(
-          children: [
-            AppSheetOption(
-              leading: const AppIcon.adaptive(Icons.folder_outlined),
-              title: Text(sheet.l10n.audiobookAddFolderOnDevice),
-              subtitle: Text(sheet.l10n.audiobookAddFolderOnDeviceSubtitle),
-              onTap: () => Navigator.pop(sheet, _FolderPlace.device),
-            ),
-            AppSheetOption(
-              leading: const AppIcon.adaptive(Icons.cloud_outlined),
-              title: Text(sheet.l10n.audiobookAddFolderOnNetwork),
-              subtitle: Text(sheet.l10n.audiobookAddFolderOnNetworkSubtitle),
-              onTap: () => Navigator.pop(sheet, _FolderPlace.network),
-            ),
-          ],
+  final picker = ref.read(audiobookDevicePickerProvider);
+  final notifier = ref.read(audiobooksProvider.notifier);
+  final AudiobookPickedFolder? picked;
+  try {
+    picked = await SheetFlow.run(context, (flow) async {
+      BuildContext? page;
+      final places = flow.step<_FolderPlace>(
+        (context) {
+          page = context;
+          return const _FolderPlaces();
+        },
+        otherwise: () => showAppModalBottomSheet<_FolderPlace>(
+          context: context,
+          useRootNavigator: true,
+          builder: (_) => const _FolderPlaces(),
         ),
+      );
+      while (true) {
+        final place = await places.ask();
+        if (place == null || !context.mounted) return null;
+        final asker = page;
+        final folder = switch (place) {
+          _FolderPlace.device => await picker(
+            asker != null && asker.mounted ? asker : context,
+          ),
+          _FolderPlace.network => await _browse(
+            flow,
+            otherwise: () => pushPage<AudiobookPickedFolder>(
+              context,
+              (_) => const AudiobookNetworkFolderScreen(),
+            ),
+          ),
+        };
+        if (folder != null || !flow.isOpen || page == null) return folder;
+      }
+    });
+  } catch (error) {
+    if (context.mounted) _pickerFailed(context, error);
+    return null;
+  }
+  if (picked == null || !context.mounted) return null;
+  return _add(context, notifier, picked);
+}
+
+/// The servers, or the folders of [place], one page for each level.
+/// [otherwise] is the screen that has them all.
+Future<AudiobookPickedFolder?> _browse(
+  SheetFlow flow, {
+  AudiobookNetworkPlace? place,
+  Future<Object?> Function()? otherwise,
+}) async {
+  final level = flow.step<Object>(
+    (_) => AudiobookNetworkFolderScreen.step(place: place),
+    otherwise: otherwise,
+  );
+  while (true) {
+    switch (await level.ask()) {
+      case final AudiobookPickedFolder folder:
+        return folder;
+      case final AudiobookNetworkPlace inner:
+        final folder = await _browse(flow, place: inner);
+        if (folder != null || !flow.isOpen) return folder;
+      default:
+        return null;
+    }
+  }
+}
+
+class _FolderPlaces extends StatelessWidget {
+  const _FolderPlaces();
+
+  @override
+  Widget build(BuildContext context) => AppBottomSheet(
+    title: context.l10n.audiobookAddFolder,
+    child: SingleChildScrollView(
+      padding: EdgeInsets.only(
+        bottom: materialRefreshedLayout(context) ? context.tokens.gapLg : 0,
+      ),
+      child: AppSheetOptions(
+        children: [
+          AppSheetOption(
+            leading: const AppIcon.adaptive(Icons.folder_outlined),
+            title: Text(context.l10n.audiobookAddFolderOnDevice),
+            subtitle: Text(context.l10n.audiobookAddFolderOnDeviceSubtitle),
+            onTap: () => SheetFlow.answer(context, _FolderPlace.device),
+          ),
+          AppSheetOption(
+            leading: const AppIcon.adaptive(Icons.cloud_outlined),
+            title: Text(context.l10n.audiobookAddFolderOnNetwork),
+            subtitle: Text(context.l10n.audiobookAddFolderOnNetworkSubtitle),
+            onTap: () => SheetFlow.answer(context, _FolderPlace.network),
+          ),
+        ],
       ),
     ),
   );
-  if (place == null || !context.mounted) return null;
-  return switch (place) {
-    _FolderPlace.device => addAudiobookDeviceFolder(context, ref),
-    _FolderPlace.network => addAudiobookNetworkFolder(context, ref),
-  };
 }
+
+void _pickerFailed(BuildContext context, Object error) => showAppSnackBar(
+  context,
+  content: Text(
+    context.l10n.snackbarFolderPickerFailed(context.friendlyError(error)),
+  ),
+);
 
 /// Picks a folder of this device and adds it. Picking a folder that is
 /// already there again renews the app's access to it and rescans it.
@@ -159,30 +238,9 @@ Future<AudiobookFolder?> addAudiobookDeviceFolder(
   try {
     picked = await picker(context);
   } catch (error) {
-    if (context.mounted) {
-      showAppSnackBar(
-        context,
-        content: Text(
-          context.l10n.snackbarFolderPickerFailed(context.friendlyError(error)),
-        ),
-      );
-    }
+    if (context.mounted) _pickerFailed(context, error);
     return null;
   }
-  if (picked == null || !context.mounted) return null;
-  return _add(context, notifier, picked);
-}
-
-/// Browses the saved network storage for a folder and adds it.
-Future<AudiobookFolder?> addAudiobookNetworkFolder(
-  BuildContext context,
-  WidgetRef ref,
-) async {
-  final notifier = ref.read(audiobooksProvider.notifier);
-  final picked = await pushPage<AudiobookPickedFolder>(
-    context,
-    (_) => const AudiobookNetworkFolderScreen(),
-  );
   if (picked == null || !context.mounted) return null;
   return _add(context, notifier, picked);
 }

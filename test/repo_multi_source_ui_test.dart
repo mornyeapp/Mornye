@@ -7,6 +7,7 @@ import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/repo_provider.dart';
 import 'package:mornye/screens/repo/extension_details_screen.dart';
 import 'package:mornye/screens/repo/repositories_screen.dart';
+import 'package:mornye/screens/repo/shelf/shelf_repositories.dart';
 import 'package:mornye/screens/repo_tab.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -16,10 +17,10 @@ import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/extension_repo_card.dart';
 import 'package:mornye/widgets/extension_row.dart';
-import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
+import 'support/menu_flow.dart';
 import 'support/pump_frames.dart';
 import 'support/tooltip_finder.dart';
 
@@ -235,6 +236,44 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
+    if (!mornye) {
+      testWidgets('the sheet of repositories asks to remove one itself', (
+        tester,
+      ) async {
+        final repo = _Repo();
+        await tester.pumpWidget(
+          app(
+            repo,
+            Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showShelfRepositories(context),
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Open'));
+        await turnPage(tester);
+        final remove = findByTooltip('Remove repository').hitTestable();
+        await tester.tap(remove.last);
+        await turnPage(tester);
+        expect(openSurfaces(), 1);
+        expect(find.byType(AlertDialog), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await turnPage(tester);
+        expect(repo.removed, isEmpty);
+        await tester.tap(remove.last);
+        await turnPage(tester);
+        await tester.tap(find.widgetWithText(FilledButton, 'Remove'));
+        await turnPage(tester);
+        expect(repo.removed, [_second]);
+        expect(openSurfaces(), 1);
+        expect(remove, findsOneWidget);
+      });
+    }
+
     testWidgets('$style repositories on a computer are plain rows only in '
         'Mornye', (tester) async {
       debugDesktopPlatformOverride = true;
@@ -374,6 +413,31 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
+    testWidgets('$style store page explains a repository that dropped the '
+        'extension', (tester) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final repo = _Repo(missing: true);
+      await tester.pumpWidget(
+        app(repo, ExtensionDetailsScreen(extension: _sources.first)),
+      );
+      await _settle(tester);
+      expect(
+        find.byKey(const ValueKey('store-source-missing')),
+        findsOneWidget,
+      );
+      final row = find.byKey(const ValueKey('store-extension-repository'));
+      expect(
+        find.descendant(of: row, matching: find.text('Example Three')),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    // The Material pages have tests of their own.
+    if (!mornye) continue;
+
     for (final succeeds in [true, false]) {
       testWidgets('$style store page uninstall '
           '${succeeds ? 'says so and closes' : 'failure stays open'}', (
@@ -390,9 +454,7 @@ void main() {
               extensionProvider.overrideWith(() => extensions),
             ],
             child: MaterialApp(
-              theme: mornye
-                  ? MornyeTheme.build(Brightness.light)
-                  : AppTheme.light(),
+              theme: MornyeTheme.build(Brightness.light),
               localizationsDelegates: AppLocalizations.localizationsDelegates,
               supportedLocales: AppLocalizations.supportedLocales,
               home: Builder(
@@ -432,28 +494,6 @@ void main() {
       });
     }
 
-    testWidgets('$style store page explains a repository that dropped the '
-        'extension', (tester) async {
-      tester.view.physicalSize = const Size(800, 1600);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final repo = _Repo(missing: true);
-      await tester.pumpWidget(
-        app(repo, ExtensionDetailsScreen(extension: _sources.first)),
-      );
-      await _settle(tester);
-      expect(
-        find.byKey(const ValueKey('store-source-missing')),
-        findsOneWidget,
-      );
-      final row = find.byKey(const ValueKey('store-extension-repository'));
-      expect(
-        find.descendant(of: row, matching: find.text('Example Three')),
-        findsOneWidget,
-      );
-      await tester.pumpWidget(const SizedBox.shrink());
-    });
-
     testWidgets('$style store page says an extension needs a newer app', (
       tester,
     ) async {
@@ -486,46 +526,13 @@ void main() {
       expect(notice, findsOneWidget);
       Finder said(String text) =>
           find.descendant(of: notice, matching: find.text(text));
-      if (mornye) {
-        expect(
-          said(
-            'This version needs app version 999.0.0 or newer. '
-            'Update the app first.',
-          ),
-          findsOneWidget,
-        );
-      } else {
-        // A Material tablet says it as a failure row: a title, then what to do.
-        expect(
-          said('This version needs app version 999.0.0 or newer'),
-          findsOneWidget,
-        );
-        expect(said('Update the app first.'), findsOneWidget);
-        expect(
-          tester.getRect(said('Update the app first.')).top,
-          greaterThan(
-            tester
-                .getRect(
-                  said('This version needs app version 999.0.0 or newer'),
-                )
-                .bottom,
-          ),
-        );
-        // The row keeps the info card's edges, as the red card did.
-        final card = find.byType(ExtensionRepoCard).first;
-        final cardBox = tester
-            .widget<ExtensionRepoCard>(card)
-            .margin
-            .resolve(TextDirection.ltr)
-            .deflateRect(tester.getRect(card));
-        final row = tester.getRect(
-          find
-              .descendant(of: notice, matching: find.byType(DecoratedBox))
-              .first,
-        );
-        expect(row.left, cardBox.left);
-        expect(row.right, cardBox.right);
-      }
+      expect(
+        said(
+          'This version needs app version 999.0.0 or newer. '
+          'Update the app first.',
+        ),
+        findsOneWidget,
+      );
       await open('1.0.0');
       expect(
         find.byKey(const ValueKey('store-requires-newer-app')),
@@ -604,8 +611,8 @@ void main() {
           find.text('Example One'),
           urls.length > 1 ? findsOne : findsNothing,
         );
-        // The row says its version and that it is installed in both
-        // styles; Mornye lists it on the page, with no card or outline.
+        // The row says its version and that it is installed, on the page
+        // itself, with no card or outline.
         final row = find.ancestor(
           of: find.text('Example extension'),
           matching: find.byType(ExtensionRow),
@@ -618,28 +625,25 @@ void main() {
           find.descendant(of: row, matching: find.text('Installed')),
           findsOneWidget,
         );
-        if (mornye) {
-          expect(find.byType(ExtensionRepoCard), findsNothing);
-          expect(find.byType(OutlinedButton), findsNothing);
-        }
-        // Mornye ends the title's line with the profile, as on every tab,
-        // and the repositories button sits before it.
+        expect(find.byType(ExtensionRepoCard), findsNothing);
+        expect(find.byType(OutlinedButton), findsNothing);
+        // The profile ends the title's line, as on every tab, and the
+        // repositories button sits before it.
         final profile = find.byType(HomeProfileButton);
-        expect(profile, mornye ? findsOneWidget : findsNothing);
-        if (mornye) {
-          final repositories = findByTooltip('Repositories');
-          expect(repositories, findsOneWidget);
-          expect(
-            tester.getCenter(repositories).dx,
-            lessThan(tester.getTopLeft(profile).dx),
-          );
-        }
+        expect(profile, findsOneWidget);
+        final repositories = findByTooltip('Repositories');
+        expect(repositories, findsOneWidget);
+        expect(
+          tester.getCenter(repositories).dx,
+          lessThan(tester.getTopLeft(profile).dx),
+        );
         await tester.pumpWidget(const SizedBox.shrink());
       });
     }
 
-    testWidgets('$style store page ${mornye ? 'swaps' : 'fades'} its list '
-        'in over the skeleton', (tester) async {
+    testWidgets('$style store page swaps its list in for the skeleton', (
+      tester,
+    ) async {
       const paths = MethodChannel('plugins.flutter.io/path_provider');
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -657,26 +661,6 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 16));
       expect(find.text('Example extension'), findsOneWidget);
-      final fade = find.byType(LoadedSliverFadeIn);
-      if (mornye) {
-        expect(fade, findsNothing);
-      } else {
-        final opacity = tester
-            .widget<SliverFadeTransition>(
-              find.ancestor(
-                of: find.text('Example extension'),
-                matching: find.byType(SliverFadeTransition),
-              ),
-            )
-            .opacity;
-        expect(opacity.value, inExclusiveRange(0, 1));
-        // A slow first frame counts as a short one, so one long pump is not
-        // enough.
-        for (var i = 0; i < 10; i++) {
-          await tester.pump(const Duration(milliseconds: 100));
-        }
-        expect(opacity.value, 1);
-      }
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoColors, CupertinoDynamicColor;
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/cast_output.dart';
@@ -19,7 +20,7 @@ import 'package:mornye/widgets/settings_group.dart'
 import 'package:mornye/widgets/sheet_choice_settle.dart';
 
 /// The protocol names of [kinds] (every named kind when null) as one phrase,
-/// such as "Google Cast, DLNA and FCast".
+/// such as "Google Cast, DLNA, FCast and BluOS".
 String castKindNames(AppLocalizations l10n, [Set<CastKind>? kinds]) {
   var names = [
     for (final kind in CastKind.named)
@@ -41,18 +42,35 @@ Future<void> showCastDevicePicker(
   BuildContext context, {
   CastOutput? output,
   Set<CastKind>? kinds,
-}) {
-  final l10n = context.l10n;
-  return showAppBottomSheet<void>(
-    context: context,
-    useRootNavigator: true,
-    title: kinds == null || kinds.contains(CastKind.cast)
-        ? l10n.audioOutputCast
-        : l10n.audioOutputCastOther,
-    subtitle: l10n.audioOutputCastDescription(castKindNames(l10n, kinds)),
-    builder: (context) =>
-        CastDeviceList(output: output ?? CastOutput.instance, kinds: kinds),
-  );
+}) => showAppModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  useRootNavigator: true,
+  builder: (_) =>
+      CastDevicePage(output: output ?? CastOutput.instance, kinds: kinds),
+);
+
+/// The sheet of [showCastDevicePicker], also a page after another.
+class CastDevicePage extends StatelessWidget {
+  const CastDevicePage({super.key, required this.output, this.kinds});
+
+  final CastOutput output;
+
+  /// See [CastDeviceList.kinds].
+  final Set<CastKind>? kinds;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final kinds = this.kinds;
+    return AppBottomSheet(
+      title: kinds == null || kinds.contains(CastKind.cast)
+          ? l10n.audioOutputCast
+          : l10n.audioOutputCastOther,
+      subtitle: l10n.audioOutputCastDescription(castKindNames(l10n, kinds)),
+      child: CastDeviceList(output: output, kinds: kinds),
+    );
+  }
 }
 
 class CastDeviceList extends StatefulWidget {
@@ -151,9 +169,20 @@ class _CastDeviceListState extends State<CastDeviceList>
     } on Object catch (error) {
       AppLogger('Cast').w('Could not connect to ${device.name}: $error');
       if (!mounted) return;
+      final l10n = context.l10n;
+      final message =
+          device.kind == CastKind.bluos && error is PlatformException
+          ? error.message ?? ''
+          : '';
       setState(() {
         _connecting = null;
-        _notice = context.l10n.audioOutputCastConnectFailed(device.name);
+        if (message.contains('BLUOS_PRIMARY_REQUIRED')) {
+          _notice = l10n.audioOutputBluosPrimary;
+        } else if (message.contains('BLUOS_SETUP_REQUIRED')) {
+          _notice = l10n.audioOutputBluosSetup;
+        } else {
+          _notice = l10n.audioOutputCastConnectFailed(device.name);
+        }
       });
     }
   }
@@ -168,7 +197,7 @@ class _CastDeviceListState extends State<CastDeviceList>
   }
 
   static IconData _icon(CastKind kind, bool connected) => switch (kind) {
-    CastKind.dlna => Icons.speaker_outlined,
+    CastKind.dlna || CastKind.bluos => Icons.speaker_outlined,
     _ => connected ? Icons.cast_connected : Icons.cast,
   };
 

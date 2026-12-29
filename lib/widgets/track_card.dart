@@ -16,6 +16,7 @@ import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/motion/selection_shift.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
+import 'package:mornye/widgets/row_player.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 export 'package:mornye/widgets/settings_group.dart'
@@ -75,8 +76,8 @@ bool albumRowOmitsArtist(
     albumArtist != null &&
     artist.trim().toLowerCase() == albumArtist.trim().toLowerCase();
 
-/// Space between a Material collection header's sheet edge and the rows
-/// under it. Mornye's plain header needs none.
+/// Space between a Material collection header and the rows under it. Mornye's
+/// plain header needs none.
 double collectionRunTopGap(BuildContext context) =>
     context.isMornye ? 0 : context.tokens.gapMd;
 
@@ -509,6 +510,21 @@ class TrackCard extends StatelessWidget {
       color: isCurrent && !material ? colorScheme.primary : contentColor,
     );
 
+    final check = isSelectionMode
+        ? AnimatedSelectionCheckbox(
+            selected: isSelected,
+            colorScheme: colorScheme,
+            size: 24,
+          )
+        : null;
+    // Mornye rows never fill with a content colour and keep their ambient
+    // theme.
+    final rowEnd = trailing == null || isSelectionMode
+        ? null
+        : material
+        ? Theme(data: trailingTheme, child: trailing!)
+        : trailing!;
+
     final card = AppContentCard(
       elevation: 0,
       mornyeSurface: false,
@@ -533,19 +549,17 @@ class TrackCard extends StatelessWidget {
             child: SelectionShift(
               selecting: isSelectionMode,
               width: 24 + tokens.gapMd,
+              check: check,
+              trailing: rowEnd,
               child: Row(
                 children: [
-                  if (isSelectionMode) ...[
+                  if (check != null) ...[
                     Semantics(
                       checked: isSelected,
                       label: isSelected
                           ? context.l10n.a11yDeselectTrack
                           : context.l10n.a11ySelectTrack,
-                      child: AnimatedSelectionCheckbox(
-                        selected: isSelected,
-                        colorScheme: colorScheme,
-                        size: 24,
-                      ),
+                      child: check,
                     ),
                     SizedBox(width: tokens.gapMd),
                   ],
@@ -612,14 +626,9 @@ class TrackCard extends StatelessWidget {
                     if (!material && (trailing == null || isSelectionMode))
                       SizedBox(width: tokens.gapMd - contentPadding.end),
                   ],
-                  if (trailing != null && !isSelectionMode) ...[
+                  if (rowEnd != null) ...[
                     SizedBox(width: tokens.gapSm),
-                    // Mornye rows never fill with a content colour and keep
-                    // their ambient theme.
-                    if (material)
-                      Theme(data: trailingTheme, child: trailing!)
-                    else
-                      trailing!,
+                    rowEnd,
                   ],
                 ],
               ),
@@ -640,18 +649,29 @@ class TrackCard extends StatelessWidget {
             child: row,
           );
     if (material) {
+      final inset = cardMargin.resolve(textDirection);
       // The card keeps its connected-group corners; a clip inside the
       // margin rounds the current row's ends into a pill, ripple included.
-      return swipe(
+      final row = swipe(
         DesktopContextMenuRegion(
           onContextMenu: onContextMenu,
           child: morph(
             card,
             from: RoundedRectangleBorder(borderRadius: borderRadius),
             to: const StadiumBorder(),
-            inset: cardMargin.resolve(textDirection),
+            inset: inset,
           ),
         ),
+      );
+      final holdsPlayer = RowPlayerScope.maybeOf(context);
+      if (holdsPlayer == null) return row;
+      return RowPlayerSlot(
+        active: isCurrent && holdsPlayer,
+        margin: inset,
+        restColor: settingsGroupColor(context),
+        restRadius: borderRadius,
+        onLongPress: onLongPress,
+        child: row,
       );
     }
     // A numbered list's last line closes it from the number's edge.
@@ -806,7 +826,15 @@ class TrackGridCard extends StatelessWidget {
     this.onContextMenu,
     this.isSelected = false,
     this.semanticLabel,
+    this.coverRadius,
+    this.named = true,
   });
+
+  /// The cover's corners, in place of the thumbnails' own.
+  final double? coverRadius;
+
+  /// Whether [title] and [subtitle] show under the cover.
+  final bool named;
 
   /// Artwork, already sized to fill the square. Clipping is handled here.
   final Widget cover;
@@ -833,7 +861,10 @@ class TrackGridCard extends StatelessWidget {
     final tokens = context.tokens;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final borderRadius = tokens.borderRadiusThumb;
+    final radius = coverRadius;
+    final borderRadius = radius == null
+        ? tokens.borderRadiusThumb
+        : BorderRadius.circular(radius);
 
     return DesktopContextMenuRegion(
       onContextMenu: onContextMenu,
@@ -882,18 +913,20 @@ class TrackGridCard extends StatelessWidget {
                   ],
                 ),
               ),
-              SizedBox(height: tokens.gapXs + 2),
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                // Mornye's small body text is the secondary colour.
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.w500,
-                  color: colorScheme.onSurface,
+              if (named) ...[
+                SizedBox(height: tokens.gapXs + 2),
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  // Mornye's small body text is the secondary colour.
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w500,
+                    color: colorScheme.onSurface,
+                  ),
                 ),
-              ),
-              if (subtitle != null)
+              ],
+              if (named && subtitle != null)
                 DefaultTextStyle.merge(
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

@@ -26,13 +26,15 @@ List<LinkPermission> linkComputerRequires(LinkPermission permission) =>
 const linkRelayDefaultOnComputer = true;
 const linkRelayDefaultOnPhone = false;
 
+bool _defaultChoice(LinkPermission permission, bool phoneHost) =>
+    permission != LinkPermission.relay ||
+    (phoneHost ? linkRelayDefaultOnPhone : linkRelayDefaultOnComputer);
+
 /// What a host may do on this phone until the owner chooses: everything,
 /// with [LinkPermission.relay] by the host's kind.
 Set<LinkPermission> linkComputerDefaults({required bool phoneHost}) => {
   for (final permission in LinkPermission.values)
-    if (permission != LinkPermission.relay ||
-        (phoneHost ? linkRelayDefaultOnPhone : linkRelayDefaultOnComputer))
-      permission,
+    if (_defaultChoice(permission, phoneHost)) permission,
 };
 
 /// [chosen] without the permissions whose requirements are off.
@@ -97,11 +99,20 @@ class LinkComputerPermissions {
       ? linkComputerEffective(chosenFor(serverId, phoneHost: phoneHost))
       : const {};
 
+  /// Messages and sync pages only need one permission. Check its current
+  /// choice and dependencies without building the full sets for the UI.
   bool allows(
     String serverId,
     LinkPermission permission, {
     bool phoneHost = false,
-  }) => grantedTo(serverId, phoneHost: phoneHost).contains(permission);
+  }) {
+    if (!loaded) return false;
+    final names = stored[serverId];
+    if (names == null && unreadableFor(serverId)) return false;
+    bool chosen(LinkPermission p) =>
+        names?.contains(p.wire) ?? _defaultChoice(p, phoneHost);
+    return chosen(permission) && linkComputerRequires(permission).every(chosen);
+  }
 
   /// Whether [serverId] may do less than it may before the owner chooses.
   bool limited(String serverId, {bool phoneHost = false}) =>

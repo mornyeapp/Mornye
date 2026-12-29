@@ -408,7 +408,7 @@ void main() {
       expect(queued, 1);
       expect(
         find.text(
-          'Added 1 track to queue. '
+          'Added 1 song to queue. '
           '1 song without a reliable match stays as it is',
         ),
         findsOneWidget,

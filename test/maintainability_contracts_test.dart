@@ -55,6 +55,25 @@ void main() {
       expect(buckets.artistItems.single.id, 'artist');
     });
 
+    test('song IDs keep their original positions across search orders', () {
+      final results = bucketHomeSearchResults([
+        track(id: 'z', name: 'Zulu', itemType: 'album'),
+        track(id: 'same', name: 'Zulu', duration: 5),
+        track(id: 'a', name: 'Alpha', itemType: 'album'),
+        track(id: 'same', name: 'Alpha', duration: 10),
+      ]);
+      expect(results.desktopTrackIds, ['same#1', 'same#3']);
+      final byTitle = results.sorted(HomeSearchSortOption.titleAsc);
+      expect(byTitle.desktopTrackIds, ['same#3', 'same#1']);
+      expect(byTitle.realTracks.first.name, 'Alpha');
+      expect(byTitle.albumItems.first.id, 'a');
+      expect(results.sorted(HomeSearchSortOption.titleAsc), same(byTitle));
+      final byDuration = results.sorted(HomeSearchSortOption.durationAsc);
+      expect(byDuration.desktopTrackIds, ['same#1', 'same#3']);
+      expect(byDuration.albumItems, same(results.albumItems));
+      expect(results.sorted(HomeSearchSortOption.defaultOrder), same(results));
+    });
+
     test('sorts a copy and preserves default result identity', () {
       final results = [
         track(
@@ -114,6 +133,29 @@ void main() {
       );
       expect(reads, items.length);
       expect(sorted, [...items]..sort((a, b) => key(b).compareTo(key(a))));
+    });
+
+    test('reads release dates once even when many albums share a date', () {
+      final items = List.generate(2000, (i) => i);
+      var reads = 0;
+      final sorted = sortHomeSearchItems(
+        items: items,
+        option: HomeSearchSortOption.dateDesc,
+        dateOf: (i) {
+          reads++;
+          return i.isEven ? ' 2026 ' : ' ';
+        },
+        nameOf: (i) => 'Song $i',
+        albumOf: (i) => i.isEven ? 'Album' : 'ALBUM',
+        trackOf: (i) => i,
+        artistOf: (_) => fail('unexpected artist sort'),
+        durationOf: (_) => fail('unexpected duration sort'),
+      );
+      expect(sorted, [
+        ...items.where((i) => i.isEven),
+        ...items.where((i) => i.isOdd),
+      ]);
+      expect(reads, items.length);
     });
 
     test('sorts search results by release date, then album, undated last', () {
@@ -206,22 +248,15 @@ void main() {
       final disabled = _searchExtension(id: 'disabled', enabled: false);
       final extensions = [secondary, primary, disabled];
 
-      expect(
-        HomeSearchProviderPolicy.resolveProvider(null, extensions),
-        'primary',
-      );
-      expect(
-        HomeSearchProviderPolicy.resolveProvider('secondary', extensions),
-        'secondary',
-      );
-      expect(
-        HomeSearchProviderPolicy.resolveProvider('disabled', extensions),
-        'primary',
-      );
-      expect(
-        HomeSearchProviderPolicy.hasProvider('missing', extensions),
-        isTrue,
-      );
+      expect(resolveSearchExtension(extensions), same(primary));
+      expect(resolveSearchExtension(extensions, 'secondary'), same(secondary));
+      expect(resolveSearchExtension(extensions, 'disabled'), same(primary));
+      expect(resolveSearchExtension(extensions, 'missing'), same(primary));
+      expect(resolveSearchExtension(extensions, ''), same(primary));
+      expect(resolveSearchExtension(const []), isNull);
+      expect(resolveSearchExtension([disabled]), isNull);
+      expect(primary.searchBehavior?.filterIdForKind('track'), isNull);
+      expect(HomeSearchProviderPolicy.sanitizeFilter('track', primary), isNull);
     });
 
     test('canonicalizes built-in and extension search filters', () {
@@ -233,14 +268,9 @@ void main() {
         ],
       );
 
+      expect(HomeSearchProviderPolicy.sanitizeFilter('Music', null), 'track');
       expect(
-        HomeSearchProviderPolicy.sanitizeFilter('Music', null, const []),
-        'track',
-      );
-      expect(
-        HomeSearchProviderPolicy.sanitizeFilter('track', 'provider', [
-          extension,
-        ]),
+        HomeSearchProviderPolicy.sanitizeFilter('track', extension),
         'songs',
       );
       expect(extension.searchBehavior?.filterIdForKind('track'), 'songs');
@@ -249,17 +279,46 @@ void main() {
         HomeSearchProviderPolicy.displayFilterSelection(
           null,
           'album',
-          'provider',
-          [extension],
+          extension,
         ),
         'records',
       );
       expect(
-        HomeSearchProviderPolicy.sanitizeFilter('podcast', 'provider', [
-          extension,
-        ]),
+        HomeSearchProviderPolicy.sanitizeFilter('podcast', extension),
         isNull,
       );
+    });
+
+    test('the active extension supplies its own album alias', () {
+      final extensions = [
+        _searchExtension(
+          id: 'secondary',
+          filters: const [SearchFilter(id: 'releases', icon: 'album')],
+        ),
+        _searchExtension(
+          id: 'primary',
+          primary: true,
+          filters: const [SearchFilter(id: 'records', label: 'Albums')],
+        ),
+      ];
+      for (final (choice, alias) in [
+        (null, 'records'),
+        ('secondary', 'releases'),
+      ]) {
+        final active = resolveSearchExtension(extensions, choice);
+        expect(
+          HomeSearchProviderPolicy.requestFilter(null, 'album', active),
+          alias,
+        );
+        expect(
+          HomeSearchProviderPolicy.displayFilterSelection(
+            alias,
+            'album',
+            active,
+          ),
+          alias,
+        );
+      }
     });
   });
 

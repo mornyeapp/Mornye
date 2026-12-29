@@ -68,4 +68,21 @@ void main() {
     expect(ids(), ['one', suggestion.id]);
     expect(handler.queue.value[1], same(copy));
   });
+
+  test('an Autoplay song moved by choice is the listener\'s own', () async {
+    setAutoplayEnabled(true);
+    await handler.setQueueAndPlay([testTracks.first]);
+    await waitUntil(() => handler.queue.value.length == 3);
+    final [_, first, second] = handler.queue.value;
+
+    handler.moveQueueItem(2, 1);
+    expect(handler.queue.value[1], same(second));
+    handler.moveQueueItem(2, 1, chosen: true);
+    expect(ids(), ['one', first.id, second.id]);
+    expect(handler.queue.value[1].extras?['autoplay'], isNull);
+    expect(handler.queue.value[2].extras?['autoplay'], isTrue);
+
+    setAutoplayEnabled(false);
+    expect(ids(), ['one', first.id]);
+  });
 }

@@ -1,11 +1,16 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/page_transitions.dart';
+import 'package:mornye/utils/image_cache_utils.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/settled_blur.dart';
 
 const _page = ValueKey('page');
@@ -113,6 +118,61 @@ void main() {
   });
 
   tearDownAll(() => _cover.dispose());
+
+  for (final hz in [60.0, 120.0]) {
+    testWidgets('a slow local cover only holds two frames at $hz Hz', (
+      tester,
+    ) async {
+      _phone(tester);
+      tester.view.display.refreshRate = hz;
+      addTearDown(tester.view.display.resetRefreshRate);
+      final frame = SteadyStartTicks.frameForRate(hz);
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          navigatorKey: navigator,
+          home: const SizedBox(),
+        ),
+      );
+      final cover = '/album-$hz.png';
+      final width = detailHeaderCoverCacheWidth(navigator.currentContext!);
+      final provider = coverImageProvider(cover, cacheWidth: width)!;
+      final key = await provider.obtainKey(ImageConfiguration.empty);
+      final image = Completer<ImageInfo>();
+      final cache = PaintingBinding.instance.imageCache;
+      cache.putIfAbsent(key, () => OneFrameImageStreamCompleter(image.future));
+      addTearDown(() => cache.evict(key));
+      final route = SteadyPageRoute<void>(
+        builder: (_) => Scaffold(
+          body: CustomScrollView(
+            slivers: [
+              AlbumDetailHeader(
+                title: 'Album',
+                expandedHeight: 534,
+                showTitleInAppBar: false,
+                paletteSource: cover,
+                background: const SizedBox.expand(),
+                coverBuilder: (_, _) => const SizedBox.expand(),
+              ),
+            ],
+          ),
+        ),
+      );
+      navigator.currentState!.push(route);
+      await tester.pump();
+      await tester.pump(frame);
+      expect(route.entranceAnimation!.value, 0);
+      await tester.pump(frame);
+      await tester.pump(frame);
+      final started = route.entranceAnimation!.value;
+      image.complete(ImageInfo(image: _cover.clone()));
+      await tester.pump(frame);
+      expect(started, greaterThan(0));
+      expect(route.entranceAnimation!.value, greaterThan(started));
+      await tester.pumpAndSettle(frame);
+    });
+  }
 
   testWidgets('a collapsing Material header scales the live cover without '
       'repainting it at each size', (tester) async {

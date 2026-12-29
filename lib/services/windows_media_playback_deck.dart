@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:mornye/services/channel_playback_deck.dart';
 import 'package:mornye/services/dolby_audio_file.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/playback_equalizer.dart';
@@ -272,10 +273,11 @@ PlaybackDeckState? _eventState(Object? state) => switch (state) {
 /// The audio never passes through the app, so the equalizer, speed and
 /// pitch do not apply; volume does. No gapless queue: the next song starts
 /// through the ordinary handoff.
-class WindowsMediaPlaybackDeck implements PlaybackDeck {
-  WindowsMediaPlaybackDeck({required this.playerId, this.beforeOutput}) {
+class WindowsMediaPlaybackDeck extends ChannelPlaybackDeck {
+  WindowsMediaPlaybackDeck({required super.playerId, this.beforeOutput})
+    : super(channel: _channel, log: _log) {
     playbackEqualizer.addListener(_equalizerChanged);
-    playbackOutputVolume.addListener(_outputVolumeChanged);
+    playbackMixGainChanges.addListener(_outputVolumeChanged);
     _equalizerChanged();
   }
 
@@ -295,8 +297,6 @@ class WindowsMediaPlaybackDeck implements PlaybackDeck {
   /// Marks the native player unusable for the rest of this run.
   static void markUnavailable() => _missing = true;
 
-  final String playerId;
-
   /// Runs before this deck takes the output while exclusive output is on:
   /// libmpv closes the device only once idle after it stops. False when it
   /// still held it at the deadline.
@@ -306,44 +306,13 @@ class WindowsMediaPlaybackDeck implements PlaybackDeck {
   /// the next source fails with [WindowsOutputBusy].
   bool _outputBusy = false;
 
-  final _states = StreamController<PlaybackDeckState>.broadcast();
-  final _durations = StreamController<Duration>.broadcast();
-  final _positions = StreamController<Duration>.broadcast();
-  final _completions = StreamController<void>.broadcast();
-  Future<void>? _created;
-  StreamSubscription<dynamic>? _events;
-  PlaybackDeckState _state = PlaybackDeckState.stopped;
-  AsyncError? _failure;
-  Duration? _duration;
-  bool _loaded = false;
-  Completer<void>? _preparation;
-  int _token = 0;
   double _gain = 1;
-  Duration? _positionInterval;
-  bool Function()? _positionWanted;
-  Timer? _positionTimer;
-  bool _polling = false;
-  bool _disposed = false;
 
-  @override
-  PlaybackDeckState get state => _state;
-  @override
-  bool get isDirect => false;
   @override
   PlaybackTempoSupport get tempoSupport => PlaybackTempoSupport.none;
-  @override
-  bool get needsSourceReload => false;
-  @override
-  Stream<PlaybackDeckState> get onPlayerStateChanged => _states.stream;
-  @override
-  Stream<Duration> get onDurationChanged => _durations.stream;
-  @override
-  Stream<Duration> get onPositionChanged => _positions.stream;
-  @override
-  Stream<void> get onPlayerComplete => _completions.stream;
 
   void _equalizerChanged() {
-    if (_disposed) return;
+    if (disposed) return;
     reportEqualizerError(
       playerId,
       playbackEqualizer.value.enabled
@@ -352,142 +321,60 @@ class WindowsMediaPlaybackDeck implements PlaybackDeck {
     );
   }
 
-  Future<void> _ensureCreated() => _created ??= _create();
-
-  Future<void> _create() async {
-    try {
-      await _channel.invokeMethod<void>('create', {'playerId': playerId});
-    } catch (error) {
-      _created = null;
-      if (error is MissingPluginException ||
-          (error is PlatformException && error.code == 'unavailable')) {
-        _missing = true;
-      }
-      rethrow;
-    }
-    if (_disposed) return;
-    // The native side registers this stream before create replies.
-    _events =
-        EventChannel(
-          'com.zarz.mornye/windows_media_player/events/$playerId',
-        ).receiveBroadcastStream().listen(
-          _onEvent,
-          onError: (Object error) => _log.w('Player events: $error'),
-        );
-  }
-
-  Future<T?> _invoke<T>(
-    String method, [
-    Map<String, Object?> arguments = const {},
-  ]) async {
-    if (_disposed) return null;
-    await _ensureCreated();
-    if (_disposed) return null;
-    return _channel.invokeMethod<T>(method, {
-      'playerId': playerId,
-      ...arguments,
-    });
-  }
-
-  void _setState(PlaybackDeckState value) {
-    if (_state == value || _disposed) return;
-    _state = value;
-    _syncPositionTimer();
-    _states.add(value);
-  }
-
-  void _onEvent(dynamic event) {
-    if (_disposed || event is! Map) return;
-    switch (event['event']) {
-      case 'state':
-        final state = _eventState(event['state']);
-        if (state != null && _preparation == null && _loaded) _setState(state);
-      case 'duration':
-        final milliseconds = event['durationMs'];
-        if (milliseconds is num && milliseconds > 0) {
-          _duration = Duration(milliseconds: milliseconds.toInt());
-          _durations.add(_duration!);
-        }
-      case 'completed':
-        if (!_loaded) return;
-        _setState(PlaybackDeckState.completed);
-        _completions.add(null);
-      case 'error':
-        if (_preparation != null) return;
-        final failure = WindowsMediaPlaybackException(
-          event['message'] as String? ?? 'Windows could not play this audio.',
-          errorCode: event['errorCode'] as String?,
-        );
-        final stack = StackTrace.current;
-        _failure = AsyncError(failure, stack);
-        _loaded = false;
-        _state = PlaybackDeckState.paused;
-        _syncPositionTimer();
-        _states.addError(failure, stack);
+  @override
+  void onCreateFailure(Object error) {
+    if (error is MissingPluginException ||
+        (error is PlatformException && error.code == 'unavailable')) {
+      _missing = true;
     }
   }
 
   @override
-  void startPositionUpdates(Duration interval, {bool Function()? wanted}) {
-    _positionInterval = interval;
-    _positionWanted = wanted;
-    _positionTimer?.cancel();
-    _positionTimer = null;
-    _syncPositionTimer();
-  }
-
-  void _syncPositionTimer() {
-    final interval = _positionInterval;
-    if (_disposed || interval == null || _state != PlaybackDeckState.playing) {
-      _positionTimer?.cancel();
-      _positionTimer = null;
-      return;
+  void handlePlayerEvent(Map<Object?, Object?> event) {
+    switch (event['event']) {
+      case 'state':
+        final state = _eventState(event['state']);
+        if (state != null && sourceReady) updateState(state);
+      case 'completed':
+        if (sourceReady) completePlayback();
+      case 'error':
+        failPlayback(
+          WindowsMediaPlaybackException(
+            event['message'] as String? ?? 'Windows could not play this audio.',
+            errorCode: event['errorCode'] as String?,
+          ),
+        );
     }
-    _positionTimer ??= Timer.periodic(interval, (_) async {
-      if (_polling || _disposed || !(_positionWanted?.call() ?? true)) return;
-      _polling = true;
-      final token = _token;
-      try {
-        final position = await getCurrentPosition();
-        if (!_disposed && token == _token && position != null) {
-          _positions.add(position);
-        }
-      } on PlatformException catch (error) {
-        _log.w('Position unavailable: ${error.code}');
-      } finally {
-        _polling = false;
-      }
-    });
   }
 
   @override
   Future<void> configureOutput() async {
-    if (_disposed) return;
+    if (disposed) return;
     _outputBusy = false;
     // Dolby songs play through the Windows mixer, never in exclusive mode.
     if (playbackExclusiveOutput.value) {
       playbackExclusiveStatus.value = ExclusiveOutputStatus.pending;
       final closed = await beforeOutput?.call() ?? true;
-      if (_disposed) return;
+      if (disposed) return;
       _outputBusy = !closed;
       if (_outputBusy) return;
     }
-    await _ensureCreated();
+    await super.configureOutput();
   }
 
   double get _volume =>
-      (_gain.clamp(0.0, 1.0) * playbackOutputVolume.value).clamp(0.0, 1.0);
+      (_gain.clamp(0.0, 1.0) * playbackMixGain).clamp(0.0, 1.0);
 
   @override
   Future<void> setVolume(double volume) async {
     _gain = volume;
-    await _invoke<void>('setVolume', {'volume': _volume});
+    await invoke<void>('setVolume', {'volume': _volume});
   }
 
   void _outputVolumeChanged() {
-    if (_disposed || _created == null) return;
+    if (disposed || creation == null) return;
     unawaited(
-      _invoke<void>('setVolume', {
+      invoke<void>('setVolume', {
         'volume': _volume,
       }).catchError((Object error) => _log.w('Output volume: $error')),
     );
@@ -498,178 +385,27 @@ class WindowsMediaPlaybackDeck implements PlaybackDeck {
   Future<void> setPlaybackRate(double rate) async {}
 
   @override
-  Future<void> setNetworkSource(String url, {bool arriving = false}) =>
-      _load(url, isLocal: false);
-
-  @override
-  Future<void> setFileSource(
-    String path, {
-    bool preferBitPerfect = false,
-    bool directUsb = false,
-    bool allowDop = false,
+  Future<void> loadSource(
+    String uri, {
+    required bool isLocal,
     bool requiresDsd = false,
-    bool allowFixedVolume = false,
-    bool dapExclusive = false,
-    int usbMaxSampleRate = 0,
-    bool usbDitherHighPass = false,
-  }) => _load(path, isLocal: true);
-
-  Future<void> _load(String uri, {required bool isLocal}) async {
+  }) async {
     if (_outputBusy) {
       _outputBusy = false;
       throw const WindowsOutputBusy();
     }
-    await stop();
-    if (_disposed) return;
-    final token = ++_token;
-    _failure = null;
-    _loaded = false;
-    _duration = null;
-    final abandoned = _preparation = Completer<void>();
-    Map<Object?, Object?>? reply;
-    try {
-      reply = await Future.any([
-        _invoke<Map<Object?, Object?>>('setSource', {
-          'uri': uri,
-          'isLocal': isLocal,
-        }),
-        abandoned.future.then((_) => null),
-      ]);
-    } on PlatformException catch (error, stack) {
-      if (_disposed || token != _token || error.code == 'superseded') return;
-      _failure = AsyncError(error, stack);
-      rethrow;
-    } finally {
-      if (identical(_preparation, abandoned)) _preparation = null;
-    }
-    if (_disposed || token != _token || abandoned.isCompleted) return;
-    _loaded = true;
-    final milliseconds = reply?['durationMs'];
-    if (milliseconds is num && milliseconds > 0) {
-      _duration = Duration(milliseconds: milliseconds.toInt());
-      _durations.add(_duration!);
-    }
+    if (!await prepareSource(uri, isLocal: isLocal)) return;
     // The volume set before the source applies to it as well.
-    await _invoke<void>('setVolume', {'volume': _volume});
-  }
-
-  @override
-  Future<void> cancelPreparation() async {
-    final preparation = _preparation;
-    if (preparation == null) return;
-    _token++;
-    _preparation = null;
-    preparation.complete();
-    try {
-      await _invoke<void>('clearSource');
-    } on PlatformException catch (error) {
-      _log.w('Could not abandon the source: ${error.code}');
-    }
-  }
-
-  void _throwFailure() {
-    final failure = _failure;
-    if (failure != null) {
-      Error.throwWithStackTrace(failure.error, failure.stackTrace);
-    }
-  }
-
-  @override
-  Future<void> resume() async {
-    _throwFailure();
-    if (_disposed || !_loaded) return;
-    final token = _token;
-    await _invoke<void>('play');
-    _throwFailure();
-    if (token == _token && _loaded) _setState(PlaybackDeckState.playing);
-  }
-
-  @override
-  Future<void> pause() async {
-    if (_disposed || _created == null) return;
-    final token = _token;
-    await _invoke<void>('pause');
-    if (_disposed || token != _token) return;
-    if (_state == PlaybackDeckState.playing) {
-      _setState(PlaybackDeckState.paused);
-    }
-    final position = await getCurrentPosition();
-    if (!_disposed && token == _token && position != null) {
-      _positions.add(position);
-    }
-  }
-
-  @override
-  Future<void> seek(Duration position) async {
-    if (_disposed) return;
-    await _invoke<void>('seek', {'positionMs': position.inMilliseconds});
-    if (!_disposed) _positions.add(position);
-  }
-
-  @override
-  Future<void> stop() async {
-    _token++;
-    final preparation = _preparation;
-    _preparation = null;
-    preparation?.complete();
-    if (_disposed || _created == null) return;
-    await _invoke<void>('stop');
-    _setState(PlaybackDeckState.stopped);
-  }
-
-  /// The engine cannot hand its output to another deck.
-  @override
-  Future<bool> setNextDeck(PlaybackDeck? next) async => false;
-
-  @override
-  Future<Duration?> getCurrentPosition() async {
-    if (_disposed) return null;
-    if (_created == null) return Duration.zero;
-    final milliseconds = await _invoke<num>('getPosition');
-    return milliseconds == null
-        ? null
-        : Duration(milliseconds: milliseconds.toInt());
-  }
-
-  @override
-  Future<Duration?> getDuration() async {
-    if (_disposed || _created == null) return _duration;
-    final milliseconds = await _invoke<num>('getDuration');
-    return milliseconds == null || milliseconds <= 0
-        ? _duration
-        : Duration(milliseconds: milliseconds.toInt());
+    await invoke<void>('setVolume', {'volume': _volume});
   }
 
   @override
   Future<void> dispose() async {
-    if (_disposed) return;
+    if (disposed) return;
     playbackEqualizer.removeListener(_equalizerChanged);
-    playbackOutputVolume.removeListener(_outputVolumeChanged);
+    playbackMixGainChanges.removeListener(_outputVolumeChanged);
     reportEqualizerError(playerId, null);
-    _disposed = true;
-    _token++;
-    final preparation = _preparation;
-    _preparation = null;
-    preparation?.complete();
-    _positionTimer?.cancel();
-    _positionTimer = null;
-    _state = PlaybackDeckState.disposed;
-    await _events?.cancel();
-    final created = _created;
-    if (created != null) {
-      try {
-        await created;
-        await _channel.invokeMethod<void>('dispose', {'playerId': playerId});
-      } on MissingPluginException {
-        // Nothing was created.
-      } on PlatformException catch (error) {
-        _log.w('Could not release the player: ${error.code}');
-      }
-    }
-    await _states.close();
-    await _durations.close();
-    await _positions.close();
-    await _completions.close();
+    await super.dispose();
   }
 }
 

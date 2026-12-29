@@ -25,6 +25,7 @@ import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/widgets/audio_info_sheet.dart';
 import 'package:mornye/widgets/playback_tempo_sheet.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
+import 'package:mornye/widgets/playlist_pocket/playlist_pocket_sheet.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
@@ -392,20 +393,31 @@ void main() {
       expect(done.accent, isTrue);
     });
 
-    testWidgets('Material keeps its list tiles', (tester) async {
+    testWidgets('Material shows its pockets', (tester) async {
       await _pump(
         tester,
         mornye: false,
         open: (context, ref) =>
             showAddTracksToPlaylistSheet(context, ref, [track]),
-        overrides: [summaries],
+        overrides: [
+          summaries,
+          playlistPocketSongsProvider.overrideWith((ref) async => const {}),
+        ],
       );
       expect(
         find.byKey(const ValueKey('playlist-picker-desktop')),
         findsNothing,
       );
       expect(find.byType(DesktopPushButton), findsNothing);
-      expect(find.byType(ListTile), findsWidgets);
+      expect(find.byType(PlaylistPocketSheet), findsOneWidget);
+      expect(
+        tester.getSemantics(find.text('Focus')),
+        isSemantics(isButton: true, isChecked: true, hasCheckedState: true),
+      );
+      expect(
+        tester.getSemantics(find.text('Evening')),
+        isSemantics(isButton: true, isChecked: false, hasCheckedState: true),
+      );
     });
   });
 
@@ -630,12 +642,18 @@ void main() {
           find.byType(DesktopPlainRow),
           mornye ? findsNWidgets(3) : findsNothing,
         );
-        for (final title in [
-          'Empty playlist',
-          'From a folder',
-          'Import playlist file',
-        ]) {
-          expect(find.text(title), findsOneWidget);
+        for (final source
+            in mornye
+                ? [
+                    find.text('Empty playlist'),
+                    find.text('From a folder'),
+                    find.text('Import playlist file'),
+                  ]
+                : [
+                    for (final source in ['empty', 'folder', 'file'])
+                      find.byKey(ValueKey('new-playlist-$source')),
+                  ]) {
+          expect(source, findsOneWidget);
         }
         if (mornye) {
           await tester.tap(find.widgetWithText(DesktopPushButton, 'Cancel'));

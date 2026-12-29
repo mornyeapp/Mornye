@@ -610,13 +610,22 @@ void main() {
       );
       await handler.setQueueAndPlay([_song, other], initialIndex: 1);
       await until(() => source() == other.source);
+      // Without Repeat all it stays, and says that nothing follows.
+      final ends = queueEndReached.value;
       await handler.skipToNext();
       expect(handler.playbackState.value.queueIndex, 1);
+      expect(queueEndReached.value, ends + 1);
       await handler.setRepeatMode(AudioServiceRepeatMode.one);
       await handler.skipToNext();
       expect(handler.playbackState.value.queueIndex, 1);
+      expect(queueEndReached.value, ends + 2);
 
       await handler.setRepeatMode(AudioServiceRepeatMode.all);
+      await handler.skipToNext();
+      await until(() => source() == _song.source);
+      await handler.skipToNext();
+      expect(queueEndReached.value, ends + 2);
+      await until(() => source() == other.source);
       await handler.skipToNext();
       await until(() => source() == _song.source);
 
@@ -949,6 +958,7 @@ void main() {
       await until(() => !native.playing.contains('music-player'));
       expect(handler.playbackState.value.playing, isFalse);
       expect(handler.sleepTimerMode.value, SleepTimerMode.off);
+      expect(handler.pausedBySleepTimer.value, isTrue);
     });
   });
 }

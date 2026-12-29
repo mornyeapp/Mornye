@@ -12,6 +12,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 const String kAppIconKey = 'app_icon';
 const String kAppIconMatchColorKey = 'app_icon_match_color';
 
+/// The icon in whose colors the system starts the app the next time, for the
+/// first frame to go on in.
+const String kOpeningIconKey = 'opening_icon';
+
 /// The launcher icon choice. It stays on this device: it is left out of
 /// backups and Link settings sync, as the theme color it can follow is.
 @immutable
@@ -105,9 +109,8 @@ class AppIconNotifier extends Notifier<AppIconSettings> {
             .read(initialDynamicColorsProvider)
             ?.settle(const Duration(seconds: 2));
         await _follow();
-      } else {
-        await _restore();
       }
+      await _restore();
     } catch (e) {
       debugPrint('Error loading the app icon setting: $e');
     }
@@ -115,10 +118,22 @@ class AppIconNotifier extends Notifier<AppIconSettings> {
 
   /// Asks again for a stored choice the platform lost (a switch cut short).
   Future<void> _restore() async {
-    final service = ref.read(appIconServiceProvider);
-    final platform = await service.state();
+    if (!ref.mounted) return;
+    final platform = await ref.read(appIconServiceProvider).state();
     if (platform.supported && platform.icon != state.icon && ref.mounted) {
-      await service.choose(state.icon);
+      await _apply(state.icon);
+    } else {
+      await _keepOpening(platform);
+    }
+  }
+
+  Future<void> _apply(AppIconVariant icon) async =>
+      _keepOpening(await ref.read(appIconServiceProvider).choose(icon));
+
+  Future<void> _keepOpening(AppIconPlatformState platform) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getString(kOpeningIconKey) != platform.opening.id) {
+      await prefs.setString(kOpeningIconKey, platform.opening.id);
     }
   }
 
@@ -154,7 +169,7 @@ class AppIconNotifier extends Notifier<AppIconSettings> {
       matchAppColor: matches,
     );
     if (matches) await _save();
-    await ref.read(appIconServiceProvider).choose(icon);
+    await _apply(icon);
   }
 
   /// Picks [icon] and stops following the app's color.
@@ -164,7 +179,7 @@ class AppIconNotifier extends Notifier<AppIconSettings> {
     final changed = icon != state.icon;
     state = AppIconSettings(icon: icon, picked: icon);
     await _save();
-    if (changed) await ref.read(appIconServiceProvider).choose(icon);
+    if (changed) await _apply(icon);
   }
 
   Future<void> setMatchAppColor(bool value) async {

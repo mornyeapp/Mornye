@@ -22,6 +22,16 @@ class BitPerfectPcmTest {
     }
 
     @Test
+    fun aChosenDepthPadsAndNeverCuts() {
+        assertEquals(24, BitPerfectPcm.outputBits(16, listOf(16, 24, 32), least = 24))
+        assertEquals(32, BitPerfectPcm.outputBits(16, listOf(16, 32), least = 24))
+        // The DAC takes nothing that wide: the widest it has.
+        assertEquals(24, BitPerfectPcm.outputBits(16, listOf(16, 24), least = 32))
+        assertEquals(32, BitPerfectPcm.outputBits(32, listOf(16, 24, 32), least = 24))
+        assertNull(BitPerfectPcm.outputBits(24, listOf(16), least = 32))
+    }
+
+    @Test
     fun preservesPacked24BitSamplesIncludingSignExtremes() {
         val samples = byteArrayOf(0, 0, -128, -1, -1, 127, -1, -1, -1, 1, 0, 0)
         val input = ByteBuffer.wrap(samples)
@@ -100,10 +110,11 @@ class BitPerfectPcmTest {
         "fLaC".toByteArray().copyInto(header)
         header[4] = -128
         header[7] = 34
-        val rate = 96000
-        val packed = (rate.toLong() shl 44) or (1L shl 41) or (23L shl 36)
-        for (i in 0..7) header[18 + i] = (packed ushr (56 - i * 8)).toByte()
-        assertEquals(Triple(96000, 2, 24), BitPerfectPcm.flacFormat(header))
+        for (rate in listOf(44100, 48000, 96000)) {
+            val packed = (rate.toLong() shl 44) or (1L shl 41) or (23L shl 36)
+            for (i in 0..7) header[18 + i] = (packed ushr (56 - i * 8)).toByte()
+            assertEquals(Triple(rate, 2, 24), BitPerfectPcm.flacFormat(header))
+        }
         header[7] = 33
         assertNull(BitPerfectPcm.flacFormat(header))
         assertNull(BitPerfectPcm.flacFormat(ByteArray(4)))

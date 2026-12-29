@@ -132,7 +132,8 @@ class _HomeTopPicksPage extends ConsumerWidget {
 }
 
 /// Recommended for you: the day's songs, then songs like the Library's own
-/// in each of its main genres. A song shows on one shelf only.
+/// in each of its main genres. A song shows on one shelf only. The refreshed
+/// Material has [_HomeRecommendedFeed].
 class _HomeRecommendedPage extends ConsumerWidget {
   const _HomeRecommendedPage();
 
@@ -146,15 +147,7 @@ class _HomeRecommendedPage extends ConsumerWidget {
     final daily =
         ref.watch(homeRecommendationsProvider.select((s) => s.value)) ??
         const <Track>[];
-    // The genre mixes name the genres the Library holds most; like the
-    // mixes, they need the built-in player.
-    final genres = [
-      if (ref.watch(playerUiEnabledProvider))
-        for (final view
-            in ref.watch(libraryMixesProvider.select((s) => s.value)) ??
-                const <LibraryMixView>[])
-          if (view.mix.kind == LibraryMixKind.genre) view.mix,
-    ];
+    final genres = _watchRecommendedGenres(ref);
     final loads = {
       for (final mix in genres)
         mix.key: ref.watch(homeGenreRecommendationsProvider(mix.key)),
@@ -208,9 +201,12 @@ class _HomeRecommendedPage extends ConsumerWidget {
 
 /// A shelf of songs still loading, in the shape of its tiles.
 class _HomeShelfSkeleton extends StatelessWidget {
-  const _HomeShelfSkeleton({required this.inset});
+  const _HomeShelfSkeleton({required this.inset, this.count = 0});
 
   final double inset;
+
+  /// How many songs are expected; 0 while that is not known.
+  final int count;
 
   @override
   Widget build(BuildContext context) {
@@ -223,7 +219,12 @@ class _HomeShelfSkeleton extends StatelessWidget {
             inset: inset,
             coverSize: coverSize,
             wrap: true,
-            itemCount: 6,
+            // Without a count, enough to fill a tablet's width.
+            itemCount: count > 0
+                ? count
+                : context.isMornye
+                ? 6
+                : _homeShelfLimit,
             itemBuilder: (context, _) => SizedBox(
               width: coverSize,
               child: Column(

@@ -57,6 +57,7 @@ internal fun DownloadService.writeNativeWorkerSnapshot(
                 .put("run_id", nativeWorkerRunId.ifBlank { readNativeWorkerRunIdFromSnapshotFile() })
                 .put("is_running", isRunning)
                 .put("is_paused", isPaused)
+                .put("cancelled_from_notification", !isRunning && cancelledFromNotification)
                 .put("verification_draining", isRunning && verificationDraining)
                 .put("verification_paused", isRunning && nativeWorkerVerificationPaused)
                 .put("verification_only", isRunning && pausedForVerificationOnly)

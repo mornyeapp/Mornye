@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +18,7 @@ import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/duplicate_review_sheet.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sheet_pages.dart';
 
 import 'support/fixed_settings.dart';
 
@@ -41,6 +44,8 @@ void main() {
     testWidgets('copies that stay say so inside the sheet ($mornye)', (
       tester,
     ) async {
+      var loads = 0;
+      final again = Completer<List<IsrcDuplicateGroup>>();
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -48,7 +53,9 @@ void main() {
             localLibraryProvider.overrideWith(_Library.new),
             songLeftoversProvider.overrideWithValue(_StuckLeftovers()),
             duplicateReviewGroupsLoaderProvider.overrideWithValue(
-              () async => _groups(TargetPlatform.linux, count: 2),
+              () => ++loads == 1
+                  ? Future.value(_groups(TargetPlatform.linux, count: 2))
+                  : again.future,
             ),
           ],
           child: MaterialApp(
@@ -73,7 +80,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.textContaining('Deletion is permanent'), findsOneWidget);
       final preview = find.descendant(
-        of: find.byType(AppAlertDialog),
+        // In Material the question is a page of the sheet.
+        of: find.byType(mornye ? AppAlertDialog : SheetQuestionPage),
         matching: find.byType(ListView),
       );
       await tester.drag(preview, const Offset(0, -210));
@@ -89,7 +97,16 @@ void main() {
         );
       }
       await tester.tap(find.text('Delete').last);
+      // The copies stay while they are read again, and cannot be tapped yet.
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(loads, 2);
+      expect(find.text('Track 0').hitTestable(), findsOneWidget);
+      final keep = find.widgetWithText(ExpressiveButton, 'Keep best').first;
+      expect(tester.widget<ExpressiveButton>(keep).onPressed, isNull);
+      again.complete(_groups(TargetPlatform.linux, count: 2));
       await tester.pumpAndSettle();
+      expect(tester.widget<ExpressiveButton>(keep).onPressed, isNotNull);
       expect(
         find.text('2 copies could not be deleted').hitTestable(),
         findsOneWidget,
@@ -172,7 +189,7 @@ void main() {
 
         await tester.tap(find.text('Keep best for all'));
         await tester.pump(const Duration(milliseconds: 400));
-        expect(find.textContaining('2 tracks'), findsOneWidget);
+        expect(find.textContaining('2 songs'), findsOneWidget);
         await tester.tap(find.text('Cancel'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Done'));
@@ -284,6 +301,15 @@ void main() {
       find.widgetWithText(ExpressiveButton, 'Keep best for all'),
     );
     expect(keepAll.outlined, isTrue);
+    // Its question is the next page of the sheet and leads back to the list.
+    await tester.tap(find.text('Keep best for all'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('2 songs').hitTestable(), findsOneWidget);
+    expect(find.byType(AppAlertDialog), findsNothing);
+    await tester.tap(find.text('Cancel').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('Keep best for all').hitTestable(), findsOneWidget);
+    expect(sheet, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -317,7 +343,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('No duplicate tracks found.'), findsNothing);
+      expect(find.text('No duplicate songs found.'), findsNothing);
       await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
       expect(attempts, 2);
@@ -393,7 +419,7 @@ void main() {
             }
             await tester.tap(find.text('Keep best for all'));
             await tester.pump(const Duration(milliseconds: 400));
-            expect(find.textContaining('$count tracks'), findsOneWidget);
+            expect(find.textContaining('$count songs'), findsOneWidget);
             expect(tester.takeException(), isNull);
             await tester.tap(find.text('Cancel'));
             await tester.pumpAndSettle();

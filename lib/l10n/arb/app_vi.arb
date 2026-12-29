@@ -374,7 +374,7 @@
   "@linkFileJobsView": {
     "description": "Snackbar action that opens the file changes list to see which songs failed"
   },
-  "linkFileJobsUnsupported": "Cập nhật Mornye trên máy tính của bạn để quản lý các tệp nhạc từ điện thoại này.",
+  "linkFileJobsUnsupported": "Cập nhật Mornye trên máy tính để quản lý các tệp nhạc ở đó từ điện thoại này.",
   "linkFileSelectionOneDevice": "Chọn bài hát từ một máy tính được liên kết tại một thời điểm (tối đa 100 bài hát).",
   "linkFileJobProgress": "Đã xong {finished}/{total} {total, plural, =1{bài hát} other{bài hát}}",
   "@linkFileJobProgress": {
@@ -406,7 +406,7 @@
       }
     }
   },
-  "linkFileDeleting": "Đang xoá",
+  "linkFileDeleting": "Đang xóa...",
   "linkFileReading": "Đang đọc thẻ...",
   "linkFileSavingCover": "Đang lưu ảnh bìa...",
   "linkFileCancelHint": "Dừng sau bài hát hiện tại",
@@ -592,13 +592,13 @@
   "extensionAccountInvalidNumber": "Vui lòng nhập một số hợp lệ.",
   "settingsPlaybackSubtitle": "Trình phát, âm lượng, AutoMix và đầu ra âm thanh",
   "sectionPlayer": "Trình phát nhạc",
-  "sectionVolumeAndTransitions": "Trình phát tích hợp SpotiFLAC",
+  "sectionVolumeAndTransitions": "Âm lượng và chuyển bài",
   "sectionAudioOutput": "Đầu ra âm thanh",
   "usbBitPerfect": "Âm thanh độ phân giải cao và chuẩn bit",
   "usbBitPerfectDescription": "Giữ nguyên độ chính xác gốc của nguồn nhạc trên các đầu ra tương thích. Hãy chọn Direct USB hoặc AAudio độc quyền bên dưới; nếu không, đầu ra USB chuẩn của Android yêu cầu Android 14 trở lên. Áp dụng từ bài tiếp theo, không dùng AutoMix hay chuẩn hóa âm lượng. Phím âm lượng hệ thống có thể không điều chỉnh được Direct USB.",
   "usbHardwareVolume": "Âm lượng phần cứng DAC",
   "usbVolumeWarningTitle": "Kiểm tra âm lượng nghe của bạn",
-  "usbVolumeWarning": "Âm thanh truyền trực tiếp qua USB có thể lớn hơn nhiều so với trình phát thông thường, các nút âm lượng trên điện thoại có thể không điều chỉnh được mức âm thanh này. Hãy giảm âm lượng trên DAC hoặc bộ khuếch đại ​​trước khi bắt đầu. Khi tương thíc, SpotiFLAC sẽ tự động thiết lập mức âm lượng của DAC về tối đa là −40 dB ngay khi kết nối; tuy nhiên, điều này không đảm bảo mức âm lượng sẽ an toàn cho mọi loại thiết bị, bộ khuếch đại hoặc tai nghe.",
+  "usbVolumeWarning": "Âm thanh USB trực tiếp có thể to hơn nhiều so với khi phát bình thường và nút âm lượng trên điện thoại có thể không điều chỉnh được. Hãy giảm âm lượng của DAC hoặc bộ khuếch đại trước khi bắt đầu. Khi được hỗ trợ, Mornye đặt DAC ở mức tối đa −40 dB lúc kết nối; điều này không đảm bảo mức nghe an toàn trên mọi bộ khuếch đại hoặc tai nghe.",
   "usbVolumeAccept": "Tôi đã hiểu",
   "usbVolumeUnavailable": "Đã tạm dừng phát vì DAC này không có bộ chỉnh âm lượng phần cứng được xác nhận. Hãy giảm âm lượng trên DAC hoặc ampli trước, sau đó bật đầu ra âm lượng cố định nếu cần rồi chọn phát lại bài hát.",
   "usbFixedVolume": "Cho phép đầu ra USB âm lượng cố định",
@@ -1420,6 +1420,9 @@
   "@setupFolderDescription": {
     "description": "Explanation for folder selection"
   },
+  "setupRestoreBackup": "Khôi phục bản sao lưu",
+  "setupBackupRestored": "Đã khôi phục bản sao lưu. Các bước tiếp theo sẽ thiết lập thiết bị này.",
+  "setupNoFolderPicked": "Chưa chọn thư mục",
   "setupSelectFolder": "Chọn thư mục",
   "@setupSelectFolder": {
     "description": "Button to select folder"
@@ -3029,6 +3032,8 @@
   "@appearanceHeroAnimationsSubtitle": {
     "description": "Subtitle for the Hero animations toggle"
   },
+  "appearancePerformanceMode": "Chế độ hiệu năng",
+  "appearancePerformanceModeSubtitle": "Yêu cầu thiết bị chạy nhanh hơn khi có chuyển động. Tạm dừng khi bật Trình tiết kiệm pin.",
   "appearanceForceBlur": "Luôn bật hiệu ứng làm mờ",
   "@appearanceForceBlur": {
     "description": "Toggle that forces backdrop blur on even when the device profile disabled it"
@@ -3491,7 +3496,7 @@
   "@libraryAutoScan": {
     "description": "Setting for automatic library scanning"
   },
-  "libraryAutoScanSubtitle": "Tự động quét thư viện để tìm các tệp nhạc mới",
+  "libraryAutoScanSubtitle": "Thêm bài hát mới và gỡ những bài không còn tệp",
   "@libraryAutoScanSubtitle": {
     "description": "Subtitle for auto scan setting"
   },
@@ -4608,6 +4613,12 @@
   "@collectionWishlist": {
     "description": "Custom folder for saved tracks to download later"
   },
+  "songMenuLove": "Yêu thích",
+  "songMenuLoved": "Đã thích",
+  "songMenuTools": "Chỉnh sửa và chuyển đổi",
+  "songMenuSend": "Gửi và chia sẻ",
+  "convertSizeNow": "Hiện tại",
+  "convertSizeAbout": "Khoảng {size}",
   "collectionLoved": "Yêu thích",
   "@collectionLoved": {
     "description": "Custom folder for favorite tracks"
@@ -4628,6 +4639,15 @@
   "@collectionCreatePlaylist": {
     "description": "Action to create a new playlist"
   },
+  "playlistPocketNew": "Danh sách phát mới",
+  "playlistPocketFind": "Tìm danh sách phát",
+  "playlistPocketFindOrName": "Tìm hoặc đặt tên danh sách phát",
+  "playlistPocketHeld": "Đã có {held} trên {total}",
+  "playlistSourceEmpty": "Trống",
+  "playlistSourceRules": "Theo quy tắc",
+  "playlistSourceFolder": "Thư mục",
+  "playlistSourceFile": "Tệp",
+  "playlistSourceMoreFolders": "Thư mục khác",
   "collectionNoPlaylistsYet": "Chưa có danh sách phát nào",
   "@collectionNoPlaylistsYet": {
     "description": "Empty state title when user has no playlists"
@@ -4635,6 +4655,15 @@
   "collectionPlaylistTracks": "{count, plural, =1{1 bài hát} other{{count} tracks}}",
   "@collectionPlaylistTracks": {
     "description": "Track count label for custom playlists",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryGenreCount": "{count, plural, =1{1 thể loại} other{{count} thể loại}}",
+  "@libraryGenreCount": {
+    "description": "How many genres the Library has",
     "placeholders": {
       "count": {
         "type": "int"
@@ -4948,23 +4977,15 @@
   "@lyricsProviderLrclibDesc": {
     "description": "Description for LRCLIB provider"
   },
-  "lyricsProviderNeteaseDesc": "NetEase Cloud Music (tốt cho nhạc châu Á)",
-  "@lyricsProviderNeteaseDesc": {
-    "description": "Description for Netease provider"
-  },
-  "lyricsProviderMusixmatchDesc": "Cơ sở dữ liệu lời bài hát lớn nhất (hỗ trợ đa ngôn ngữ)",
-  "@lyricsProviderMusixmatchDesc": {
-    "description": "Description for Musixmatch provider"
-  },
-  "lyricsProviderAppleMusicDesc": "Lời bài hát đồng bộ từng chữ (qua proxy)",
-  "@lyricsProviderAppleMusicDesc": {
-    "description": "Description for Apple Music provider"
+  "lyricsProviderPaxsenixDesc": "Lời bài hát theo từng chữ Apple Music từ nguồn Paxsenix",
+  "@lyricsProviderPaxsenixDesc": {
+    "description": "Description for the Paxsenix provider, which sends Apple Music lyrics"
   },
   "lyricsProviderQqMusicDesc": "QQ Music (tốt cho nhạc Hoa, API trực tiếp)",
   "@lyricsProviderQqMusicDesc": {
     "description": "Description for QQ Music provider"
   },
-  "lyricsProviderLyricsPlusDesc": "Lời bài hát karaoke theo từng chữ (Apple/Musixmatch/Spotify/QQ, qua proxy)",
+  "lyricsProviderLyricsPlusDesc": "Lời bài hát karaoke theo từng chữ (Apple/Musixmatch/Spotify/QQ)",
   "@lyricsProviderLyricsPlusDesc": {
     "description": "Description for LyricsPlus provider"
   },
@@ -5347,30 +5368,6 @@
   "@downloadEmbedLyricsDisabled": {
     "description": "Subtitle when lyrics embedding is blocked by metadata toggle"
   },
-  "downloadNeteaseIncludeTranslation": "NetEase: Kèm bản dịch",
-  "@downloadNeteaseIncludeTranslation": {
-    "description": "Setting to include translated lyrics from Netease"
-  },
-  "downloadNeteaseIncludeTranslationEnabled": "Bao gồm dòng dịch tiếng Trung",
-  "@downloadNeteaseIncludeTranslationEnabled": {
-    "description": "Subtitle when Netease translation is on"
-  },
-  "downloadNeteaseIncludeTranslationDisabled": "Chỉ hiện lời bài hát gốc",
-  "@downloadNeteaseIncludeTranslationDisabled": {
-    "description": "Subtitle when Netease translation is off"
-  },
-  "downloadNeteaseIncludeRomanization": "NetEase: Kèm phiên âm Latinh",
-  "@downloadNeteaseIncludeRomanization": {
-    "description": "Setting to include romanized lyrics from Netease"
-  },
-  "downloadNeteaseIncludeRomanizationEnabled": "Bao gồm dòng phiên âm Latinh",
-  "@downloadNeteaseIncludeRomanizationEnabled": {
-    "description": "Subtitle when Netease romanization is on"
-  },
-  "downloadNeteaseIncludeRomanizationDisabled": "Không có phiên âm Latinh",
-  "@downloadNeteaseIncludeRomanizationDisabled": {
-    "description": "Subtitle when Netease romanization is off"
-  },
   "downloadAppleQqMultiPerson": "Apple / QQ: Lời bài hát nhiều người hát",
   "@downloadAppleQqMultiPerson": {
     "description": "Setting for word-by-word multi-person lyrics from Apple Music and QQ Music"
@@ -5395,14 +5392,6 @@
   "@downloadAppleElrcWordSyncDisabled": {
     "description": "Subtitle when Apple Music eLRC word sync is disabled"
   },
-  "downloadMusixmatchLanguage": "Ngôn ngữ dịch Musixmatch",
-  "@downloadMusixmatchLanguage": {
-    "description": "Setting for Musixmatch lyrics translation language"
-  },
-  "downloadMusixmatchLanguageAuto": "Tự động (ngôn ngữ gốc)",
-  "@downloadMusixmatchLanguageAuto": {
-    "description": "Subtitle when no language is set"
-  },
   "downloadFilterContributing": "Lọc nghệ sĩ góp giọng",
   "@downloadFilterContributing": {
     "description": "Setting to strip contributing artists from Album Artist folder name"
@@ -5418,22 +5407,6 @@
   "downloadProvidersNoneEnabled": "Chưa bật nguồn cung cấp nào",
   "@downloadProvidersNoneEnabled": {
     "description": "Shown when no lyrics providers are active"
-  },
-  "downloadMusixmatchLanguageCode": "Mã ngôn ngữ",
-  "@downloadMusixmatchLanguageCode": {
-    "description": "Label for Musixmatch language input field"
-  },
-  "downloadMusixmatchLanguageHint": "ví dụ: vi, en, ja",
-  "@downloadMusixmatchLanguageHint": {
-    "description": "Placeholder for Musixmatch language input"
-  },
-  "downloadMusixmatchLanguageDesc": "Nhập mã ngôn ngữ chuẩn BCP-47 (ví dụ: vi, en, ja) để yêu cầu bản dịch lời bài hát từ Musixmatch.",
-  "@downloadMusixmatchLanguageDesc": {
-    "description": "Description in Musixmatch language picker"
-  },
-  "downloadMusixmatchAuto": "Tự động",
-  "@downloadMusixmatchAuto": {
-    "description": "Button to clear Musixmatch language (use auto)"
   },
   "downloadNetworkAnySubtitle": "Sử dụng Wi-Fi hoặc dữ liệu di động",
   "@downloadNetworkAnySubtitle": {
@@ -7289,7 +7262,7 @@
   "@nowPlayingMinimize": {
     "description": "Tooltip for minimizing the now playing screen"
   },
-  "nowPlayingUpNext": "Thu nhỏ",
+  "nowPlayingUpNext": "Tiếp theo",
   "nowPlayingAudioOutput": "Đầu ra âm thanh",
   "nowPlayingWrittenBy": "Sáng tác: {writers}",
   "@nowPlayingWrittenBy": {
@@ -7369,6 +7342,31 @@
   "@nowPlayingSleepTimerCancelled": {
     "description": "Confirmation after cancelling the playback sleep timer"
   },
+  "nowPlayingSleepTimerEndOfSong": "Hết bài hát",
+  "nowPlayingSleepTimerEndOfSongActive": "Dừng sau bài hát này",
+  "nowPlayingSleepTimerEndOfSongSet": "Nhạc sẽ tạm dừng khi hết bài hát này",
+  "playerSleepEndOfEpisode": "Hết tập",
+  "playerSleepEndOfPart": "Hết phần này",
+  "playerSleepEndOfChapter": "Hết chương",
+  "playerSleepEndOfEpisodeActive": "Dừng sau tập này",
+  "playerSleepEndOfPartActive": "Dừng sau phần này",
+  "playerSleepEndOfChapterActive": "Dừng sau chương này",
+  "playerSleepEndOfEpisodeSet": "Sẽ tạm dừng phát khi hết tập này",
+  "playerSleepEndOfPartSet": "Sẽ tạm dừng phát khi hết phần này",
+  "playerSleepEndOfChapterSet": "Sẽ tạm dừng phát khi hết chương này",
+  "nowPlayingSleepTimerTurnHint": "Xoay bông hoa hoặc chọn thời gian",
+  "nowPlayingSleepTimerWheelHint": "Cuộn trên bông hoa hoặc gõ số phút",
+  "nowPlayingSleepTimerPreview": "{minutes} phút, đến {time}",
+  "nowPlayingSleepTimerMusicStopsAt": "Nhạc dừng lúc {time}",
+  "nowPlayingSleepTimerStopsAt": "Dừng phát lúc {time}",
+  "nowPlayingSleepTimerShortMinutes": "{minutes} phút",
+  "nowPlayingSleepTimerAddMinutes": "+{minutes} phút",
+  "nowPlayingSleepTimerTurnOff": "Tắt",
+  "nowPlayingSleepTimerUnitMinutes": "{minutes, plural, other{phút}}",
+  "nowPlayingSleepTimerUnitOff": "đang tắt",
+  "nowPlayingSleepTimerUnitLeft": "còn lại",
+  "nowPlayingSleepTimerGoodNight": "Chúc ngủ ngon",
+  "nowPlayingSleepTimerPaused": "Hẹn giờ đã tạm dừng nhạc",
   "nowPlayingOpenInExternalPlayer": "Mở bằng trình phát bên ngoài",
   "@nowPlayingOpenInExternalPlayer": {
     "description": "Menu item to open the current track in an external player"
@@ -7400,6 +7398,10 @@
   },
   "nowPlayingHidePronunciation": "Ẩn phiên âm",
   "nowPlayingShowPronunciation": "Hiện phiên âm",
+  "lyricsRomanizedMainLine": "Phiên âm Latinh làm dòng chính",
+  "lyricsOriginalMainLine": "Lời gốc làm dòng chính",
+  "nowPlayingHideOriginal": "Ẩn lời gốc",
+  "nowPlayingShowOriginal": "Hiện lời gốc",
   "nowPlayingHideTranslation": "Ẩn bản dịch",
   "nowPlayingShowTranslation": "Hiện bản dịch",
   "@nowPlayingNoLyrics": {
@@ -7739,7 +7741,7 @@
   "@linkThisPhone": {
     "description": "Mornye Link: the phone's own row in the Devices sheet; choosing it plays music here again"
   },
-  "linkPlayingOn": "Phát trên {name}",
+  "linkPlayingOn": "Đang phát trên {name}",
   "@linkPlayingOn": {
     "description": "Mornye Link: shown in the player while the paired desktop plays in the phone's place",
     "placeholders": {
@@ -7757,7 +7759,7 @@
       }
     }
   },
-  "linkHandoffStarted": "Phát trên {name}",
+  "linkHandoffStarted": "Đang phát trên {name}",
   "@linkHandoffStarted": {
     "description": "Mornye Link: the paired desktop took over the phone's queue",
     "placeholders": {
@@ -7800,7 +7802,7 @@
   "@linkHandoffNothingPlaying": {
     "description": "Mornye Link: Play on desktop needs a track playing on the phone"
   },
-  "linkContinueSkipped": "Không có trên thiết bị này: {titles}",
+  "linkContinueSkipped": "Không có trên điện thoại này: {titles}",
   "@linkContinueSkipped": {
     "description": "Mornye Link: tracks of the desktop queue the phone could not play, listed by title",
     "placeholders": {
@@ -7809,7 +7811,7 @@
       }
     }
   },
-  "linkContinueNotFound": "Không có bài hát nào trong số này trên thiết bị",
+  "linkContinueNotFound": "Không có bài hát nào trong số này trên điện thoại này",
   "@linkContinueNotFound": {
     "description": "Mornye Link: the phone has none of the tracks of the desktop queue"
   },
@@ -7870,7 +7872,7 @@
       }
     }
   },
-  "linkSaveToPhone": "Lưu về thiết bị",
+  "linkSaveToPhone": "Lưu vào điện thoại này",
   "@linkSaveToPhone": {
     "description": "Mornye Link: downloads songs of the paired desktop's library into the phone's download folder"
   },
@@ -7878,7 +7880,7 @@
   "@linkSavingToPhone": {
     "description": "Mornye Link: title of the progress dialog while desktop songs are saved to the phone"
   },
-  "linkSavedToPhone": "{count, plural, =1{Đã lưu 1 bài hát vào thiết bị này} other{Đã lưu {count} bài hát vào thiết bị này}}",
+  "linkSavedToPhone": "{count, plural, =1{Đã lưu 1 bài hát vào điện thoại này} other{Đã lưu {count} bài hát vào điện thoại này}}",
   "@linkSavedToPhone": {
     "description": "Mornye Link: desktop songs were saved to the phone",
     "placeholders": {
@@ -7915,7 +7917,7 @@
       }
     }
   },
-  "linkTransferPhoneOffered": "{count, plural, =1{{name} đang gửi {title} tới thiết bị} other{{name} đang gửi {count} bài hát tới thiết bị}}",
+  "linkTransferPhoneOffered": "{count, plural, =1{{name} đang gửi {title} tới điện thoại này} other{{name} đang gửi {count} bài hát tới điện thoại này}}",
   "@linkTransferPhoneOffered": {
     "description": "Mornye Link: snackbar when the paired computer starts sending songs to the phone; title is the song's title when there is one song",
     "placeholders": {
@@ -7934,7 +7936,7 @@
   "@linkTransferPhoneView": {
     "description": "Mornye Link: snackbar action that opens the list of song transfers"
   },
-  "linkTransferPhoneWith": "Truyền với {name}",
+  "linkTransferPhoneWith": "Chuyển bài hát với {name}",
   "@linkTransferPhoneWith": {
     "description": "Mornye Link: tooltip and sheet title of a playlist's button that sends its songs to the paired computer or saves the computer's songs to the phone",
     "placeholders": {
@@ -8064,10 +8066,6 @@
         "type": "String"
       }
     }
-  },
-  "aboutPaxsenixSubtitle": "Proxy lấy lời bài hát tổng hợp từ Musixmatch, NetEase, Apple Music, QQ Music, Spotify, Deezer, YouTube, Kugou và Genius",
-  "@aboutPaxsenixSubtitle": {
-    "description": "Subtitle for Paxsenix special thanks entry on the about page"
   },
   "snackbarPlayingNext": "Phát tiếp theo",
   "@snackbarPlayingNext": {
@@ -8338,6 +8336,31 @@
   "@extensionVerificationOpenBrowser": {
     "description": "Button to open the extension verification URL in a browser"
   },
+  "settingsPartReading": "Đọc",
+  "settingsPartSpoken": "Podcast và sách",
+  "settingsPartFiles": "Tệp",
+  "settingsPartTags": "Thẻ",
+  "settingsPartStorage": "Bộ nhớ",
+  "settingsPartGeneral": "Chung",
+  "settingsPartBackup": "Sao lưu",
+  "settingsPartAccounts": "Tài khoản",
+  "settingsFactThemeSystem": "Theo thiết bị",
+  "settingsFactWallpaper": "Màu theo hình nền",
+  "settingsFactGapless": "Không ngắt quãng",
+  "settingsFactPause": "Có khoảng nghỉ giữa các bài",
+  "settingsFactTranslated": "Dịch sang {language}",
+  "settingsFactRomanized": "Kèm phiên âm Latinh",
+  "settingsFactAsSung": "Đúng như lời hát",
+  "settingsFactNoSongs": "Chưa có bài hát",
+  "settingsUseLight": "Dùng giao diện sáng",
+  "settingsUseDark": "Dùng giao diện tối",
+  "settingsSearchMostChanged": "Thay đổi thường xuyên nhất",
+  "settingsPictureMixer": "Bộ trộn",
+  "settingsPictureOutput": "Vào {input} kHz, ra {output} kHz",
+  "settingsPictureSongSize": "{format}, {size} MB mỗi bài",
+  "settingsPictureAskedFirst": "{name} được hỏi trước",
+  "settingsPictureYourSongs": "bài hát của bạn",
+  "settingsPictureNoBackup": "Chưa có bản sao lưu",
   "settingsSearchHint": "Tìm trong cài đặt",
   "@settingsSearchHint": {
     "description": "Placeholder of the search field on the Settings tab"
@@ -8422,6 +8445,10 @@
   },
   "mornyeFavorite": "Yêu thích",
   "mornyeGoToArtist": "Đi tới Nghệ sĩ",
+  "artistInYourLibrary": "Trong Thư viện của bạn",
+  "artistOnline": "Trực tuyến",
+  "artistOnlineHint": "Tra cứu tất cả album và bài hát",
+  "artistOnlineSavedHint": "Trang như lần cuối bạn xem",
   "@mornyeFavorite": {
     "description": "Compact context menu action that adds a track to Loved"
   },
@@ -9047,6 +9074,19 @@
       }
     }
   },
+  "listeningRewindYearReady": "Một năm âm nhạc của bạn đã sẵn sàng",
+  "listeningRewindAgain": "Xem lại",
+  "listeningRewindMusicOn": "Bật nhạc",
+  "listeningRewindMusicOff": "Tắt nhạc",
+  "listeningRewindWeeksOfMusic": "tuần âm nhạc",
+  "listeningRewindReady": "Sẵn sàng để xem lại",
+  "listeningRewindWeeksWord": "{weeks, plural, other{tuần}}",
+  "listeningRewindMonthsWord": "{months, plural, other{tháng}}",
+  "listeningRewindYearWord": "năm nay",
+  "listeningRewindYearHeadline": "Một năm âm nhạc của bạn",
+  "listeningRewindFullDays": "{days, plural, other{Khoảng {days} ngày, cả ngày lẫn đêm}}",
+  "listeningRewindRings": "Mỗi lượt nghe là một vòng",
+  "listeningRewindFavoriteDayTitle": "{day} là ngày của bạn",
   "listeningRewindYearOutroTitle": "Đó là hành trình {year}",
   "@listeningRewindYearOutroTitle": {
     "placeholders": {
@@ -9126,6 +9166,48 @@
   "equalizerRatio": "Tỷ lệ nén",
   "equalizerAttack": "Thời gian kích hoạt",
   "equalizerRelease": "Thời gian hồi phục",
+  "equalizerShapeHint": "Kéo hình để thay đổi âm thanh",
+  "equalizerCompare": "Giữ để so sánh",
+  "equalizerWithout": "Không có bộ chỉnh âm",
+  "equalizerKeyWith": "Có bộ chỉnh âm",
+  "equalizerKeyWithout": "Không có",
+  "equalizerInput": "Đầu vào {gain}",
+  "equalizerUntouched": "Giữ nguyên",
+  "equalizerZoneDeep": "Siêu trầm",
+  "equalizerZoneBass": "Trầm",
+  "equalizerZoneWarmth": "Ấm",
+  "equalizerZoneVoices": "Giọng hát",
+  "equalizerZoneClarity": "Rõ nét",
+  "equalizerZoneAir": "Thoáng",
+  "equalizerShapeEmpty": "Chưa có bộ lọc nào. Chạm vào hình để thêm hoặc nhập một danh sách bộ lọc.",
+  "equalizerOutputEvery": "Trên mọi đầu ra",
+  "equalizerOutputThis": "Chỉ đầu ra này",
+  "equalizerOutputOthers": "Mọi đầu ra khác",
+  "equalizerSavedSounds": "Âm thanh đã lưu",
+  "equalizerDirectUsb": "Direct USB không đi qua bộ chỉnh âm",
+  "equalizerDirectUsbNote": "Direct USB gửi nhạc nguyên vẹn đến DAC nên bộ chỉnh âm tạm nghỉ. Bộ chỉnh âm sẽ trở lại ngay khi nhạc phát qua đầu ra khác.",
+  "headphonesTitle": "Chỉnh theo tai nghe của bạn",
+  "headphonesMatchThis": "Chỉnh theo tai này",
+  "headphonesMatch": "Chọn tai nghe",
+  "headphonesOnly": "Dành cho tai nghe",
+  "headphonesRests": "Tạm nghỉ khi dùng Direct USB",
+  "headphonesConnectFirst": "Hãy kết nối tai nghe trước",
+  "headphonesSearch": "Hãng hoặc mẫu",
+  "headphonesConnected": "Đang kết nối",
+  "headphonesAll": "Tất cả các mẫu",
+  "headphonesAnother": "Tai nghe khác",
+  "headphonesFound": "{count, plural, other{{count} mẫu}}",
+  "headphonesNone": "Chưa có số đo nào cho “{query}”. AutoEq chỉ biết những mẫu đã có người đo.",
+  "headphonesMeasuredBy": "Người đo",
+  "headphonesMeasuredByOne": "Đo bởi {source}",
+  "headphonesMeasuredByMore": "Đo bởi {source} và {count} nguồn khác",
+  "headphonesEvened": "Đã cân bằng",
+  "headphonesEvenedFor": "Đã cân bằng cho {model}",
+  "headphonesSoundNow": "Âm thanh lúc này",
+  "headphonesOffline": "Danh sách mẫu cần kết nối internet một lần.",
+  "headphonesUnavailable": "AutoEq không phản hồi. Hãy thử lại sau ít phút.",
+  "headphonesData": "Dữ liệu do AutoEq cung cấp",
+  "aboutAutoEqDesc": "Hiệu chỉnh tai nghe của Jaakko Pasanen, Giấy phép MIT, do oratory1990, crinacle, Rtings, Innerfidelity, Super Review và những người khác đo.",
   "equalizerPresets": "Có sẵn",
   "equalizerSavePreset": "Lưu cấu hình",
   "equalizerPresetName": "Tên cấu hình",
@@ -9445,6 +9527,18 @@
   "desktopTitleBarNever": "Không bao giờ",
   "desktopTitleBarNowPlaying": "Chỉ ở màn hình Đang phát",
   "desktopTitleBarAlways": "Luôn luôn",
+  "desktopPlayerExpanded": "Luôn mở rộng trình phát",
+  "desktopPlayerExpandedHint": "Trình phát ở phía dưới luôn hiện các nút điều khiển, kể cả khi bạn cuộn trang",
+  "librarySongsShowCovers": "Hiện ảnh bìa",
+  "librarySongsShowTable": "Hiện dạng bảng",
+  "searchPasteLink": "Dán liên kết",
+  "searchImportList": "Nhập danh sách",
+  "searchTryProvider": "Thử {name}",
+  "searchHoldToTake": "Giữ một bài hát rồi trượt để chọn nhiều bài",
+  "searchDragToTake": "Kéo qua các bài hát để chọn nhiều bài",
+  "searchKeyChoose": "Chọn",
+  "appearanceCoverSearch": "Tìm kiếm dạng bìa",
+  "appearanceCoverSearchHint": "Hiện kết quả tìm kiếm dạng chồng bìa thay vì danh sách",
   "desktopExitFullscreen": "Thoát toàn màn hình",
   "desktopMinimizeWindow": "Thu nhỏ cửa sổ",
   "desktopZoomWindow": "Phóng to hoặc khôi phục cửa sổ",
@@ -9527,6 +9621,15 @@
   "@linkDesktopSectionComputer": {
     "description": "Section of the phone link settings about this computer's name and address"
   },
+  "linkDesktopCouldNotStart": "Không thể khởi chạy",
+  "linkDesktopTurnOnSharing": "Bật chia sẻ",
+  "linkDesktopClickToPlay": "Nhấp để phát ở đây",
+  "linkDesktopTogetherHint": "Phát cùng nhau bắt đầu từ điện thoại",
+  "linkDesktopRenameComputer": "Đổi tên",
+  "linkDesktopTrustNetworkShort": "Điện thoại mới trên mạng này ghép nối mà không cần mã PIN hay xác nhận. Trên mạng khác, bạn vẫn được hỏi.",
+  "linkDesktopWhatItMayDo": "Những gì được phép làm",
+  "linkDesktopBackToDevices": "Quay lại Thiết bị",
+  "linkDesktopPairCompareShapes": "Thiết bị này ở địa chỉ {address} và muốn ghép nối với máy tính này. Chỉ cho phép nếu nó hiện các hình giống hệt.",
   "linkDesktopDeviceName": "Tên",
   "@linkDesktopDeviceName": {
     "description": "Row and field label for the name phones see for this computer"
@@ -9597,7 +9700,7 @@
   "@linkDesktopRevoke": {
     "description": "Tooltip and confirm button that removes a paired phone or Subsonic app"
   },
-  "linkDesktopRevokeTitle": "Xoá {name}",
+  "linkDesktopRevokeTitle": "Xoá {name}?",
   "@linkDesktopRevokeTitle": {
     "description": "Title of the dialog that confirms removing a paired device",
     "placeholders": {
@@ -9627,7 +9730,7 @@
   "@linkDesktopAddSubsonicApp": {
     "description": "Row and dialog title that creates a key for a third-party Subsonic app"
   },
-  "linkDesktopAddSubsonicAppSubtitle": "Create a key for a Subsonic player on another device",
+  "linkDesktopAddSubsonicAppSubtitle": "Tạo mã khóa cho trình phát Subsonic trên thiết bị khác",
   "@linkDesktopAddSubsonicAppSubtitle": {
     "description": "Subtitle of the Add another Subsonic app row"
   },
@@ -9635,7 +9738,7 @@
   "@linkDesktopAppName": {
     "description": "Field label for the name of a third-party Subsonic app"
   },
-  "linkDesktopCreateKey": "Tạo",
+  "linkDesktopCreateKey": "Tạo mã khóa",
   "@linkDesktopCreateKey": {
     "description": "Button that creates a key for a third-party Subsonic app"
   },
@@ -9648,7 +9751,7 @@
       }
     }
   },
-  "linkDesktopAppKeyMessage": "Nhập các thông tin này vào ứng dụng. Mã chỉ được hiển thị bây giờ.",
+  "linkDesktopAppKeyMessage": "Nhập các thông tin này vào ứng dụng. Mã khóa chỉ hiển thị lần này.",
   "@linkDesktopAppKeyMessage": {
     "description": "Message of the dialog that shows a new Subsonic app key"
   },
@@ -9673,11 +9776,11 @@
       }
     }
   },
-  "linkDesktopPairInstructions": "Mở ứng dụng Mornye trên điện thoại của bạn, chọn máy tính đó và nhập mã.",
+  "linkDesktopPairInstructions": "Mở ứng dụng Mornye trên điện thoại của bạn, chọn máy tính này và nhập mã này.",
   "@linkDesktopPairInstructions": {
     "description": "Instructions in the pairing dialog above the code"
   },
-  "linkDesktopPairCheckCode": "Hãy kiểm tra xem điện thoại của bạn có hiển thị mã {code} không.",
+  "linkDesktopPairCheckCode": "Hãy kiểm tra xem điện thoại của bạn có hiển thị mã bảo mật {code} không.",
   "@linkDesktopPairCheckCode": {
     "description": "Line in the pairing dialog asking to compare the short certificate fingerprint",
     "placeholders": {
@@ -9686,7 +9789,7 @@
       }
     }
   },
-  "linkDesktopPairExpires": "Mã sẽ hết hạn vào {time}",
+  "linkDesktopPairExpires": "Mã sẽ hết hạn sau {time}",
   "@linkDesktopPairExpires": {
     "description": "Countdown in the pairing dialog, as minutes and seconds",
     "placeholders": {
@@ -9712,7 +9815,7 @@
   "@linkDesktopPairAttempts": {
     "description": "Snackbar when pairing ended after too many wrong codes"
   },
-  "linkDesktopPairFailed": "Không thể sẵn sàng ghép nối",
+  "linkDesktopPairFailed": "Không thể bắt đầu ghép nối",
   "@linkDesktopPairFailed": {
     "description": "Snackbar when the pairing code could not be created"
   },
@@ -9867,43 +9970,43 @@
   "@desktopShortcutToggleSidebar": {
     "description": "Keyboard Shortcuts row for the shortcut that collapses or expands the desktop sidebar"
   },
-  "linkSettingsTitle": "Mornye on other devices",
+  "linkSettingsTitle": "Mornye trên thiết bị khác",
   "@linkSettingsTitle": {
     "description": "Phone Settings entry that pairs the phone with the Mornye desktop app on the local network"
   },
-  "linkSettingsSubtitle": "Play and control the library of a computer or another phone",
+  "linkSettingsSubtitle": "Phát và điều khiển thư viện của máy tính hoặc điện thoại khác",
   "@linkSettingsSubtitle": {
     "description": "Subtitle of the Mornye on your computer entry in phone Settings"
   },
-  "linkPageTitle": "Computers",
+  "linkPageTitle": "Thiết bị",
   "@linkPageTitle": {
     "description": "Title of the page listing computers running Mornye that the phone can pair with; kept short for the large title"
   },
-  "linkPageDescription": "Pair with Mornye on a computer or another phone to play its library on this phone and control what it plays. Both devices need to be on the same network.",
+  "linkPageDescription": "Ghép nối với Mornye trên máy tính hoặc điện thoại khác để nghe thư viện của thiết bị đó trên điện thoại này và điều khiển nhạc đang phát ở đó. Cả hai thiết bị cần ở cùng một mạng.",
   "@linkPageDescription": {
     "description": "Introduction at the top of the computers page"
   },
-  "linkPairedSection": "Paired devices",
+  "linkPairedSection": "Thiết bị đã ghép nối",
   "@linkPairedSection": {
     "description": "Section header for computers this phone is paired with"
   },
-  "linkPhoneSection": "Thiết bị này",
+  "linkPhoneSection": "Điện thoại này",
   "@linkPhoneSection": {
     "description": "Section header for what this phone shares with and how it follows its paired computer"
   },
-  "linkShareSongsTitle": "Show songs on the other device",
+  "linkShareSongsTitle": "Hiện bài hát trên thiết bị kia",
   "@linkShareSongsTitle": {
     "description": "Switch title: this phone's songs appear in the paired computer's Library"
   },
-  "linkShareSongsSubtitle": "Songs on this phone appear in the other device's Library and play there while this phone is connected",
+  "linkShareSongsSubtitle": "Bài hát trên điện thoại này xuất hiện trong Thư viện của thiết bị kia và phát được ở đó khi điện thoại này đang kết nối",
   "@linkShareSongsSubtitle": {
     "description": "Switch subtitle for showing this phone's songs on the computer"
   },
-  "linkFollowDesktopTitle": "Follow the other device's playback",
+  "linkFollowDesktopTitle": "Theo dõi nhạc trên thiết bị kia",
   "@linkFollowDesktopTitle": {
     "description": "Switch title: the phone's player shows the computer when the computer starts playing"
   },
-  "linkFollowDesktopSubtitle": "Show and control what the other device starts playing",
+  "linkFollowDesktopSubtitle": "Hiện và điều khiển nhạc mà thiết bị kia bắt đầu phát",
   "@linkFollowDesktopSubtitle": {
     "description": "Switch subtitle for following the computer's playback"
   },
@@ -9911,15 +10014,15 @@
   "@linkNearbySection": {
     "description": "Section header for computers running Mornye found on the local network"
   },
-  "linkSearching": "Looking for devices...",
+  "linkSearching": "Đang tìm thiết bị...",
   "@linkSearching": {
     "description": "Row shown while the phone searches the local network for computers"
   },
-  "linkNoneFoundTitle": "No devices found",
+  "linkNoneFoundTitle": "Không tìm thấy thiết bị nào",
   "@linkNoneFoundTitle": {
     "description": "Row shown when the phone is not searching and found no computer"
   },
-  "linkNoneFound": "Open Mornye on your computer and turn on Share with Mornye on your phone in its settings, or turn on Share with other phones on another phone.",
+  "linkNoneFound": "Bật chia sẻ trong Mornye Link trên thiết bị kia. Nếu không thấy thiết bị, hãy quét mã QR hoặc nhập địa chỉ cục bộ và cổng.",
   "@linkNoneFound": {
     "description": "Hint under the search row when no computer was found yet; Share with Mornye on your phone is the name of the desktop setting"
   },
@@ -9927,7 +10030,7 @@
   "@linkAddManually": {
     "description": "Button and dialog title for pairing with a computer by typing its address and port"
   },
-  "linkManualHost": "Device address",
+  "linkManualHost": "Địa chỉ thiết bị",
   "@linkManualHost": {
     "description": "Field label for the computer's IP address or host name"
   },
@@ -9935,7 +10038,7 @@
   "@linkManualPort": {
     "description": "Field label for the network port of the Mornye desktop server"
   },
-  "linkManualMessage": "Mornye on the other device shows its address and port where you turn on sharing.",
+  "linkManualMessage": "Mornye trên thiết bị kia hiện địa chỉ và cổng ở nơi bạn bật chia sẻ.",
   "@linkManualMessage": {
     "description": "Explains where to find the address and port to type"
   },
@@ -9947,11 +10050,11 @@
   "@linkStateConnected": {
     "description": "Status of the paired computer that is connected"
   },
-  "linkStateConnecting": "Đang kết nối",
+  "linkStateConnecting": "Đang kết nối...",
   "@linkStateConnecting": {
     "description": "Status of the paired computer while the phone connects to it"
   },
-  "linkStateDisconnected": "Không thể kết nối",
+  "linkStateDisconnected": "Không kết nối",
   "@linkStateDisconnected": {
     "description": "Status of the paired computer when it cannot be reached"
   },
@@ -9968,11 +10071,11 @@
       }
     }
   },
-  "linkForgetMessage": "Điện thoại đó đã dừng kết nối tới nó. Bạn có thể ghép nối lại.",
+  "linkForgetMessage": "Điện thoại này sẽ ngừng kết nối với thiết bị đó. Bạn có thể ghép nối lại sau.",
   "@linkForgetMessage": {
     "description": "Explanation in the forget computer dialog"
   },
-  "linkForgetRemoveLibrary": "Cũng hãy xóa nhạc của nó khỏi Thư viện",
+  "linkForgetRemoveLibrary": "Xóa cả nhạc của thiết bị đó khỏi Thư viện",
   "@linkForgetRemoveLibrary": {
     "description": "Switch in the forget computer dialog that also removes the computer's network connection and Library source"
   },
@@ -9985,7 +10088,7 @@
       }
     }
   },
-  "linkPinMessage": "Enter the 6-digit PIN shown on the other device.",
+  "linkPinMessage": "Nhập mã PIN 6 chữ số hiện trên thiết bị kia.",
   "@linkPinMessage": {
     "description": "Instruction in the pairing PIN dialog"
   },
@@ -9993,7 +10096,7 @@
   "@linkPinField": {
     "description": "Label of the pairing PIN field"
   },
-  "linkPinCode": "The other device shows the code {code} next to the PIN. Pair only if it matches.",
+  "linkPinCode": "Thiết bị kia hiện mã {code} bên cạnh mã PIN. Chỉ ghép nối nếu mã khớp.",
   "@linkPinCode": {
     "description": "Security check in the PIN dialog; the placeholder is 8 hexadecimal characters of the computer's certificate fingerprint, grouped as 'ab12 cd34'",
     "placeholders": {
@@ -10002,7 +10105,7 @@
       }
     }
   },
-  "linkPinNotOpen": "Pairing is not open yet. Start pairing in Mornye on the other device to show a PIN.",
+  "linkPinNotOpen": "Chưa mở ghép nối. Hãy bắt đầu ghép nối trong Mornye trên thiết bị kia để hiện mã PIN.",
   "@linkPinNotOpen": {
     "description": "Note in the PIN dialog when the computer reports that no pairing window is open"
   },
@@ -10010,7 +10113,7 @@
   "@linkPair": {
     "description": "Action that sends the PIN to pair with the computer"
   },
-  "linkPaired": "Đã ghép nối với {name}. Bài hát đó sẽ bắt đầu thêm vào Thư viện.",
+  "linkPaired": "Đã ghép nối với {name}. Nhạc từ đó đang được thêm vào Thư viện.",
   "@linkPaired": {
     "description": "Message after pairing succeeded",
     "placeholders": {
@@ -10019,7 +10122,7 @@
       }
     }
   },
-  "linkPairAgain": "Tiếp tục ghép nối",
+  "linkPairAgain": "Ghép nối lại",
   "@linkPairAgain": {
     "description": "Action that repeats pairing with a computer that no longer accepts this phone"
   },
@@ -10043,7 +10146,7 @@
   "@linkTransfersEmptyTitle": {
     "description": "Title of the empty Transfers list, also the status of the row that opens it while there is none"
   },
-  "linkTransfersEmptyMessage": "Gửi hoặc lưu bài hát từ một bài hát trong Menu, một album hoặc một tùy chọn.",
+  "linkTransfersEmptyMessage": "Gửi hoặc lưu bài hát từ menu của bài hát, album hoặc các bài đã chọn.",
   "@linkTransfersEmptyMessage": {
     "description": "Hint under the empty Transfers list naming where a transfer starts (the Send to and Save to this device actions)"
   },
@@ -10071,7 +10174,7 @@
       }
     }
   },
-  "linkTransfersSendingSong": "Đâng gửi {title} tới {name}",
+  "linkTransfersSendingSong": "Đang gửi {title} tới {name}",
   "@linkTransfersSendingSong": {
     "description": "Title of a running or waiting transfer of one song from this device; the placeholder is the song's title",
     "placeholders": {
@@ -10274,11 +10377,11 @@
       }
     }
   },
-  "linkErrorBadPin": "That PIN is not right. Check the PIN on the other device and try again.",
+  "linkErrorBadPin": "Mã PIN chưa đúng. Hãy xem lại mã PIN trên thiết bị kia rồi thử lại.",
   "@linkErrorBadPin": {
     "description": "Pairing error when the PIN is wrong"
   },
-  "linkErrorPairingClosed": "Pairing is not open on the other device. Start pairing there, then try again.",
+  "linkErrorPairingClosed": "Thiết bị kia chưa mở ghép nối. Hãy bắt đầu ghép nối ở đó rồi thử lại.",
   "@linkErrorPairingClosed": {
     "description": "Pairing error when the computer has no pairing window open"
   },
@@ -10286,23 +10389,23 @@
   "@linkErrorTooManyAttempts": {
     "description": "Pairing error when the computer rate limits pairing attempts"
   },
-  "linkErrorCertificateTitle": "Device not verified",
+  "linkErrorCertificateTitle": "Thiết bị chưa được xác minh",
   "@linkErrorCertificateTitle": {
     "description": "Title of the warning shown when the computer's certificate does not match what it reported"
   },
-  "linkErrorCertificate": "The device's security certificate does not match what it reported. Someone on this network may be intercepting the connection, so pairing stopped.",
+  "linkErrorCertificate": "Chứng chỉ bảo mật của thiết bị không khớp với thông tin mà thiết bị đã báo. Có thể ai đó trên mạng này đang chặn kết nối, nên việc ghép nối đã dừng lại.",
   "@linkErrorCertificate": {
     "description": "Warning shown when the certificate seen during the connection differs from the computer's reported fingerprint"
   },
-  "linkErrorIncompatible": "That device runs a Mornye version that cannot pair with this phone. Update Mornye on both devices.",
+  "linkErrorIncompatible": "Phiên bản Mornye trên thiết bị đó không thể ghép nối với điện thoại này. Hãy cập nhật Mornye trên cả hai thiết bị.",
   "@linkErrorIncompatible": {
     "description": "Pairing error when the computer is not a compatible Mornye desktop"
   },
-  "linkErrorUnreachable": "The device could not be reached. Check that Mornye is open on it and that both devices are on the same network.",
+  "linkErrorUnreachable": "Không thể kết nối tới thiết bị. Hãy kiểm tra xem Mornye có đang mở ở đó và cả hai thiết bị có ở cùng một mạng không.",
   "@linkErrorUnreachable": {
     "description": "Pairing error when the computer cannot be reached"
   },
-  "linkErrorTimeout": "The device did not answer in time. Try again.",
+  "linkErrorTimeout": "Thiết bị không trả lời kịp. Hãy thử lại.",
   "@linkErrorTimeout": {
     "description": "Pairing error when the computer does not answer"
   },
@@ -10310,7 +10413,7 @@
   "@linkErrorInvalidAddress": {
     "description": "Error for an address or port that cannot be used"
   },
-  "linkErrorFailed": "Không thể ghép nối. Thử lại",
+  "linkErrorFailed": "Không thể ghép nối. Hãy thử lại.",
   "@linkErrorFailed": {
     "description": "Generic pairing error"
   },
@@ -10318,7 +10421,7 @@
   "@linkLocalNetworkTitle": {
     "description": "Title of the notice shown when the phone is not allowed to use the local network"
   },
-  "linkLocalNetworkMessage": "Mornye needs local network access to find your other devices and connect to them.",
+  "linkLocalNetworkMessage": "Mornye cần quyền truy cập mạng cục bộ để tìm và kết nối với các thiết bị khác của bạn.",
   "@linkLocalNetworkMessage": {
     "description": "Explains why local network access is needed"
   },
@@ -10326,11 +10429,11 @@
   "@linkLocalNetworkAllow": {
     "description": "Button that asks for local network access again"
   },
-  "linkWifiOffTitle": "Chưa kết nối Wi-Fi",
+  "linkWifiOffTitle": "Không phát hiện mạng cục bộ",
   "@linkWifiOffTitle": {
     "description": "Title of the notice shown when the phone is not connected to Wi-Fi or Ethernet"
   },
-  "linkWifiOffMessage": "Connect this phone to the same Wi-Fi network as the other device.",
+  "linkWifiOffMessage": "Kết nối hai thiết bị với cùng một mạng hoặc dùng điểm phát sóng hay chia sẻ kết nối qua USB.",
   "@linkWifiOffMessage": {
     "description": "Explains that the phone must join the computer's Wi-Fi network"
   },
@@ -10343,7 +10446,7 @@
       }
     }
   },
-  "linkIssueCertificate": "{name} presented a different security certificate. Pair again only if you reinstalled or reset Mornye on that device.",
+  "linkIssueCertificate": "{name} đưa ra một chứng chỉ bảo mật khác. Chỉ ghép nối lại nếu bạn đã cài lại hoặc đặt lại Mornye trên thiết bị đó.",
   "@linkIssueCertificate": {
     "description": "Warning when a paired computer's certificate changed",
     "placeholders": {
@@ -10575,6 +10678,25 @@
   "@recognizeClearHistoryMessage": {
     "description": "Confirmation message before clearing the identification history"
   },
+  "recognizeCloserTitle": "Lại gần hơn",
+  "recognizeCloserMessage": "Ở đây khó nghe rõ nhạc.",
+  "recognizeCloserThanks": "Tốt hơn nhiều. Cứ ở đây nhé.",
+  "recognizeStillListening": "Vẫn đang nghe…",
+  "recognizeStillListeningMessage": "Bài này cần thêm chút thời gian.",
+  "recognizeKeptMessage": "Âm thanh được giữ lại khi trang này còn mở. Hãy gửi lại khi bạn có mạng trở lại.",
+  "recognizeSendAgain": "Gửi lại",
+  "recognizeInLibrary": "Có trong Thư viện của bạn",
+  "recognizeNotInLibrary": "Chưa có trong Thư viện của bạn",
+  "recognizeSaved": "Đã lưu trong Mới nhận diện",
+  "recognizeComputerIdleMessage": "Hãy phát nhạc ở nơi micrô có thể nghe thấy.",
+  "recognizeComputerServiceNote": "Dấu vân tay âm thanh được gửi đến Shazam để tìm bài hát. Bản ghi âm vẫn nằm trên máy tính của bạn.",
+  "recognizeComputerListeningMessage": "Giữ nhạc phát gần máy tính của bạn.",
+  "recognizeComputerNoMatchMessage": "Hãy thử lại khi nhạc to hơn hoặc ở một đoạn khác của bài hát.",
+  "recognizeLouderTitle": "Tăng âm lượng một chút",
+  "recognizeLouderThanks": "Tốt hơn nhiều. Cứ để nhạc phát nhé.",
+  "recognizeLouderMessage": "Hãy tăng âm lượng nhạc rồi thử lại.",
+  "recognizeMicrophonePathMac": "Cài đặt hệ thống › Quyền riêng tư & Bảo mật › Micrô",
+  "recognizeMicrophonePathWindows": "Cài đặt › Quyền riêng tư và bảo mật › Micrô",
   "collectionSuggestionsTitle": "Bài hát được đề xuất",
   "@collectionSuggestionsTitle": {
     "description": "Heading of the songs suggested below an album, single or playlist"
@@ -10749,5 +10871,702 @@
         "type": "String"
       }
     }
-  }
+  },
+  "onboardingWelcomeTitle": "Chào mừng bạn\nđến với Mornye",
+  "onboardingWelcomeMessage": "Cùng chuẩn bị âm nhạc của bạn nhé.",
+  "onboardingLanguageTitle": "Chọn ngôn ngữ của bạn",
+  "onboardingLanguageMessage": "Bạn có thể đổi sau trong Cài đặt.",
+  "onboardingPermissionsTitle": "{count, plural, =1{Chỉ một\nquyền thôi} =2{Chỉ hai\nquyền thôi} other{Chỉ ba\nquyền thôi}}",
+  "onboardingPermissionsMessage": "Chạm vào vé để cho phép.",
+  "onboardingTicketStorageNote": "Lưu bài hát vào điện thoại",
+  "onboardingTicketNotifications": "Thông báo",
+  "onboardingTicketNotificationsNote": "Biết khi bài hát đã sẵn sàng",
+  "onboardingTicketNearbyNote": "Tìm máy tính hoặc TV",
+  "onboardingTicketAllowed": "Đã cho phép",
+  "onboardingFolderTitle": "Cho âm nhạc\nmột mái nhà",
+  "onboardingFolderMessage": "Bài hát có sẵn ở đây sẽ vào Thư viện.",
+  "onboardingFolderChosen": "Bài hát mới lưu ở đây",
+  "onboardingExtensionsTitle": "Thêm những gì\nbạn cần",
+  "onboardingExtensionsMessage": "Tiện ích mở rộng mang đến tìm kiếm, nguồn nhạc và lời bài hát. Thêm chúng trong {tab}.",
+  "onboardingExtensionSongInfo": "Thông tin",
+  "onboardingExtensionSources": "Nguồn nhạc",
+  "onboardingFindTitle": "Tìm\nmột bài hát",
+  "onboardingFindMessage": "Nhập tên hoặc dán liên kết.",
+  "onboardingFindHint": "Bài hát hoặc liên kết",
+  "onboardingSaveTitle": "Lưu lại,\nnghe mọi nơi",
+  "onboardingSaveMessage": "Chọn chất lượng. Nghe không cần mạng.",
+  "onboardingQualitySmall": "Nhẹ",
+  "onboardingPlaysOffline": "Nghe ngoại tuyến",
+  "onboardingLibraryTitle": "Tất cả\nở đây",
+  "onboardingLibraryMessage": "Bài hát, album, nghệ sĩ và danh sách phát.",
+  "onboardingSongCount": "{count, plural, other{{count} bài hát}}",
+  "onboardingLookTitle": "Theo gu\ncủa bạn",
+  "onboardingLookMessage": "Chọn một màu. Cả ứng dụng sẽ đổi theo.",
+  "onboardingReadyTitle": "Bắt đầu khi\nbạn muốn",
+  "onboardingReadyMessage": "Mọi thứ đã sẵn sàng.",
+  "onboardingOpenApp": "Mở Mornye",
+  "onboardingSkip": "Bỏ qua",
+  "onboardingFolderChange": "Thay đổi",
+  "onboardingFolderDropHint": "Hoặc thả một thư mục vào cửa sổ này.",
+  "onboardingFolderDrop": "Thả vào đây",
+  "onboardingFolderJoins": "Sẽ vào Thư viện của bạn",
+  "onboardingFolderReady": "Sẵn sàng cho bài hát của bạn",
+  "onboardingFolderSongs": "{count, plural, other{Tìm thấy {count} bài hát}}",
+  "onboardingSampleFolder": "Album của tôi",
+  "onboardingExtensionSearchNote": "Tìm bài hát, album và nghệ sĩ",
+  "onboardingExtensionSongInfoNote": "Tên, ảnh bìa và năm",
+  "onboardingExtensionSourcesNote": "Bài hát đến từ đâu",
+  "onboardingExtensionLyricsNote": "Lời chạy theo bài hát",
+  "onboardingQualityHiResNote": "24 bit",
+  "onboardingQualityLosslessNote": "Chất lượng CD",
+  "onboardingQualitySmallNote": "Chứa nhiều hơn",
+  "onboardingKeyboardTitle": "Nghe nhạc bằng\nbàn phím",
+  "onboardingKeyboardMessage": "Phím cách để phát và tạm dừng. Giữ {key} rồi nhấn mũi tên để đổi bài hoặc âm lượng.",
+  "onboardingVolume": "Âm lượng {percent}%",
+  "radioTitle": "Radio trực tiếp",
+  "podcastTitle": "Podcast",
+  "audiobookTitle": "Sách nói",
+  "searchGetExtensions": "Tải tiện ích mở rộng",
+  "homeNothingYetMessage": "Bài hát bạn thêm vào thư viện hoặc phát sẽ hiện ở đây.",
+  "homeFirstTitle": "Âm nhạc của bạn bắt đầu ở đây",
+  "homeFirstWayPhone": "Bài hát trên điện thoại này",
+  "homeFirstWayTablet": "Bài hát trên máy tính bảng này",
+  "homeFirstWayExtensions": "Tìm kiếm bằng tiện ích mở rộng",
+  "homeFirstWaySearch": "Tìm một bài hát",
+  "homeFirstWayComputer": "Bài hát trên máy tính của bạn",
+  "homeFirstWayServer": "Bài hát trên máy chủ hoặc NAS",
+  "homeFirstWayThisComputer": "Bài hát trên máy tính này",
+  "homeFirstWayDevices": "Bài hát trên các thiết bị khác của bạn",
+  "homeFirstWayPlaylist": "Tệp danh sách phát (M3U, CSV)",
+  "homeFirstAddFolder": "Thêm thư mục",
+  "homeFirstPlayRadio": "Nghe radio",
+  "homeFirstFindSong": "Tìm bài hát",
+  "homeFirstPlayedSong": "Bài hát đầu tiên của bạn",
+  "homeFirstPlayedStation": "Đài đầu tiên của bạn",
+  "homeFirstPlayedPodcast": "Podcast đầu tiên của bạn",
+  "homeFirstPlayedBook": "Sách nói đầu tiên của bạn",
+  "homeFirstTitleByArtist": "{title} của {artist}",
+  "homeFirstFillingUp": "Trang chủ đang đầy dần",
+  "homeFirstFilled": "{count} trên {total}",
+  "homeFirstSongs": "{count, plural, other{{count} bài hát}}",
+  "homeFirstAddingFolder": "Đang thêm thư mục {folder}",
+  "homeFirstFromFolder": "Từ thư mục {folder} của bạn",
+  "homeFirstNoSongs": "Không có bài hát nào trong {folder}",
+  "homeFirstStartListening": "Bắt đầu nghe",
+  "homeFirstAdding": "{count, plural, other{Đang thêm {count} bài hát}}",
+  "homeFirstAdded": "{count, plural, other{Đã thêm {count} bài hát}}",
+  "listeningStatsHoursMinutes": "{hours} giờ {minutes} phút",
+  "listeningStatsChart": "Thời gian nghe",
+  "listeningStatsLastDays": "{days} ngày qua",
+  "listeningStatsThisYear": "Năm nay",
+  "listeningStatsSame": "Gần như trước đó",
+  "listeningStatsMoreDays": "Nhiều hơn {time} so với {days} ngày trước đó",
+  "listeningStatsLessDays": "Ít hơn {time} so với {days} ngày trước đó",
+  "listeningStatsMoreMonth": "Nhiều hơn {time} so với tháng trước đó",
+  "listeningStatsLessMonth": "Ít hơn {time} so với tháng trước đó",
+  "listeningStatsMoreMonthSoFar": "Nhiều hơn {time} so với cùng ngày tháng trước",
+  "listeningStatsLessMonthSoFar": "Ít hơn {time} so với cùng ngày tháng trước",
+  "listeningStatsMoreYear": "Nhiều hơn {time} so với năm trước đó",
+  "listeningStatsLessYear": "Ít hơn {time} so với năm trước đó",
+  "listeningStatsMoreYearSoFar": "Nhiều hơn {time} so với cùng ngày năm ngoái",
+  "listeningStatsLessYearSoFar": "Ít hơn {time} so với cùng ngày năm ngoái",
+  "listeningStatsNoMusic": "Không nghe nhạc",
+  "listeningStatsMostly": "Nhiều nhất là {title} của {artist}",
+  "listeningStatsFirstDay": "Ngày đầu tiên của bạn",
+  "listeningStatsSeeMonth": "Xem {month}",
+  "listeningStatsWholePeriod": "Hiện toàn bộ khoảng thời gian",
+  "listeningStatsEarlier": "Trước đó",
+  "listeningStatsLater": "Sau đó",
+  "listeningStatsShowLess": "Hiện ít hơn",
+  "listeningStatsFirstBar": "Phát một bài hát và hôm nay sẽ có cột đầu tiên.",
+  "listeningStatsTurnOnHint": "Bật lên và những gì bạn nghe từ bây giờ sẽ hiện ở đây.",
+  "listeningStatsTurnOn": "Bật ghi nhận",
+  "listeningStatsRange": "{from} đến {to}",
+  "listeningStatsRangeToday": "{from} đến hôm nay",
+  "listeningStatsPlaysOnDays": "{plays, plural, other{{plays} lượt nghe}} trong {days, plural, other{{days} ngày}}",
+  "listeningStatsPlayToday": "Phát nhạc hôm nay",
+  "listeningStatsPlayDay": "Phát nhạc ngày này",
+  "listeningStatsPlayDays": "Phát nhạc những ngày này",
+  "listeningStatsPlayMonth": "Phát nhạc {month}",
+  "listeningStatsPlayMonths": "Phát nhạc những tháng này",
+  "listeningStatsRewindHint": "Nghe lại một năm của bạn như một câu chuyện",
+  "listeningStatsRecordShort": "Chỉ lưu trên thiết bị này. Mỗi bài hát được tính sau 30 giây.",
+  "linkPairFindTitle": "Tìm thiết bị\nkia của bạn",
+  "linkPairFindMessage": "Mở Mornye trên cả hai thiết bị trong cùng mạng cục bộ.",
+  "linkPairTapDevice": "Chạm vào một thiết bị để kết nối.",
+  "linkPairFailedTitle": "Chưa\nđược rồi",
+  "linkPairAskingTitle": "Chờ\nmột chút",
+  "linkPairCompareTitle": "Hai bên có\ncùng mã không?",
+  "linkPairCompareDiffers": "Không giống",
+  "linkPairWaitingTitle": "Sắp\nxong rồi",
+  "linkPairDeniedTitle": "Lần này\nchưa được",
+  "linkPairDiffersTitle": "May mà bạn\nđã xem kỹ",
+  "linkPairDiffersMessage": "Mã khác nghĩa là thiết bị khác. Chưa có gì được chia sẻ.",
+  "linkPairPinTitle": "Nhập mã PIN\ntừ máy kia",
+  "linkPairPinWrongTitle": "Không phải\nmã đó",
+  "linkPairConnectedTitle": "Đã\nkết nối",
+  "linkPairSongs": "{count, plural, other{{count} bài hát đang vào Thư viện của bạn.}}",
+  "linkConnectDevice": "Kết nối thiết bị",
+  "linkConnectDeviceSubtitle": "Máy tính, điện thoại hoặc máy tính bảng",
+  "linkDevicePlaying": "Đang phát",
+  "linkDevicePaused": "Đã tạm dừng",
+  "linkDeviceTapToPlay": "Chạm để phát ở đây",
+  "linkDeviceKindComputer": "Máy tính",
+  "linkDeviceKindPhone": "Điện thoại",
+  "linkErrorCodeExpired": "Mã này không còn dùng được. Hãy hiện mã mới trên thiết bị kia rồi quét.",
+  "linkErrorHostOutdated": "Để ghép nối, thiết bị kia cần phiên bản Mornye hiện tại. Hãy cập nhật ở đó rồi thử lại.",
+  "linkPairCompareAsking": "Đang hỏi {name}...",
+  "linkPairCompareMatch": "Mã giống nhau",
+  "linkPairCompareMessage": "Kiểm tra xem {name} có hiện cùng mã này không, rồi cho phép điện thoại này ở đó.",
+  "linkPairCompareWaiting": "Giờ hãy cho phép điện thoại này trên {name}.",
+  "linkPairRequestCancelled": "Đã hủy yêu cầu.",
+  "linkPairRequestDenied": "Thiết bị kia đã từ chối yêu cầu.",
+  "linkPairRequestExpired": "Yêu cầu đã hết thời gian. Hãy thử lại.",
+  "linkPairUncompared": "{name} đã chấp nhận điện thoại này mà không hỏi, nên chưa có mã nào được so sánh. Chỉ ghép nối nếu \"Tin cậy mạng này\" đang bật ở đó.",
+  "linkPairUsePin": "Dùng mã PIN",
+  "linkPairedWithoutLibrary": "Đã ghép nối với {name}. Bài hát từ đó vẫn được ẩn khỏi Thư viện.",
+  "linkPlayTogether": "Phát cùng nhau",
+  "linkScanCode": "Quét mã",
+  "linkScanFailed": "Không mở được trình quét. Hãy thử lại hoặc ghép nối bằng mã PIN.",
+  "linkScanPermission": "Mornye chưa được dùng máy ảnh. Hãy cho phép trong cài đặt hệ thống hoặc ghép nối bằng mã PIN.",
+  "linkScanUnknown": "Đây không phải mã ghép nối, hoặc mã này từ một phiên bản Mornye khác.",
+  "linkScanHint": "Hướng máy ảnh vào mã mà Mornye hiện trên thiết bị kia",
+  "upNextSongCount": "{count} bài hát",
+  "upNextEndsAt": "{songs}, kết thúc lúc {time}",
+  "upNextStopsAt": "{songs}, dừng lúc {time}",
+  "upNextThenRepeats": "{songs}, rồi phát lại từ đầu",
+  "upNextThenSimilar": "{songs}, rồi đến bài tương tự",
+  "upNextLastSong": "Bài cuối cùng",
+  "upNextLastSongEndsAt": "Bài cuối cùng, kết thúc lúc {time}",
+  "upNextMusicStopsAt": "Nhạc dừng lúc {time}",
+  "upNextPlaysAt": "Phát lúc {time}",
+  "upNextStartsIn": "sau {time}",
+  "upNextSwipeHint": "Vuốt lên để xem bài tiếp theo",
+  "upNextPlayed": "Đã phát",
+  "upNextHidePlayed": "Ẩn",
+  "upNextEmptyTitle": "Không có gì sau bài này",
+  "upNextEmptyMessage": "Nhạc sẽ dừng khi bài này kết thúc.",
+  "upNextSimilarFollow": "Tiếp theo là các bài tương tự",
+  "upNextSimilarAfterLast": "Các bài tương tự sau bài cuối cùng",
+  "upNextSimilarWaits": "Chờ trong khi hàng đợi lặp lại",
+  "upNextRemoved": "Đã xóa {title}",
+  "upNextMovedNext": "{title} sẽ phát tiếp theo",
+  "songSound": "Âm thanh",
+  "songAbout": "Giới thiệu",
+  "songFile": "Tệp",
+  "songChecking": "Đang kiểm tra…",
+  "songChecked": "Đã kiểm tra",
+  "songCheckAgain": "Kiểm tra lại",
+  "songReaches": "Đến {frequency}",
+  "songNothingAbove": "Không có gì trên {frequency}",
+  "songNothingAboveReason": "Bitrate thấp và bản thu cũ nghe như vậy.",
+  "songNormalFor": "Bình thường với {format}",
+  "songLeavesOut": "{format} bỏ phần âm thanh trên {frequency}.",
+  "songLoudness": "Độ lớn",
+  "songDynamicRange": "Dải động",
+  "songHighestPeak": "Đỉnh cao nhất",
+  "songNoClipping": "Không có",
+  "songClippedSamples": "{count, plural, other{{count} mẫu}}",
+  "songTruePeak": "Đỉnh thực",
+  "songAverageLevel": "Mức trung bình (RMS)",
+  "songHighestSound": "Âm cao nhất",
+  "songHighestPossible": "Cao nhất có thể",
+  "songChannelPeaks": "Đỉnh từng kênh",
+  "songBitsInUse": "Số bit được dùng",
+  "songNumberOfTotal": "{number} trên {total}",
+  "songIntact": "Nguyên vẹn",
+  "songMatchesChecksum": "Khớp với mã kiểm tra",
+  "songAllNumbers": "Tất cả số liệu",
+  "songFewerNumbers": "Bớt số liệu",
+  "songSavePicture": "Lưu hình",
+  "songCompare": "So sánh",
+  "songLyricsLookHint": "Mornye có thể tìm trên mạng.",
+  "songLyricsLook": "Tìm trên mạng",
+  "songLooking": "Đang tìm…",
+  "songNoWords": "Bài hát này không có lời.",
+  "songLyricsGone": "Lời bài hát nằm trong tệp",
+  "songLyricsGoneHint": "Lời sẽ trở lại cùng tệp, hoặc tìm trên mạng.",
+  "songLyricsInFile": "Có trong tệp",
+  "songLyricsSave": "Lưu vào tệp",
+  "songPlaceOfTotal": "Bài {number} trên {total}",
+  "songPlace": "Bài {number}",
+  "songTempo": "Nhịp độ",
+  "songMissing": "Còn thiếu: {details}",
+  "songFindDetails": "Tìm",
+  "songDetailsAdded": "Đã thêm thông tin",
+  "songCopied": "Đã sao chép",
+  "songDownloadedFrom": "Tải xuống từ",
+  "songPageOnline": "Trang của bài hát trên mạng",
+  "songFileGone": "Tệp không còn ở đây",
+  "songFileGoneHint": "Tệp đã bị di chuyển hoặc xóa. Nút trên ảnh bìa sẽ tải lại tệp.",
+  "songDownloadingAgain": "Đang tải lại",
+  "songDownloadingAgainHint": "Khi xong, bài hát trở về chỗ của nó trong Thư viện.",
+  "linkHideDisconnectedNeedsSongs": "Bật \"Hiện bài hát từ thiết bị đã ghép nối\" để dùng mục này.",
+  "linkForgotten": "Đã quên {name}",
+  "linkFileChangesUnavailable": "Không thể thay đổi bài hát trên {name} từ điện thoại này.",
+  "linkFileJobNotAllowed": "Không được phép",
+  "dialogClose": "Đóng",
+  "selectionButtonLinkSend": "Gửi tới thiết bị đã ghép nối",
+  "linkPartSharing": "Chia sẻ và đồng bộ",
+  "linkPartSharingHint": "Bài hát hiển thị, bài hát chia sẻ và những gì được đồng bộ",
+  "linkPartTheirSongs": "Bài hát từ thiết bị khác",
+  "linkPartYourSongs": "Bài hát của bạn trên thiết bị khác",
+  "linkPartKeepInSync": "Luôn đồng bộ",
+  "linkShowComputerSongsHint": "Khi tắt, kết nối và các bài hát đã lưu vẫn được giữ",
+  "linkDeviceKindBrowser": "Trình duyệt web",
+  "linkDeviceKindSpeaker": "Loa",
+  "linkDeviceKindCast": "Thiết bị Cast",
+  "linkDeviceUnnamed": "Thiết bị chưa có tên",
+  "linkDeviceCannotPlay": "Hiện không thể phát",
+  "linkDeviceMoveFailed": "Không thể chuyển nhạc sang {name}.",
+  "linkDeviceWhyUpdate": "Cần phiên bản ứng dụng mới hơn",
+  "linkDeviceWhyNotAllowed": "Không cho phép điều khiển",
+  "linkDeviceWhyOffHere": "{name} không cho phép phát ở đây",
+  "linkDeviceWhyTogether": "Đang bận phát cùng nhau",
+  "linkDeviceMoveWaiting": "Đang chờ bắt đầu phát",
+  "linkDeviceMoveNoAnswer": "{name} không trả lời nên nhạc vẫn phát ở chỗ cũ.",
+  "linkDeviceMoveRefused": "{name} không cho phép việc này. Bạn có thể cho phép trong Mornye Link trên {name}.",
+  "linkDeviceMoveSourceRefused": "{name} không cho phép chuyển nhạc đi. Bạn có thể cho phép trong Mornye Link trên {name}.",
+  "linkDeviceMoveLocked": "Hàng chờ của {name} đang bị khóa nên không có gì được chuyển.",
+  "linkDeviceMoveAway": "{name} hiện không kết nối.",
+  "linkDeviceTakesOver": "Phát tiếp thay cho {name}",
+  "linkDeviceMoveBusy": "Nhạc vẫn đang được chuyển sang thiết bị khác. Hãy thử lại sau giây lát.",
+  "linkDeviceMoveNothing": "Không có gì đang phát để chuyển.",
+  "linkDeviceMoveSkipped": "Đang phát trên {name}. {count} bài hát không có ở đó nên đã được bỏ qua.",
+  "linkPlayTogetherSubtitle": "Điện thoại này và {name}",
+  "linkDesktopPlayTogetherSubtitle": "Máy tính này và {name}",
+  "linkPlayTogetherTiming": "Căn thời gian điện thoại",
+  "linkPlayTogetherEarlier": "Sớm hơn",
+  "linkPlayTogetherLater": "Muộn hơn",
+  "linkPlayTogetherTimingHint": "Chỉnh sớm hơn nếu điện thoại này phát bị trễ, chẳng hạn khi dùng Bluetooth",
+  "linkPlayTogetherFailed": "Không thể phát cùng {name}",
+  "linkPlayTogetherNeedsUpdate": "Cập nhật Mornye trên {name} để phát cùng nhau",
+  "linkRefusedPlayer": "{name} không cho phép thiết bị này điều khiển trình phát. Bạn có thể cho phép trong Mornye Link trên {name}.",
+  "linkRefusedCatalog": "{name} không cho phép thiết bị này duyệt Thư viện. Bạn có thể cho phép trong Mornye Link trên {name}.",
+  "linkRefusedStream": "{name} không cho phép thiết bị này phát bài hát ở đó. Bạn có thể cho phép trong Mornye Link trên {name}.",
+  "linkRefusedTransfers": "{name} không cho phép thiết bị này sao chép bài hát. Bạn có thể cho phép trong Mornye Link trên {name}.",
+  "linkRefusedCollections": "{name} không cho phép thiết bị này đồng bộ playlist, bài hát yêu thích và lịch sử. Bạn có thể cho phép trong Mornye Link trên {name}.",
+  "linkRefusedSettings": "{name} không cho phép thiết bị này đồng bộ cài đặt. Bạn có thể cho phép trong Mornye Link trên {name}.",
+  "linkRefusedFiles": "{name} không cho phép thiết bị này thay đổi hoặc xóa tệp ở đó. Bạn có thể cho phép trong Mornye Link trên {name}.",
+  "linkRefusedOther": "{name} không cho phép thiết bị này làm việc đó. Bạn có thể cho phép trong Mornye Link trên {name}.",
+  "linkRefusedHereTransfers": "Thiết bị này không cho phép {name} sao chép bài hát vào đây. Bạn có thể cho phép trong Mornye Link, ở trang của {name}.",
+  "linkRefusedHereOther": "Thiết bị này không cho phép {name} làm việc đó. Bạn có thể cho phép trong Mornye Link, ở trang của {name}.",
+  "linkKeepOnPhone": "Luôn lưu trên điện thoại này",
+  "linkKeepOnPhoneStop": "Ngừng lưu trên điện thoại này",
+  "linkKeptOnPhone": "Luôn được lưu trên điện thoại này",
+  "homeLinkConnectedTo": "Đã kết nối với {name}",
+  "homeLinkConnectedDevices": "Đã kết nối với {count} thiết bị",
+  "homeSectionLink": "Thiết bị đang kết nối",
+  "homeSectionAboutLink": "Hiện khi có thiết bị khác kết nối với thiết bị này",
+  "linkPermissionsIntro": "Những gì {name} được làm ở đây. Thay đổi có hiệu lực ngay, kể cả khi đang kết nối.",
+  "linkPermissionsLimited": "Quyền truy cập hạn chế",
+  "linkPermissionsSubsonicOnly": "Ứng dụng Subsonic chỉ dùng được nhạc ở đây. Điều khiển trình phát, sao chép bài hát và đồng bộ chỉ có trong ứng dụng Mornye.",
+  "linkPermissionsSectionPlayback": "Phát nhạc",
+  "linkPermissionsSectionLibrary": "Thư viện",
+  "linkPermissionsSectionSync": "Đồng bộ",
+  "linkPermissionsSectionFiles": "Tệp",
+  "linkPermissionPlayerTitle": "Điều khiển trình phát",
+  "linkPermissionPlayerSubtitle": "Xem nhạc đang phát ở đây, phát, tạm dừng, chuyển bài, thay đổi hàng chờ và phát cùng nhau",
+  "linkPermissionPlayQueueTitle": "Nhớ hàng chờ phát",
+  "linkPermissionPlayQueueSubtitle": "Lưu vị trí ứng dụng đã dừng và phát tiếp từ đó",
+  "linkPermissionCatalogTitle": "Duyệt Thư viện",
+  "linkPermissionCatalogSubtitle": "Duyệt và tìm bài hát ở đây, kèm ảnh bìa và lời bài hát",
+  "linkPermissionStreamTitle": "Phát bài hát",
+  "linkPermissionStreamSubtitle": "Phát và tải xuống bài hát ở đây",
+  "linkPermissionCatalogDeviceSubtitle": "Duyệt và tìm bài hát ở đây, kèm ảnh bìa và lời bài hát. Khi tắt, bài hát của thiết bị đó cũng biến mất khỏi Thư viện của máy tính này cho đến khi bật lại",
+  "linkPermissionStreamDeviceSubtitle": "Phát và tải xuống bài hát ở đây. Khi tắt, bài hát của thiết bị đó cũng biến mất khỏi Thư viện của máy tính này cho đến khi bật lại",
+  "linkPermissionTransfersTitle": "Sao chép bài hát",
+  "linkPermissionTransfersSubtitle": "Sao chép bài hát giữa các thiết bị, hiện bài hát của thiết bị đó ở đây và gửi liên kết tới đây để tải xuống hoặc mở",
+  "linkPermissionTransfersPhoneSubtitle": "Sao chép bài hát giữa các thiết bị và hiện bài hát của thiết bị đó ở đây",
+  "linkPermissionCollectionsTitle": "Playlist, bài hát yêu thích và lịch sử",
+  "linkPermissionCollectionsSubtitle": "Giữ playlist, bài hát yêu thích, nghệ sĩ yêu thích và lịch sử nghe giống nhau trên cả hai thiết bị",
+  "linkPermissionCollectionsAppSubtitle": "Đọc và thay đổi playlist, bài hát yêu thích, đồng thời ghi lại những gì đã phát",
+  "linkPermissionSettingsTitle": "Hồ sơ và cài đặt",
+  "linkPermissionSettingsSubtitle": "Giữ tên, ảnh, cài đặt âm thanh và cài đặt ứng dụng giống nhau trên cả hai thiết bị",
+  "linkPermissionFilesTitle": "Thay đổi và xóa tệp",
+  "linkPermissionFilesSubtitle": "Chỉnh sửa thẻ, chuyển đổi, đổi tên và xóa tệp bài hát ở đây",
+  "linkPermissionNeeds": "Bật \"{name}\" trước",
+  "linkComputerPermissionsTitle": "Quyền của {name}",
+  "linkComputerPermissionsSubtitle": "Chọn những gì thiết bị đó được làm trên điện thoại này",
+  "linkComputerPermissionsIntro": "Những gì {name} được làm trên điện thoại này. Thay đổi có hiệu lực ngay, kể cả khi đang kết nối. Các công tắc ở trang Mornye Link vẫn áp dụng.",
+  "linkComputerPermissionsSectionSongs": "Bài hát trên điện thoại này",
+  "linkComputerPermissionsUnreadable": "Không đọc được các lựa chọn cho {name}, nên thiết bị đó không được làm gì trên điện thoại này. Hãy đặt lại ở bên dưới.",
+  "linkComputerPermissionsNotSaved": "Chưa lưu được thay đổi. {name} vẫn có các quyền như trước.",
+  "linkComputerPermissionPlayerTitle": "Điều khiển trình phát của điện thoại này",
+  "linkComputerPermissionPlayerSubtitle": "Phát, tạm dừng, chuyển bài và thay đổi hàng chờ ở đây từ {name}",
+  "linkComputerPermissionRelayTitle": "Cho phép điện thoại khác chuyển nhạc",
+  "linkComputerPermissionRelaySubtitle": "Các điện thoại kết nối với {name} được điều khiển trình phát của điện thoại này, lấy nhạc đang phát và chuyển nhạc tới đây",
+  "linkPermissionRelaySubtitle": "Các điện thoại khác đang kết nối được điều khiển trình phát của điện thoại này, lấy nhạc đang phát và chuyển nhạc tới đây",
+  "linkComputerPermissionCatalogTitle": "Hiện bài hát của điện thoại này",
+  "linkComputerPermissionCatalogSubtitle": "Hiện bài hát trên điện thoại này trong Thư viện của {name}, kèm lời bài hát",
+  "linkComputerPermissionStreamTitle": "Phát bài hát của điện thoại này",
+  "linkComputerPermissionStreamSubtitle": "Gửi bài hát tới {name} khi được phát ở đó",
+  "linkComputerPermissionFilesTitle": "Xóa bài hát của điện thoại này",
+  "linkComputerPermissionFilesSubtitle": "Xóa bài hát trên điện thoại này từ {name}",
+  "linkComputerPermissionTransfersTitle": "Gửi bài hát và liên kết tới đây",
+  "linkComputerPermissionTransfersSubtitle": "Lưu bài hát từ {name} vào điện thoại này và mở các liên kết được gửi tới",
+  "linkComputerPermissionCollectionsSubtitle": "Giữ playlist, bài hát yêu thích, nghệ sĩ yêu thích và lịch sử nghe giống nhau trên điện thoại này và {name}",
+  "linkComputerPermissionSettingsSubtitle": "Giữ tên, ảnh, cài đặt âm thanh và cài đặt ứng dụng giống nhau trên điện thoại này và {name}",
+  "linkDesktopPairScan": "Hoặc chạm vào \"Quét mã\" trong Mornye Link trên điện thoại bạn muốn ghép nối.",
+  "linkDesktopPairQrLabel": "Mã ghép nối để quét",
+  "linkPhoneQueueChanged": "Hàng chờ trên {name} đã thay đổi. Hãy thử lại.",
+  "linkPhoneNoAnswer": "{name} chưa trả lời",
+  "linkPhoneRefused": "{name} không thực hiện được thay đổi đó",
+  "linkPhoneAway": "{name} không kết nối",
+  "linkPhoneSongsMissing": "Không tìm thấy trên {name}: {titles}",
+  "linkDesktopPhoneChosen": "Phát những gì bạn chọn ở đây",
+  "linkDesktopPhoneMayNotPlay": "Bật \"Điều khiển trình phát\" cho điện thoại này để phát trên đó",
+  "linkDesktopPhoneAwayWaiting": "Không kết nối. Bài bạn chọn đang chờ",
+  "linkDesktopPhoneNoAnswerWaiting": "Chưa trả lời. Bài bạn chọn đang chờ",
+  "linkDesktopContinueHere": "Phát tiếp bài hát ở đây",
+  "linkDesktopTryAgain": "Thử lại",
+  "linkDesktopPlayHere": "Phát ở đây",
+  "linkCompressUploadsTitle": "Gửi bản nhẹ hơn của bài hát lossless",
+  "linkCompressUploadsSubtitle": "Bài hát FLAC, ALAC, WAV và AIFF được gửi tới máy tính dưới dạng bản AAC 256 kbps: tệp nhỏ hơn, tốn ít dữ liệu hơn, chất lượng âm thanh giảm nhẹ. Bài hát có thể bắt đầu chậm hơn trong lúc điện thoại này chuyển đổi",
+  "linkShowComputerSongsTitle": "Hiện bài hát từ thiết bị đã ghép nối",
+  "linkShowComputerSongsSubtitle": "Ẩn bài hát từ thiết bị đã ghép nối mà không ngắt Mornye Link. Bài hát đã lưu vào điện thoại này vẫn ở trong Thư viện.",
+  "linkHideDisconnectedTitle": "Ẩn bài hát khi không kết nối",
+  "linkHideDisconnectedSubtitle": "Bài hát từ thiết bị đã ghép nối rời khỏi Thư viện khi thiết bị đó không kết nối và quay lại khi kết nối",
+  "linkSyncLibraryTitle": "Đồng bộ playlist và mục yêu thích",
+  "linkSyncLibrarySubtitle": "Luôn bật cho playlist, bài hát yêu thích, danh sách chờ, nghệ sĩ yêu thích và lịch sử nghe",
+  "linkSyncSoundTitle": "Đồng bộ cài đặt âm thanh",
+  "linkSyncSoundSubtitle": "Cấu hình bộ chỉnh âm, mức chuẩn hóa âm lượng và hiệu ứng chuyển bài",
+  "linkSyncProfileTitle": "Đồng bộ hồ sơ",
+  "linkSyncProfileSubtitle": "Tên và ảnh của bạn",
+  "linkSyncSettingsTitle": "Đồng bộ cài đặt",
+  "linkSyncSettingsSubtitle": "Ngôn ngữ, bản dịch lời bài hát, nút tua và tự động phát, nhưng không gồm màn hình, bộ nhớ hay đầu ra âm thanh",
+  "linkTransfersReasonForbidden": "Không được phép trên {name}",
+  "linkTransfersReasonForbiddenHere": "Không được phép trên thiết bị này",
+  "linkTransfersWaitingForConnection": "Đang chờ kết nối",
+  "linkTransfersReasonNoSpace": "Không đủ bộ nhớ",
+  "linkTransfersRetryFailed": "Thử lại các bài hát thất bại",
+  "linkTransfersRetrySong": "Thử lại bài hát này",
+  "linkTransfersRetryUnavailable": "Kết nối {name} để thử lại",
+  "linkTransfersRetryRefused": "{name} không nhận các bài hát này. Hãy thử lại sau.",
+  "linkTransfersRetryGone": "Không thể thử lại lượt chuyển này nữa",
+  "linkPlayTogetherNothingPlaying": "Hãy phát một bài hát trên một trong hai thiết bị trước",
+  "dlnaLinkSubtitle": "Kết nối với máy tính hoặc điện thoại, hoặc chia sẻ nhạc đã tải với TV",
+  "linkPhoneHostSection": "Chia sẻ điện thoại này",
+  "linkPhoneHostTitle": "Chia sẻ với điện thoại khác",
+  "linkPhoneHostSubtitle": "Các điện thoại khác có thể duyệt và phát bài hát của bạn khi Mornye đang mở hoặc đang phát",
+  "linkPhoneHostAndroidSubtitle": "Điện thoại đã ghép nối có thể duyệt và phát bài hát của bạn ngay cả khi màn hình này tắt",
+  "linkPhoneHostActive": "Đang chia sẻ với các điện thoại khác",
+  "linkPhoneHostNameHint": "Các điện thoại khác sẽ thấy tên này khi tìm thấy điện thoại này",
+  "linkPhoneHostSecurityCodeHint": "Điện thoại kia hiện cùng một mã khi ghép nối",
+  "linkPhoneHostPairSubtitle": "Hiện mã để nhập trên điện thoại kia",
+  "linkPhoneHostPairInstructions": "Mở Mornye trên điện thoại kia, chọn điện thoại này rồi nhập mã này.",
+  "linkPhoneHostPairCheckCode": "Hãy kiểm tra xem điện thoại kia có hiện mã bảo mật {code} không.",
+  "linkPhoneHostRevokeMessage": "Thiết bị đó phải ghép nối lại trước khi có thể kết nối với điện thoại này.",
+  "linkMetadataUpdateTitle": "Cập nhật metadata",
+  "linkKeepComputerDownloads": "Lưu nhạc đã tải từ {name}",
+  "linkKeepComputerDownloadsSubtitle": "Sao chép mọi bản tải xuống còn thiếu vào điện thoại này ngay bây giờ và mỗi lần kết nối. Việc này có thể tốn nhiều bộ nhớ. Khi tắt, các bài hát đã lưu vẫn được giữ.",
+  "linkCompareLyrics": "So sánh cả lời bài hát nhúng",
+  "linkMetadataUpdateSubtitle": "Đưa các thay đổi về thẻ và lời bài hát từ {name} sang những bài hát đã lưu từ đó",
+  "linkMetadataUpdateDescription": "Các bài hát đã lưu trên điện thoại này có thông tin khác với trên {name}. Hãy chọn những gì muốn đưa sang. Không có gì thay đổi cho đến khi bạn cập nhật.",
+  "linkMetadataUpdateComparing": "Đang so sánh với {name}…",
+  "linkMetadataUpdateFailedTitle": "Không thể so sánh với {name}",
+  "linkMetadataUpdateFailedMessage": "Kiểm tra xem {name} có còn kết nối không, rồi thử lại.",
+  "linkMetadataUpdateNoneTitle": "Mọi thứ đều khớp",
+  "linkMetadataUpdateNoneMessage": "Các bài hát đã lưu từ {name} có thông tin giống như trên {name}.",
+  "linkMetadataUpdateDiffers": "{count} thông tin khác nhau",
+  "linkMetadataUpdateChosen": "đã chọn {chosen}/{count}",
+  "linkMetadataUpdateApply": "Cập nhật {count} bài hát",
+  "linkMetadataUpdateUpdating": "Đang cập nhật {done}/{total}…",
+  "linkMetadataUpdateResult": "{count, plural, =0{Không có bài hát nào được cập nhật} other{Đã cập nhật {count} bài hát}}",
+  "linkMetadataUpdateResultFailed": "Không thể cập nhật {count} bài hát",
+  "linkMetadataUpdateSelectAll": "Chọn tất cả",
+  "linkMetadataUpdateSelectNone": "Bỏ chọn tất cả",
+  "linkMetadataUpdateOnPhone": "Trên điện thoại này: {value}",
+  "linkMetadataUpdateOnHost": "Trên {name}: {value}",
+  "linkMetadataUpdateEmpty": "Trống",
+  "linkMetadataFieldYear": "Năm",
+  "linkPublicUrlTitle": "Địa chỉ công khai",
+  "linkPublicUrlNotSet": "Chưa đặt",
+  "linkPublicUrlSuggested": "Thiết bị kia đề xuất: {url}",
+  "linkPublicUrlError": "Nhập địa chỉ bắt đầu bằng https:// và không có gì sau tên miền.",
+  "linkStateConnectedInternet": "Đã kết nối qua internet",
+  "linkPublicIdentityTitle": "Địa chỉ công khai dẫn tới nơi khác",
+  "linkPublicIdentityMessage": "Địa chỉ công khai của {name} giờ dẫn tới một thiết bị khác, nên Mornye dùng mạng gia đình của bạn. Hãy đổi hoặc xóa địa chỉ này.",
+  "linkPublicUrlChange": "Đổi địa chỉ",
+  "linkDesktopTrustNetworkTitle": "Tin cậy mạng này",
+  "linkDesktopTrustNetworkSubtitle": "Điện thoại mới trên mạng này ghép nối mà không cần mã PIN hay xác nhận. Chỉ mạng mà máy tính đang dùng lúc bạn bật mục này được tin cậy; trên mạng khác, bạn vẫn được hỏi. Tắt rồi bật lại để tin cậy một mạng khác.",
+  "linkDesktopPairRequestTitle": "Cho phép {name}?",
+  "linkDesktopPairCompareMessage": "{name} tại {address} muốn ghép nối với máy tính này. Chỉ cho phép nếu điện thoại của bạn hiện mã này.",
+  "linkDesktopPairRequestReplaces": "{name} đã được ghép nối với ID này. Nếu bạn cho phép, ghép nối cũ sẽ bị thay thế; nếu yêu cầu này đến từ thiết bị khác, {name} phải ghép nối lại.",
+  "linkDesktopPairRequestAllow": "Cho phép",
+  "linkDesktopPairRequestDeny": "Từ chối",
+  "linkDesktopPairRequestGone": "Yêu cầu này không còn chờ trả lời nữa.",
+  "audiobookTimeLong": "Dài {time}",
+  "audiobookTimeInAll": "Tổng cộng {time}",
+  "audiobookChapterOf": "Chương {number} trên {count}",
+  "audiobookChapterCount": "{count, plural, other{{count} chương}}",
+  "audiobookChaptersTo": "Chương 1 đến {number}",
+  "audiobookBackTo": "Quay lại {time}",
+  "audiobookAuthorReads": "{author}, do chính tác giả đọc",
+  "audiobookAuthorReadBy": "{author}, {name} đọc",
+  "audiobookAlreadyMarked": "Chỗ này đã có dấu trang",
+  "audiobookBookmarksHint": "Chạm nút dấu trang để giữ lại một chỗ trong cuốn sách này.",
+  "podcastNewEpisodesCount": "{count, plural, other{{count} tập mới}}",
+  "podcastGoOnWith": "Nghe tiếp {title}",
+  "podcastNextEpisode": "Tiếp theo: {title}",
+  "podcastNothingNew": "Không có gì mới. Bạn đã nghe hết.",
+  "podcastDownloadsHere": "Các tập bạn tải xuống sẽ hiện ở đây.",
+  "libraryNewSongs": "{count, plural, other{{count} bài hát mới}}",
+  "libraryNoNewSongs": "Không có bài hát mới",
+  "profileFaceDay": "Ngày",
+  "profileFaceWeek": "Tuần",
+  "profilePart": "{amount}, {percent} thời gian nghe của bạn",
+  "profileQuietDay": "Một ngày yên tĩnh",
+  "profileMostlyDecade": "Chủ yếu là {decade}",
+  "profileGoalTo": "đến {goal}",
+  "profileGoalLeft": "Còn {left} nữa là đến {goal}",
+  "profileFirstSteps": "Những bước đầu tiên",
+  "profileHalfArtists": "{count, plural, other{{count} nghệ sĩ chiếm một nửa}}",
+  "profileReturnTo": "Những bài hát bạn hay nghe lại",
+  "profileNewTitle": "Rất vui được gặp bạn",
+  "profileNewNote": "Vòng tròn của bạn lớn dần khi bạn nghe nhạc",
+  "shelfTabSongs": "Bài hát",
+  "shelfTabLyrics": "Lời",
+  "shelfTabNewMusic": "Nhạc mới",
+  "shelfTabCovers": "Ảnh bìa",
+  "shelfTabPlaylists": "Danh sách",
+  "shelfSongsLine": "Tìm bài hát và tải về",
+  "shelfLyricsLine": "Từng chữ một, khi bài hát đang phát",
+  "shelfNewMusicLine": "Có gì mới và mọi người đang nghe gì",
+  "shelfCoversLine": "Đúng tên và ảnh bìa cho mọi tệp",
+  "shelfPlaylistsLine": "Danh sách phát của bạn, chuyển về đây",
+  "shelfSongsMissing": "Chưa có gì tìm bài hát",
+  "shelfLyricsMissing": "Chưa có gì mang lời về",
+  "shelfNewMusicMissing": "Chưa có gì mang bảng xếp hạng về",
+  "shelfCoversMissing": "Chưa có gì sửa tên và ảnh bìa",
+  "shelfPlaylistsMissing": "Chưa có gì chuyển danh sách phát về",
+  "shelfBringsDownloads": "Tìm và tải bài hát",
+  "shelfBringsSongs": "Tìm bài hát",
+  "shelfBringsLyrics": "Mang lời về cho bài hát của bạn",
+  "shelfBringsNewMusic": "Hiện nhạc mới và bảng xếp hạng",
+  "shelfBringsCovers": "Điền tên và ảnh bìa",
+  "shelfBringsPlaylists": "Chuyển danh sách phát của bạn về",
+  "shelfOnPhone": "Trên điện thoại này",
+  "shelfOnTablet": "Trên máy tính bảng này",
+  "shelfOnComputer": "Trên máy tính này",
+  "shelfToAdd": "Có thể thêm",
+  "shelfUpdatesReady": "{count, plural, other{{count} bản cập nhật đã sẵn sàng}}",
+  "shelfUpdateAll": "Cập nhật tất cả",
+  "shelfInstalledCount": "{count, plural, other{Đã cài {count} tiện ích}}",
+  "shelfPickFirst": "Chọn tiện ích đầu tiên",
+  "shelfInstalling": "Đang cài đặt",
+  "shelfUpdating": "Đang cập nhật",
+  "shelfGetting": "Đang tải phiên bản {version}",
+  "shelfVersionReady": "Phiên bản {version} đã sẵn sàng",
+  "shelfVersionAndReady": "Phiên bản {version}, và {newest} đã sẵn sàng",
+  "shelfNotAnswering": "Không phản hồi",
+  "shelfServiceSilent": "Dịch vụ không phản hồi",
+  "shelfAsking": "Đang hỏi dịch vụ",
+  "shelfCheck": "Kiểm tra",
+  "shelfCheckAgain": "Kiểm tra lại",
+  "shelfNotStarting": "Không khởi động được",
+  "shelfNeedsApp": "Cần ứng dụng phiên bản {version}",
+  "shelfUpdateTo": "Cập nhật lên {version}",
+  "shelfWhatItBrings": "Những gì có được",
+  "shelfSongsFromHere": "{count, plural, other{{count} bài hát đến từ đây}}",
+  "shelfConnection": "Kết nối",
+  "shelfAnswersIn": "Phản hồi trong {milliseconds} ms",
+  "shelfSwitchedOff": "Đã tắt",
+  "shelfMayReach": "Được truy cập {address}",
+  "shelfMayReachCount": "{count, plural, other{Được truy cập {count} địa chỉ}}",
+  "shelfMayReachAll": "Được truy cập mọi địa chỉ",
+  "shelfMayKeepData": "Được lưu dữ liệu riêng",
+  "shelfMaySaveFiles": "Được lưu tệp trong thư mục riêng",
+  "shelfWorksWith": "Dùng với",
+  "shelfWorksWithVersion": "Phiên bản {version} trở lên",
+  "shelfAdd": "Thêm",
+  "shelfRepoNote": "Tiện ích đến từ các kho. Dán địa chỉ kho bạn tin tưởng, mọi thứ trong đó sẽ hiện ở đây.",
+  "shelfOpen": "Mở",
+  "shelfNobodyBrings": "Kho của bạn chưa có gì cho mục này",
+  "downloadFromAddFirst": "Thêm một tiện ích để tải xuống",
+  "downloadFromSilent": "{name} không phản hồi",
+  "downloadFromNamed": "Tải xuống từ {name}",
+  "downloadFromAdd": "Thêm tiện ích",
+  "downloadFromAll": "Tất cả tiện ích",
+  "settingsPodcastNotice": "Tập mới",
+  "noticeVersionOut": "Đã có Mornye {version}",
+  "noticeVersionText": "Mở để xem có gì thay đổi",
+  "noticeVersionSkip": "Bỏ qua bản này",
+  "noticeNewEpisode": "Tập mới",
+  "noticeMoreSongs": "{count, plural, other{Thêm {count} bài hát trong thư viện}}",
+  "liveActivityOf": "{done}/{total}",
+  "outsideTitle": "Thông báo và tiện ích màn hình",
+  "outsideSubtitle": "Giao diện của chúng và những gì bạn nhận được",
+  "outsideShape": "Hình dạng ảnh bìa",
+  "outsideShapeShapes": "Hình khối",
+  "outsideShapeRounded": "Bo góc",
+  "outsideShapeCircle": "Hình tròn",
+  "outsideCoverColors": "Màu của ảnh bìa",
+  "outsideCoverColorsSubtitle": "Thanh tiến trình lấy màu từ bài hát",
+  "outsidePictures": "Ảnh bìa trong thông báo",
+  "outsidePicturesSubtitle": "Khi tải xong, thông báo cho thấy những gì đã lưu",
+  "outsideCount": "Bộ đếm khi tải xuống",
+  "outsideCountStatusBar": "Trên thanh trạng thái, từ Android 16",
+  "outsideCountIsland": "Trong Dynamic Island",
+  "outsideCountPercent": "Phần trăm",
+  "outsideNotices": "Thông báo cho tôi về",
+  "outsideNoticeDownloads": "Tải xuống hoàn tất",
+  "outsideNoticeLibrary": "Bài hát mới trong thư viện",
+  "outsideNoticeVersions": "Phiên bản Mornye mới",
+  "outsideNoticeVersionsOff": "Hãy bật “{setting}” trước",
+  "outsideWidgets": "Tiện ích màn hình",
+  "outsideDownloadsWidget": "Tùy chỉnh tiện ích tải xuống",
+  "outsideDownloadsWidgetSubtitle": "Đổi giao diện, màu sắc và độ trong suốt",
+  "updateYouHave": "Bạn đang dùng {current}.",
+  "updateYouHaveSize": "Bạn đang dùng {current}. Bản tải xuống nặng {size} MB.",
+  "updateAllChanges": "{count, plural, other{Xem cả {count} thay đổi}}",
+  "updateVersionChanges": "{count, plural, other{{version}, {count} thay đổi}}",
+  "updateSkipVersion": "Bỏ qua phiên bản này",
+  "updateDownloadingVersion": "Đang tải {version}",
+  "updateReceived": "{received} / {total} MB",
+  "updateReceivedLeft": "{received} / {total} MB, {left}",
+  "updateLeftMinutes": "{count, plural, other{còn khoảng {count} phút}}",
+  "updateLeftSeconds": "{count, plural, other{còn khoảng {count} giây}}",
+  "updateLeftMoment": "còn vài giây",
+  "updateStoppedTitle": "Quá trình tải đã dừng",
+  "updateStoppedKept": "Bản tải chưa về hết. {received} trên {total} MB đã có ở đây, lần thử sau sẽ tiếp tục từ đó.",
+  "updateStoppedAnew": "Bản tải chưa về hết. Lần thử sau sẽ bắt đầu lại từ đầu.",
+  "updateReadyTitle": "Sẵn sàng cài đặt",
+  "updateReadyAndroid": "Android sẽ hỏi bạn thêm một lần. Bài hát, playlist và cài đặt của bạn vẫn giữ nguyên.",
+  "updateReadyComputer": "Mornye đóng lại một lát rồi mở ra. Bài hát, playlist và cài đặt của bạn vẫn giữ nguyên.",
+  "updateReadyMac": "Mornye sẽ đóng và hiện phiên bản mới trong một cửa sổ riêng. Hãy kéo nó vào Ứng dụng rồi mở lại Mornye.",
+  "updateCloseAndInstall": "Đóng và cài đặt",
+  "updateNotInstalled": "Việc cài đặt chưa bắt đầu. Hãy thử lại lần nữa.",
+  "updateCatchUpTitle": "Đến lúc bắt kịp rồi",
+  "updateCatchUpText": "{count, plural, other{Mornye {current} không còn được hỗ trợ. Chỉ một lần cập nhật là bạn đi qua {count} bản phát hành, bài hát và playlist vẫn giữ nguyên.}}",
+  "updateNewIn": "Có gì mới trong {version}",
+  "updateMissed": "Những gì bạn đã bỏ lỡ",
+  "updateMore": "Thêm",
+  "folderLostTitle": "Không truy cập được thư mục của bạn",
+  "folderLostText": "Mornye không còn lưu được vào {folder}. Hãy chọn lại thư mục, hoặc để Mornye dùng thư mục riêng.",
+  "folderChoose": "Chọn thư mục",
+  "folderLetChoose": "Để Mornye chọn",
+  "folderBackTitle": "Đã trở lại như cũ",
+  "folderBackText": "Bản tải xuống được lưu vào {folder}.",
+  "folderAgainTitle": "Chọn thư mục của bạn thêm một lần",
+  "folderAgainText": "Android muốn chính bạn cho biết Mornye được dùng thư mục nào. Chọn thư mục nhạc một lần, việc tải xuống sẽ tiếp tục hoạt động.",
+  "folderAgainDone": "Vậy là xong",
+  "announcementGotIt": "Đã hiểu",
+  "verificationTitle": "Hoàn tất trong trình duyệt",
+  "verificationText": "{extension} muốn biết bạn không phải là robot. Trang đang mở trong trình duyệt, còn Mornye chờ ở đây.",
+  "verificationTextClosed": "{extension} muốn biết bạn không phải là robot. Trang không tự mở, hãy mở tại đây hoặc sao chép liên kết.",
+  "verificationPaste": "Dán câu trả lời từ trình duyệt",
+  "verificationOpen": "Mở trang",
+  "verificationAgain": "Mở lại trang",
+  "verificationDoneTitle": "Đã xác nhận",
+  "verificationDoneText": "Mornye sẽ tự tiếp tục.",
+  "batchAllDone": "Xong hết rồi",
+  "batchRunInBackground": "Tiếp tục chạy nền",
+  "updateInstall": "Cài đặt",
+  "extensionVerificationFailed": "Xác minh không thành công",
+  "offlineAlreadySaving": "Một lượt lưu khác vẫn đang chạy. Hãy lưu các bài hát này khi nó xong.",
+  "outputPlayThrough": "Phát qua",
+  "outputAutomatic": "Tự động",
+  "outputAutomaticHint": "Bộ trộn dùng chung của Android (AudioTrack), cho mọi đầu ra",
+  "outputAutomaticComputerHint": "Bộ trộn của hệ thống, dùng chung với ứng dụng khác",
+  "outputUsbDac": "USB DAC",
+  "outputUsbDacHint": "Chế độ trộn bit-perfect của Android: không lấy mẫu lại, không trộn",
+  "outputUsbDacNeedsAndroid": "Cần Android 14 trở lên",
+  "outputUsbDirect": "USB DAC, trực tiếp",
+  "outputUsbDirectHint": "Trình điều khiển USB riêng của Mornye: PCM, DoP và DSD gốc",
+  "outputHiResPlayer": "Máy nghe nhạc hi-res",
+  "outputHiResPlayerHint": "AAudio, mở ở tần số lấy mẫu của từng bài hát",
+  "outputConnected": "Đã kết nối {name}",
+  "outputRests": "Bộ chỉnh âm, AutoMix và chuẩn hóa âm lượng bị bỏ qua ở đầu ra này.",
+  "outputExclusive": "Độc quyền",
+  "outputExclusiveHint": "{driver} ở chế độ độc quyền, theo tần số của từng bài hát. Các ứng dụng khác sẽ im lặng.",
+  "outputExclusiveRests": "AutoMix và nghe thử đã tắt. Để có âm thanh bit-perfect, hãy để âm lượng tối đa và tắt bộ chỉnh âm cùng chuẩn hóa âm lượng.",
+  "outputHeadphones": "Tai nghe và loa",
+  "outputVolumeTitle": "Hãy giảm âm lượng trước",
+  "outputVolumeMessage": "DAC có thể to hơn điện thoại rất nhiều, và nút âm lượng của điện thoại có thể không có tác dụng.",
+  "outputVolumeDown": "Đã giảm",
+  "outputNotNow": "Để sau",
+  "settingsPicturePlugIn": "Hãy cắm DAC",
+  "outputBitDepthHint": "Cỡ mẫu nhỏ nhất gửi tới DAC. Bài hát được đệm thêm, không bao giờ bị cắt.",
+  "outputAtLeastBits": "Ít nhất {bits} bit",
+  "outputSampleFormat": "Định dạng mẫu",
+  "outputTrackFormatHint": "Tự động gửi 16 bit cho bài hát tới 16 bit và số thực 32 bit cho bài cao hơn.",
+  "outputAaudioFormatHint": "Tự động dùng định dạng nhỏ nhất chứa đủ bài hát. Định dạng quá nhỏ sẽ bị bỏ qua.",
+  "outputBuffer": "Bộ đệm",
+  "outputBufferHint": "Dài hơn thì chịu được khi thiết bị bận, ngắn hơn thì phản hồi nhanh hơn.",
+  "outputBursts": "Bộ đệm theo burst",
+  "outputBurstsHint": "Burst là lượng phần cứng âm thanh lấy mỗi lần.",
+  "outputSharing": "Chế độ chia sẻ",
+  "outputSharingExclusiveHint": "Không qua bộ trộn của Android. Bị từ chối nếu thiết bị không làm được.",
+  "outputShared": "Dùng chung",
+  "outputSharedHint": "Qua bộ trộn của Android nên không bit-perfect. Chạy trên mọi thiết bị.",
+  "outputPerformance": "Chế độ hiệu năng",
+  "outputPerformanceLow": "Độ trễ thấp",
+  "outputPerformanceNone": "Không",
+  "outputPerformancePower": "Tiết kiệm pin",
+  "outputFilter": "Bộ lọc lấy mẫu lại",
+  "outputFilterHint": "Chỉ dùng cho bài hát mà DAC từ chối tần số gốc.",
+  "outputFilterSharp": "Dốc",
+  "outputFilterSharpHint": "Phẳng tới 20 kHz ở 44,1 kHz",
+  "outputFilterGentle": "Thoải",
+  "outputFilterGentleHint": "Phẳng tới 17,6 kHz ở 44,1 kHz, ít dao động hơn",
+  "outputUsbTransfers": "Âm thanh trên bus USB",
+  "outputUsbTransfersHint": "Được chuyển trước. Tăng lên nếu nghe lách tách.",
+  "outputRateHint": "Tần số cố định sẽ lấy mẫu lại mọi bài hát có tần số khác.",
+  "outputFilterLength": "Độ dài bộ lọc lấy mẫu lại",
+  "outputFilterLengthHint": "Tính bằng tap. Dài hơn thì sạch hơn và tốn CPU hơn.",
+  "outputDeviceBuffer": "Bộ đệm thiết bị",
+  "outputDeviceBufferHint": "Yêu cầu từ card âm thanh qua {driver}.",
+  "outputNextSong": "Định dạng, tần số và bộ đệm áp dụng từ bài hát tiếp theo.",
+  "outputReset": "Đặt lại cài đặt thủ công",
+  "outputResetHint": "Mọi thứ chỉnh tay sẽ trở về Tự động.",
+  "outputBitPerfectModes": "Định dạng bit-perfect",
+  "outputThisDevice": "Thiết bị này",
+  "outputPerformanceHint": "Android tối ưu luồng cho điều gì.",
+  "outputFormat16Loss": "Bài hát hi-res mất các bit bổ sung",
+  "outputComputerFormatHint": "Tự động giữ nguyên định dạng của từng bài hát.",
+  "playbackGainTitle": "Độ khuếch đại",
+  "playbackGainDescription": "Phát bài nhỏ tiếng to hơn, hoặc bài to tiếng nhỏ lại",
+  "playbackGainRememberDescription": "Khi tắt, dùng mức khuếch đại đặt cho mọi thứ",
+  "playbackGainPeaksNote": "Trên 0 dB, những đoạn to nhất có thể bị nén hoặc vỡ tiếng.",
+  "playbackGainLowerOnly": "Ở đầu ra này, khuếch đại chỉ có thể làm bài hát nhỏ lại.",
+  "playbackGainUnavailable": "Đầu ra này phát bài hát nguyên bản, ví dụ khi truyền, dùng USB trực tiếp hoặc bit-perfect, nên khuếch đại không có tác dụng ở đây.",
+  "playbackTempoRememberSong": "Ghi nhớ cho bài hát này",
+  "playbackTempoRememberShow": "Ghi nhớ cho chương trình này",
+  "playbackTempoRememberBook": "Ghi nhớ cho sách này",
+  "playbackTempoReset": "Đặt lại",
+  "playbackBpmSong": "Bài hát này có {bpm} BPM",
+  "playbackBpmFinding": "Đang tìm nhịp…",
+  "playbackBpmUnknown": "Không tìm thấy nhịp đều. Hãy gõ theo nhịp để đặt.",
+  "playbackBpmRange": "Bài hát này có thể phát từ {slowest} đến {fastest} BPM",
+  "playbackBpmTap": "Gõ theo nhịp",
+  "playbackBpmKeepTapping": "Tiếp tục gõ",
+  "playbackBpmSlower": "Chậm hơn 1 BPM",
+  "playbackBpmFaster": "Nhanh hơn 1 BPM",
+  "playbackBpmHalve": "Giảm một nửa BPM của bài hát",
+  "playbackBpmDouble": "Gấp đôi BPM của bài hát",
+  "lockPlayerTitle": "Màn hình khóa",
+  "lockPlayerSubtitle": "Bài hát đang phát trên màn hình khóa",
+  "lockPlayerShow": "Hiện trên màn hình khóa",
+  "lockPlayerShowSubtitle": "Vuốt lên để mở khóa, vuốt xuống để về màn hình khóa của điện thoại",
+  "lockPlayerLook": "Kiểu",
+  "lockPlayerLookClock": "Đồng hồ",
+  "lockPlayerLookCover": "Ảnh bìa",
+  "lockPlayerMovingCovers": "Ảnh bìa động",
+  "lockPlayerMovingCoversSubtitle": "Kiểu Ảnh bìa phát video của ảnh bìa, nếu có",
+  "lockPlayerWhilePaused": "Hiện cả khi tạm dừng",
+  "lockPlayerSwipe": "Vuốt để chuyển bài",
+  "lockPlayerUnlock": "Mở khóa",
+  "lockPlayerAllowTitle": "Cho Mornye hiện trên màn hình khóa?",
+  "lockPlayerAllowMessage": "Android cần một quyền: “Hiển thị trên các ứng dụng khác”. Ở trang tiếp theo, tìm Mornye rồi bật lên. Mornye chỉ dùng quyền này cho trình phát này.",
+  "lockPlayerNotAllowed": "Cần cấp quyền",
+  "lockPlayerNotAllowedMessage": "Bật “Hiển thị trên các ứng dụng khác” cho Mornye. Trước đó, trình phát không hiện trên màn hình khóa.",
+  "lockPlayerMaker": "Không thấy hiện?",
+  "lockPlayerMakerAllow": "Cho phép “Hiện trên màn hình khóa”",
+  "lockPlayerMakerAllowSubtitle": "Điện thoại này có thêm một quyền nữa, trong phần quyền của ứng dụng",
+  "lockPlayerIdleTitle": "Màn hình chờ",
+  "lockPlayerIdleSubtitle": "Bài hát đang phát khi không ai dùng máy tính",
+  "lockPlayerIdleShow": "Hiện khi máy tính không được dùng",
+  "lockPlayerIdleShowSubtitle": "Khi một bài hát đang phát trong cửa sổ Mornye. Mọi thao tác đều đóng màn hình này.",
+  "lockPlayerIdleAfter": "Hiện sau"
 }

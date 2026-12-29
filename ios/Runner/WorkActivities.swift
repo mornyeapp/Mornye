@@ -9,8 +9,40 @@ final class WorkActivities {
     static let shared = WorkActivities()
     private typealias Live = Activity<WorkActivityAttributes>
 
+    /// What Dart said last, which leaves out what has not changed.
+    private struct Run {
+        struct Song {
+            let title: String
+            let cover: String
+            let letter: Character
+        }
+
+        var songs: [Song] = []
+        var current: Int?
+        /// The address of the current cover, and a picture given by `setCover`.
+        var cover = ""
+        var picture = ""
+        var pictureTone: CoverTone?
+        var done = 0
+        var total = 0
+        var shape = ""
+        var count = ""
+        var coverColors = true
+
+        /// Whether `songs` is the whole run, short enough for a part per song.
+        var listed: Bool { 2...12 ~= songs.count && (total == 0 || total == songs.count) }
+
+        /// The current cover comes first, the others only for their colors.
+        var sources: [String] {
+            var all = [current.map { songs[$0].cover } ?? "", cover]
+            if coverColors, listed { all += songs.map(\.cover) }
+            return all.filter { !$0.isEmpty }
+        }
+    }
+
     private final class Entry {
         let activity: Live
+        var run = Run()
         var content: WorkActivityAttributes.ContentState
         /// Whether Dart still reports on it. Without, it only offers Resume.
         var working: Bool
@@ -31,6 +63,8 @@ final class WorkActivities {
 
     private var entries: [String: Entry] = [:]
     private var heartbeat: Timer?
+    private let covers = WidgetCovers(prefix: "song-", side: 132)
+    private var keptCovers: Set<String> = []
 
     /// A sideloading tool can leave out the extension that draws them.
     private static let hasExtension: Bool = {
@@ -47,10 +81,14 @@ final class WorkActivities {
                 continue
             }
             let entry = Entry(activity, activity.content.state, working: false)
+            if entry.content.cover.hasPrefix("work-") { entry.run.picture = entry.content.cover }
             entries[activity.attributes.kind] = entry
             if entry.content.phase == .running { show(.waiting, on: entry) }
         }
-        if entries.isEmpty { removeCovers() }
+        if entries.isEmpty {
+            removeCovers()
+            covers.keep([])
+        }
         NotificationCenter.default.addObserver(
             forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -62,19 +100,27 @@ final class WorkActivities {
     func start(_ kind: String, _ values: [String: Any]) -> Bool {
         if let entry = entries[kind], !entry.gone {
             entry.working = true
-            read(values, into: &entry.content)
+            var run = Run()
+            (run.picture, run.pictureTone) = (entry.run.picture, entry.run.pictureTone)
+            entry.run = run
+            read(values, into: &entry.run, &entry.content)
             send(entry)
             keepFresh()
+            loadCovers(kind)
             return true
         }
         guard Self.hasExtension, ActivityAuthorizationInfo().areActivitiesEnabled else { return false }
+        var run = Run()
         var content = WorkActivityAttributes.ContentState()
-        read(values, into: &content)
+        read(values, into: &run, &content)
         let attributes = WorkActivityAttributes(kind: kind, labels: values["labels"] as? [String: String] ?? [:])
         do {
             let activity = try Live.request(attributes: attributes, content: Self.dated(content))
-            entries[kind] = Entry(activity, content, working: true)
+            let entry = Entry(activity, content, working: true)
+            entry.run = run
+            entries[kind] = entry
             keepFresh()
+            loadCovers(kind)
             return true
         } catch {
             NSLog("Mornye: no Live Activity for %@: %@", kind, error.localizedDescription)
@@ -87,8 +133,9 @@ final class WorkActivities {
     func update(_ kind: String, _ values: [String: Any]) -> Bool {
         guard let entry = entries[kind], entry.working else { return false }
         let before = entry.content
-        read(values, into: &entry.content)
+        read(values, into: &entry.run, &entry.content)
         if entry.content != before { sendSoon(entry) }
+        if !entry.gone { loadCovers(kind) }
         return true
     }
 
@@ -98,15 +145,16 @@ final class WorkActivities {
     func setCover(_ picture: Data?) -> Bool {
         guard let folder = PlayerWidgetState.container, let entry = entries[WorkKind.downloads],
               entry.working, !entry.gone else { return false }
-        let previous = entry.content.cover
-        entry.content.cover = ""
+        let before = entry.content
+        (entry.run.picture, entry.run.pictureTone) = ("", nil)
         if let picture {
             let name = "work-\(UUID().uuidString).png"
             guard (try? picture.write(to: folder.appendingPathComponent(name), options: .atomic)) != nil else { return false }
-            entry.content.cover = name
+            (entry.run.picture, entry.run.pictureTone) = (name, CoverTone(picture))
             removeCovers(except: name)
         }
-        if entry.content.cover != previous { sendSoon(entry) }
+        dress(&entry.content, for: entry.run)
+        if entry.content != before { sendSoon(entry) }
         return true
     }
 
@@ -128,6 +176,8 @@ final class WorkActivities {
             hide(entry)
             entries[kind] = nil
             if kind == WorkKind.downloads { removeCovers() }
+            keptCovers = Set(entries.values.flatMap(\.run.sources))
+            covers.keep(keptCovers)
         }
         keepFresh()
         settle(entry, then: done)
@@ -165,7 +215,7 @@ final class WorkActivities {
         }
     }
 
-    private func read(_ values: [String: Any], into content: inout WorkActivityAttributes.ContentState) {
+    private func read(_ values: [String: Any], into run: inout Run, _ content: inout WorkActivityAttributes.ContentState) {
         let percent = min(100, max(0, values["progress"] as? Int ?? 0))
         content.title = values["headline"] as? String ?? values["title"] as? String ?? ""
         content.detail = values["detail"] as? String ?? values["text"] as? String ?? ""
@@ -173,6 +223,66 @@ final class WorkActivities {
         content.status = values["status"] as? String ?? ""
         content.percent = percent
         content.phase = .running
+
+        if let songs = values["songs"] as? [[String: Any]] {
+            run.songs = songs.prefix(12).map { song in
+                Run.Song(title: song["title"] as? String ?? "", cover: song["cover"] as? String ?? "",
+                         letter: (song["state"] as? String)?.first ?? "w")
+            }
+        }
+        run.cover = values["cover"] as? String ?? run.cover
+        run.done = values["done"] as? Int ?? run.done
+        run.total = values["total"] as? Int ?? run.total
+        run.shape = values["shape"] as? String ?? run.shape
+        run.count = values["count"] as? String ?? run.count
+        run.coverColors = values["coverColors"] as? Bool ?? run.coverColors
+        // Several songs can load at once: the title says which one is meant.
+        let songs = run.songs
+        run.current = songs.firstIndex { $0.letter == "n" && $0.title == content.title }
+            ?? songs.firstIndex { $0.letter == "n" } ?? songs.firstIndex { $0.letter == "w" }
+        dress(&content, for: run)
+    }
+
+    /// Turns the run into the few letters the content has room for, with the
+    /// covers that are there by now.
+    private func dress(_ content: inout WorkActivityAttributes.ContentState, for run: Run) {
+        let total = run.total > 0 ? run.total : run.songs.count
+        content.total = total
+        content.done = min(run.done, total)
+        content.shape = run.shape
+        content.count = run.count
+        content.songs = run.listed ? String(run.songs.map(\.letter)) : ""
+        content.current = run.listed ? run.current ?? total - 1 : 0
+
+        let song = run.current.map { run.songs[$0].cover } ?? ""
+        let cover = covers.cover(song) ?? covers.cover(run.cover)
+        content.cover = cover?.name ?? run.picture
+        let tone = cover?.tone ?? run.pictureTone
+        content.tint = run.coverColors ? tone?.lively ?? "" : ""
+        content.colors = run.listed && run.coverColors
+            ? run.songs.map { (covers.cover($0.cover)?.tone ?? .app).lively }.joined() : ""
+    }
+
+    /// Fetches the covers `kind` still lacks and shows them when they come.
+    private func loadCovers(_ kind: String) {
+        guard let entry = entries[kind] else { return }
+        let wanted = Set(entries.values.flatMap(\.run.sources))
+        if wanted != keptCovers {
+            // The system may still be drawing the covers of the last update.
+            covers.keep(wanted.union(keptCovers))
+            keptCovers = wanted
+        }
+        let show: @Sendable () -> Void = { [weak self] in
+            Task { @MainActor in
+                guard let self, let entry = self.entries[kind], entry.working else { return }
+                let before = entry.content
+                self.dress(&entry.content, for: entry.run)
+                if entry.content != before { self.sendSoon(entry) }
+            }
+        }
+        let sources = entry.run.sources
+        covers.load(Array(sources.prefix(1)), done: show)
+        covers.load(Array(sources.dropFirst()), done: show)
     }
 
     private func show(_ phase: WorkActivityAttributes.Phase, on entry: Entry) {
