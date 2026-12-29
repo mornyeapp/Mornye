@@ -138,6 +138,7 @@ extension _HistoryStartupMaintenance on DownloadHistoryNotifier {
         continue;
       }
       final trimmedPath = item.filePath.trim();
+      if (trimmedPath.startsWith('network://')) continue;
       final hasFilePath = trimmedPath.isNotEmpty;
       final hasSafFileName =
           item.safFileName != null && item.safFileName!.trim().isNotEmpty;
@@ -619,8 +620,11 @@ extension _HistoryStartupMaintenance on DownloadHistoryNotifier {
       final candidateIndexes = <int>[];
       for (var i = 0; i < items.length; i++) {
         final item = items[i];
-        if (!_shouldBackfillAudioMetadata(item)) continue;
         final trimmedPath = item.filePath.trim();
+        // The local tag reader cannot open a NAS address. Leave the batch
+        // for local files even when a remote song has no scan versions yet.
+        if (trimmedPath.startsWith('network://')) continue;
+        if (!_shouldBackfillAudioMetadata(item)) continue;
         if (probeFailedPaths.contains(trimmedPath)) continue;
         if (_hasCoreAudioMetadata(item) &&
             probedOptionalPaths.contains(_probedOptionalKey(item))) {

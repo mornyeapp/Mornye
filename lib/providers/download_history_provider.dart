@@ -12,6 +12,7 @@ import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/download_file_recovery.dart';
 import 'package:mornye/services/history_maintenance.dart';
+import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/services/source_metadata_events.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/file_access.dart';
@@ -33,6 +34,7 @@ class _HistoryInspection {
   _HistoryInspection({this.recoverMovedFiles = false});
 
   final bool recoverMovedFiles;
+  final unreachableShares = <String>{};
   final missing = <String>{};
   late final _destination = DownloadFileRecovery.instance.destination(
     batch: true,
@@ -179,9 +181,13 @@ String? resolvePersistedHistoryQuality({
 }
 
 class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
-  DownloadHistoryNotifier({HistoryDatabase? database, bool? safFolders})
-    : _db = database ?? HistoryDatabase.instance,
-      _safFolders = safFolders ?? Platform.isAndroid;
+  DownloadHistoryNotifier({
+    HistoryDatabase? database,
+    bool? safFolders,
+    NetworkStorageService? networkStorage,
+  }) : _db = database ?? HistoryDatabase.instance,
+       _networkStorage = networkStorage ?? NetworkStorageService.instance,
+       _safFolders = safFolders ?? Platform.isAndroid;
 
   /// Whether downloads in picked (SAF) folders can be inspected here.
   final bool _safFolders;
@@ -209,6 +215,7 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
       'history_audio_metadata_probed_paths_v1';
   static const _audioMetadataProbedPathsMax = 500;
   final HistoryDatabase _db;
+  final NetworkStorageService _networkStorage;
 
   /// Downloads this run of the app was the first to find missing.
   final _newSuspects = <String>{};
@@ -1075,14 +1082,31 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
   ) async {
     final regularEntries = <Map<String, dynamic>>[];
     final safEntries = <Map<String, dynamic>>[];
+    final networkEntries = <Map<String, dynamic>>[];
 
     for (final entry in entries) {
       final filePath = (entry['file_path'] as String? ?? '').trim();
       if (filePath.isEmpty) continue;
-      if (entry['storage_mode'] == 'saf') {
+      // fileExists accepts network addresses for playback without checking
+      // the server. Never use it to infer that a converted sibling exists.
+      if (filePath.startsWith('network://')) {
+        if (inspection.recoverMovedFiles) networkEntries.add(entry);
+      } else if (entry['storage_mode'] == 'saf') {
         safEntries.add(entry);
       } else {
         regularEntries.add(entry);
+      }
+    }
+
+    if (networkEntries.isNotEmpty) {
+      final verified = await _networkStorage.findRenamedDownloads(
+        networkEntries.map((entry) => entry['file_path'] as String),
+        unreachable: inspection.unreachableShares,
+      );
+      for (final entry in networkEntries) {
+        if (verified[entry['file_path']] case final path?) {
+          inspection.record(entry, HistoryPathRepair(path));
+        }
       }
     }
 
@@ -1393,10 +1417,12 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
     try {
       final entry = await _db.getEntryWithPath(item.id);
       if (entry == null) return null;
+      final path = entry['file_path'] as String?;
+      if (path?.trim().startsWith('network://') == true) return null;
       final inspection = _HistoryInspection();
       if (entry['storage_mode'] == 'saf') {
         // The cleanup searches the whole folder by name, too slow for a tap.
-        final stored = await storedFileState(entry['file_path'] as String?);
+        final stored = await storedFileState(path);
         if (!await inspection.findMoved(entry) && stored == false) {
           inspection.record(entry);
         }

@@ -19,6 +19,102 @@ extension NetworkStorageEdit on NetworkStorageService {
     )).any((entry) => entry.path == location.path && !entry.directory);
   }
 
+  /// Explicit "Find moved downloads" only. Older cleanup passes toggled
+  /// _converted on NAS paths without consulting the server. Inspect a folder
+  /// once per page and only relink an exact sibling of the same format.
+  Future<Map<String, String>> findRenamedDownloads(
+    Iterable<String> sources, {
+    required Set<String> unreachable,
+  }) async {
+    final folders = <({String id, String parent}), Map<String, String>>{};
+    for (final source in sources) {
+      try {
+        final target = _deletionTarget(source);
+        if (target == null || virtualFor(target.id) != null) continue;
+        final (:id, :path) = target;
+        final parent = path.substring(0, path.lastIndexOf('/') + 1);
+        final name = path.substring(parent.length);
+        if (!NetworkEntry(path, name).audio || name.lastIndexOf('.') <= 0) {
+          continue;
+        }
+        (folders[(id: id, parent: parent)] ??= {})[path] = source;
+      } on FormatException {
+        // Invalid or virtual paths cannot establish a missing download.
+      }
+    }
+
+    final repairs = <String, String>{};
+    for (final group in folders.entries) {
+      final (:id, :parent) = group.key;
+      if (unreachable.contains(id)) continue;
+      try {
+        final location = await _deletionLocation(group.value.values.first);
+        if (location == null) continue;
+        final c = location.connection;
+        final entries = await list(c, parent);
+        final present = {for (final item in entries) item.path.toLowerCase()};
+        final files = {
+          for (final item in entries)
+            if (item.audio && item.size != 0) item.path,
+        };
+        for (final row in group.value.entries) {
+          final path = row.key;
+          if (present.contains(path.toLowerCase())) continue;
+          final dot = path.lastIndexOf('.');
+          final base = path.substring(0, dot);
+          const suffix = '_converted';
+          final other = base.endsWith(suffix)
+              ? base.substring(0, base.length - suffix.length)
+              : '$base$suffix';
+          final candidate = '$other${path.substring(dot)}';
+          if (other.length <= parent.length || !files.contains(candidate)) {
+            continue;
+          }
+          // A partial listing or a revoked permission is not proof of
+          // absence. A changed connection invalidates the whole listing.
+          if (await _confirmedMissing(c, path) &&
+              identical(c, await connection(id))) {
+            repairs[row.value] = NetworkStorageService.source(id, candidate);
+          }
+        }
+      } on TimeoutException {
+        unreachable.add(id);
+      } on SocketException {
+        unreachable.add(id);
+      } catch (_) {
+        // A missing folder or a server error leaves this group untouched.
+      }
+    }
+    return repairs;
+  }
+
+  Future<bool> _confirmedMissing(NetworkConnection c, String path) async {
+    final target = networkTarget(c, path);
+    if (c.protocol == NetworkProtocol.smb) {
+      final smb = await _smb(c, target, shared: true);
+      try {
+        await smb.stat().timeout(NetworkStorageService.timeout);
+        return false;
+      } on Smb2Exception catch (error) {
+        return error.isNotFound;
+      } finally {
+        await smb.close();
+      }
+    }
+    final response = await _request(
+      _readClient(c),
+      c,
+      'PROPFIND',
+      target,
+      dav: true,
+      davDepth: 0,
+      directoryListing: true,
+    );
+    await _discardResponse(response);
+    return response.statusCode == HttpStatus.notFound ||
+        response.statusCode == HttpStatus.gone;
+  }
+
   Future<void> _moveEditedFile(
     NetworkConnection connection,
     String from,

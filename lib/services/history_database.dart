@@ -928,6 +928,16 @@ class HistoryDatabase {
     WHERE $_unchanged
   ''';
 
+  // A second download may have claimed the destination while the server
+  // was answering. Keep its history separate, including across pages.
+  static final _repairNetwork =
+      '''
+    $_repairInspected AND NOT EXISTS (
+      SELECT 1 FROM history_path_keys
+      WHERE path_key = ? AND item_id <> history.id
+    )
+  ''';
+
   Future<List<Map<String, dynamic>>> getEntriesWithPathsPage({
     required int limit,
     int offset = 0,
@@ -961,8 +971,22 @@ class HistoryDatabase {
     required Iterable<String> remove,
     required Map<String, HistoryPathRepair> repairs,
   }) async {
+    // The path index is updated after a batch. Refuse competing repairs
+    // before it starts, as well as checking existing owners in SQLite.
+    final networkClaims = <String, int>{};
+    for (final repair in repairs.values) {
+      if (!repair.path.startsWith('network://')) continue;
+      final key = repair.path.toLowerCase();
+      networkClaims[key] = (networkClaims[key] ?? 0) + 1;
+    }
     final ids = {...remove, ...repairs.keys}
         .where((id) {
+          final target = repairs[id]?.path;
+          if (target != null &&
+              target.startsWith('network://') &&
+              networkClaims[target.toLowerCase()] != 1) {
+            return false;
+          }
           final entry = originals[id];
           final path = entry?['file_path'] as String?;
           // The stored iOS path can still point at a previous app container.
@@ -993,6 +1017,11 @@ class HistoryDatabase {
           ];
           if (repair == null) {
             batch.rawDelete(_deleteInspected, args);
+          } else if (repair.path.startsWith('network://')) {
+            batch.rawUpdate(_repairNetwork, [
+              ...args,
+              repair.path.toLowerCase(),
+            ]);
           } else {
             batch.rawUpdate(_repairInspected, args);
           }

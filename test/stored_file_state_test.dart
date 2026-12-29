@@ -2,14 +2,17 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/providers/download_history_provider.dart';
+import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/utils/file_access.dart';
 
 import 'support/android_storage.dart';
 import 'support/inspection_history.dart';
+import 'support/network_edit_fixture.dart';
 
 DownloadHistoryItem _download(String id, String path) => DownloadHistoryItem(
   id: id,
@@ -20,6 +23,24 @@ DownloadHistoryItem _download(String id, String path) => DownloadHistoryItem(
   service: 'test',
   downloadedAt: DateTime.utc(2026),
 );
+
+class _StartupHistory extends InspectionHistory {
+  _StartupHistory(super.items);
+
+  @override
+  Future<bool> migrateFromSharedPreferences() async => false;
+
+  @override
+  Future<int> getCount() async => rows.length;
+
+  @override
+  Future<List<Map<String, dynamic>>> getAll({int? limit, int? offset}) async =>
+      rows.values
+          .skip(offset ?? 0)
+          .take(limit ?? rows.length)
+          .map((item) => item.toJson())
+          .toList();
+}
 
 /// A path on a drive that is not plugged in: nothing of it exists below the
 /// filesystem root.
@@ -207,6 +228,73 @@ void main() {
     expect(asked, ['safExistsBatch', 'safExistsBatch']);
   });
 
+  testWidgets('startup reserves local metadata probes for local files', (
+    tester,
+  ) async {
+    const channel = MethodChannel('com.zarz.mornye/backend');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final probes = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'readAudioMetadata') {
+        probes.add((call.arguments as Map)['file_path'] as String);
+      }
+      return jsonEncode({'error': 'temporarily unavailable'});
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    const local = 'content://music/song.flac';
+    final db = _StartupHistory([
+      for (var i = 0; i < 24; i++)
+        _download('remote-$i', 'network://share/$i.flac'),
+      _download('local', local).copyWith(storageMode: 'saf'),
+    ]);
+    final container = ProviderContainer.test(
+      overrides: [
+        downloadHistoryProvider.overrideWith(
+          () => DownloadHistoryNotifier(database: db, safFolders: false),
+        ),
+      ],
+    );
+    container.read(downloadHistoryProvider);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 5));
+    expect(db.offsets, [0]);
+    expect(db.writes, 0);
+    expect(probes, [local]);
+  });
+
+  test('repeated orphan checks never guess or flip network paths', () async {
+    final items = [
+      for (final name in [
+        'Song.flac',
+        'Real_converted.flac',
+        'Album%20name/Track.opus',
+        'subsonic/song/id.opus',
+        'Book.cue#track01',
+      ])
+        _download(name, 'network://share/$name'),
+      _download('old-saf', 'network://share/Legacy.mp3').copyWith(
+        storageMode: 'saf',
+        downloadTreeUri: 'content://provider/tree/old',
+        safFileName: 'Legacy.mp3',
+      ),
+    ];
+    final db = InspectionHistory(items);
+    for (var pass = 0; pass < 2; pass++) {
+      final notifier = db
+          .open(safFolders: true)
+          .read(downloadHistoryProvider.notifier);
+      expect(await notifier.removeConfirmedOrphans(), 0);
+      expect(db.writes, 0);
+      expect(await notifier.findOrphanedDownloads(), isEmpty);
+      expect(await notifier.cleanupOrphanedDownloads(), 0);
+      for (final item in items) {
+        expect(await notifier.settleMissingDownload(item), isNull);
+        expect(db.rows[item.id]?.filePath, item.filePath);
+      }
+      expect(db.writes, 0);
+    }
+  });
+
   test('a song that does not open is relinked to its converted copy', () async {
     final root = await Directory.systemTemp.createTemp('settle_download_');
     addTearDown(() => root.delete(recursive: true));
@@ -220,6 +308,68 @@ void main() {
     db.rows.clear();
     expect(await notifier.settleMissingDownload(item), isNull);
   });
+
+  for (final protocol in [NetworkProtocol.smb, NetworkProtocol.webdav]) {
+    test(
+      'Find moved downloads verifies old $protocol names without renaming files',
+      () async {
+        final overrides = HttpOverrides.current;
+        HttpOverrides.global = null;
+        addTearDown(() => HttpOverrides.global = overrides);
+        final nas = NetworkEditFixture(protocol);
+        await nas.start();
+        addTearDown(nas.close);
+        String source(String name) =>
+            NetworkStorageService.source('edit-nas', name);
+        final files = {
+          'Track #1.flac': [1, 2],
+          'Real_converted.opus': [3],
+          'Both.flac': [4],
+          'Both_converted.flac': [5],
+          'Other.mp3': [6],
+          'Empty.flac': <int>[],
+          'Hidden.flac': [7],
+          'Hidden_converted.flac': [8],
+          if (protocol == NetworkProtocol.webdav) 'Private.flac': [9],
+        };
+        nas.files.addAll(files);
+        nas.hiddenFromListing.add('Hidden_converted.flac');
+        nas.deniedProbes.add('Private_converted.flac');
+        final items = [
+          _download('plain', source('Track #1_converted.flac')),
+          _download('reverse', source('Real.opus')),
+          _download('both', source('Both_converted.flac')),
+          _download('other-format', source('Other_converted.flac')),
+          _download('empty', source('Empty_converted.flac')),
+          _download('missing', source('Missing_converted.flac')),
+          _download('virtual', '${source('Track #1_converted.flac')}#track01'),
+          _download('gone', 'network://other/Real.opus'),
+          _download('hidden', source('Hidden_converted.flac')),
+          if (protocol == NetworkProtocol.webdav)
+            _download('denied', source('Private_converted.flac')),
+        ];
+        final db = InspectionHistory(items);
+        final notifier = db
+            .open(networkStorage: nas.storage)
+            .read(downloadHistoryProvider.notifier);
+        expect(await notifier.cleanupOrphanedDownloads(), 0);
+        expect(db.writes, 0);
+        expect(nas.listings, 0);
+        expect(await notifier.findMovedDownloads(), (relinked: 2, missing: 0));
+        expect(nas.listings, 1);
+        expect(db.rows['plain']!.filePath, source('Track #1.flac'));
+        expect(db.rows['reverse']!.filePath, source('Real_converted.opus'));
+        for (final item in items.skip(2)) {
+          expect(db.rows[item.id]?.filePath, item.filePath);
+        }
+        expect(await notifier.findMovedDownloads(), (relinked: 0, missing: 0));
+        expect(await notifier.removeConfirmedOrphans(), 0);
+        expect(db.writes, 1);
+        expect(nas.files, files);
+        expect(nas.methods, isEmpty);
+      },
+    );
+  }
 
   test(
     'orphan cleanup removes deleted downloads and keeps those on missing storage',

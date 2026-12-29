@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/services/history_database.dart';
+import 'package:mornye/services/network_storage_service.dart';
 
 /// Mirrors the projection and conditional writes used by cleanup.
 class InspectionHistory extends Fake implements HistoryDatabase {
@@ -14,10 +15,13 @@ class InspectionHistory extends Fake implements HistoryDatabase {
   final readSizes = <int>[];
   int writes = 0;
 
-  ProviderContainer open({bool safFolders = false}) => ProviderContainer.test(
+  ProviderContainer open({
+    bool safFolders = false,
+    NetworkStorageService? networkStorage,
+  }) => ProviderContainer.test(
     overrides: [
       downloadHistoryProvider.overrideWith(
-        () => _InspectionNotifier(this, safFolders),
+        () => _InspectionNotifier(this, safFolders, networkStorage),
       ),
     ],
   );
@@ -91,8 +95,11 @@ class InspectionHistory extends Fake implements HistoryDatabase {
 }
 
 class _InspectionNotifier extends DownloadHistoryNotifier {
-  _InspectionNotifier(this.history, bool safFolders)
-    : super(database: history, safFolders: safFolders);
+  _InspectionNotifier(
+    this.history,
+    bool safFolders,
+    NetworkStorageService? storage,
+  ) : super(database: history, safFolders: safFolders, networkStorage: storage);
 
   final InspectionHistory history;
 

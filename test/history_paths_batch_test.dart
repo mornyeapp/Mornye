@@ -75,6 +75,59 @@ void main() {
     },
   );
 
+  test(
+    'a network repair rechecks the row and the destination at commit',
+    () async {
+      final db = HistoryDatabase.instance;
+      const old = 'network://nas/Album/Song_converted.flac';
+      const current = 'network://nas/Album/Song.flac';
+      await db.upsert(_download('old', old, 1));
+      final snapshot = (await db.getEntryWithPath('old'))!;
+      Future<Set<String>> repair() => db.applyInspectedEntries(
+        {'old': snapshot},
+        remove: const [],
+        repairs: const {'old': HistoryPathRepair(current)},
+      );
+      await db.upsert(_download('other', current, 2));
+      expect(await repair(), isEmpty);
+      expect((await db.getById('old'))?['filePath'], old);
+      await db.upsert(_download('other', 'network://nas/Other.flac', 3));
+      expect(await repair(), {'old'});
+      expect(await db.findByFilePath(old), isNull);
+      expect((await db.findByFilePath(current))?['id'], 'old');
+      await db.upsert(_download('old', old, 4));
+      expect(await repair(), isEmpty);
+      expect((await db.getById('old'))?['filePath'], old);
+    },
+  );
+
+  test(
+    'ambiguous network repairs do not merge downloads in one batch',
+    () async {
+      final db = HistoryDatabase.instance;
+      const first = 'network://nas/Album/Song.flac';
+      const second = 'network://nas/Album/Song_converted_converted.flac';
+      const candidate = 'network://nas/Album/Song_converted.flac';
+      await db.upsert(_download('one', first, 1));
+      await db.upsert(_download('two', second, 2));
+      final applied = await db.applyInspectedEntries(
+        {
+          'one': (await db.getEntryWithPath('one'))!,
+          'two': (await db.getEntryWithPath('two'))!,
+        },
+        remove: const [],
+        repairs: const {
+          'one': HistoryPathRepair(candidate),
+          'two': HistoryPathRepair(candidate),
+        },
+      );
+      expect(applied, isEmpty);
+      expect((await db.findByFilePath(first))?['id'], 'one');
+      expect((await db.findByFilePath(second))?['id'], 'two');
+      expect(await db.findByFilePath(candidate), isNull);
+    },
+  );
+
   test('many paths at once give what each gives alone', () async {
     // Enough paths that the asked one's keys fall in two queries.
     final fillers = <String>[];

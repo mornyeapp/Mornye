@@ -13,6 +13,9 @@ class NetworkEditFixture {
   final NetworkProtocol protocol;
   final files = <String, List<int>>{};
   final methods = <String>[];
+  int listings = 0;
+  final hiddenFromListing = <String>{};
+  final deniedProbes = <String>{};
   bool rejectWrites = false;
   bool rejectPublish = false;
   bool losePublishReply = false;
@@ -98,6 +101,11 @@ class NetworkEditFixture {
     }
     switch (request.method) {
       case 'PROPFIND':
+        if (path.isEmpty) listings++;
+        if (deniedProbes.contains(path)) {
+          request.response.statusCode = HttpStatus.forbidden;
+          break;
+        }
         if (path.isNotEmpty && !files.containsKey(path)) {
           request.response.statusCode = 404;
           break;
@@ -105,6 +113,7 @@ class NetworkEditFixture {
         request.response.statusCode = 207;
         request.response.write('<d:multistatus xmlns:d="DAV:">');
         for (final name in path.isEmpty ? files.keys : [path]) {
+          if (path.isEmpty && hiddenFromListing.contains(name)) continue;
           final temporary = name.startsWith('mornye-');
           if (temporary && hideTemporaryFiles && path.isEmpty) continue;
           final size = temporary
@@ -198,10 +207,14 @@ class _Share implements NetworkSmbShare {
       ));
 
   @override
-  Future<List<Smb2DirEntry>> listDirectory(String path) async => [
-    for (final entry in fixture.files.entries)
-      Smb2DirEntry(name: entry.key, stat: await stat(entry.key)),
-  ];
+  Future<List<Smb2DirEntry>> listDirectory(String path) async {
+    fixture.listings++;
+    return [
+      for (final name in fixture.files.keys)
+        if (!fixture.hiddenFromListing.contains(name))
+          Smb2DirEntry(name: name, stat: await stat(name)),
+    ];
+  }
 
   @override
   Future<Smb2Stat> stat(String path) async {
