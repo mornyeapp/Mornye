@@ -7,6 +7,7 @@ import android.app.PendingIntent;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.text.TextUtils;
@@ -110,6 +111,7 @@ public class AudioService extends MediaBrowserServiceCompat {
             | PlaybackStateCompat.ACTION_SET_CAPTIONING_ENABLED;
 
     static volatile AudioService instance;
+    private static boolean directUsbActive;
     private volatile boolean destroyed;
     private boolean channelCreated;
     private PendingIntent cachedDeleteIntent;
@@ -313,8 +315,10 @@ public class AudioService extends MediaBrowserServiceCompat {
     private int[] compactActionIndices;
     private MediaMetadataCompat mediaMetadata;
     private Bitmap artBitmap;
-    // The session's and notification's copies of the current cover.
-    private final ArtCopies<Bitmap> artCopies = MediaArtwork.newCopies();
+    // The session's and notification's copies of the current cover. Main thread.
+    private ArtCopies<Bitmap> artCopies = MediaArtwork.newCopies();
+    // Those of the cover prepared last, guarded by the service monitor.
+    private ArtCopies<Bitmap> preparedArtCopies = artCopies;
     private String notificationChannelId;
     private RecentArtCache<Bitmap> artBitmapCache;
     private boolean playing = false;
@@ -725,7 +729,7 @@ public class AudioService extends MediaBrowserServiceCompat {
             if (description.getDescription() != null)
                 builder.setSubText(description.getDescription());
             if (artBitmap != null)
-                builder.setLargeIcon(MediaArtwork.copy(artBitmap, 256, artCopies, NOTIFICATION_ART));
+                builder.setLargeIcon(notificationArt(artBitmap, artCopies));
         }
         if (config.androidNotificationClickStartsActivity)
             builder.setContentIntent(contentIntent != null ? contentIntent : mediaSession.getController().getSessionActivity());
@@ -829,8 +833,33 @@ public class AudioService extends MediaBrowserServiceCompat {
         releaseWakeLock();
     }
 
+    // The USB worker can start before or after the media session enters
+    // foreground. Update the existing notification only while foreground.
+    public static void setDirectUsbActive(boolean active) {
+        if (directUsbActive == active) return;
+        directUsbActive = active;
+        AudioService service = instance;
+        if (Build.VERSION.SDK_INT >= 29 && service != null && !service.destroyed
+                && service.getForegroundServiceType() != ServiceInfo.FOREGROUND_SERVICE_TYPE_NONE) {
+            try {
+                service.internalStartForeground();
+            } catch (RuntimeException e) {
+                Log.w("AudioService", "Could not update USB service type", e);
+            }
+        }
+    }
+
     private void internalStartForeground() {
-        startForeground(NOTIFICATION_ID, buildNotification());
+        Notification notification = buildNotification();
+        try {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification,
+                    PlaybackServiceType.forDirectUsb(directUsbActive));
+        } catch (SecurityException e) {
+            if (!directUsbActive) throw e;
+            Log.w("AudioService", "USB service type unavailable, keeping media playback", e);
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification,
+                    PlaybackServiceType.forDirectUsb(false));
+        }
         notificationCreated = true;
     }
 
@@ -922,19 +951,31 @@ public class AudioService extends MediaBrowserServiceCompat {
             }
         }
         if (destroyed) throw new IllegalStateException("Audio service is no longer attached");
+        // Copy and scale here: the main thread also draws the app's frames, and
+        // finds these copies ready. Posts keep their order, so the newest wins.
+        final ArtCopies<Bitmap> copies = preparedArtCopies.forSource(bitmap);
+        preparedArtCopies = copies;
+        MediaArtwork.forSession(mediaMetadata, copies);
+        notificationArt(bitmap, copies);
         final MediaMetadataCompat preparedMetadata = mediaMetadata;
         final Bitmap preparedBitmap = bitmap;
-        handler.post(() -> publishMetadata(preparedMetadata, preparedBitmap));
+        handler.post(() -> publishMetadata(preparedMetadata, preparedBitmap, copies));
     }
 
-    private void publishMetadata(MediaMetadataCompat mediaMetadata, Bitmap bitmap) {
+    private static Bitmap notificationArt(Bitmap art, ArtCopies<Bitmap> copies) {
+        return MediaArtwork.copy(art, 256, copies, NOTIFICATION_ART);
+    }
+
+    /** Uses the copies made for bitmap, and copies again only where the framework recycled one. */
+    private void publishMetadata(MediaMetadataCompat mediaMetadata, Bitmap bitmap,
+            ArtCopies<Bitmap> copies) {
         // Publish on the same looper as setState. Artwork preparation can finish
         // after the new track is already playing, so refresh the latest state
         // with its new media ID without changing playback or its position clock.
         if (destroyed || mediaSession == null) return;
         mediaMetadata = MediaArtwork.sanitize(mediaMetadata);
         try {
-            mediaSession.setMetadata(MediaArtwork.forSession(mediaMetadata, artCopies));
+            mediaSession.setMetadata(MediaArtwork.forSession(mediaMetadata, copies));
         } catch (IllegalArgumentException | IllegalStateException error) {
             Log.w("AudioService", "Artwork rejected by media session; publishing text metadata", error);
             mediaMetadata = MediaArtwork.withoutArtwork(mediaMetadata);
@@ -949,6 +990,7 @@ public class AudioService extends MediaBrowserServiceCompat {
         Bitmap previousArt = artBitmap;
         this.mediaMetadata = mediaMetadata;
         artBitmap = bitmap != null && !bitmap.isRecycled() ? bitmap : null;
+        artCopies = copies;
         PlaybackStateCompat state = mediaSession.getController().getPlaybackState();
         String mediaId = mediaMetadata.getString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID);
         // The same item again (a lock screen lyric line) leaves the state as it is.

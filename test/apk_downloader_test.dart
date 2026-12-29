@@ -116,6 +116,13 @@ void main() {
     await File(
       '$finalPath.part.json',
     ).writeAsString(jsonEncode({'url': url, 'etag': '"release-1"'}));
+    Future<int> kept(String url) => ApkDownloader.keptBytes(
+      url: url,
+      version: version,
+      downloadDirectory: directory,
+    );
+    expect(await kept(url), 12);
+    expect(await kept('$url?other'), 0);
 
     final client = MockClient((request) async {
       expect(request.headers['range'], 'bytes=12-');
@@ -152,6 +159,7 @@ void main() {
     expect(lastTotal, payload.length);
     expect(await part.exists(), isFalse);
     expect(await File('$finalPath.part.json').exists(), isFalse);
+    expect(await kept(url), 0);
   });
 
   test(

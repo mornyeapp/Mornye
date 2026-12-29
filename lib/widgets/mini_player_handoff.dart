@@ -59,14 +59,24 @@ class MiniPlayerHandoff extends ChangeNotifier {
   static MiniPlayerCoverSlot? _slot;
   static MiniPlayerHandoff? _active;
 
+  /// Whether the slot is a computer's player bar, which shows also while
+  /// nothing plays.
+  static bool _stays = false;
+
   /// The cover on its way or waiting on its card, if any.
   @visibleForTesting
   static MiniPlayerHandoff? get active => _active;
 
   /// Registers the floating card's cover slot, where carried covers land.
-  static void attachSlot(Object owner, MiniPlayerCoverSlot slot) {
+  /// One that [stays] on the screen only takes covers begun with `toBar`.
+  static void attachSlot(
+    Object owner,
+    MiniPlayerCoverSlot slot, {
+    bool stays = false,
+  }) {
     _slotOwner = owner;
     _slot = slot;
+    _stays = stays;
   }
 
   static void detachSlot(Object owner) {
@@ -76,19 +86,38 @@ class MiniPlayerHandoff extends ChangeNotifier {
     _active?._end();
   }
 
+  /// The floating card's cover as it lies on the screen, null while there is
+  /// none to land on.
+  static ({Rect rect, double radius})? slotOnScreen() {
+    final slot = _stays ? null : _slot;
+    final rect = slot?.bounds();
+    return slot == null || rect == null
+        ? null
+        : (rect: rect, radius: slot.radius);
+  }
+
+  /// The cover of a computer's player bar as it lies on the screen, null
+  /// while none shows.
+  static Rect? barCover() => _stays ? _slot?.bounds() : null;
+
   /// Lifts the cover under [source], with corner [radius], to carry [cover]
   /// down once the mini player shows. Null where nothing moves: off a
   /// Material phone, with reduced motion, without a floating card, or with
   /// one already showing.
+  ///
+  /// With [toBar] it goes to a computer's player bar instead, as soon as the
+  /// start has answered with [settle].
   static MiniPlayerHandoff? begin(
     BuildContext context, {
     required GlobalKey source,
     required double radius,
     required Widget cover,
+    bool toBar = false,
   }) {
     final slot = _slot;
-    if (slot == null || slot.bounds() != null) return null;
-    if (!materialPhoneLayout(context)) return null;
+    if (slot == null || _stays != toBar) return null;
+    if (toBar == (slot.bounds() == null)) return null;
+    if (!toBar && !materialPhoneLayout(context)) return null;
     if (MediaQuery.disableAnimationsOf(context)) return null;
     final motion = AppMotionSpec(
       MotionPace.duration(_spring.duration),
@@ -112,6 +141,9 @@ class MiniPlayerHandoff extends ChangeNotifier {
       )
         (at, at.canPop()),
     ];
+    // Asked of the page that scrolls: a section still fading in has a ticker
+    // mode of its own, which goes with the fade and then never changes.
+    final page = context.findAncestorStateOfType<ScrollableState>()?.context;
     _active?._end();
     final handoff = MiniPlayerHandoff._(
       source: source,
@@ -120,11 +152,12 @@ class MiniPlayerHandoff extends ChangeNotifier {
       cover: cover,
       motion: motion,
       overlay: overlayBox,
-      shown: TickerMode.getValuesNotifier(context),
+      shown: TickerMode.getValuesNotifier(page ?? context),
       navigators: navigators,
     );
     _active = handoff;
-    coverAway.value = true;
+    // A bar keeps the cover it has until the new one leaves for it.
+    coverAway.value = !toBar;
     overlay.insert(handoff._entry);
     handoff._ticker.start();
     return handoff;
@@ -150,9 +183,6 @@ class MiniPlayerHandoff extends ChangeNotifier {
   bool _settled = false;
   Duration? _settledAt;
   bool _ended = false;
-
-  /// Whether this cover is still carried, waiting on its card or flying.
-  bool get underway => identical(_active, this);
 
   /// Whether the cover has left its card for the mini player.
   @visibleForTesting
@@ -200,8 +230,9 @@ class MiniPlayerHandoff extends ChangeNotifier {
       _sourceBox = box is RenderBox && box.attached && box.hasSize ? box : null;
       if (_sourceBox case final box?) _from = _rect = _boundsOf(box);
       if (_settled) _settledAt ??= elapsed;
-      if (target != null) {
+      if (target != null && (!_stays || _settled)) {
         _flightStart = elapsed;
+        coverAway.value = true;
       } else {
         if (_sourceBox == null ||
             elapsed > _holdLimit ||

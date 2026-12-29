@@ -86,7 +86,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('No platform links found for this track.'), findsNothing);
+    expect(find.text('No platform links found for this song.'), findsNothing);
     expect(find.textContaining("Couldn't look up the links"), findsOneWidget);
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();

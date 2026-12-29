@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -96,79 +97,6 @@ class PodcastDownloadState {
   );
 }
 
-@immutable
-class PodcastDownloadsSummary {
-  const PodcastDownloadsSummary({
-    this.queued = 0,
-    this.running = 0,
-    this.waitingForWifi = false,
-    this.received = 0,
-    this.total = 0,
-  });
-
-  final int queued;
-  final int running;
-  final bool waitingForWifi;
-
-  /// Bytes of the running downloads so far and in all, where known.
-  final int received;
-  final int total;
-
-  bool get isIdle => queued == 0 && running == 0;
-
-  @override
-  bool operator ==(Object other) =>
-      other is PodcastDownloadsSummary &&
-      other.queued == queued &&
-      other.running == running &&
-      other.waitingForWifi == waitingForWifi &&
-      other.received == received &&
-      other.total == total;
-
-  @override
-  int get hashCode =>
-      Object.hash(queued, running, waitingForWifi, received, total);
-}
-
-class PodcastByteResponse {
-  const PodcastByteResponse({
-    required this.status,
-    required this.headers,
-    required this.body,
-  });
-
-  final int status;
-
-  /// Header names in lower case.
-  final Map<String, String> headers;
-  final Stream<List<int>> body;
-}
-
-typedef PodcastByteOpener =
-    Future<PodcastByteResponse> Function(
-      Uri url, {
-      Map<String, String> headers,
-    });
-
-/// Opens [url] with `package:http`, following redirects.
-PodcastByteOpener httpPodcastByteOpener([http.Client? client]) {
-  final shared = client ?? http.Client();
-  return (url, {headers = const {}}) async {
-    // Podcast analytics and ad services can add several hops before the CDN.
-    final request = http.Request('GET', url)
-      ..maxRedirects = 10
-      ..headers.addAll(headers);
-    final response = await shared
-        .send(request)
-        .timeout(const Duration(seconds: 20));
-    return PodcastByteResponse(
-      status: response.statusCode,
-      headers: response.headers,
-      body: response.stream,
-    );
-  };
-}
-
 /// Downloads episodes to `<root>/podcasts/<show hash>/<episode hash>.<ext>`,
 /// at most [maxRunning] at a time. Each one is written to a `.part` file
 /// that a later attempt resumes with a range request. With a [folder] set,
@@ -176,7 +104,7 @@ PodcastByteOpener httpPodcastByteOpener([http.Client? client]) {
 class PodcastDownloads {
   PodcastDownloads({
     PodcastDatabase? database,
-    PodcastByteOpener? open,
+    http.Client? client,
     Future<Directory> Function()? root,
     Future<List<ConnectivityResult>> Function()? connectivity,
     Stream<List<ConnectivityResult>>? connectivityChanges,
@@ -187,7 +115,7 @@ class PodcastDownloads {
     this.maxRunning = 2,
     this.idleTimeout = const Duration(seconds: 60),
   }) : _database = database ?? PodcastDatabase.instance,
-       _open = open ?? httpPodcastByteOpener(),
+       _client = client ?? http.Client(),
        _root = root ?? getApplicationSupportDirectory,
        _connectivity = connectivity,
        _connectivityChanges = connectivityChanges,
@@ -202,7 +130,7 @@ class PodcastDownloads {
   static const workKind = 'podcast_download';
 
   final PodcastDatabase _database;
-  final PodcastByteOpener _open;
+  final http.Client _client;
   final Future<Directory> Function() _root;
   final Future<List<ConnectivityResult>> Function()? _connectivity;
   final Stream<List<ConnectivityResult>>? _connectivityChanges;
@@ -219,15 +147,13 @@ class PodcastDownloads {
   Future<Object?> _placing = Future.value();
 
   final _states = <String, ValueNotifier<PodcastDownloadState>>{};
-  final _summary = ValueNotifier(const PodcastDownloadsSummary());
-  final _queue = <_Job>[];
+  final _queue = Queue<_Job>();
   final _running = <String, _Job>{};
-  final _idle = <Completer<void>>[];
+  Completer<void>? _idle;
   String _networkMode = 'any';
   bool _pumping = false;
   bool _pumpAgain = false;
   bool _workHeld = false;
-  bool _waitingForWifi = false;
   StreamSubscription<List<ConnectivityResult>>? _networkWatch;
   Future<void>? _loaded;
 
@@ -238,7 +164,6 @@ class PodcastDownloads {
     if (mode == _networkMode) return;
     _networkMode = mode;
     if (mode != 'wifi_only') {
-      _waitingForWifi = false;
       for (final job in _queue) {
         _set(
           job.episode.id,
@@ -248,8 +173,6 @@ class PodcastDownloads {
     }
     unawaited(_pump());
   }
-
-  ValueListenable<PodcastDownloadsSummary> get summary => _summary;
 
   /// The download of [episodeId]; stays the same listenable for its life.
   ValueListenable<PodcastDownloadState> stateOf(String episodeId) => _states
@@ -300,7 +223,7 @@ class PodcastDownloads {
             await _database.setDownload(id);
           }
         case 'queued':
-          if (!_running.containsKey(id) && !_queue.any((j) => j.id == id)) {
+          if (!_state(id).isActive && !_running.containsKey(id)) {
             _queue.add(_Job(record.episode));
             _set(
               id,
@@ -351,9 +274,11 @@ class PodcastDownloads {
     final id = episode.id;
     final current = _state(id);
     if (current.isActive || _running.containsKey(id)) return;
-    if (current.phase == PodcastDownloadPhase.done &&
-        await downloadedPath(id) != null) {
-      return;
+    if (current.phase == PodcastDownloadPhase.done) {
+      // A second tap can queue a missing file while we are checking disk.
+      if (await downloadedPath(id) != null || !identical(current, _state(id))) {
+        return;
+      }
     }
     _queue.add(_Job(episode));
     _set(id, const PodcastDownloadState(phase: PodcastDownloadPhase.queued));
@@ -367,14 +292,14 @@ class PodcastDownloads {
     if (job != null) {
       job.stop(_Stop.cancel);
     } else {
-      final index = _queue.indexWhere((j) => j.id == episodeId);
-      if (index < 0) return;
-      job = _queue.removeAt(index);
+      job = _queue.where((j) => j.id == episodeId).firstOrNull;
+      if (job == null) return;
+      _queue.remove(job);
     }
     await _deletePart(job.episode);
     _set(episodeId, PodcastDownloadState.none);
     await _database.setDownload(episodeId);
-    _publish();
+    _completeIfIdle();
     await _pump();
   }
 
@@ -405,9 +330,9 @@ class PodcastDownloads {
     for (final path in saved.values) {
       await _deletePath(path);
     }
+    final prefix = 'episode:${podcastShowHash(showId)}:';
     for (final entry in _states.entries) {
-      final hash = podcastShowHash(showId);
-      if (entry.key.startsWith('episode:$hash:')) {
+      if (entry.key.startsWith(prefix)) {
         entry.value.value = PodcastDownloadState.none;
       }
     }
@@ -467,9 +392,13 @@ class PodcastDownloads {
   /// Completes once nothing is queued or running.
   Future<void> whenIdle() {
     if (_queue.isEmpty && _running.isEmpty) return Future.value();
-    final waiter = Completer<void>();
-    _idle.add(waiter);
-    return waiter.future;
+    return (_idle ??= Completer<void>()).future;
+  }
+
+  void _completeIfIdle() {
+    if (_queue.isNotEmpty || _running.isNotEmpty) return;
+    _idle?.complete();
+    _idle = null;
   }
 
   Future<bool> _networkAllows() async {
@@ -520,15 +449,16 @@ class PodcastDownloads {
       do {
         _pumpAgain = false;
         while (_running.length < maxRunning && _queue.isNotEmpty) {
-          if (!await _networkAllows()) {
-            _waitingForWifi = true;
+          final allowed = await _networkAllows();
+          // Cancellation can empty the queue during the connectivity check.
+          if (_queue.isEmpty) break;
+          if (!allowed) {
             for (final job in _queue) {
               _set(job.id, _state(job.id).copy(waitingForWifi: true));
             }
             break;
           }
-          _waitingForWifi = false;
-          final job = _queue.removeAt(0);
+          final job = _queue.removeFirst();
           _running[job.id] = job;
           unawaited(_runJob(job));
         }
@@ -542,31 +472,7 @@ class PodcastDownloads {
     } else {
       _stopWatchingNetwork();
     }
-    _publish();
     await _updateWork();
-  }
-
-  void _publish() {
-    var received = 0;
-    var total = 0;
-    for (final job in _running.values) {
-      final state = _state(job.id);
-      received += state.received;
-      total += state.total ?? 0;
-    }
-    _summary.value = PodcastDownloadsSummary(
-      queued: _queue.length,
-      running: _running.length,
-      waitingForWifi: _waitingForWifi && _queue.isNotEmpty,
-      received: received,
-      total: total,
-    );
-    if (_queue.isEmpty && _running.isEmpty) {
-      for (final waiter in _idle) {
-        if (!waiter.isCompleted) waiter.complete();
-      }
-      _idle.clear();
-    }
   }
 
   Future<void> _updateWork() async {
@@ -584,9 +490,11 @@ class PodcastDownloads {
     try {
       await _transfer(job, retry: true);
     } finally {
+      // Also release a request that timed out before its headers arrived.
+      job.abort();
       _running.remove(job.id);
       if (job.stopped == _Stop.pause) {
-        _queue.insert(0, _Job(job.episode));
+        _queue.addFirst(_Job(job.episode));
         _set(
           job.id,
           _state(
@@ -594,7 +502,7 @@ class PodcastDownloads {
           ).copy(phase: PodcastDownloadPhase.queued, waitingForWifi: true),
         );
       }
-      _publish();
+      _completeIfIdle();
       await _pump();
     }
   }
@@ -602,27 +510,36 @@ class PodcastDownloads {
   Future<void> _transfer(_Job job, {required bool retry}) async {
     final episode = job.episode;
     final id = episode.id;
-    final target = await fileFor(episode);
-    final part = File('${target.path}.part');
     IOSink? sink;
+    var received = 0;
     try {
+      final target = await fileFor(episode);
+      final part = File('${target.path}.part');
       await part.parent.create(recursive: true);
-      var offset = await part.exists() ? await part.length() : 0;
-      final url = Uri.parse(episode.audioUrl);
-      final response = await _open(
-        url,
-        headers: {
-          'User-Agent': podcastUserAgent,
-          if (offset > 0) 'Range': 'bytes=$offset-',
-        },
-      );
+      final offset = await part.exists() ? await part.length() : 0;
+      received = offset;
       if (job.stopped != null) return;
-      final status = response.status;
+      final request =
+          http.AbortableRequest(
+              'GET',
+              Uri.parse(episode.audioUrl),
+              abortTrigger: job.aborted,
+            )
+            // Some feeds route through several redirects before the CDN.
+            ..maxRedirects = 10
+            ..headers['User-Agent'] = podcastUserAgent;
+      if (offset > 0) request.headers['Range'] = 'bytes=$offset-';
+      final response = await _client
+          .send(request)
+          .timeout(const Duration(seconds: 20));
+      if (job.stopped != null) return;
+      final status = response.statusCode;
       final headers = response.headers;
-      if (status == 416 && offset > 0) {
-        unawaited(response.body.listen(null).cancel());
-        final whole = _rangeTotal(headers['content-range']);
-        if (whole != null && whole == offset) {
+      final range = headers['content-range'];
+      if (offset > 0 &&
+          (status == 416 || (status == 206 && _rangeStart(range) != offset))) {
+        await response.stream.listen(null).cancel();
+        if (status == 416 && _rangeTotal(range) == offset) {
           await _finish(job, part, target, offset);
           return;
         }
@@ -634,24 +551,8 @@ class PodcastDownloads {
           status: status,
         );
       }
-      var append = false;
-      if (status == 206 && offset > 0) {
-        final start = _rangeStart(headers['content-range']);
-        if (start != offset) {
-          unawaited(response.body.listen(null).cancel());
-          await _deleteFile(part);
-          if (retry) return await _transfer(job, retry: false);
-          return await _fail(
-            job,
-            PodcastDownloadFailure.httpStatus,
-            status: status,
-          );
-        }
-        append = true;
-      } else if (status == 200 || status == 206) {
-        offset = 0;
-      } else {
-        unawaited(response.body.listen(null).cancel());
+      if (status != 200 && status != 206) {
+        await response.stream.listen(null).cancel();
         return await _fail(
           job,
           PodcastDownloadFailure.httpStatus,
@@ -660,20 +561,22 @@ class PodcastDownloads {
       }
       final type = headers['content-type']?.toLowerCase() ?? '';
       if (type.startsWith('text/html')) {
-        unawaited(response.body.listen(null).cancel());
+        await response.stream.listen(null).cancel();
         return await _fail(
           job,
           PodcastDownloadFailure.notAudio,
           status: status,
         );
       }
+      final append = status == 206 && offset > 0;
+      if (!append) received = 0;
       final length = int.tryParse(headers['content-length'] ?? '');
       final total =
-          _rangeTotal(headers['content-range']) ??
-          (length == null ? episode.sizeBytes : length + offset);
+          _rangeTotal(range) ??
+          (length == null ? episode.sizeBytes : length + received);
       sink = part.openWrite(mode: append ? FileMode.append : FileMode.write);
-      var received = offset;
-      var lastPublished = DateTime.fromMillisecondsSinceEpoch(0);
+      final clock = Stopwatch()..start();
+      var publishAt = 0;
       _set(
         id,
         PodcastDownloadState(
@@ -682,13 +585,13 @@ class PodcastDownloads {
           total: total,
         ),
       );
-      final ended = await job.consume(response.body, idleTimeout, (chunk) {
-        sink!.add(chunk);
+      await for (final chunk in response.stream.timeout(idleTimeout)) {
+        if (job.stopped != null) return;
+        sink.add(chunk);
         received += chunk.length;
-        final now = DateTime.now();
-        if (now.difference(lastPublished) >=
-            const Duration(milliseconds: 250)) {
-          lastPublished = now;
+        final now = clock.elapsedMilliseconds;
+        if (now >= publishAt) {
+          publishAt = now + 250;
           _set(
             id,
             PodcastDownloadState(
@@ -697,17 +600,14 @@ class PodcastDownloads {
               total: total,
             ),
           );
-          _publish();
         }
-      });
+      }
       await sink.flush();
       await sink.close();
       sink = null;
       if (job.stopped != null) return;
-      // A stall, an error or a body shorter than announced: the part stays
-      // for a resume.
-      if (ended != null ||
-          (total != null && length != null && received < total)) {
+      // Leave a body shorter than announced in place for a resume.
+      if (total != null && length != null && received < total) {
         return await _fail(
           job,
           PodcastDownloadFailure.network,
@@ -718,8 +618,7 @@ class PodcastDownloads {
     } on FileSystemException {
       return _fail(job, PodcastDownloadFailure.storage);
     } on Exception {
-      if (job.stopped != null) return;
-      return _fail(job, PodcastDownloadFailure.network);
+      return _fail(job, PodcastDownloadFailure.network, received: received);
     } finally {
       try {
         await sink?.close();
@@ -730,9 +629,16 @@ class PodcastDownloads {
   }
 
   Future<void> _finish(_Job job, File part, File target, int size) async {
+    if (job.stopped != null) return;
+    job.finishing = true;
     if (await target.exists()) await target.delete();
     await part.rename(target.path);
     final path = await _place(job.episode, target);
+    if (job.stopped == _Stop.cancel) {
+      // Only the new file returned by this move belongs to the cancelled job.
+      await _deletePath(path);
+      return;
+    }
     _set(
       job.id,
       PodcastDownloadState(
@@ -779,6 +685,7 @@ class PodcastDownloads {
     int? status,
     int? received,
   }) async {
+    if (job.stopped != null) return;
     _set(
       job.id,
       PodcastDownloadState(
@@ -863,52 +770,22 @@ class _Job {
 
   final PodcastEpisode episode;
   _Stop? stopped;
-  StreamSubscription<List<int>>? _subscription;
-  Completer<Object?>? _ended;
+  bool finishing = false;
+  final _abort = Completer<void>();
 
   String get id => episode.id;
+  Future<void> get aborted => _abort.future;
 
-  void stop(_Stop how) {
-    stopped ??= how;
-    unawaited(_subscription?.cancel());
-    final ended = _ended;
-    if (ended != null && !ended.isCompleted) ended.complete(null);
+  void abort() {
+    if (!_abort.isCompleted) _abort.complete();
   }
 
-  /// Feeds [body] to [onChunk]. Completes with null at the end or on a
-  /// stop, else with the error or stall that ended it.
-  Future<Object?> consume(
-    Stream<List<int>> body,
-    Duration idleTimeout,
-    void Function(List<int> chunk) onChunk,
-  ) {
-    final ended = _ended = Completer<Object?>();
-    Timer? idle;
-    void arm() {
-      idle?.cancel();
-      idle = Timer(idleTimeout, () {
-        unawaited(_subscription?.cancel());
-        if (!ended.isCompleted) ended.complete(TimeoutException('stalled'));
-      });
-    }
-
-    arm();
-    _subscription = body.listen(
-      (chunk) {
-        arm();
-        onChunk(chunk);
-      },
-      onError: (Object error) {
-        unawaited(_subscription?.cancel());
-        if (!ended.isCompleted) ended.complete(error);
-      },
-      onDone: () {
-        if (!ended.isCompleted) ended.complete(null);
-      },
-      cancelOnError: true,
-    );
-    if (stopped != null) stop(stopped!);
-    return ended.future.whenComplete(() => idle?.cancel());
+  void stop(_Stop how) {
+    // The final move can take time on a storage tree. It needs no network.
+    if (how == _Stop.pause && finishing) return;
+    if (stopped == _Stop.cancel) return;
+    stopped = how;
+    abort();
   }
 }
 

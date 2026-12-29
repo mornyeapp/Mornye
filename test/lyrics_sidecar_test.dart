@@ -245,6 +245,26 @@ void main() {
   group('store', () {
     tearDown(() => debugDesktopPlatformOverride = null);
 
+    test(
+      'missing, empty or unreadable saved lyrics leave the song intact',
+      () async {
+        final store = _MemorySidecar();
+        var attempts = 0;
+        Future<ParsedLyrics> broken(String raw) async {
+          attempts++;
+          throw const FormatException('invalid lyrics');
+        }
+
+        expect(await store.readSaved(_source, broken), isNull);
+        store.files[_source] = '  ';
+        expect(await store.readSaved(_source, broken), isNull);
+        expect(attempts, 0);
+        store.files[_source] = 'bad';
+        expect(await store.readSaved(_source, broken), isNull);
+        expect(attempts, 1);
+      },
+    );
+
     test('writes and reads the file next to a local song', () async {
       final dir = await Directory.systemTemp.createTemp('mlrc_store_');
       addTearDown(() => dir.delete(recursive: true));

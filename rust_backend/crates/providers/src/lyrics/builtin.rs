@@ -1,6 +1,6 @@
 mod apple;
 mod direct;
-mod proxy;
+mod lyrics_plus;
 mod ttml;
 
 pub use direct::genius_text;
@@ -16,30 +16,15 @@ use mornye_network::NetworkService;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-/// Shared platform resolution remains a separate domain. Its implementation
-/// must preserve the full resolver chain and observe the lookup cancellation.
-pub trait TrackResolver: Send + Sync + 'static {
-    fn deezer_id_from_spotify(
-        &self,
-        spotify_id: &str,
-        check: &Check<'_>,
-    ) -> Result<String, LyricsError>;
-}
-
 pub struct BuiltinLyricsClient {
     http: LyricsHttp,
     lrclib: LrcLibClient,
-    resolver: Arc<dyn TrackResolver>,
     apple_token: Mutex<String>,
 }
 
 impl BuiltinLyricsClient {
-    pub fn new(
-        network: &Arc<NetworkService>,
-        version: impl Into<AppVersion>,
-        resolver: Arc<dyn TrackResolver>,
-    ) -> Self {
-        Self::with_endpoints(network, version, resolver, BTreeMap::new())
+    pub fn new(network: &Arc<NetworkService>, version: impl Into<AppVersion>) -> Self {
+        Self::with_endpoints(network, version, BTreeMap::new())
             .expect("built-in provider endpoints")
     }
 
@@ -48,7 +33,6 @@ impl BuiltinLyricsClient {
     pub fn with_endpoints(
         network: &Arc<NetworkService>,
         version: impl Into<AppVersion>,
-        resolver: Arc<dyn TrackResolver>,
         endpoints: BTreeMap<String, String>,
     ) -> Result<Self, LyricsError> {
         Ok(Self {
@@ -61,7 +45,6 @@ impl BuiltinLyricsClient {
                 super::http::BROWSER_UA.into(),
             )?,
             http: LyricsHttp::new(network, version, endpoints)?,
-            resolver,
             apple_token: Mutex::new(String::new()),
         })
     }
@@ -75,52 +58,14 @@ impl BuiltinLyricsClient {
         check().map_err(LyricsError::Cancelled)?;
         match provider {
             "lrclib" => self.lrclib.fetch_lyrics(request, check),
-            "netease" => self.netease(request, check),
-            "musixmatch" => self.musixmatch(request, check),
-            "apple_music" => self.apple(request, check),
+            "apple_music" => self.paxsenix(request, check),
             "mornye_lyrics" | "spotiflac_lyrics" => self.zarz_lrc_lyrics(request, check),
-            "spotify" => self.spotify(request, check),
-            "deezer" => self.deezer(request, check),
-            "youtube" => self.youtube(request, check),
             "lyricsplus" => self.lyrics_plus(request, "", check),
-            "qqmusic" => self.qqmusic(request, check),
-            "kugou" => self.kugou(request, check),
-            "genius" => self.genius(request, check),
+            "qqmusic" | "kugou" | "genius" => self.direct(provider, request, check, false),
             "lrcred" => self.lrc_red(request, check),
             "betterlyrics" => self.better_lyrics(request, check),
             _ => Err(LyricsError::Other(format!("unknown provider: {provider}"))),
         }
-    }
-
-    fn proxy_body(
-        &self,
-        endpoint: &str,
-        params: Params,
-        check: &Check<'_>,
-    ) -> Result<String, LyricsError> {
-        let mut request = Request::new(endpoint);
-        request.params = params;
-        request.allowed = &[];
-        let response = self.http.get(request, check)?;
-        let text = text_from_bytes(&response.body);
-        let text = text.trim();
-        if let Some(message) = errors::detect_payload(text) {
-            return Err(if errors::payload_not_found(&message) {
-                LyricsError::NotFound(message)
-            } else {
-                LyricsError::Unavailable(message)
-            });
-        }
-        if response.status != 200 {
-            return Err(LyricsError::Unavailable(format!(
-                "HTTP {}",
-                response.status
-            )));
-        }
-        if text.is_empty() {
-            return Err(LyricsError::Unavailable("empty response".into()));
-        }
-        Ok(text.into())
     }
 }
 
@@ -136,6 +81,9 @@ impl LyricsFetcher for BuiltinLyricsClient {
             // A primary-artist or simplified-title retry can select a solo take.
             return self.fetch_once(provider, request, check);
         }
+        if matches!(provider, "qqmusic" | "kugou" | "genius") {
+            return self.direct(provider, request, check, true);
+        }
         let primary = matching::primary_artist(&request.artist);
         let primary_differs = primary != request.artist;
         let simplified = matching::simplify_track(&request.track);
@@ -145,17 +93,8 @@ impl LyricsFetcher for BuiltinLyricsClient {
         if retryable(&result) && primary_differs {
             result = self.fetch_once(provider, request, check);
         }
-        if retryable(&result)
-            && simplified != request.track
-            && matches!(
-                provider,
-                "netease" | "spotify" | "youtube" | "kugou" | "genius" | "lyricsplus"
-            )
-        {
+        if retryable(&result) && simplified != request.track && provider == "lyricsplus" {
             attempt.track = simplified;
-            if provider == "spotify" {
-                attempt.spotify_id.clear();
-            }
             result = self.fetch_once(provider, &attempt, check);
         }
         result
@@ -175,15 +114,6 @@ fn from_text(text: &str, provider: &str, source: &str) -> Result<LyricsResponse,
             "no lyrics found on {provider}"
         )))
     }
-}
-
-fn artists(artists: &[models::Artist]) -> String {
-    artists
-        .iter()
-        .map(|artist| artist.name.trim())
-        .filter(|name| !name.is_empty())
-        .collect::<Vec<_>>()
-        .join(", ")
 }
 
 fn select<'a, T>(
@@ -215,7 +145,7 @@ fn select<'a, T>(
 }
 
 fn matches(track: &str, artist: &str, duration: f64, request: &SearchRequest) -> bool {
-    matching::titles_match(track, &request.track, false)
+    matching::titles_match(track, &request.track)
         && matching::artists_match(artist, &request.artist)
         && matching::duration_matches(duration, request.duration)
 }

@@ -195,21 +195,8 @@ install(DIRECTORY "${NATIVE_ASSETS_DIR}"
    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
    COMPONENT Runtime)
 
-# Fully re-copy the assets directory on each build to avoid having stale files
-# from a previous install.
-set(FLUTTER_ASSET_DIR_NAME "flutter_assets")
-install(CODE "
-  file(REMOVE_RECURSE \"${INSTALL_BUNDLE_DATA_DIR}/${FLUTTER_ASSET_DIR_NAME}\")
-  " COMPONENT Runtime)
-install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
-  DESTINATION "${INSTALL_BUNDLE_DATA_DIR}" COMPONENT Runtime
-  PATTERN "packages/media_kit/assets/web/*" EXCLUDE
-  PATTERN "packages/record_web/*" EXCLUDE
-  PATTERN "packages/flutter_local_notifications_web/*" EXCLUDE
-  PATTERN "assets/licenses/usb.txt" EXCLUDE
-  PATTERN "assets/licenses/oboe.txt" EXCLUDE
-  PATTERN "assets/licenses/wavpack.txt" EXCLUDE
-  PATTERN "assets/licenses/flac.txt" EXCLUDE)
+include("${CMAKE_CURRENT_SOURCE_DIR}/../scripts/install_flutter_assets.cmake")
+mornye_install_flutter_assets()
 
 install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
   CONFIGURATIONS Profile;Release

@@ -15,6 +15,8 @@ import 'package:mornye/services/library_search.dart';
 import 'package:mornye/services/sqlite_helpers.dart' as sqlite;
 import 'package:mornye/utils/logger.dart';
 
+import 'support/recording_database.dart';
+
 const _sources = ['legacy', 'music', 'offline', 'disabled'];
 
 Map<String, dynamic> _scanned(
@@ -971,6 +973,8 @@ void main() {
     });
     expect(index.isrcs, containsAll(['ISRC01', 'ISRC31']));
     expect(index.matchKeys, contains('song 1|artist 0'));
+    expect(() => index.isrcs.add('X'), throwsUnsupportedError);
+    expect(() => index.matchKeys.clear(), throwsUnsupportedError);
     expect(queries.asked.where((sql) => sql.contains('GROUP BY')), isEmpty);
   });
 
@@ -1187,19 +1191,7 @@ class _Queries implements Database {
 
 class _NoBatchResults implements Database {
   @override
-  Batch batch() => _EmptyBatch();
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _EmptyBatch implements Batch {
-  @override
-  void rawQuery(String sql, [List<Object?>? arguments]) {}
-
-  @override
-  Future<List<Object?>> apply({bool? noResult, bool? continueOnError}) async =>
-      const [];
+  Batch batch() => EmptyQueryBatch();
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

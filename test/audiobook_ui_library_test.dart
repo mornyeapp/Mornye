@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show kPressTimeout;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,6 +34,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart' show Database;
 
 import 'support/fixed_settings.dart';
+import 'support/menu_flow.dart';
 import 'support/tooltip_finder.dart';
 
 /// No database at all: every call the screens make is overridden below.
@@ -49,6 +52,9 @@ class _Store extends MediaProgressStore {
   final items = <String, MediaProgress>{};
   final _changes = ValueNotifier<int>(0);
   int batchReads = 0;
+
+  /// How long the started books take to come.
+  Duration wait = Duration.zero;
 
   @override
   ValueListenable<int> get revision => _changes;
@@ -84,6 +90,7 @@ class _Store extends MediaProgressStore {
     Iterable<String> collectionIds,
   ) async {
     batchReads++;
+    if (wait > Duration.zero) await Future<void>.delayed(wait);
     return {for (final id in collectionIds) id: await forCollection(id)};
   }
 }
@@ -155,6 +162,9 @@ class _Network extends NetworkStorageService {
   );
   final listed = <String>[];
 
+  /// Holds the next answers back.
+  Completer<void>? hold;
+
   @override
   Future<List<NetworkConnection>> connections() async => const [server];
 
@@ -164,6 +174,7 @@ class _Network extends NetworkStorageService {
     String path = '',
   ]) async {
     listed.add(path);
+    await hold?.future;
     return switch (path) {
       '' => const [
         NetworkEntry('Audiobooks', 'Audiobooks', directory: true),
@@ -211,11 +222,14 @@ Audiobook _book(
 typedef _Played = ({List<PlayableMedia> items, int index, Duration? position});
 
 class _Harness {
-  _Harness(this.books, this.played, this.network);
+  _Harness(this.books, this.played, this.network, this.pagesRead);
 
   final _Books books;
   final List<_Played> played;
   final _Network network;
+
+  /// The books whose bookmarks were asked for, as only their page does.
+  final List<String> pagesRead;
 }
 
 Future<_Harness> _pump(
@@ -236,6 +250,7 @@ Future<_Harness> _pump(
   progress?.call(store);
   final played = <_Played>[];
   final network = _Network();
+  final pagesRead = <String>[];
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -244,6 +259,10 @@ Future<_Harness> _pump(
         ),
         audiobooksProvider.overrideWith(() => books),
         audiobookProgressStoreProvider.overrideWithValue(store),
+        audiobookBookmarksProvider.overrideWith((ref, id) async {
+          pagesRead.add(id);
+          return const [];
+        }),
         audiobookPlayerProvider.overrideWithValue((
           items, {
           required index,
@@ -267,7 +286,7 @@ Future<_Harness> _pump(
       ),
     ),
   );
-  return _Harness(books, played, network);
+  return _Harness(books, played, network, pagesRead);
 }
 
 /// Lets sheets and pages move without waiting for a skeleton's shimmer,
@@ -348,7 +367,9 @@ void main() {
     await tester.pumpAndSettle();
     // Files are not folders, so the song is left out.
     expect(find.text('song.mp3'), findsNothing);
-    await tester.tap(find.text('Audiobooks'));
+    await tester.tap(
+      find.byKey(const ValueKey('audiobook-network-folder:Audiobooks')),
+    );
     await tester.pumpAndSettle();
     expect(harness.network.listed, ['', 'Audiobooks']);
     expect(find.text('Novel'), findsOneWidget);
@@ -360,6 +381,35 @@ void main() {
     expect(added.kind, AudiobookFolderKind.network);
     expect(added.location, NetworkStorageService.source('nas1', 'Audiobooks'));
     expect(added.name, 'Audiobooks');
+  });
+
+  _forBothStyles('going back up a server shows the folders at once', (
+    tester,
+    mornye,
+  ) async {
+    final harness = await _pump(
+      tester,
+      mornye: mornye,
+      home: const AudiobookNetworkFolderScreen(),
+      state: AudiobooksState(isLoaded: true),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Home server'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Audiobooks'));
+    await tester.pumpAndSettle();
+    expect(find.text('Novel'), findsOneWidget);
+
+    // The server is slow to answer again.
+    final hold = harness.network.hold = Completer<void>();
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.text('Novel'), findsNothing);
+    expect(find.text('Audiobooks'), findsWidgets);
+    expect(harness.network.listed, ['', 'Audiobooks', '']);
+    hold.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Audiobooks'), findsWidgets);
   });
 
   _forBothStyles('books show their progress and Continue resumes a book', (
@@ -509,6 +559,83 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Book 1'), findsWidgets);
     expect(find.byType(TextField), findsNothing);
+  });
+
+  _forBothStyles('the books wait for the ones to go on with', (
+    tester,
+    mornye,
+  ) async {
+    final book = _book('Novel');
+    await _pump(
+      tester,
+      mornye: mornye,
+      progress: (store) => store
+        ..wait = const Duration(milliseconds: 100)
+        ..put(
+          book,
+          0,
+          position: const Duration(minutes: 10),
+          at: DateTime(2026, 11, 3),
+        ),
+      state: AudiobooksState(isLoaded: true, folders: [_folder], books: [book]),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('Novel'), findsNothing);
+    await _step(tester);
+    expect(find.text('Continue'), findsOneWidget);
+    expect(find.text('All books'), findsOneWidget);
+  });
+
+  _forBothStyles('a press on a book reads what its page shows', (
+    tester,
+    mornye,
+  ) async {
+    final book = _book('Novel');
+    final harness = await _pump(
+      tester,
+      mornye: mornye,
+      state: AudiobooksState(isLoaded: true, folders: [_folder], books: [book]),
+    );
+    await tester.pumpAndSettle();
+    expect(harness.pagesRead, isEmpty);
+    final finger = await tester.startGesture(
+      tester.getCenter(find.byKey(ValueKey('audiobook:${book.id}'))),
+    );
+    await tester.pump(kPressTimeout + const Duration(milliseconds: 20));
+    expect(harness.pagesRead, [book.id]);
+    await finger.up();
+    await _step(tester);
+    expect(find.byType(AudiobookScreen), findsOneWidget);
+    expect(harness.pagesRead, [book.id]);
+  });
+
+  testWidgets('the line of a scan opens its room above the books', (
+    tester,
+  ) async {
+    final book = _book('Novel');
+    final harness = await _pump(
+      tester,
+      mornye: false,
+      state: AudiobooksState(isLoaded: true, folders: [_folder], books: [book]),
+    );
+    await tester.pumpAndSettle();
+    double top() =>
+        tester.getTopLeft(find.byKey(ValueKey('audiobook:${book.id}'))).dy;
+    final before = top();
+    harness.books.scan(
+      const AudiobookScanProgress(
+        folderId: 'bookfolder:one',
+        found: 40,
+        read: 12,
+        total: 40,
+        running: true,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(top(), closeTo(before, 12));
+    await tester.pumpAndSettle();
+    expect(top(), greaterThan(before + 20));
   });
 
   _forBothStyles('the scan shows a quiet progress line', (
@@ -826,6 +953,78 @@ void main() {
     expect(find.text('Add a folder'), findsOneWidget);
     expect(find.text('Sort'), findsOneWidget);
   });
+
+  // One sheet from the first question to the folder, with Back in between.
+  for (final fromMenu in [true, false]) {
+    testWidgets('adding a folder stays in one sheet, started from '
+        '${fromMenu ? 'More' : 'the page'}', (tester) async {
+      final harness = await _pump(
+        tester,
+        mornye: false,
+        home: fromMenu
+            ? const Scaffold(body: AudiobooksView(showHeader: false))
+            : const AudiobooksScreen(),
+        state: AudiobooksState(
+          isLoaded: true,
+          folders: [if (fromMenu) _folder],
+          books: [if (fromMenu) _book('Novel')],
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (fromMenu) {
+        await tester.tap(findByTooltip('Show menu'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Add a folder'));
+      await tester.pumpAndSettle();
+      expect(openSurfaces(), 1);
+      expect(backButton(), fromMenu ? findsOne : findsNothing);
+
+      // The system's picker is left without a folder: the places stay.
+      await tester.tap(find.text('On this device'));
+      await tester.pumpAndSettle();
+      expect(find.text('On network storage'), findsOne);
+      expect(harness.books.added, isEmpty);
+
+      await tester.tap(find.text('On network storage'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Home server'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('audiobook-network-folder:Audiobooks')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Novel').hitTestable(), findsOne);
+      expect(openSurfaces(), 1);
+
+      // Back goes up the folders and the servers to the two places.
+      await tester.tap(backButton());
+      await tester.pumpAndSettle();
+      expect(find.text('nas.example.com/'), findsOne);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Home server'), findsOne);
+      await tester.tap(backButton());
+      await tester.pumpAndSettle();
+      expect(find.text('On this device').hitTestable(), findsOne);
+      if (fromMenu) {
+        await tester.tap(backButton());
+        await tester.pumpAndSettle();
+        expect(find.text('Rescan').hitTestable(), findsOne);
+        await tester.tap(find.text('Add a folder'));
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(find.text('On network storage'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Home server'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Use this folder'));
+      await _step(tester);
+      expect(openSurfaces(), 0);
+      expect(harness.books.added.single.kind, AudiobookFolderKind.network);
+    });
+  }
 
   for (final (label, home, row) in [
     ('folders', const AudiobookFoldersScreen(), 'Add another folder'),

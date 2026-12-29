@@ -267,7 +267,7 @@
   "extensionsStorageKeyringRequired": "Существующим данным плагинов требуется исходный ключ. Разблокируйте системную связку ключей, а затем снова включите небезопасное хранилище. Ваши данные в безопасности.",
   "extensionsStorageKeyConflict": "Локальная и системная связка ключей отличаются. Хранилища не изменены и обе связки сохранены.",
   "extensionsStorageKeyringUnavailable": "Системная связка ключей недоступна или заблокирована. Создайте или разблокируете её перед включением безопасного хранилища. Локальный ключ сохранен.",
-  "linkFileActionOn": "{action} в {name}",
+  "linkFileActionOn": "{action} на {name}",
   "@linkFileActionOn": {
     "description": "File operation on a named linked computer",
     "placeholders": {
@@ -279,7 +279,7 @@
       }
     }
   },
-  "linkFileActionsDescription": "Изменения принимаются к файлам на {name}. Принятая работа продолжится, даже если этот телефон отключится.",
+  "linkFileActionsDescription": "Изменения применяются к музыкальным файлам на {name}. Принятая работа продолжится, даже если этот телефон отключится.",
   "@linkFileActionsDescription": {
     "placeholders": {
       "name": {
@@ -311,9 +311,9 @@
     }
   },
   "linkFileJobsEmpty": "Пока нет изменений файлов",
-  "linkFileJobsEmptyMessage": "Изменения, конвертации и удаления, которые Вы начнете над песнями с компьютера с этого телефона, появятся здесь.",
-  "linkDesktopFileJobsSubtitle": "Изменения, запрошенные с Ваших телефонов",
-  "linkDesktopFileJobsEmptyMessage": "Изменения, конвертации и удаления, запрошенные с Ваших телефонов, появятся тут.",
+  "linkFileJobsEmptyMessage": "Изменения, конвертации и удаления, которые вы запускаете с этого телефона для песен на компьютере, появятся здесь.",
+  "linkDesktopFileJobsSubtitle": "Изменения, запрошенные с ваших телефонов",
+  "linkDesktopFileJobsEmptyMessage": "Изменения, конвертации и удаления, запрошенные с ваших телефонов, появятся здесь.",
   "linkFileJobRequestedBy": "От {name}",
   "@linkFileJobRequestedBy": {
     "placeholders": {
@@ -327,7 +327,7 @@
     "description": "Snackbar action that opens the file changes list to see which songs failed"
   },
   "linkFileJobsUnsupported": "Обновите Mornye на компьютере для управления музыкальными файлами с этого телефона.",
-  "linkFileSelectionOneDevice": "Выберете песни с одного привязанного компьютера за раз (до 100 песен).",
+  "linkFileSelectionOneDevice": "Выберите песни только с одного подключённого компьютера за раз (до 100 песен).",
   "linkFileJobProgress": "{finished} из {total} {total, plural, one{песни} few{песен} many{песен} other{песен}}",
   "@linkFileJobProgress": {
     "placeholders": {
@@ -365,7 +365,7 @@
   "linkFileJobCancelled": "Остановлено",
   "linkFileJobQueued": "В очереди",
   "linkFileJobCompleted": "Завершено",
-  "linkFileChanged": "Файл изменён с создания превью. Создайте еще раз перед сохранением.",
+  "linkFileChanged": "Файл изменился после предпросмотра. Откройте предпросмотр ещё раз перед сохранением.",
   "linkFileOperationFailed": "Операция не завершена. Проверьте логи на компьютере для подробностей.",
   "trackBpm": "BPM",
   "trackMood": "Настроение",
@@ -1372,6 +1372,9 @@
   "@setupFolderDescription": {
     "description": "Explanation for folder selection"
   },
+  "setupRestoreBackup": "Восстановить из копии",
+  "setupBackupRestored": "Резервная копия восстановлена. Дальше вы настроите это устройство.",
+  "setupNoFolderPicked": "Папка не выбрана",
   "setupSelectFolder": "Выбрать папку",
   "@setupSelectFolder": {
     "description": "Button to select folder"
@@ -1452,7 +1455,7 @@
   "@setupNext": {
     "description": "Next button text"
   },
-  "setupGetStarted": "Приступить к работе",
+  "setupGetStarted": "Начать",
   "@setupGetStarted": {
     "description": "Final setup button"
   },
@@ -2535,7 +2538,7 @@
     "description": "Delete confirmation title"
   },
   "trackDeleteNetworkConfirmMessage": "Это навсегда удалит файл из Вашего сетевого хранилища и удалит его из библиотеки и истории.",
-  "snackbarDeleteTracksFailed": "Не удалось удалить {count} {count, plural, =1{трек} other{трека(-ов)}}. Проверьте доступ к хранилищу и попробуйте снова.",
+  "snackbarDeleteTracksFailed": "Не удалось удалить {count} {count, plural, one{трек} few{трека} many{треков} other{трека}}. Проверьте доступ к хранилищу и попробуйте снова.",
   "@snackbarDeleteTracksFailed": {
     "placeholders": {
       "count": {
@@ -2983,6 +2986,8 @@
   "@appearanceHeroAnimationsSubtitle": {
     "description": "Subtitle for the Hero animations toggle"
   },
+  "appearancePerformanceMode": "Режим производительности",
+  "appearancePerformanceModeSubtitle": "Просит у устройства больше скорости, пока что-то движется. Приостанавливается в режиме энергосбережения.",
   "appearanceForceBlur": "Всегда использовать эффект размытия",
   "@appearanceForceBlur": {
     "description": "Toggle that forces backdrop blur on even when the device profile disabled it"
@@ -3445,7 +3450,7 @@
   "@libraryAutoScan": {
     "description": "Setting for automatic library scanning"
   },
-  "libraryAutoScanSubtitle": "Автоматически сканировать медиатеку на новые файлы",
+  "libraryAutoScanSubtitle": "Добавляет новые песни и убирает те, файлов которых больше нет",
   "@libraryAutoScanSubtitle": {
     "description": "Subtitle for auto scan setting"
   },
@@ -4562,6 +4567,12 @@
   "@collectionWishlist": {
     "description": "Custom folder for saved tracks to download later"
   },
+  "songMenuLove": "В любимые",
+  "songMenuLoved": "В любимых",
+  "songMenuTools": "Изменить и конвертировать",
+  "songMenuSend": "Отправить и поделиться",
+  "convertSizeNow": "Сейчас",
+  "convertSizeAbout": "Около {size}",
   "collectionLoved": "Любимые",
   "@collectionLoved": {
     "description": "Custom folder for favorite tracks"
@@ -4582,6 +4593,15 @@
   "@collectionCreatePlaylist": {
     "description": "Action to create a new playlist"
   },
+  "playlistPocketNew": "Новый плейлист",
+  "playlistPocketFind": "Найти плейлист",
+  "playlistPocketFindOrName": "Найти или назвать плейлист",
+  "playlistPocketHeld": "{held} из {total} уже здесь",
+  "playlistSourceEmpty": "Пустой",
+  "playlistSourceRules": "По правилам",
+  "playlistSourceFolder": "Папка",
+  "playlistSourceFile": "Файл",
+  "playlistSourceMoreFolders": "Другие папки",
   "collectionNoPlaylistsYet": "Плейлисты отсутствуют",
   "@collectionNoPlaylistsYet": {
     "description": "Empty state title when user has no playlists"
@@ -4589,6 +4609,15 @@
   "collectionPlaylistTracks": "{count, plural, =1{1 трек} one{{count} трек} few{{count} трека} other{{count} треков}}",
   "@collectionPlaylistTracks": {
     "description": "Track count label for custom playlists",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryGenreCount": "{count, plural, =1{1 жанр} one{{count} жанр} few{{count} жанра} other{{count} жанров}}",
+  "@libraryGenreCount": {
+    "description": "How many genres the Library has",
     "placeholders": {
       "count": {
         "type": "int"
@@ -4785,7 +4814,7 @@
   "@selectionBatchConvertConfirmTitle": {
     "description": "Confirmation dialog title for batch conversion"
   },
-  "selectionBatchConvertConfirmMessage": "Преобразовать {count} {count, plural, =1{track} other{tracks}} в {format} с {bitrate}?",
+  "selectionBatchConvertConfirmMessage": "Конвертировать {count} {count, plural, one{трек} few{трека} many{треков} other{трека}} в {format} с битрейтом {bitrate}?\n\nОригинальные файлы будут удалены после конвертации.",
   "@selectionBatchConvertConfirmMessage": {
     "description": "Confirmation dialog message for batch conversion",
     "placeholders": {
@@ -4800,7 +4829,7 @@
       }
     }
   },
-  "selectionBatchConvertConfirmMessageLossless": "Конвертировать {count} {count, plural, =1{track} other{tracks}} в {format}? (Без потери качества)\n\nОригинальные файлы будут удалены после конвертации.",
+  "selectionBatchConvertConfirmMessageLossless": "Конвертировать {count} {count, plural, one{трек} few{трека} many{треков} other{трека}} в {format}? (Без потери качества)\n\nОригинальные файлы будут удалены после конвертации.",
   "@selectionBatchConvertConfirmMessageLossless": {
     "description": "Confirmation dialog message for lossless batch conversion",
     "placeholders": {
@@ -4902,23 +4931,15 @@
   "@lyricsProviderLrclibDesc": {
     "description": "Description for LRCLIB provider"
   },
-  "lyricsProviderNeteaseDesc": "NetEase Cloud Music (хорош для азиатских песен)",
-  "@lyricsProviderNeteaseDesc": {
-    "description": "Description for Netease provider"
-  },
-  "lyricsProviderMusixmatchDesc": "Крупнейшая база данных текстов песен (мультиязычная)",
-  "@lyricsProviderMusixmatchDesc": {
-    "description": "Description for Musixmatch provider"
-  },
-  "lyricsProviderAppleMusicDesc": "Синхронизация текстов по словам (через прокси)",
-  "@lyricsProviderAppleMusicDesc": {
-    "description": "Description for Apple Music provider"
+  "lyricsProviderPaxsenixDesc": "Тексты песен Apple Music с синхронизацией по словам от Paxsenix",
+  "@lyricsProviderPaxsenixDesc": {
+    "description": "Description for the Paxsenix provider, which sends Apple Music lyrics"
   },
   "lyricsProviderQqMusicDesc": "QQ Музыка (хорошо подходит для китайских песен, прямой API)",
   "@lyricsProviderQqMusicDesc": {
     "description": "Description for QQ Music provider"
   },
-  "lyricsProviderLyricsPlusDesc": "Послойные караоке-тексты (Apple/Musixmatch/Spotify/QQ, через прокси)",
+  "lyricsProviderLyricsPlusDesc": "Послойные караоке-тексты (Apple/Musixmatch/Spotify/QQ)",
   "@lyricsProviderLyricsPlusDesc": {
     "description": "Description for LyricsPlus provider"
   },
@@ -5301,30 +5322,6 @@
   "@downloadEmbedLyricsDisabled": {
     "description": "Subtitle when lyrics embedding is blocked by metadata toggle"
   },
-  "downloadNeteaseIncludeTranslation": "Netease: включение перевода",
-  "@downloadNeteaseIncludeTranslation": {
-    "description": "Setting to include translated lyrics from Netease"
-  },
-  "downloadNeteaseIncludeTranslationEnabled": "Китайские строки перевода включены",
-  "@downloadNeteaseIncludeTranslationEnabled": {
-    "description": "Subtitle when Netease translation is on"
-  },
-  "downloadNeteaseIncludeTranslationDisabled": "Только оригинал текста",
-  "@downloadNeteaseIncludeTranslationDisabled": {
-    "description": "Subtitle when Netease translation is off"
-  },
-  "downloadNeteaseIncludeRomanization": "NetEase: транскрипция латиницей",
-  "@downloadNeteaseIncludeRomanization": {
-    "description": "Setting to include romanized lyrics from Netease"
-  },
-  "downloadNeteaseIncludeRomanizationEnabled": "Строки транскрипции включены",
-  "@downloadNeteaseIncludeRomanizationEnabled": {
-    "description": "Subtitle when Netease romanization is on"
-  },
-  "downloadNeteaseIncludeRomanizationDisabled": "Без транскрипции",
-  "@downloadNeteaseIncludeRomanizationDisabled": {
-    "description": "Subtitle when Netease romanization is off"
-  },
   "downloadAppleQqMultiPerson": "Apple / QQ: разделение текста по исполнителям",
   "@downloadAppleQqMultiPerson": {
     "description": "Setting for word-by-word multi-person lyrics from Apple Music and QQ Music"
@@ -5349,14 +5346,6 @@
   "@downloadAppleElrcWordSyncDisabled": {
     "description": "Subtitle when Apple Music eLRC word sync is disabled"
   },
-  "downloadMusixmatchLanguage": "Язык Musixmatch",
-  "@downloadMusixmatchLanguage": {
-    "description": "Setting for Musixmatch lyrics translation language"
-  },
-  "downloadMusixmatchLanguageAuto": "Авто (оригинальный язык)",
-  "@downloadMusixmatchLanguageAuto": {
-    "description": "Subtitle when no language is set"
-  },
   "downloadFilterContributing": "Фильтр приглашённых исполнителей",
   "@downloadFilterContributing": {
     "description": "Setting to strip contributing artists from Album Artist folder name"
@@ -5372,22 +5361,6 @@
   "downloadProvidersNoneEnabled": "Нет включенных провайдеров",
   "@downloadProvidersNoneEnabled": {
     "description": "Shown when no lyrics providers are active"
-  },
-  "downloadMusixmatchLanguageCode": "Код языка",
-  "@downloadMusixmatchLanguageCode": {
-    "description": "Label for Musixmatch language input field"
-  },
-  "downloadMusixmatchLanguageHint": "например: en, de, ja",
-  "@downloadMusixmatchLanguageHint": {
-    "description": "Placeholder for Musixmatch language input"
-  },
-  "downloadMusixmatchLanguageDesc": "Введите код языка BCP-47 (например, ru, de, ja) для запроса текстов песен с Musixmatch.",
-  "@downloadMusixmatchLanguageDesc": {
-    "description": "Description in Musixmatch language picker"
-  },
-  "downloadMusixmatchAuto": "Авто",
-  "@downloadMusixmatchAuto": {
-    "description": "Button to clear Musixmatch language (use auto)"
   },
   "downloadNetworkAnySubtitle": "Использовать Wi-Fi или мобильные данные",
   "@downloadNetworkAnySubtitle": {
@@ -7323,6 +7296,31 @@
   "@nowPlayingSleepTimerCancelled": {
     "description": "Confirmation after cancelling the playback sleep timer"
   },
+  "nowPlayingSleepTimerEndOfSong": "Конец песни",
+  "nowPlayingSleepTimerEndOfSongActive": "Закончится после этой песни",
+  "nowPlayingSleepTimerEndOfSongSet": "Пауза, когда закончится эта песня",
+  "playerSleepEndOfEpisode": "Конец выпуска",
+  "playerSleepEndOfPart": "Конец этой части",
+  "playerSleepEndOfChapter": "Конец главы",
+  "playerSleepEndOfEpisodeActive": "Закончится после этого выпуска",
+  "playerSleepEndOfPartActive": "Закончится после этой части",
+  "playerSleepEndOfChapterActive": "Закончится после этой главы",
+  "playerSleepEndOfEpisodeSet": "Пауза, когда закончится этот выпуск",
+  "playerSleepEndOfPartSet": "Пауза, когда закончится эта часть",
+  "playerSleepEndOfChapterSet": "Пауза, когда закончится эта глава",
+  "nowPlayingSleepTimerTurnHint": "Поверните цветок или выберите время",
+  "nowPlayingSleepTimerWheelHint": "Прокрутите над цветком или введите минуты",
+  "nowPlayingSleepTimerPreview": "{minutes} мин, до {time}",
+  "nowPlayingSleepTimerMusicStopsAt": "Музыка остановится в {time}",
+  "nowPlayingSleepTimerStopsAt": "Воспроизведение остановится в {time}",
+  "nowPlayingSleepTimerShortMinutes": "{minutes} мин",
+  "nowPlayingSleepTimerAddMinutes": "+{minutes} мин",
+  "nowPlayingSleepTimerTurnOff": "Отключить",
+  "nowPlayingSleepTimerUnitMinutes": "{minutes, plural, one{минута} few{минуты} many{минут} other{минуты}}",
+  "nowPlayingSleepTimerUnitOff": "выключен",
+  "nowPlayingSleepTimerUnitLeft": "осталось",
+  "nowPlayingSleepTimerGoodNight": "Спокойной ночи",
+  "nowPlayingSleepTimerPaused": "Пауза по таймеру сна",
   "nowPlayingOpenInExternalPlayer": "Открыть во внешнем плеере",
   "@nowPlayingOpenInExternalPlayer": {
     "description": "Menu item to open the current track in an external player"
@@ -7354,6 +7352,10 @@
   },
   "nowPlayingHidePronunciation": "Скрыть произношение",
   "nowPlayingShowPronunciation": "Показать произношение",
+  "lyricsRomanizedMainLine": "Латиница основной строкой",
+  "lyricsOriginalMainLine": "Оригинал основной строкой",
+  "nowPlayingHideOriginal": "Скрыть оригинал",
+  "nowPlayingShowOriginal": "Показать оригинал",
   "nowPlayingHideTranslation": "Скрыть перевод",
   "nowPlayingShowTranslation": "Показать перевод",
   "@nowPlayingNoLyrics": {
@@ -7754,7 +7756,7 @@
   "@linkHandoffNothingPlaying": {
     "description": "Mornye Link: Play on desktop needs a track playing on the phone"
   },
-  "linkContinueSkipped": "Не на этом телефоне: {titles}",
+  "linkContinueSkipped": "Нет на этом телефоне: {titles}",
   "@linkContinueSkipped": {
     "description": "Mornye Link: tracks of the desktop queue the phone could not play, listed by title",
     "placeholders": {
@@ -7776,7 +7778,7 @@
       }
     }
   },
-  "linkDownloadOnDesktop": "Скачивание на {name}",
+  "linkDownloadOnDesktop": "Скачать на {name}",
   "@linkDownloadOnDesktop": {
     "description": "Mornye Link: queues a track, album or link for download in the paired desktop app",
     "placeholders": {
@@ -7854,7 +7856,7 @@
   "@linkSaveToPhoneCancelled": {
     "description": "Mornye Link: the listener cancelled saving desktop songs to the phone"
   },
-  "linkTransferPhoneReceiving": "{count, plural, =1{Saving {title} from {name}} other{Saving {count} songs from {name}}}",
+  "linkTransferPhoneReceiving": "Сохранение с {name}: {count} {count, plural, one{песня {title}} few{песни} many{песен} other{песни}}",
   "@linkTransferPhoneReceiving": {
     "description": "Mornye Link: snackbar and notification when the phone starts copying songs from the paired computer into its download folder; title is the song's title when there is one song",
     "placeholders": {
@@ -7869,7 +7871,7 @@
       }
     }
   },
-  "linkTransferPhoneOffered": "{count, plural, =1{{name} is sending {title} to this phone} other{{name} is sending {count} songs to this phone}}",
+  "linkTransferPhoneOffered": "{name} отправляет на этот телефон {count} {count, plural, one{песню {title}} few{песни} many{песен} other{песни}}",
   "@linkTransferPhoneOffered": {
     "description": "Mornye Link: snackbar when the paired computer starts sending songs to the phone; title is the song's title when there is one song",
     "placeholders": {
@@ -7906,7 +7908,7 @@
       }
     }
   },
-  "linkSendSending": "{count, plural, =1{Sending {title} to {name}} other{Sending {count} songs to {name}}}",
+  "linkSendSending": "Отправка на {name}: {count} {count, plural, one{песня {title}} few{песни} many{песен} other{песни}}",
   "@linkSendSending": {
     "description": "Mornye Link: snackbar and notification when the phone starts copying its own songs to the paired computer; title is the song's title when there is one song",
     "placeholders": {
@@ -8018,10 +8020,6 @@
         "type": "String"
       }
     }
-  },
-  "aboutPaxsenixSubtitle": "Прокси на тексты песен Musixmatch, Netease, Apple Music, QQ Music, Spotify, Deezer, YouTube, Kugou и Genius",
-  "@aboutPaxsenixSubtitle": {
-    "description": "Subtitle for Paxsenix special thanks entry on the about page"
   },
   "snackbarPlayingNext": "Следующий",
   "@snackbarPlayingNext": {
@@ -8292,6 +8290,31 @@
   "@extensionVerificationOpenBrowser": {
     "description": "Button to open the extension verification URL in a browser"
   },
+  "settingsPartReading": "Чтение",
+  "settingsPartSpoken": "Подкасты и книги",
+  "settingsPartFiles": "Файлы",
+  "settingsPartTags": "Теги",
+  "settingsPartStorage": "Память",
+  "settingsPartGeneral": "Общие",
+  "settingsPartBackup": "Резервная копия",
+  "settingsPartAccounts": "Аккаунты",
+  "settingsFactThemeSystem": "Как на устройстве",
+  "settingsFactWallpaper": "Цвета обоев",
+  "settingsFactGapless": "Без пауз",
+  "settingsFactPause": "Пауза между треками",
+  "settingsFactTranslated": "Перевод: {language}",
+  "settingsFactRomanized": "С латиницей",
+  "settingsFactAsSung": "Как поётся",
+  "settingsFactNoSongs": "Пока нет треков",
+  "settingsUseLight": "Включить светлую тему",
+  "settingsUseDark": "Включить тёмную тему",
+  "settingsSearchMostChanged": "Меняют чаще всего",
+  "settingsPictureMixer": "Микшер",
+  "settingsPictureOutput": "Вход {input} кГц, выход {output} кГц",
+  "settingsPictureSongSize": "{format}, {size} МБ на трек",
+  "settingsPictureAskedFirst": "Сначала опрашивается {name}",
+  "settingsPictureYourSongs": "ваши треки",
+  "settingsPictureNoBackup": "Копий пока нет",
   "settingsSearchHint": "Найти настройки",
   "@settingsSearchHint": {
     "description": "Placeholder of the search field on the Settings tab"
@@ -8376,6 +8399,10 @@
   },
   "mornyeFavorite": "В избранное",
   "mornyeGoToArtist": "Перейти к исполнителю",
+  "artistInYourLibrary": "В вашей медиатеке",
+  "artistOnline": "Онлайн",
+  "artistOnlineHint": "Найти все альбомы и песни",
+  "artistOnlineSavedHint": "Страница, какой вы видели её в последний раз",
   "@mornyeFavorite": {
     "description": "Compact context menu action that adds a track to Loved"
   },
@@ -8841,7 +8868,7 @@
     }
   },
   "listeningRewindMinutesTitle": "Вы слушали",
-  "listeningRewindMinutesUnit": "{minutes, plural, =1{минута} other{минут(ы)}}",
+  "listeningRewindMinutesUnit": "{minutes, plural, one{минута} few{минуты} many{минут} other{минуты}}",
   "@listeningRewindMinutesUnit": {
     "placeholders": {
       "minutes": {
@@ -8849,7 +8876,7 @@
       }
     }
   },
-  "listeningRewindHours": "{hours, plural, =1{Это около часа музыки} other{Это около {hours} часов музыки}}",
+  "listeningRewindHours": "{hours, plural, one{Это около {hours} часа музыки} few{Это около {hours} часов музыки} many{Это около {hours} часов музыки} other{Это около {hours} часа музыки}}",
   "@listeningRewindHours": {
     "placeholders": {
       "hours": {
@@ -8885,7 +8912,7 @@
   },
   "listeningRewindArtistsTitle": "Artists on rotation",
   "listeningRewindTopTrackTitle": "Твоя любимая песня",
-  "listeningRewindPlays": "{plays, plural, =1{1 воспроизведение} other{{plays} воспроизведений}}",
+  "listeningRewindPlays": "{plays, plural, one{{plays} воспроизведение} few{{plays} воспроизведения} many{{plays} воспроизведений} other{{plays} воспроизведения}}",
   "@listeningRewindPlays": {
     "placeholders": {
       "plays": {
@@ -8896,7 +8923,7 @@
   "listeningRewindTracksTitle": "Песни на репите",
   "listeningRewindTopAlbumTitle": "Альбом, к которому ты всегда возвращался",
   "listeningRewindNewArtistsTitle": "Новые открытия",
-  "listeningRewindNewArtistsBody": "{count, plural, =1{Вы нашли 1 нового артиста} other{Вы нашли {count} новых артистов}}",
+  "listeningRewindNewArtistsBody": "{count, plural, one{Вы нашли {count} нового артиста} few{Вы нашли {count} новых артистов} many{Вы нашли {count} новых артистов} other{Вы нашли {count} нового артиста}}",
   "@listeningRewindNewArtistsBody": {
     "placeholders": {
       "count": {
@@ -9001,6 +9028,19 @@
       }
     }
   },
+  "listeningRewindYearReady": "Ваш год в музыке уже здесь",
+  "listeningRewindAgain": "Посмотреть ещё раз",
+  "listeningRewindMusicOn": "Включить музыку",
+  "listeningRewindMusicOff": "Выключить музыку",
+  "listeningRewindWeeksOfMusic": "недели музыки",
+  "listeningRewindReady": "Можно пересмотреть",
+  "listeningRewindWeeksWord": "{weeks, plural, one{неделя} few{недели} many{недель} other{недели}}",
+  "listeningRewindMonthsWord": "{months, plural, one{месяц} few{месяца} many{месяцев} other{месяца}}",
+  "listeningRewindYearWord": "в этом году",
+  "listeningRewindYearHeadline": "Ваш год в музыке",
+  "listeningRewindFullDays": "{days, plural, one{Около {days} дня без перерыва} few{Около {days} дней без перерыва} many{Около {days} дней без перерыва} other{Около {days} дня без перерыва}}",
+  "listeningRewindRings": "Одно кольцо за каждое прослушивание",
+  "listeningRewindFavoriteDayTitle": "Ваш день: {day}",
   "listeningRewindYearOutroTitle": "Вот и ваш {year}",
   "@listeningRewindYearOutroTitle": {
     "placeholders": {
@@ -9080,6 +9120,48 @@
   "equalizerRatio": "Соотношение",
   "equalizerAttack": "Атака",
   "equalizerRelease": "Релиз",
+  "equalizerShapeHint": "Потяните форму, чтобы изменить звук",
+  "equalizerCompare": "Удерживайте, чтобы сравнить",
+  "equalizerWithout": "Без эквалайзера",
+  "equalizerKeyWith": "С эквалайзером",
+  "equalizerKeyWithout": "Без него",
+  "equalizerInput": "Вход {gain}",
+  "equalizerUntouched": "Без изменений",
+  "equalizerZoneDeep": "Глубина",
+  "equalizerZoneBass": "Бас",
+  "equalizerZoneWarmth": "Тепло",
+  "equalizerZoneVoices": "Голос",
+  "equalizerZoneClarity": "Ясность",
+  "equalizerZoneAir": "Воздух",
+  "equalizerShapeEmpty": "Фильтров пока нет. Нажмите на форму, чтобы добавить фильтр, или импортируйте список.",
+  "equalizerOutputEvery": "На всех выходах",
+  "equalizerOutputThis": "Только на этом выходе",
+  "equalizerOutputOthers": "Все остальные выходы",
+  "equalizerSavedSounds": "Сохранённые настройки",
+  "equalizerDirectUsb": "Direct USB играет в обход эквалайзера",
+  "equalizerDirectUsbNote": "Direct USB отправляет музыку на ЦАП без изменений, поэтому эквалайзер отдыхает. Он включится, как только звук пойдёт через другой выход.",
+  "headphonesTitle": "Настройка под ваши наушники",
+  "headphonesMatchThis": "Под эту модель",
+  "headphonesMatch": "Выбрать модель",
+  "headphonesOnly": "Для наушников",
+  "headphonesRests": "Отдыхает при Direct USB",
+  "headphonesConnectFirst": "Сначала подключите наушники",
+  "headphonesSearch": "Марка или модель",
+  "headphonesConnected": "Подключены сейчас",
+  "headphonesAll": "Все модели",
+  "headphonesAnother": "Другие наушники",
+  "headphonesFound": "{count, plural, one{{count} модель} few{{count} модели} many{{count} моделей} other{{count} модели}}",
+  "headphonesNone": "Измерений для «{query}» пока нет. AutoEq знает только те модели, которые кто-то измерил.",
+  "headphonesMeasuredBy": "Кто измерил",
+  "headphonesMeasuredByOne": "Измерения: {source}",
+  "headphonesMeasuredByMore": "Измерения: {source} и ещё {count}",
+  "headphonesEvened": "Звук выровнен",
+  "headphonesEvenedFor": "Звук выровнен для {model}",
+  "headphonesSoundNow": "Как они звучат сейчас",
+  "headphonesOffline": "Для списка моделей один раз нужно подключение к интернету.",
+  "headphonesUnavailable": "AutoEq не отвечает. Попробуйте ещё раз чуть позже.",
+  "headphonesData": "Данные предоставлены AutoEq",
+  "aboutAutoEqDesc": "Коррекция наушников от Jaakko Pasanen, лицензия MIT. Измерения: oratory1990, crinacle, Rtings, Innerfidelity, Super Review и другие.",
   "equalizerPresets": "Пресеты",
   "equalizerSavePreset": "Сохранить пресет",
   "equalizerPresetName": "Название пресета",
@@ -9165,7 +9247,7 @@
   "audioInfoLocationLocal": "Хранилище устройства",
   "audioInfoLocationShared": "Общая папка",
   "audioInfoLocationNetwork": "Сетевое хранилище",
-  "audioInfoLocationLink": "{device} via Mornye Link",
+  "audioInfoLocationLink": "{device} через Mornye Link",
   "@audioInfoLocationLink": {
     "description": "Audio info location of a song played from a paired computer or phone over Mornye Link; device is that device's name",
     "placeholders": {
@@ -9399,6 +9481,18 @@
   "desktopTitleBarNever": "Никогда",
   "desktopTitleBarNowPlaying": "Только на экране «Сейчас играет»",
   "desktopTitleBarAlways": "Всегда",
+  "desktopPlayerExpanded": "Всегда держать плеер развёрнутым",
+  "desktopPlayerExpandedHint": "Плеер внизу всегда показывает кнопки управления, даже при прокрутке",
+  "librarySongsShowCovers": "Показать обложки",
+  "librarySongsShowTable": "Показать таблицей",
+  "searchPasteLink": "Вставить ссылку",
+  "searchImportList": "Импортировать список",
+  "searchTryProvider": "Искать через {name}",
+  "searchHoldToTake": "Удерживайте песню и ведите пальцем, чтобы взять несколько",
+  "searchDragToTake": "Проведите по песням, чтобы взять несколько",
+  "searchKeyChoose": "Выбрать",
+  "appearanceCoverSearch": "Поиск с обложками",
+  "appearanceCoverSearchHint": "Показывать результаты стопкой обложек, а не списком",
   "desktopExitFullscreen": "Выйти из полноэкранного режима",
   "desktopMinimizeWindow": "Свернуть окно",
   "desktopZoomWindow": "Развернуть или восстановить окно",
@@ -9439,15 +9533,15 @@
   "@linkDesktopSettingsTitle": {
     "description": "Desktop Settings page that shares this computer's library with the Mornye phone app over the local network"
   },
-  "linkDesktopSettingsSubtitle": "Stream your library and control playback from your phone",
+  "linkDesktopSettingsSubtitle": "Слушайте свою медиатеку и управляйте воспроизведением с телефона",
   "@linkDesktopSettingsSubtitle": {
     "description": "Subtitle of the Mornye on your phone entry in desktop Settings"
   },
-  "linkDesktopEnableTitle": "Share with Mornye on your phone",
+  "linkDesktopEnableTitle": "Общий доступ для Mornye на телефоне",
   "@linkDesktopEnableTitle": {
     "description": "Switch that turns on the local server phones connect to"
   },
-  "linkDesktopEnableSubtitle": "Your phone can browse, play and download through this computer on your local network",
+  "linkDesktopEnableSubtitle": "Телефон сможет просматривать, слушать и скачивать музыку через этот компьютер в локальной сети",
   "@linkDesktopEnableSubtitle": {
     "description": "Subtitle of the switch that shares the library with phones, while it is off"
   },
@@ -9455,7 +9549,7 @@
   "@linkDesktopStatusStarting": {
     "description": "Status of the phone link server while it starts"
   },
-  "linkDesktopStatusRunning": "On, {count, plural, =0{no phone connected} =1{1 phone connected} other{{count} phones connected}}",
+  "linkDesktopStatusRunning": "Включено, {count, plural, =0{нет подключённых телефонов} one{подключён {count} телефон} few{подключено {count} телефона} many{подключено {count} телефонов} other{подключено {count} телефона}}",
   "@linkDesktopStatusRunning": {
     "description": "Status of the phone link server while it runs, with the number of connected phones",
     "placeholders": {
@@ -9464,7 +9558,7 @@
       }
     }
   },
-  "linkDesktopStatusFailed": "Could not start: {error}",
+  "linkDesktopStatusFailed": "Не удалось запустить: {error}",
   "@linkDesktopStatusFailed": {
     "description": "Status of the phone link server when it failed to start",
     "placeholders": {
@@ -9473,7 +9567,7 @@
       }
     }
   },
-  "linkDesktopFirewallHint": "Your computer may ask whether Mornye can accept incoming network connections. Allow it so your phone can connect.",
+  "linkDesktopFirewallHint": "Компьютер может спросить, разрешить ли Mornye входящие сетевые подключения. Разрешите, чтобы телефон мог подключиться.",
   "@linkDesktopFirewallHint": {
     "description": "Hint shown while the phone link server is on, about the operating system firewall prompt"
   },
@@ -9481,11 +9575,20 @@
   "@linkDesktopSectionComputer": {
     "description": "Section of the phone link settings about this computer's name and address"
   },
+  "linkDesktopCouldNotStart": "Не удалось запустить",
+  "linkDesktopTurnOnSharing": "Включить общий доступ",
+  "linkDesktopClickToPlay": "Щёлкните, чтобы играть здесь",
+  "linkDesktopTogetherHint": "«Играть вместе» включается на телефоне",
+  "linkDesktopRenameComputer": "Изменить имя",
+  "linkDesktopTrustNetworkShort": "Новые телефоны в этой сети подключаются без PIN-кода и без вопросов. В любой другой сети вы по-прежнему получите запрос.",
+  "linkDesktopWhatItMayDo": "Что ему разрешено",
+  "linkDesktopBackToDevices": "Назад к устройствам",
+  "linkDesktopPairCompareShapes": "Его адрес {address}, он запрашивает сопряжение с этим компьютером. Разрешите, только если на нём показаны те же фигуры.",
   "linkDesktopDeviceName": "Имя",
   "@linkDesktopDeviceName": {
     "description": "Row and field label for the name phones see for this computer"
   },
-  "linkDesktopDeviceNameHint": "Phones show this name when they find this computer",
+  "linkDesktopDeviceNameHint": "Это имя увидят телефоны, когда найдут этот компьютер",
   "@linkDesktopDeviceNameHint": {
     "description": "Helper text of the field that renames this computer for phones"
   },
@@ -9497,11 +9600,11 @@
   "@linkDesktopSecurityCode": {
     "description": "Row that shows the short certificate fingerprint phones compare while pairing"
   },
-  "linkDesktopSecurityCodeHint": "Your phone shows the same code when it pairs",
+  "linkDesktopSecurityCodeHint": "При сопряжении телефон показывает тот же код",
   "@linkDesktopSecurityCodeHint": {
     "description": "Subtitle explaining the security code row"
   },
-  "linkDesktopCatalogSongs": "{count, plural, =1{1 song shared} other{{count} songs shared}}",
+  "linkDesktopCatalogSongs": "{count, plural, one{Доступна {count} песня} few{Доступны {count} песни} many{Доступно {count} песен} other{Доступно {count} песни}}",
   "@linkDesktopCatalogSongs": {
     "description": "How many Library songs phones can see",
     "placeholders": {
@@ -9514,15 +9617,15 @@
   "@linkDesktopSectionPhones": {
     "description": "Section of the phone link settings that lists paired phones"
   },
-  "linkDesktopPairPhone": "Привязать телефон",
+  "linkDesktopPairPhone": "Сопряжение с телефоном",
   "@linkDesktopPairPhone": {
     "description": "Row and dialog title that shows a code to pair a phone with this computer"
   },
-  "linkDesktopPairPhoneSubtitle": "Show a code to enter on your phone",
+  "linkDesktopPairPhoneSubtitle": "Показать код для ввода на телефоне",
   "@linkDesktopPairPhoneSubtitle": {
     "description": "Subtitle of the Pair a phone row"
   },
-  "linkDesktopNoDevices": "Нет сопряженных телефонов",
+  "linkDesktopNoDevices": "Нет сопряжённых телефонов",
   "@linkDesktopNoDevices": {
     "description": "Shown in the paired phones list when it is empty"
   },
@@ -9530,7 +9633,7 @@
   "@linkDesktopDeviceConnected": {
     "description": "Status of a paired phone that is connected now"
   },
-  "linkDesktopDeviceLastSeen": "Last seen {date}",
+  "linkDesktopDeviceLastSeen": "Последнее подключение: {date}",
   "@linkDesktopDeviceLastSeen": {
     "description": "Status of a paired phone that is not connected",
     "placeholders": {
@@ -9539,19 +9642,19 @@
       }
     }
   },
-  "linkDesktopDeviceNeverSeen": "Not connected yet",
+  "linkDesktopDeviceNeverSeen": "Ещё не подключалось",
   "@linkDesktopDeviceNeverSeen": {
     "description": "Status of a paired device that never connected"
   },
-  "linkDesktopSubsonicApp": "Subsonic app",
+  "linkDesktopSubsonicApp": "Приложение Subsonic",
   "@linkDesktopSubsonicApp": {
     "description": "Label of a paired device that is a third-party Subsonic app"
   },
-  "linkDesktopRevoke": "Remove",
+  "linkDesktopRevoke": "Удалить",
   "@linkDesktopRevoke": {
     "description": "Tooltip and confirm button that removes a paired phone or Subsonic app"
   },
-  "linkDesktopRevokeTitle": "Remove {name}?",
+  "linkDesktopRevokeTitle": "Удалить {name}?",
   "@linkDesktopRevokeTitle": {
     "description": "Title of the dialog that confirms removing a paired device",
     "placeholders": {
@@ -9560,11 +9663,11 @@
       }
     }
   },
-  "linkDesktopRevokeMessage": "It has to pair again before it can connect to this computer.",
+  "linkDesktopRevokeMessage": "Чтобы снова подключиться к этому компьютеру, понадобится новое сопряжение.",
   "@linkDesktopRevokeMessage": {
     "description": "Message of the dialog that confirms removing a paired device"
   },
-  "linkDesktopRevoked": "{name} removed",
+  "linkDesktopRevoked": "Устройство {name} удалено",
   "@linkDesktopRevoked": {
     "description": "Snackbar after removing a paired device",
     "placeholders": {
@@ -9577,11 +9680,11 @@
   "@linkDesktopSectionOtherApps": {
     "description": "Section of the phone link settings for third-party Subsonic apps"
   },
-  "linkDesktopAddSubsonicApp": "Add another Subsonic app",
+  "linkDesktopAddSubsonicApp": "Добавить приложение Subsonic",
   "@linkDesktopAddSubsonicApp": {
     "description": "Row and dialog title that creates a key for a third-party Subsonic app"
   },
-  "linkDesktopAddSubsonicAppSubtitle": "Create a key for a Subsonic player on another device",
+  "linkDesktopAddSubsonicAppSubtitle": "Создать ключ для плеера Subsonic на другом устройстве",
   "@linkDesktopAddSubsonicAppSubtitle": {
     "description": "Subtitle of the Add another Subsonic app row"
   },
@@ -9602,7 +9705,7 @@
       }
     }
   },
-  "linkDesktopAppKeyMessage": "Enter these details in the app. The key is shown only now.",
+  "linkDesktopAppKeyMessage": "Введите эти данные в приложении. Ключ показывается только сейчас.",
   "@linkDesktopAppKeyMessage": {
     "description": "Message of the dialog that shows a new Subsonic app key"
   },
@@ -9627,11 +9730,11 @@
       }
     }
   },
-  "linkDesktopPairInstructions": "Open Mornye on your phone, choose this computer and enter this code.",
+  "linkDesktopPairInstructions": "Откройте Mornye на телефоне, выберите этот компьютер и введите этот код.",
   "@linkDesktopPairInstructions": {
     "description": "Instructions in the pairing dialog above the code"
   },
-  "linkDesktopPairCheckCode": "Check that your phone shows security code {code}.",
+  "linkDesktopPairCheckCode": "Проверьте, что на телефоне показан код безопасности {code}.",
   "@linkDesktopPairCheckCode": {
     "description": "Line in the pairing dialog asking to compare the short certificate fingerprint",
     "placeholders": {
@@ -9640,7 +9743,7 @@
       }
     }
   },
-  "linkDesktopPairExpires": "The code expires in {time}",
+  "linkDesktopPairExpires": "Код перестанет действовать через {time}",
   "@linkDesktopPairExpires": {
     "description": "Countdown in the pairing dialog, as minutes and seconds",
     "placeholders": {
@@ -9658,11 +9761,11 @@
       }
     }
   },
-  "linkDesktopPairExpired": "The code expired. Pair again to get a new one.",
+  "linkDesktopPairExpired": "Код больше не действует. Начните сопряжение заново, чтобы получить новый.",
   "@linkDesktopPairExpired": {
     "description": "Snackbar when the pairing code expired"
   },
-  "linkDesktopPairAttempts": "Too many wrong codes. Pair again to get a new one.",
+  "linkDesktopPairAttempts": "Слишком много неверных кодов. Начните сопряжение заново, чтобы получить новый.",
   "@linkDesktopPairAttempts": {
     "description": "Snackbar when pairing ended after too many wrong codes"
   },
@@ -9712,7 +9815,7 @@
       }
     }
   },
-  "linkDesktopNotDelivered": "The phone did not receive it",
+  "linkDesktopNotDelivered": "Телефон этого не получил",
   "@linkDesktopNotDelivered": {
     "description": "Snackbar when a message could not reach a phone"
   },
@@ -9745,7 +9848,7 @@
       }
     }
   },
-  "linkTransferDesktopSendingSongs": "{count, plural, =1{Sending 1 song to {name}} other{Sending {count} songs to {name}}}",
+  "linkTransferDesktopSendingSongs": "{count, plural, one{Отправка {count} песни на {name}} few{Отправка {count} песен на {name}} many{Отправка {count} песен на {name}} other{Отправка {count} песни на {name}}}",
   "@linkTransferDesktopSendingSongs": {
     "description": "Mornye Link desktop: snackbar when songs start copying to the phone {name}",
     "placeholders": {
@@ -9769,7 +9872,7 @@
       }
     }
   },
-  "linkTransferDesktopReceivingSongs": "{count, plural, =1{Receiving 1 song from {name}} other{Receiving {count} songs from {name}}}",
+  "linkTransferDesktopReceivingSongs": "{count, plural, one{Получение {count} песни с {name}} few{Получение {count} песен с {name}} many{Получение {count} песен с {name}} other{Получение {count} песни с {name}}}",
   "@linkTransferDesktopReceivingSongs": {
     "description": "Mornye Link desktop: snackbar when songs of the phone {name} start copying to this computer",
     "placeholders": {
@@ -9781,15 +9884,15 @@
       }
     }
   },
-  "linkTransferDesktopView": "View",
+  "linkTransferDesktopView": "Открыть",
   "@linkTransferDesktopView": {
     "description": "Mornye Link desktop: snackbar action that opens the list of song transfers"
   },
-  "linkTransferDesktopNothingToSend": "None of these songs can be sent right now",
+  "linkTransferDesktopNothingToSend": "Сейчас ни одну из этих песен нельзя отправить",
   "@linkTransferDesktopNothingToSend": {
     "description": "Mornye Link desktop: snackbar when Send to phone finds no song file on this computer to send"
   },
-  "linkTransferDesktopNothingToSave": "None of these songs can be saved right now",
+  "linkTransferDesktopNothingToSave": "Сейчас ни одну из этих песен нельзя сохранить",
   "@linkTransferDesktopNothingToSave": {
     "description": "Mornye Link desktop: snackbar when Save to this computer finds no song of a connected phone"
   },
@@ -9821,23 +9924,23 @@
   "@desktopShortcutToggleSidebar": {
     "description": "Keyboard Shortcuts row for the shortcut that collapses or expands the desktop sidebar"
   },
-  "linkSettingsTitle": "Mornye on other devices",
+  "linkSettingsTitle": "Mornye на других устройствах",
   "@linkSettingsTitle": {
     "description": "Phone Settings entry that pairs the phone with the Mornye desktop app on the local network"
   },
-  "linkSettingsSubtitle": "Play and control the library of a computer or another phone",
+  "linkSettingsSubtitle": "Слушайте медиатеку компьютера или другого телефона и управляйте ею",
   "@linkSettingsSubtitle": {
     "description": "Subtitle of the Mornye on your computer entry in phone Settings"
   },
-  "linkPageTitle": "Computers",
+  "linkPageTitle": "Устройства",
   "@linkPageTitle": {
     "description": "Title of the page listing computers running Mornye that the phone can pair with; kept short for the large title"
   },
-  "linkPageDescription": "Pair with Mornye on a computer or another phone to play its library on this phone and control what it plays. Both devices need to be on the same network.",
+  "linkPageDescription": "Выполните сопряжение с Mornye на компьютере или другом телефоне, чтобы слушать его медиатеку на этом телефоне и управлять его воспроизведением. Оба устройства должны быть в одной сети.",
   "@linkPageDescription": {
     "description": "Introduction at the top of the computers page"
   },
-  "linkPairedSection": "Paired devices",
+  "linkPairedSection": "Сопряжённые устройства",
   "@linkPairedSection": {
     "description": "Section header for computers this phone is paired with"
   },
@@ -9845,19 +9948,19 @@
   "@linkPhoneSection": {
     "description": "Section header for what this phone shares with and how it follows its paired computer"
   },
-  "linkShareSongsTitle": "Show songs on the other device",
+  "linkShareSongsTitle": "Показывать песни на другом устройстве",
   "@linkShareSongsTitle": {
     "description": "Switch title: this phone's songs appear in the paired computer's Library"
   },
-  "linkShareSongsSubtitle": "Songs on this phone appear in the other device's Library and play there while this phone is connected",
+  "linkShareSongsSubtitle": "Песни с этого телефона видны в медиатеке другого устройства и играют там, пока телефон подключён",
   "@linkShareSongsSubtitle": {
     "description": "Switch subtitle for showing this phone's songs on the computer"
   },
-  "linkFollowDesktopTitle": "Follow the other device's playback",
+  "linkFollowDesktopTitle": "Следить за другим устройством",
   "@linkFollowDesktopTitle": {
     "description": "Switch title: the phone's player shows the computer when the computer starts playing"
   },
-  "linkFollowDesktopSubtitle": "Show and control what the other device starts playing",
+  "linkFollowDesktopSubtitle": "Показывать, что включили на другом устройстве, и управлять этим",
   "@linkFollowDesktopSubtitle": {
     "description": "Switch subtitle for following the computer's playback"
   },
@@ -9865,15 +9968,15 @@
   "@linkNearbySection": {
     "description": "Section header for computers running Mornye found on the local network"
   },
-  "linkSearching": "Looking for devices...",
+  "linkSearching": "Поиск устройств...",
   "@linkSearching": {
     "description": "Row shown while the phone searches the local network for computers"
   },
-  "linkNoneFoundTitle": "No devices found",
+  "linkNoneFoundTitle": "Устройства не найдены",
   "@linkNoneFoundTitle": {
     "description": "Row shown when the phone is not searching and found no computer"
   },
-  "linkNoneFound": "Open Mornye on your computer and turn on Share with Mornye on your phone in its settings, or turn on Share with other phones on another phone.",
+  "linkNoneFound": "Включите общий доступ в Mornye Link на другом устройстве. Если оно не появится, отсканируйте QR-код или введите локальный адрес и порт.",
   "@linkNoneFound": {
     "description": "Hint under the search row when no computer was found yet; Share with Mornye on your phone is the name of the desktop setting"
   },
@@ -9881,7 +9984,7 @@
   "@linkAddManually": {
     "description": "Button and dialog title for pairing with a computer by typing its address and port"
   },
-  "linkManualHost": "Device address",
+  "linkManualHost": "Адрес устройства",
   "@linkManualHost": {
     "description": "Field label for the computer's IP address or host name"
   },
@@ -9889,7 +9992,7 @@
   "@linkManualPort": {
     "description": "Field label for the network port of the Mornye desktop server"
   },
-  "linkManualMessage": "Mornye on the other device shows its address and port where you turn on sharing.",
+  "linkManualMessage": "Адрес и порт показаны в Mornye на другом устройстве, там же, где включается общий доступ.",
   "@linkManualMessage": {
     "description": "Explains where to find the address and port to type"
   },
@@ -9922,11 +10025,11 @@
       }
     }
   },
-  "linkForgetMessage": "This phone stops connecting to it. You can pair again later.",
+  "linkForgetMessage": "Этот телефон больше не будет к нему подключаться. Сопряжение можно выполнить снова позже.",
   "@linkForgetMessage": {
     "description": "Explanation in the forget computer dialog"
   },
-  "linkForgetRemoveLibrary": "Also remove its music from Library",
+  "linkForgetRemoveLibrary": "Также убрать его музыку из медиатеки",
   "@linkForgetRemoveLibrary": {
     "description": "Switch in the forget computer dialog that also removes the computer's network connection and Library source"
   },
@@ -9939,7 +10042,7 @@
       }
     }
   },
-  "linkPinMessage": "Enter the 6-digit PIN shown on the other device.",
+  "linkPinMessage": "Введите 6-значный PIN-код с экрана другого устройства.",
   "@linkPinMessage": {
     "description": "Instruction in the pairing PIN dialog"
   },
@@ -9947,7 +10050,7 @@
   "@linkPinField": {
     "description": "Label of the pairing PIN field"
   },
-  "linkPinCode": "The other device shows the code {code} next to the PIN. Pair only if it matches.",
+  "linkPinCode": "На другом устройстве рядом с PIN-кодом показан код {code}. Продолжайте, только если он совпадает.",
   "@linkPinCode": {
     "description": "Security check in the PIN dialog; the placeholder is 8 hexadecimal characters of the computer's certificate fingerprint, grouped as 'ab12 cd34'",
     "placeholders": {
@@ -9956,7 +10059,7 @@
       }
     }
   },
-  "linkPinNotOpen": "Pairing is not open yet. Start pairing in Mornye on the other device to show a PIN.",
+  "linkPinNotOpen": "Сопряжение ещё не начато. Начните его в Mornye на другом устройстве, чтобы увидеть PIN-код.",
   "@linkPinNotOpen": {
     "description": "Note in the PIN dialog when the computer reports that no pairing window is open"
   },
@@ -9964,7 +10067,7 @@
   "@linkPair": {
     "description": "Action that sends the PIN to pair with the computer"
   },
-  "linkPaired": "Paired with {name}. Its music is being added to Library.",
+  "linkPaired": "Сопряжено с {name}. Музыка оттуда добавляется в медиатеку.",
   "@linkPaired": {
     "description": "Message after pairing succeeded",
     "placeholders": {
@@ -9977,7 +10080,7 @@
   "@linkPairAgain": {
     "description": "Action that repeats pairing with a computer that no longer accepts this phone"
   },
-  "linkTransfersTitle": "Transfers",
+  "linkTransfersTitle": "Передача песен",
   "@linkTransfersTitle": {
     "description": "Mornye Link: title of the list of songs copied between this device and a linked phone or computer, and of the rows that open it"
   },
@@ -9989,19 +10092,19 @@
   "@linkTransfersFinished": {
     "description": "Section of the Transfers list for transfers that stopped: done, stopped by someone or failed"
   },
-  "linkTransfersClearFinished": "Очистка завершена",
+  "linkTransfersClearFinished": "Очистить завершённые",
   "@linkTransfersClearFinished": {
     "description": "Action that removes the finished transfers from the Transfers list; the copied songs stay"
   },
-  "linkTransfersEmptyTitle": "No transfers yet",
+  "linkTransfersEmptyTitle": "Пока ничего не передавалось",
   "@linkTransfersEmptyTitle": {
     "description": "Title of the empty Transfers list, also the status of the row that opens it while there is none"
   },
-  "linkTransfersEmptyMessage": "Send or save songs from a song's menu, an album or a selection.",
+  "linkTransfersEmptyMessage": "Отправляйте и сохраняйте песни из меню песни, альбома или выбранных песен.",
   "@linkTransfersEmptyMessage": {
     "description": "Hint under the empty Transfers list naming where a transfer starts (the Send to and Save to this device actions)"
   },
-  "linkTransfersSending": "Sending {count, plural, =1{1 song} other{{count} songs}} to {name}",
+  "linkTransfersSending": "Отправка {count, plural, one{{count} песни} few{{count} песен} many{{count} песен} other{{count} песни}} на {name}",
   "@linkTransfersSending": {
     "description": "Title of a running or waiting transfer that copies this device's songs to a linked device",
     "placeholders": {
@@ -10013,7 +10116,7 @@
       }
     }
   },
-  "linkTransfersReceiving": "Receiving {count, plural, =1{1 song} other{{count} songs}} from {name}",
+  "linkTransfersReceiving": "Получение {count, plural, one{{count} песни} few{{count} песен} many{{count} песен} other{{count} песни}} с {name}",
   "@linkTransfersReceiving": {
     "description": "Title of a running or waiting transfer that copies a linked device's songs to this device",
     "placeholders": {
@@ -10049,7 +10152,7 @@
       }
     }
   },
-  "linkTransfersSongsTo": "{count, plural, =1{1 song} other{{count} songs}} to {name}",
+  "linkTransfersSongsTo": "{count, plural, one{{count} песня} few{{count} песни} many{{count} песен} other{{count} песни}} на {name}",
   "@linkTransfersSongsTo": {
     "description": "Title of a finished transfer from this device to a linked one; its outcome shows below",
     "placeholders": {
@@ -10061,7 +10164,7 @@
       }
     }
   },
-  "linkTransfersSongsFrom": "{count, plural, =1{1 song} other{{count} songs}} from {name}",
+  "linkTransfersSongsFrom": "{count, plural, one{{count} песня} few{{count} песни} many{{count} песен} other{{count} песни}} с {name}",
   "@linkTransfersSongsFrom": {
     "description": "Title of a finished transfer from a linked device to this one; its outcome shows below",
     "placeholders": {
@@ -10085,7 +10188,7 @@
       }
     }
   },
-  "linkTransfersSongFrom": "{title} from {name}",
+  "linkTransfersSongFrom": "{title} с {name}",
   "@linkTransfersSongFrom": {
     "description": "Title of a finished transfer of one song to this device; the placeholder is the song's title",
     "placeholders": {
@@ -10097,7 +10200,7 @@
       }
     }
   },
-  "linkTransfersPosition": "{position} of {total}",
+  "linkTransfersPosition": "{position} из {total}",
   "@linkTransfersPosition": {
     "description": "Which song of a running transfer is being copied, for example '3 of 12'",
     "placeholders": {
@@ -10122,7 +10225,7 @@
   "@linkTransfersWaiting": {
     "description": "Status of a transfer or song that waits for the ones before it"
   },
-  "linkTransfersSavedCount": "{count, plural, other{{count} saved}}",
+  "linkTransfersSavedCount": "{count, plural, one{{count} сохранена} few{{count} сохранены} many{{count} сохранено} other{{count} сохранено}}",
   "@linkTransfersSavedCount": {
     "description": "Outcome of a finished transfer: how many songs were copied",
     "placeholders": {
@@ -10131,7 +10234,7 @@
       }
     }
   },
-  "linkTransfersAlreadyThereCount": "{count, plural, other{{count} already there}}",
+  "linkTransfersAlreadyThereCount": "{count, plural, one{{count} уже есть} few{{count} уже есть} many{{count} уже есть} other{{count} уже есть}}",
   "@linkTransfersAlreadyThereCount": {
     "description": "Outcome of a finished transfer: how many songs the receiving device already had, so they were not copied again",
     "placeholders": {
@@ -10140,7 +10243,7 @@
       }
     }
   },
-  "linkTransfersFailedCount": "{count, plural, other{{count} failed}}",
+  "linkTransfersFailedCount": "{count, plural, one{{count} с ошибкой} few{{count} с ошибкой} many{{count} с ошибкой} other{{count} с ошибкой}}",
   "@linkTransfersFailedCount": {
     "description": "Outcome of a finished transfer: how many songs could not be copied",
     "placeholders": {
@@ -10149,7 +10252,7 @@
       }
     }
   },
-  "linkTransfersStopped": "{done, plural, =0{Stopped} other{Stopped after {done} of {total}}}",
+  "linkTransfersStopped": "{done, plural, =0{Остановлено} one{Остановлено после {done} из {total}} few{Остановлено после {done} из {total}} many{Остановлено после {done} из {total}} other{Остановлено после {done} из {total}}}",
   "@linkTransfersStopped": {
     "description": "Outcome of a transfer someone stopped, with how many of its songs were finished",
     "placeholders": {
@@ -10178,27 +10281,27 @@
       }
     }
   },
-  "linkTransfersReasonBusy": "Busy, try again later",
+  "linkTransfersReasonBusy": "Устройство занято, попробуйте позже",
   "@linkTransfersReasonBusy": {
     "description": "Why a transfer failed: the receiving device could not take it now"
   },
-  "linkTransfersReasonError": "Something went wrong",
+  "linkTransfersReasonError": "Что-то пошло не так",
   "@linkTransfersReasonError": {
     "description": "Why a transfer failed, when there is no more specific reason"
   },
-  "linkTransfersSongSaved": "Saved",
+  "linkTransfersSongSaved": "Сохранено",
   "@linkTransfersSongSaved": {
     "description": "State of one song in a transfer: it was copied"
   },
-  "linkTransfersSongAlreadyThere": "Already there",
+  "linkTransfersSongAlreadyThere": "Уже есть",
   "@linkTransfersSongAlreadyThere": {
     "description": "State of one song in a transfer: the receiving device already had it"
   },
-  "linkTransfersSongFailed": "Failed",
+  "linkTransfersSongFailed": "Ошибка",
   "@linkTransfersSongFailed": {
     "description": "State of one song in a transfer: it could not be copied"
   },
-  "linkTransfersSongCopying": "Copying",
+  "linkTransfersSongCopying": "Копирование",
   "@linkTransfersSongCopying": {
     "description": "State of the song a transfer copies right now"
   },
@@ -10206,11 +10309,11 @@
   "@linkTransfersSongNotCopied": {
     "description": "State of a song a stopped or failed transfer did not reach"
   },
-  "linkTransfersStop": "Stop transfer",
+  "linkTransfersStop": "Остановить передачу",
   "@linkTransfersStop": {
     "description": "Tooltip of the button that stops a running or waiting transfer; songs already copied stay"
   },
-  "linkTransfersActiveCount": "{count, plural, =1{1 transfer} other{{count} transfers}}",
+  "linkTransfersActiveCount": "{count, plural, one{{count} передача} few{{count} передачи} many{{count} передач} other{{count} передачи}}",
   "@linkTransfersActiveCount": {
     "description": "Status of the row that opens the Transfers list while several transfers run, followed by their progress",
     "placeholders": {
@@ -10219,7 +10322,7 @@
       }
     }
   },
-  "linkTransfersFinishedCount": "{count, plural, =1{1 transfer finished} other{{count} transfers finished}}",
+  "linkTransfersFinishedCount": "{count, plural, one{Завершена {count} передача} few{Завершены {count} передачи} many{Завершено {count} передач} other{Завершено {count} передачи}}",
   "@linkTransfersFinishedCount": {
     "description": "Status of the row that opens the Transfers list when none runs: how many finished since the app opened",
     "placeholders": {
@@ -10228,35 +10331,35 @@
       }
     }
   },
-  "linkErrorBadPin": "That PIN is not right. Check the PIN on the other device and try again.",
+  "linkErrorBadPin": "Неверный PIN-код. Проверьте его на другом устройстве и попробуйте снова.",
   "@linkErrorBadPin": {
     "description": "Pairing error when the PIN is wrong"
   },
-  "linkErrorPairingClosed": "Pairing is not open on the other device. Start pairing there, then try again.",
+  "linkErrorPairingClosed": "На другом устройстве не начато сопряжение. Начните его там и попробуйте снова.",
   "@linkErrorPairingClosed": {
     "description": "Pairing error when the computer has no pairing window open"
   },
-  "linkErrorTooManyAttempts": "Too many attempts. Wait a moment, then try again.",
+  "linkErrorTooManyAttempts": "Слишком много попыток. Подождите немного и попробуйте снова.",
   "@linkErrorTooManyAttempts": {
     "description": "Pairing error when the computer rate limits pairing attempts"
   },
-  "linkErrorCertificateTitle": "Device not verified",
+  "linkErrorCertificateTitle": "Устройство не проверено",
   "@linkErrorCertificateTitle": {
     "description": "Title of the warning shown when the computer's certificate does not match what it reported"
   },
-  "linkErrorCertificate": "The device's security certificate does not match what it reported. Someone on this network may be intercepting the connection, so pairing stopped.",
+  "linkErrorCertificate": "Сертификат безопасности устройства не совпадает с тем, что оно сообщило. Возможно, кто-то в этой сети перехватывает соединение, поэтому сопряжение остановлено.",
   "@linkErrorCertificate": {
     "description": "Warning shown when the certificate seen during the connection differs from the computer's reported fingerprint"
   },
-  "linkErrorIncompatible": "That device runs a Mornye version that cannot pair with this phone. Update Mornye on both devices.",
+  "linkErrorIncompatible": "Версия Mornye на том устройстве не поддерживает сопряжение с этим телефоном. Обновите Mornye на обоих устройствах.",
   "@linkErrorIncompatible": {
     "description": "Pairing error when the computer is not a compatible Mornye desktop"
   },
-  "linkErrorUnreachable": "The device could not be reached. Check that Mornye is open on it and that both devices are on the same network.",
+  "linkErrorUnreachable": "Не удалось связаться с устройством. Проверьте, что Mornye на нём открыт и оба устройства в одной сети.",
   "@linkErrorUnreachable": {
     "description": "Pairing error when the computer cannot be reached"
   },
-  "linkErrorTimeout": "The device did not answer in time. Try again.",
+  "linkErrorTimeout": "Устройство не ответило вовремя. Попробуйте снова.",
   "@linkErrorTimeout": {
     "description": "Pairing error when the computer does not answer"
   },
@@ -10272,7 +10375,7 @@
   "@linkLocalNetworkTitle": {
     "description": "Title of the notice shown when the phone is not allowed to use the local network"
   },
-  "linkLocalNetworkMessage": "Mornye needs local network access to find your other devices and connect to them.",
+  "linkLocalNetworkMessage": "Mornye нужен доступ к локальной сети, чтобы находить другие ваши устройства и подключаться к ним.",
   "@linkLocalNetworkMessage": {
     "description": "Explains why local network access is needed"
   },
@@ -10280,15 +10383,15 @@
   "@linkLocalNetworkAllow": {
     "description": "Button that asks for local network access again"
   },
-  "linkWifiOffTitle": "Not on Wi-Fi",
+  "linkWifiOffTitle": "Локальная сеть не найдена",
   "@linkWifiOffTitle": {
     "description": "Title of the notice shown when the phone is not connected to Wi-Fi or Ethernet"
   },
-  "linkWifiOffMessage": "Connect this phone to the same Wi-Fi network as the other device.",
+  "linkWifiOffMessage": "Подключите оба устройства к одной сети или включите точку доступа или USB-модем.",
   "@linkWifiOffMessage": {
     "description": "Explains that the phone must join the computer's Wi-Fi network"
   },
-  "linkIssueUnauthorized": "{name} no longer accepts this phone. Pair again to reconnect.",
+  "linkIssueUnauthorized": "{name} больше не принимает этот телефон. Выполните сопряжение заново, чтобы подключиться.",
   "@linkIssueUnauthorized": {
     "description": "Notice when the paired computer refuses the phone's key",
     "placeholders": {
@@ -10297,7 +10400,7 @@
       }
     }
   },
-  "linkIssueCertificate": "{name} presented a different security certificate. Pair again only if you reinstalled or reset Mornye on that device.",
+  "linkIssueCertificate": "У {name} теперь другой сертификат безопасности. Выполняйте сопряжение заново, только если вы переустановили или сбросили Mornye на том устройстве.",
   "@linkIssueCertificate": {
     "description": "Warning when a paired computer's certificate changed",
     "placeholders": {
@@ -10306,7 +10409,7 @@
       }
     }
   },
-  "linkIssueIncompatible": "Update Mornye on this phone and on {name} to connect.",
+  "linkIssueIncompatible": "Чтобы подключиться, обновите Mornye на этом телефоне и на {name}.",
   "@linkIssueIncompatible": {
     "description": "Notice when the paired computer speaks another protocol version",
     "placeholders": {
@@ -10529,6 +10632,25 @@
   "@recognizeClearHistoryMessage": {
     "description": "Confirmation message before clearing the identification history"
   },
+  "recognizeCloserTitle": "Подойдите ближе",
+  "recognizeCloserMessage": "Отсюда музыку плохо слышно.",
+  "recognizeCloserThanks": "Так намного лучше. Оставайтесь здесь.",
+  "recognizeStillListening": "Всё ещё слушаю…",
+  "recognizeStillListeningMessage": "Этот трек требует чуть больше времени.",
+  "recognizeKeptMessage": "Звук хранится, пока открыта эта страница. Отправьте его снова, когда появится подключение.",
+  "recognizeSendAgain": "Отправить снова",
+  "recognizeInLibrary": "В вашей медиатеке",
+  "recognizeNotInLibrary": "Ещё нет в вашей медиатеке",
+  "recognizeSaved": "Сохранено в «Недавно распознанные»",
+  "recognizeComputerIdleMessage": "Включите музыку там, где её услышит микрофон.",
+  "recognizeComputerServiceNote": "Звуковой отпечаток отправляется в Shazam для поиска песни. Запись остаётся на вашем компьютере.",
+  "recognizeComputerListeningMessage": "Пусть музыка играет рядом с компьютером.",
+  "recognizeComputerNoMatchMessage": "Повторите, когда музыка зазвучит громче, или на другом месте песни.",
+  "recognizeLouderTitle": "Сделайте чуть громче",
+  "recognizeLouderThanks": "Так намного лучше. Пусть играет дальше.",
+  "recognizeLouderMessage": "Сделайте музыку громче и повторите.",
+  "recognizeMicrophonePathMac": "Системные настройки › Конфиденциальность и безопасность › Микрофон",
+  "recognizeMicrophonePathWindows": "Параметры › Конфиденциальность и защита › Микрофон",
   "collectionSuggestionsTitle": "Рекомендованные песни",
   "@collectionSuggestionsTitle": {
     "description": "Heading of the songs suggested below an album, single or playlist"
@@ -10703,5 +10825,702 @@
         "type": "String"
       }
     }
-  }
+  },
+  "onboardingWelcomeTitle": "Приветствуем\nв Mornye",
+  "onboardingWelcomeMessage": "Подготовим вашу музыку.",
+  "onboardingLanguageTitle": "Выберите язык",
+  "onboardingLanguageMessage": "Его можно изменить позже в настройках.",
+  "onboardingPermissionsTitle": "{count, plural, =1{Всего одно разрешение} =2{Всего два разрешения} other{Всего три разрешения}}",
+  "onboardingPermissionsMessage": "Нажмите на билет, чтобы разрешить.",
+  "onboardingTicketStorageNote": "Сохранять песни здесь",
+  "onboardingTicketNotifications": "Уведомления",
+  "onboardingTicketNotificationsNote": "Узнать, что песня готова",
+  "onboardingTicketNearbyNote": "Найти компьютер или ТВ",
+  "onboardingTicketAllowed": "Разрешено",
+  "onboardingFolderTitle": "Дом для\nвашей музыки",
+  "onboardingFolderMessage": "Песни, которые уже здесь, появятся в Медиатеке.",
+  "onboardingFolderChosen": "Новые песни хранятся здесь",
+  "onboardingExtensionsTitle": "Добавьте то,\nчто нужно",
+  "onboardingExtensionsMessage": "Расширения дают поиск, источники и тексты песен. Добавьте их в разделе «{tab}».",
+  "onboardingExtensionSongInfo": "О песне",
+  "onboardingExtensionSources": "Источники",
+  "onboardingFindTitle": "Найдите\nпесню",
+  "onboardingFindMessage": "Введите название или вставьте ссылку.",
+  "onboardingFindHint": "Песня или ссылка",
+  "onboardingSaveTitle": "Возьмите\nс собой",
+  "onboardingSaveMessage": "Выберите качество. Играет и без сети.",
+  "onboardingQualitySmall": "Лёгкое",
+  "onboardingPlaysOffline": "Играет офлайн",
+  "onboardingLibraryTitle": "Вся музыка\nздесь",
+  "onboardingLibraryMessage": "Песни, альбомы, исполнители и плейлисты.",
+  "onboardingSongCount": "{count, plural, one{{count} песня} few{{count} песни} many{{count} песен} other{{count} песни}}",
+  "onboardingLookTitle": "На ваш\nвкус",
+  "onboardingLookMessage": "Выберите цвет для всего приложения.",
+  "onboardingReadyTitle": "Можно\nначинать",
+  "onboardingReadyMessage": "Всё настроено.",
+  "onboardingOpenApp": "Открыть Mornye",
+  "onboardingSkip": "Пропустить",
+  "onboardingFolderChange": "Изменить",
+  "onboardingFolderDropHint": "Или перетащите папку в это окно.",
+  "onboardingFolderDrop": "Отпустите здесь",
+  "onboardingFolderJoins": "Она появится в Медиатеке",
+  "onboardingFolderReady": "Готова для ваших песен",
+  "onboardingFolderSongs": "{count, plural, one{Найдена {count} песня} few{Найдены {count} песни} many{Найдено {count} песен} other{Найдено {count} песни}}",
+  "onboardingSampleFolder": "Мои альбомы",
+  "onboardingExtensionSearchNote": "Ищет песни, альбомы и артистов",
+  "onboardingExtensionSongInfoNote": "Названия, обложки и годы",
+  "onboardingExtensionSourcesNote": "Откуда берётся песня",
+  "onboardingExtensionLyricsNote": "Слова идут вместе с песней",
+  "onboardingQualityHiResNote": "24 бита",
+  "onboardingQualityLosslessNote": "Качество CD",
+  "onboardingQualitySmallNote": "Больше песен",
+  "onboardingKeyboardTitle": "Играйте\nс клавиатуры",
+  "onboardingKeyboardMessage": "Пробел включает и ставит на паузу. Удерживайте {key}, и стрелки сменят песню или громкость.",
+  "onboardingVolume": "Громкость {percent}%",
+  "radioTitle": "Прямой эфир",
+  "podcastTitle": "Подкасты",
+  "audiobookTitle": "Аудиокниги",
+  "searchGetExtensions": "Найти расширения",
+  "homeNothingYetMessage": "Здесь появятся песни, которые вы добавите в медиатеку или включите.",
+  "homeFirstTitle": "Ваша музыка начинается здесь",
+  "homeFirstWayPhone": "Песни на этом телефоне",
+  "homeFirstWayTablet": "Песни на этом планшете",
+  "homeFirstWayExtensions": "Поиск с помощью расширения",
+  "homeFirstWaySearch": "Найти песню",
+  "homeFirstWayComputer": "Песни на вашем компьютере",
+  "homeFirstWayServer": "Песни на вашем сервере или NAS",
+  "homeFirstWayThisComputer": "Песни на этом компьютере",
+  "homeFirstWayDevices": "Песни на других ваших устройствах",
+  "homeFirstWayPlaylist": "Файл плейлиста (M3U, CSV)",
+  "homeFirstAddFolder": "Добавить папку",
+  "homeFirstPlayRadio": "Включить радио",
+  "homeFirstFindSong": "Найти песню",
+  "homeFirstPlayedSong": "Ваша первая песня",
+  "homeFirstPlayedStation": "Ваша первая станция",
+  "homeFirstPlayedPodcast": "Ваш первый подкаст",
+  "homeFirstPlayedBook": "Ваша первая аудиокнига",
+  "homeFirstTitleByArtist": "{title}, {artist}",
+  "homeFirstFillingUp": "Главная наполняется",
+  "homeFirstFilled": "{count} из {total}",
+  "homeFirstSongs": "{count, plural, one{{count} песня} few{{count} песни} many{{count} песен} other{{count} песни}}",
+  "homeFirstAddingFolder": "Добавляется папка {folder}",
+  "homeFirstFromFolder": "Из вашей папки {folder}",
+  "homeFirstNoSongs": "В папке {folder} нет песен",
+  "homeFirstStartListening": "Начать слушать",
+  "homeFirstAdding": "{count, plural, one{Добавляется {count} песня} few{Добавляются {count} песни} many{Добавляются {count} песен} other{Добавляются {count} песни}}",
+  "homeFirstAdded": "{count, plural, one{Добавлена {count} песня} few{Добавлены {count} песни} many{Добавлено {count} песен} other{Добавлены {count} песни}}",
+  "listeningStatsHoursMinutes": "{hours} ч {minutes} мин",
+  "listeningStatsChart": "Время прослушивания",
+  "listeningStatsLastDays": "Последние {days} дней",
+  "listeningStatsThisYear": "Этот год",
+  "listeningStatsSame": "Примерно как раньше",
+  "listeningStatsMoreDays": "На {time} больше, чем за предыдущие {days} дней",
+  "listeningStatsLessDays": "На {time} меньше, чем за предыдущие {days} дней",
+  "listeningStatsMoreMonth": "На {time} больше, чем за предыдущий месяц",
+  "listeningStatsLessMonth": "На {time} меньше, чем за предыдущий месяц",
+  "listeningStatsMoreMonthSoFar": "На {time} больше, чем к этому дню в прошлом месяце",
+  "listeningStatsLessMonthSoFar": "На {time} меньше, чем к этому дню в прошлом месяце",
+  "listeningStatsMoreYear": "На {time} больше, чем за предыдущий год",
+  "listeningStatsLessYear": "На {time} меньше, чем за предыдущий год",
+  "listeningStatsMoreYearSoFar": "На {time} больше, чем к этому дню в прошлом году",
+  "listeningStatsLessYearSoFar": "На {time} меньше, чем к этому дню в прошлом году",
+  "listeningStatsNoMusic": "Без музыки",
+  "listeningStatsMostly": "Больше всего: {title}, {artist}",
+  "listeningStatsFirstDay": "Ваш первый день",
+  "listeningStatsSeeMonth": "Открыть {month}",
+  "listeningStatsWholePeriod": "Показать весь период",
+  "listeningStatsEarlier": "Раньше",
+  "listeningStatsLater": "Позже",
+  "listeningStatsShowLess": "Показать меньше",
+  "listeningStatsFirstBar": "Включите песню, и у сегодняшнего дня появится первый столбик.",
+  "listeningStatsTurnOnHint": "Включите её, и всё, что вы слушаете с этого момента, появится здесь.",
+  "listeningStatsTurnOn": "Включить запись",
+  "listeningStatsRange": "{from} – {to}",
+  "listeningStatsRangeToday": "{from} – сегодня",
+  "listeningStatsPlaysOnDays": "{plays, plural, one{{plays} воспроизведение} few{{plays} воспроизведения} many{{plays} воспроизведений} other{{plays} воспроизведения}} за {days, plural, one{{days} день} few{{days} дня} many{{days} дней} other{{days} дня}}",
+  "listeningStatsPlayToday": "Слушать музыку за сегодня",
+  "listeningStatsPlayDay": "Слушать музыку этого дня",
+  "listeningStatsPlayDays": "Слушать музыку этих дней",
+  "listeningStatsPlayMonth": "Слушать: {month}",
+  "listeningStatsPlayMonths": "Слушать музыку этих месяцев",
+  "listeningStatsRewindHint": "Послушайте свой год как историю",
+  "listeningStatsRecordShort": "Хранится только на этом устройстве. Песня засчитывается через 30 секунд.",
+  "linkPairFindTitle": "Найдите другое\nустройство",
+  "linkPairFindMessage": "Откройте Mornye на обоих устройствах в одной локальной сети.",
+  "linkPairTapDevice": "Нажмите на устройство, чтобы подключить его.",
+  "linkPairFailedTitle": "Не\nполучилось",
+  "linkPairAskingTitle": "Одну\nминуту",
+  "linkPairCompareTitle": "Код одинаковый\nна обоих?",
+  "linkPairCompareDiffers": "Не совпадает",
+  "linkPairWaitingTitle": "Почти\nготово",
+  "linkPairDeniedTitle": "Не в этот\nраз",
+  "linkPairDiffersTitle": "Хорошо, что вы\nпроверили",
+  "linkPairDiffersMessage": "Другой код значит другое устройство. Ничего не было передано.",
+  "linkPairPinTitle": "Введите PIN-код\nс экрана",
+  "linkPairPinWrongTitle": "Это не\nтот код",
+  "linkPairConnectedTitle": "Вы\nподключены",
+  "linkPairSongs": "{count, plural, one{{count} песня появляется в вашей медиатеке.} few{{count} песни появляются в вашей медиатеке.} many{{count} песен появляются в вашей медиатеке.} other{{count} песни появляются в вашей медиатеке.}}",
+  "linkConnectDevice": "Подключить устройство",
+  "linkConnectDeviceSubtitle": "Компьютер, телефон или планшет",
+  "linkDevicePlaying": "Играет",
+  "linkDevicePaused": "На паузе",
+  "linkDeviceTapToPlay": "Нажмите, чтобы играть здесь",
+  "linkDeviceKindComputer": "Компьютер",
+  "linkDeviceKindPhone": "Телефон",
+  "linkErrorCodeExpired": "Этот код больше не действует. Откройте новый на другом устройстве и отсканируйте его.",
+  "linkErrorHostOutdated": "Для сопряжения на другом устройстве нужна текущая версия Mornye. Обновите её там и попробуйте снова.",
+  "linkPairCompareAsking": "Запрос отправлен на {name}...",
+  "linkPairCompareMatch": "Код совпадает",
+  "linkPairCompareMessage": "Проверьте, что на {name} показан тот же код, и разрешите там этот телефон.",
+  "linkPairCompareWaiting": "Теперь разрешите этот телефон на {name}.",
+  "linkPairRequestCancelled": "Запрос отменён.",
+  "linkPairRequestDenied": "Другое устройство отклонило запрос.",
+  "linkPairRequestExpired": "Время запроса истекло. Попробуйте снова.",
+  "linkPairUncompared": "{name} принимает этот телефон без вопросов, поэтому коды не сравнивались. Продолжайте, только если там включена настройка \"Доверять этой сети\".",
+  "linkPairUsePin": "Ввести PIN-код",
+  "linkPairedWithoutLibrary": "Сопряжено с {name}. Песни оттуда не показываются в медиатеке.",
+  "linkPlayTogether": "Играть вместе",
+  "linkScanCode": "Сканировать код",
+  "linkScanFailed": "Сканер не открылся. Попробуйте снова или введите PIN-код.",
+  "linkScanPermission": "У Mornye нет доступа к камере. Разрешите его в настройках системы или введите PIN-код.",
+  "linkScanUnknown": "Это не код сопряжения, или он из другой версии Mornye.",
+  "linkScanHint": "Наведите камеру на код, который Mornye показывает на другом устройстве",
+  "upNextSongCount": "{count, plural, one{{count} песня} few{{count} песни} many{{count} песен} other{{count} песни}}",
+  "upNextEndsAt": "{songs}, до {time}",
+  "upNextStopsAt": "{songs}, остановка в {time}",
+  "upNextThenRepeats": "{songs}, затем сначала",
+  "upNextThenSimilar": "{songs}, затем похожие песни",
+  "upNextLastSong": "Последняя песня",
+  "upNextLastSongEndsAt": "Последняя песня, до {time}",
+  "upNextMusicStopsAt": "Музыка остановится в {time}",
+  "upNextPlaysAt": "Заиграет в {time}",
+  "upNextStartsIn": "через {time}",
+  "upNextSwipeHint": "Смахните вверх, чтобы увидеть, что дальше",
+  "upNextPlayed": "Прослушано",
+  "upNextHidePlayed": "Скрыть",
+  "upNextEmptyTitle": "После этой песни ничего нет",
+  "upNextEmptyMessage": "Музыка остановится, когда она закончится.",
+  "upNextSimilarFollow": "Дальше идут похожие песни",
+  "upNextSimilarAfterLast": "Похожие песни после последней",
+  "upNextSimilarWaits": "Ждёт, пока очередь повторяется",
+  "upNextRemoved": "Удалено: {title}",
+  "upNextMovedNext": "Следующая: {title}",
+  "songSound": "Звук",
+  "songAbout": "О песне",
+  "songFile": "Файл",
+  "songChecking": "Проверка…",
+  "songChecked": "Проверено",
+  "songCheckAgain": "Проверить ещё раз",
+  "songReaches": "До {frequency}",
+  "songNothingAbove": "Выше {frequency} ничего нет",
+  "songNothingAboveReason": "Так звучат низкий битрейт и старые записи.",
+  "songNormalFor": "Обычно для {format}",
+  "songLeavesOut": "{format} отбрасывает всё, что выше {frequency}.",
+  "songLoudness": "Громкость",
+  "songDynamicRange": "Динамический диапазон",
+  "songHighestPeak": "Самый высокий пик",
+  "songNoClipping": "Нет",
+  "songClippedSamples": "{count, plural, one{{count} сэмпл} few{{count} сэмпла} many{{count} сэмплов} other{{count} сэмпла}}",
+  "songTruePeak": "Истинный пик",
+  "songAverageLevel": "Средний уровень (RMS)",
+  "songHighestSound": "Самый высокий звук",
+  "songHighestPossible": "Предел записи",
+  "songChannelPeaks": "Пик по каналам",
+  "songBitsInUse": "Занято бит",
+  "songNumberOfTotal": "{number} из {total}",
+  "songIntact": "Целый",
+  "songMatchesChecksum": "Контрольная сумма совпадает",
+  "songAllNumbers": "Все числа",
+  "songFewerNumbers": "Меньше чисел",
+  "songSavePicture": "Сохранить картинку",
+  "songCompare": "Сравнить",
+  "songLyricsLookHint": "Mornye может поискать его в сети.",
+  "songLyricsLook": "Искать в сети",
+  "songLooking": "Поиск…",
+  "songNoWords": "В этой песне нет слов.",
+  "songLyricsGone": "Текст был в файле",
+  "songLyricsGoneHint": "Он вернётся вместе с файлом, или поищите в сети.",
+  "songLyricsInFile": "В файле",
+  "songLyricsSave": "Сохранить в файл",
+  "songPlaceOfTotal": "Песня {number} из {total}",
+  "songPlace": "Песня {number}",
+  "songTempo": "Темп",
+  "songMissing": "Не хватает: {details}",
+  "songFindDetails": "Найти",
+  "songDetailsAdded": "Сведения добавлены",
+  "songCopied": "Скопировано",
+  "songDownloadedFrom": "Скачано из",
+  "songPageOnline": "Страница песни в сети",
+  "songFileGone": "Файла больше нет",
+  "songFileGoneHint": "Его переместили или удалили. Кнопка на обложке скачает его снова.",
+  "songDownloadingAgain": "Скачивается заново",
+  "songDownloadingAgainHint": "Когда загрузка закончится, песня вернётся на своё место в медиатеке.",
+  "linkHideDisconnectedNeedsSongs": "Сначала включите \"Показывать песни с сопряжённых устройств\".",
+  "linkForgotten": "Устройство {name} забыто",
+  "linkFileChangesUnavailable": "Песни на {name} нельзя изменить с этого телефона.",
+  "linkFileJobNotAllowed": "Не разрешено",
+  "dialogClose": "Закрыть",
+  "selectionButtonLinkSend": "Отправить на сопряжённое устройство",
+  "linkPartSharing": "Доступ и синхронизация",
+  "linkPartSharingHint": "Какие песни показывать, чем делиться и что синхронизировать",
+  "linkPartTheirSongs": "Песни с других устройств",
+  "linkPartYourSongs": "Ваши песни на других устройствах",
+  "linkPartKeepInSync": "Синхронизация",
+  "linkShowComputerSongsHint": "Если выключить, подключение и сохранённые песни останутся",
+  "linkDeviceKindBrowser": "Браузер",
+  "linkDeviceKindSpeaker": "Колонка",
+  "linkDeviceKindCast": "Устройство Cast",
+  "linkDeviceUnnamed": "Устройство без имени",
+  "linkDeviceCannotPlay": "Сейчас не может играть",
+  "linkDeviceMoveFailed": "Не удалось перенести музыку на {name}.",
+  "linkDeviceWhyUpdate": "Нужна более новая версия приложения",
+  "linkDeviceWhyNotAllowed": "Управление не разрешено",
+  "linkDeviceWhyOffHere": "{name} не разрешает ему играть",
+  "linkDeviceWhyTogether": "Занято: играет вместе с другим",
+  "linkDeviceMoveWaiting": "Ожидание начала воспроизведения",
+  "linkDeviceMoveNoAnswer": "{name} не отвечает, поэтому музыка осталась там, где была.",
+  "linkDeviceMoveRefused": "{name} не разрешает это. Разрешить можно в Mornye Link на {name}.",
+  "linkDeviceMoveSourceRefused": "{name} не разрешает переносить свою музыку. Разрешить это можно в Mornye Link на {name}.",
+  "linkDeviceMoveLocked": "Очередь на {name} заблокирована, поэтому ничего не перенесено.",
+  "linkDeviceMoveAway": "Сейчас нет подключения к {name}.",
+  "linkDeviceTakesOver": "Продолжит вместо {name}",
+  "linkDeviceMoveBusy": "Музыка ещё переносится на другое устройство. Попробуйте чуть позже.",
+  "linkDeviceMoveNothing": "Ничего не играет, переносить нечего.",
+  "linkDeviceMoveSkipped": "{count, plural, one{Играет на {name}. {count} песня там не найдена и пропущена.} few{Играет на {name}. {count} песни там не найдены и пропущены.} many{Играет на {name}. {count} песен там не найдено, они пропущены.} other{Играет на {name}. {count} песни там не найдено, они пропущены.}}",
+  "linkPlayTogetherSubtitle": "Этот телефон и {name}",
+  "linkDesktopPlayTogetherSubtitle": "Этот компьютер и {name}",
+  "linkPlayTogetherTiming": "Сдвиг звука на телефоне",
+  "linkPlayTogetherEarlier": "Раньше",
+  "linkPlayTogetherLater": "Позже",
+  "linkPlayTogetherTimingHint": "Сдвиньте раньше, если звук на этом телефоне запаздывает, например через Bluetooth",
+  "linkPlayTogetherFailed": "Не удалось играть вместе с {name}",
+  "linkPlayTogetherNeedsUpdate": "Обновите Mornye на {name}, чтобы играть вместе",
+  "linkRefusedPlayer": "{name} не разрешает этому устройству управлять плеером. Разрешить это можно в Mornye Link на {name}.",
+  "linkRefusedCatalog": "{name} не разрешает этому устройству просматривать медиатеку. Разрешить это можно в Mornye Link на {name}.",
+  "linkRefusedStream": "{name} не разрешает этому устройству слушать песни оттуда. Разрешить это можно в Mornye Link на {name}.",
+  "linkRefusedTransfers": "{name} не разрешает этому устройству копировать песни. Разрешить это можно в Mornye Link на {name}.",
+  "linkRefusedCollections": "{name} не разрешает этому устройству синхронизировать плейлисты, любимые песни и историю. Разрешить это можно в Mornye Link на {name}.",
+  "linkRefusedSettings": "{name} не разрешает этому устройству синхронизировать настройки. Разрешить это можно в Mornye Link на {name}.",
+  "linkRefusedFiles": "{name} не разрешает этому устройству изменять и удалять файлы. Разрешить это можно в Mornye Link на {name}.",
+  "linkRefusedOther": "{name} не разрешает этому устройству это сделать. Разрешить это можно в Mornye Link на {name}.",
+  "linkRefusedHereTransfers": "Это устройство не разрешает {name} копировать сюда песни. Разрешить это можно в Mornye Link, на странице {name}.",
+  "linkRefusedHereOther": "Это устройство не разрешает {name} это сделать. Разрешить это можно в Mornye Link, на странице {name}.",
+  "linkKeepOnPhone": "Хранить на этом телефоне",
+  "linkKeepOnPhoneStop": "Больше не хранить на телефоне",
+  "linkKeptOnPhone": "Хранится на этом телефоне",
+  "homeLinkConnectedTo": "Подключено к {name}",
+  "homeLinkConnectedDevices": "{count, plural, one{Подключено к {count} устройству} few{Подключено к {count} устройствам} many{Подключено к {count} устройствам} other{Подключено к {count} устройства}}",
+  "homeSectionLink": "Подключённое устройство",
+  "homeSectionAboutLink": "Видно, пока к этому устройству подключено другое",
+  "linkPermissionsIntro": "Что {name} может делать здесь. Изменения действуют сразу, даже во время подключения.",
+  "linkPermissionsLimited": "Ограниченный доступ",
+  "linkPermissionsSubsonicOnly": "Приложению Subsonic здесь доступна только музыка. Управление плеером, копирование песен и синхронизация есть только в приложении Mornye.",
+  "linkPermissionsSectionPlayback": "Воспроизведение",
+  "linkPermissionsSectionLibrary": "Медиатека",
+  "linkPermissionsSectionSync": "Синхронизация",
+  "linkPermissionsSectionFiles": "Файлы",
+  "linkPermissionPlayerTitle": "Управление плеером",
+  "linkPermissionPlayerSubtitle": "Видеть, что здесь играет, включать, ставить на паузу, переключать песни, менять очередь и играть вместе",
+  "linkPermissionPlayQueueTitle": "Запоминать очередь",
+  "linkPermissionPlayQueueSubtitle": "Сохранять место, где приложение остановилось, и продолжать с него",
+  "linkPermissionCatalogTitle": "Просмотр медиатеки",
+  "linkPermissionCatalogSubtitle": "Просматривать и искать песни на этом устройстве вместе с обложками и текстами",
+  "linkPermissionStreamTitle": "Воспроизведение песен",
+  "linkPermissionStreamSubtitle": "Слушать и скачивать песни с этого устройства",
+  "linkPermissionCatalogDeviceSubtitle": "Просматривать и искать песни на этом компьютере вместе с обложками и текстами. Если выключить, песни того устройства тоже исчезнут из медиатеки этого компьютера, пока вы не включите это снова",
+  "linkPermissionStreamDeviceSubtitle": "Слушать и скачивать песни с этого компьютера. Если выключить, песни того устройства тоже исчезнут из медиатеки этого компьютера, пока вы не включите это снова",
+  "linkPermissionTransfersTitle": "Копирование песен",
+  "linkPermissionTransfersSubtitle": "Копировать песни между устройствами, показывать здесь свои песни и присылать сюда ссылки, чтобы скачать или открыть их",
+  "linkPermissionTransfersPhoneSubtitle": "Копировать песни между устройствами и показывать здесь свои песни",
+  "linkPermissionCollectionsTitle": "Плейлисты, любимые песни и история",
+  "linkPermissionCollectionsSubtitle": "Одинаковые плейлисты, любимые песни, избранные исполнители и история прослушивания на обоих устройствах",
+  "linkPermissionCollectionsAppSubtitle": "Читать и изменять плейлисты и любимые песни, записывать прослушанное",
+  "linkPermissionSettingsTitle": "Профиль и настройки",
+  "linkPermissionSettingsSubtitle": "Одинаковые имя, фото, настройки звука и приложения на обоих устройствах",
+  "linkPermissionFilesTitle": "Изменение и удаление файлов",
+  "linkPermissionFilesSubtitle": "Редактировать теги, конвертировать, переименовывать и удалять файлы песен на этом устройстве",
+  "linkPermissionNeeds": "Сначала включите \"{name}\"",
+  "linkComputerPermissionsTitle": "Что разрешено {name}",
+  "linkComputerPermissionsSubtitle": "Выберите, что ему можно делать на этом телефоне",
+  "linkComputerPermissionsIntro": "Что {name} может делать на этом телефоне. Изменения действуют сразу, даже во время подключения. Переключатели на странице Mornye Link тоже учитываются.",
+  "linkComputerPermissionsSectionSongs": "Песни на этом телефоне",
+  "linkComputerPermissionsUnreadable": "Не удалось прочитать разрешения для {name}, поэтому на этом телефоне ему ничего нельзя. Задайте их ниже заново.",
+  "linkComputerPermissionsNotSaved": "Изменение не сохранено. Для {name} действуют прежние разрешения.",
+  "linkComputerPermissionPlayerTitle": "Управление плеером этого телефона",
+  "linkComputerPermissionPlayerSubtitle": "Включать, ставить на паузу, переключать песни и менять здесь очередь с {name}",
+  "linkComputerPermissionRelayTitle": "Перенос музыки с других телефонов",
+  "linkComputerPermissionRelaySubtitle": "Телефоны, подключённые к {name}, могут управлять плеером этого телефона, забирать его музыку к себе и переносить на него свою",
+  "linkPermissionRelaySubtitle": "Другие подключённые телефоны могут управлять плеером этого телефона, забирать его музыку к себе и переносить на него свою",
+  "linkComputerPermissionCatalogTitle": "Показ песен этого телефона",
+  "linkComputerPermissionCatalogSubtitle": "Показывать песни этого телефона и их тексты в медиатеке на {name}",
+  "linkComputerPermissionStreamTitle": "Воспроизведение песен этого телефона",
+  "linkComputerPermissionStreamSubtitle": "Отправлять песню на {name}, когда её там включают",
+  "linkComputerPermissionFilesTitle": "Удаление песен с этого телефона",
+  "linkComputerPermissionFilesSubtitle": "Удалять песни на этом телефоне с {name}",
+  "linkComputerPermissionTransfersTitle": "Отправка песен и ссылок сюда",
+  "linkComputerPermissionTransfersSubtitle": "Сохранять песни с {name} на этот телефон и открывать присланные оттуда ссылки",
+  "linkComputerPermissionCollectionsSubtitle": "Одинаковые плейлисты, любимые песни, избранные исполнители и история прослушивания на этом телефоне и {name}",
+  "linkComputerPermissionSettingsSubtitle": "Одинаковые имя, фото, настройки звука и приложения на этом телефоне и {name}",
+  "linkDesktopPairScan": "Или нажмите \"Сканировать код\" в Mornye Link на телефоне, который хотите подключить.",
+  "linkDesktopPairQrLabel": "Код сопряжения для сканирования",
+  "linkPhoneQueueChanged": "Очередь на {name} изменилась. Попробуйте снова.",
+  "linkPhoneNoAnswer": "{name} пока не отвечает",
+  "linkPhoneRefused": "Не удалось изменить очередь на {name}",
+  "linkPhoneAway": "Нет подключения к {name}",
+  "linkPhoneSongsMissing": "Не найдено на {name}: {titles}",
+  "linkDesktopPhoneChosen": "Играет то, что вы выбираете здесь",
+  "linkDesktopPhoneMayNotPlay": "Чтобы играть на этом телефоне, включите для него \"Управление плеером\"",
+  "linkDesktopPhoneAwayWaiting": "Нет подключения. Выбранная песня ждёт",
+  "linkDesktopPhoneNoAnswerWaiting": "Пока не отвечает. Выбранная песня ждёт",
+  "linkDesktopContinueHere": "Продолжить песню здесь",
+  "linkDesktopTryAgain": "Повторить",
+  "linkDesktopPlayHere": "Играть здесь",
+  "linkCompressUploadsTitle": "Отправлять сжатые копии lossless-песен",
+  "linkCompressUploadsSubtitle": "Песни FLAC, ALAC, WAV и AIFF отправляются на компьютер как копии AAC 256 кбит/с: файлы меньше, трафика меньше, качество звука чуть ниже. Песня может начаться позже, пока телефон её конвертирует",
+  "linkShowComputerSongsTitle": "Показывать песни с сопряжённых устройств",
+  "linkShowComputerSongsSubtitle": "Можно скрыть песни с сопряжённых устройств, не отключая Mornye Link. Песни, сохранённые на этом телефоне, останутся в медиатеке.",
+  "linkHideDisconnectedTitle": "Скрывать песни без подключения",
+  "linkHideDisconnectedSubtitle": "Песни с сопряжённого устройства исчезают из медиатеки, пока оно не подключено, и возвращаются после подключения",
+  "linkSyncLibraryTitle": "Плейлисты и избранное синхронизируются",
+  "linkSyncLibrarySubtitle": "Всегда включено для плейлистов, любимых песен, списка желаний, избранных исполнителей и истории прослушивания",
+  "linkSyncSoundTitle": "Синхронизировать настройки звука",
+  "linkSyncSoundSubtitle": "Пресеты эквалайзера, уровень нормализации и переходы между песнями",
+  "linkSyncProfileTitle": "Синхронизировать профиль",
+  "linkSyncProfileSubtitle": "Ваши имя и фото",
+  "linkSyncSettingsTitle": "Синхронизировать настройки",
+  "linkSyncSettingsSubtitle": "Язык, перевод текстов, кнопки перемотки и автовоспроизведение, но не экран, хранилище и вывод звука",
+  "linkTransfersReasonForbidden": "Не разрешено на {name}",
+  "linkTransfersReasonForbiddenHere": "Не разрешено на этом устройстве",
+  "linkTransfersWaitingForConnection": "Ожидание подключения",
+  "linkTransfersReasonNoSpace": "Недостаточно места",
+  "linkTransfersRetryFailed": "Повторить для неудавшихся песен",
+  "linkTransfersRetrySong": "Повторить для этой песни",
+  "linkTransfersRetryUnavailable": "Подключите {name}, чтобы повторить",
+  "linkTransfersRetryRefused": "{name} не принимает эти песни. Попробуйте позже.",
+  "linkTransfersRetryGone": "Эту передачу уже нельзя повторить",
+  "linkPlayTogetherNothingPlaying": "Сначала включите песню на одном из устройств",
+  "dlnaLinkSubtitle": "Подключение к компьютеру или телефону и доступ к загрузкам с телевизора",
+  "linkPhoneHostSection": "Доступ к этому телефону",
+  "linkPhoneHostTitle": "Общий доступ для других телефонов",
+  "linkPhoneHostSubtitle": "Другие телефоны могут просматривать и слушать ваши песни, пока Mornye открыт или играет",
+  "linkPhoneHostAndroidSubtitle": "На сопряжённых телефонах можно просматривать и слушать ваши песни, даже когда экран этого телефона выключен",
+  "linkPhoneHostActive": "Общий доступ для других телефонов включён",
+  "linkPhoneHostNameHint": "Это имя увидят другие телефоны, когда найдут этот телефон",
+  "linkPhoneHostSecurityCodeHint": "При сопряжении другой телефон показывает тот же код",
+  "linkPhoneHostPairSubtitle": "Показать код для ввода на другом телефоне",
+  "linkPhoneHostPairInstructions": "Откройте Mornye на другом телефоне, выберите этот телефон и введите этот код.",
+  "linkPhoneHostPairCheckCode": "Проверьте, что на другом телефоне показан код безопасности {code}.",
+  "linkPhoneHostRevokeMessage": "Чтобы снова подключиться к этому телефону, понадобится новое сопряжение.",
+  "linkMetadataUpdateTitle": "Обновить метаданные",
+  "linkKeepComputerDownloads": "Сохранять загрузки с {name}",
+  "linkKeepComputerDownloadsSubtitle": "Копировать на этот телефон все недостающие загрузки сейчас и при каждом подключении. Это может занять много места. Если выключить, сохранённые песни останутся.",
+  "linkCompareLyrics": "Сравнивать и встроенные тексты",
+  "linkMetadataUpdateSubtitle": "Перенести изменения тегов и текстов с {name} в сохранённые оттуда песни",
+  "linkMetadataUpdateDescription": "Песни на этом телефоне, данные которых отличаются от данных на {name}. Выберите, что перенести. До обновления ничего не изменится.",
+  "linkMetadataUpdateComparing": "Сравнение с {name}…",
+  "linkMetadataUpdateFailedTitle": "Не удалось сравнить с {name}",
+  "linkMetadataUpdateFailedMessage": "Проверьте, что {name} ещё на связи, и попробуйте снова.",
+  "linkMetadataUpdateNoneTitle": "Всё совпадает",
+  "linkMetadataUpdateNoneMessage": "Данные песен, сохранённых с {name}, такие же, как на {name}.",
+  "linkMetadataUpdateDiffers": "{count, plural, one{{count} отличие} few{{count} отличия} many{{count} отличий} other{{count} отличия}}",
+  "linkMetadataUpdateChosen": "выбрано {chosen} из {count}",
+  "linkMetadataUpdateApply": "{count, plural, one{Обновить {count} песню} few{Обновить {count} песни} many{Обновить {count} песен} other{Обновить {count} песни}}",
+  "linkMetadataUpdateUpdating": "Обновление {done} из {total}…",
+  "linkMetadataUpdateResult": "{count, plural, =0{Песни не обновлены} one{Обновлена {count} песня} few{Обновлены {count} песни} many{Обновлено {count} песен} other{Обновлено {count} песни}}",
+  "linkMetadataUpdateResultFailed": "{count, plural, one{Не удалось обновить {count} песню} few{Не удалось обновить {count} песни} many{Не удалось обновить {count} песен} other{Не удалось обновить {count} песни}}",
+  "linkMetadataUpdateSelectAll": "Выбрать все",
+  "linkMetadataUpdateSelectNone": "Снять выбор",
+  "linkMetadataUpdateOnPhone": "На этом телефоне: {value}",
+  "linkMetadataUpdateOnHost": "На {name}: {value}",
+  "linkMetadataUpdateEmpty": "Пусто",
+  "linkMetadataFieldYear": "Год",
+  "linkPublicUrlTitle": "Публичный адрес",
+  "linkPublicUrlNotSet": "Не задан",
+  "linkPublicUrlSuggested": "Предложен другим устройством: {url}",
+  "linkPublicUrlError": "Введите адрес, который начинается с https:// и заканчивается именем сайта.",
+  "linkStateConnectedInternet": "Подключено через интернет",
+  "linkPublicIdentityTitle": "Публичный адрес ведёт не туда",
+  "linkPublicIdentityMessage": "По публичному адресу {name} теперь отвечает другое устройство, поэтому Mornye использует домашнюю сеть. Измените или удалите адрес.",
+  "linkPublicUrlChange": "Изменить адрес",
+  "linkDesktopTrustNetworkTitle": "Доверять этой сети",
+  "linkDesktopTrustNetworkSubtitle": "Новые телефоны в этой сети подключаются без PIN-кода и без вопросов. Доверенной становится только сеть, в которой компьютер находится при включении этой настройки; в любой другой сети вы получите запрос. Чтобы доверять другой сети, выключите настройку и включите её снова.",
+  "linkDesktopPairRequestTitle": "Разрешить {name}?",
+  "linkDesktopPairCompareMessage": "{name} ({address}) запрашивает сопряжение с этим компьютером. Разрешите, только если на вашем телефоне показан этот код.",
+  "linkDesktopPairRequestReplaces": "С этим ID уже сопряжено устройство {name}. Если разрешить, его сопряжение будет заменено. Если запрос пришёл с другого устройства, {name} придётся подключать заново.",
+  "linkDesktopPairRequestAllow": "Разрешить",
+  "linkDesktopPairRequestDeny": "Отклонить",
+  "linkDesktopPairRequestGone": "Этот запрос больше не ожидает ответа.",
+  "audiobookTimeLong": "Длится {time}",
+  "audiobookTimeInAll": "Всего {time}",
+  "audiobookChapterOf": "Глава {number} из {count}",
+  "audiobookChapterCount": "{count, plural, one{{count} глава} few{{count} главы} many{{count} глав} other{{count} главы}}",
+  "audiobookChaptersTo": "Главы 1–{number}",
+  "audiobookBackTo": "Назад к {time}",
+  "audiobookAuthorReads": "{author}, читает автор",
+  "audiobookAuthorReadBy": "{author}, читает {name}",
+  "audiobookAlreadyMarked": "Здесь уже есть закладка",
+  "audiobookBookmarksHint": "Нажмите кнопку закладки, чтобы сохранить место в этой книге.",
+  "podcastNewEpisodesCount": "{count, plural, one{{count} новый выпуск} few{{count} новых выпуска} many{{count} новых выпусков} other{{count} нового выпуска}}",
+  "podcastGoOnWith": "Продолжить {title}",
+  "podcastNextEpisode": "Далее: {title}",
+  "podcastNothingNew": "Ничего нового. Вы всё прослушали.",
+  "podcastDownloadsHere": "Скачанные выпуски появятся здесь.",
+  "libraryNewSongs": "{count, plural, one{{count} новая песня} few{{count} новые песни} many{{count} новых песен} other{{count} новой песни}}",
+  "libraryNoNewSongs": "Новых песен нет",
+  "profileFaceDay": "День",
+  "profileFaceWeek": "Неделя",
+  "profilePart": "{amount}, {percent} прослушивания",
+  "profileQuietDay": "Тихий день",
+  "profileMostlyDecade": "В основном {decade}",
+  "profileGoalTo": "до {goal}",
+  "profileGoalLeft": "Осталось {left} до {goal}",
+  "profileFirstSteps": "Твои первые шаги",
+  "profileHalfArtists": "{count, plural, one{{count} исполнитель составляет половину} few{{count} исполнителя составляют половину} many{{count} исполнителей составляют половину} other{{count} исполнителя составляют половину}}",
+  "profileReturnTo": "Песни, к которым ты возвращаешься",
+  "profileNewTitle": "Приятно познакомиться",
+  "profileNewNote": "Кольцо растёт, пока ты слушаешь",
+  "shelfTabSongs": "Песни",
+  "shelfTabLyrics": "Тексты",
+  "shelfTabNewMusic": "Новинки",
+  "shelfTabCovers": "Обложки",
+  "shelfTabPlaylists": "Плейлисты",
+  "shelfSongsLine": "Находите песни и скачивайте их",
+  "shelfLyricsLine": "Слово за словом, пока играет песня",
+  "shelfNewMusicLine": "Что нового и что слушают все",
+  "shelfCoversLine": "Верное имя и обложка у каждого файла",
+  "shelfPlaylistsLine": "Ваши плейлисты, перенесённые сюда",
+  "shelfSongsMissing": "Пока ничто не ищет песни",
+  "shelfLyricsMissing": "Пока ничто не приносит тексты",
+  "shelfNewMusicMissing": "Пока ничто не приносит чарты",
+  "shelfCoversMissing": "Пока ничто не исправляет имена и обложки",
+  "shelfPlaylistsMissing": "Пока ничто не переносит плейлисты",
+  "shelfBringsDownloads": "Находит и скачивает песни",
+  "shelfBringsSongs": "Находит песни",
+  "shelfBringsLyrics": "Приносит тексты ваших песен",
+  "shelfBringsNewMusic": "Показывает новинки и чарты",
+  "shelfBringsCovers": "Дополняет названия и обложки",
+  "shelfBringsPlaylists": "Переносит ваши плейлисты",
+  "shelfOnPhone": "На этом телефоне",
+  "shelfOnTablet": "На этом планшете",
+  "shelfOnComputer": "На этом компьютере",
+  "shelfToAdd": "Можно добавить",
+  "shelfUpdatesReady": "{count, plural, =1{1 обновление готово} one{{count} обновление готово} few{{count} обновления готовы} many{{count} обновлений готово} other{{count} обновления готово}}",
+  "shelfUpdateAll": "Обновить все",
+  "shelfInstalledCount": "{count, plural, =1{1 расширение установлено} one{{count} расширение установлено} few{{count} расширения установлено} many{{count} расширений установлено} other{{count} расширения установлено}}",
+  "shelfPickFirst": "Выберите первое",
+  "shelfInstalling": "Установка",
+  "shelfUpdating": "Обновление",
+  "shelfGetting": "Загрузка версии {version}",
+  "shelfVersionReady": "Версия {version} готова",
+  "shelfVersionAndReady": "Версия {version}, а {newest} уже готова",
+  "shelfNotAnswering": "Не отвечает",
+  "shelfServiceSilent": "Его служба не отвечает",
+  "shelfAsking": "Запрос к его службе",
+  "shelfCheck": "Проверить",
+  "shelfCheckAgain": "Проверить снова",
+  "shelfNotStarting": "Не удалось запустить",
+  "shelfNeedsApp": "Нужна версия приложения {version}",
+  "shelfUpdateTo": "Обновить до {version}",
+  "shelfWhatItBrings": "Что оно даёт",
+  "shelfSongsFromHere": "{count, plural, =1{1 песня пришла отсюда} one{{count} песня пришла отсюда} few{{count} песни пришли отсюда} many{{count} песен пришло отсюда} other{{count} песни пришло отсюда}}",
+  "shelfConnection": "Соединение",
+  "shelfAnswersIn": "Отвечает за {milliseconds} мс",
+  "shelfSwitchedOff": "Выключено",
+  "shelfMayReach": "Может обращаться к {address}",
+  "shelfMayReachCount": "{count, plural, one{Может обращаться к {count} адресу} few{Может обращаться к {count} адресам} many{Может обращаться к {count} адресам} other{Может обращаться к {count} адресам}}",
+  "shelfMayReachAll": "Может обращаться к любому адресу",
+  "shelfMayKeepData": "Может хранить собственные данные",
+  "shelfMaySaveFiles": "Может сохранять файлы в своей папке",
+  "shelfWorksWith": "Работает с",
+  "shelfWorksWithVersion": "Версия {version} и новее",
+  "shelfAdd": "Добавить",
+  "shelfRepoNote": "Расширения приходят из репозиториев. Вставьте адрес того, которому доверяете, и всё, что в нём есть, появится здесь.",
+  "shelfOpen": "Открыть",
+  "shelfNobodyBrings": "В ваших репозиториях для этого пока ничего нет",
+  "downloadFromAddFirst": "Чтобы скачать, добавьте расширение",
+  "downloadFromSilent": "{name} не отвечает",
+  "downloadFromNamed": "Скачать из {name}",
+  "downloadFromAdd": "Добавить расширение",
+  "downloadFromAll": "Все расширения",
+  "settingsPodcastNotice": "Новые выпуски",
+  "noticeVersionOut": "Вышла Mornye {version}",
+  "noticeVersionText": "Откройте, чтобы узнать, что изменилось",
+  "noticeVersionSkip": "Пропустить эту",
+  "noticeNewEpisode": "Новый выпуск",
+  "noticeMoreSongs": "{count, plural, one{{count} новая песня в медиатеке} few{{count} новые песни в медиатеке} many{{count} новых песен в медиатеке} other{{count} новых песни в медиатеке}}",
+  "liveActivityOf": "{done} из {total}",
+  "outsideTitle": "Уведомления и виджеты",
+  "outsideSubtitle": "Как они выглядят и какие вы получаете",
+  "outsideShape": "Форма обложек",
+  "outsideShapeShapes": "Фигуры",
+  "outsideShapeRounded": "Скруглённая",
+  "outsideShapeCircle": "Круг",
+  "outsideCoverColors": "Цвета обложек",
+  "outsideCoverColorsSubtitle": "Ход загрузки окрашен в цвета песен",
+  "outsidePictures": "Обложки в уведомлениях",
+  "outsidePicturesSubtitle": "Завершённые загрузки показывают, что сохранено",
+  "outsideCount": "Счётчик при скачивании",
+  "outsideCountStatusBar": "В строке состояния, начиная с Android 16",
+  "outsideCountIsland": "В Dynamic Island",
+  "outsideCountPercent": "Проценты",
+  "outsideNotices": "Уведомлять о",
+  "outsideNoticeDownloads": "Завершённые загрузки",
+  "outsideNoticeLibrary": "Новые песни в медиатеке",
+  "outsideNoticeVersions": "Новые версии Mornye",
+  "outsideNoticeVersionsOff": "Сначала включите «{setting}»",
+  "outsideWidgets": "Виджеты",
+  "outsideDownloadsWidget": "Настроить виджет загрузок",
+  "outsideDownloadsWidgetSubtitle": "Тема, цвета и прозрачность",
+  "updateYouHave": "У вас {current}.",
+  "updateYouHaveSize": "У вас {current}. Размер загрузки: {size} МБ.",
+  "updateAllChanges": "{count, plural, one{Все изменения: {count}} few{Все изменения: {count}} many{Все изменения: {count}} other{Все изменения: {count}}}",
+  "updateVersionChanges": "{count, plural, one{{version}, {count} изменение} few{{version}, {count} изменения} many{{version}, {count} изменений} other{{version}, {count} изменения}}",
+  "updateSkipVersion": "Пропустить эту версию",
+  "updateDownloadingVersion": "Загружается {version}",
+  "updateReceived": "{received} из {total} МБ",
+  "updateReceivedLeft": "{received} из {total} МБ, {left}",
+  "updateLeftMinutes": "{count, plural, one{осталось около {count} минуты} few{осталось около {count} минут} many{осталось около {count} минут} other{осталось около {count} минут}}",
+  "updateLeftSeconds": "{count, plural, other{осталось около {count} секунд}}",
+  "updateLeftMoment": "осталось несколько секунд",
+  "updateStoppedTitle": "Загрузка прервалась",
+  "updateStoppedKept": "Она не дошла до конца. {received} из {total} МБ уже здесь, и следующая попытка продолжит с этого места.",
+  "updateStoppedAnew": "Она не дошла до конца. Следующая попытка начнётся сначала.",
+  "updateReadyTitle": "Готово к установке",
+  "updateReadyAndroid": "Android спросит ещё раз. Песни, плейлисты и настройки останутся как есть.",
+  "updateReadyComputer": "Mornye закроется на минуту и откроется снова. Песни, плейлисты и настройки останутся как есть.",
+  "updateReadyMac": "Mornye закроется и покажет новую версию в отдельном окне. Перетащите её там в «Программы» и снова откройте Mornye.",
+  "updateCloseAndInstall": "Закрыть и установить",
+  "updateNotInstalled": "Установка не началась. Попробуйте ещё раз.",
+  "updateCatchUpTitle": "Пора наверстать",
+  "updateCatchUpText": "{count, plural, one{Mornye {current} больше не поддерживается. Одно обновление перенесёт вас через {count} версию, а песни и плейлисты останутся как есть.} few{Mornye {current} больше не поддерживается. Одно обновление перенесёт вас через {count} версии, а песни и плейлисты останутся как есть.} many{Mornye {current} больше не поддерживается. Одно обновление перенесёт вас через {count} версий, а песни и плейлисты останутся как есть.} other{Mornye {current} больше не поддерживается. Одно обновление перенесёт вас через {count} версии, а песни и плейлисты останутся как есть.}}",
+  "updateNewIn": "Новое в {version}",
+  "updateMissed": "Что вы пропустили",
+  "updateMore": "Ещё",
+  "folderLostTitle": "Ваша папка недоступна",
+  "folderLostText": "Mornye больше не может сохранять в {folder}. Выберите папку снова или разрешите Mornye использовать свою.",
+  "folderChoose": "Выбрать папку",
+  "folderLetChoose": "Пусть выберет Mornye",
+  "folderBackTitle": "Снова на месте",
+  "folderBackText": "Загрузки сохраняются в {folder}.",
+  "folderAgainTitle": "Выберите папку ещё раз",
+  "folderAgainText": "Android просит вас указать, какую папку может использовать Mornye. Выберите папку с музыкой один раз, и загрузки продолжат работать.",
+  "folderAgainDone": "Вот и всё",
+  "announcementGotIt": "Понятно",
+  "verificationTitle": "Завершите в браузере",
+  "verificationText": "{extension} проверяет, что вы не робот. Страница открыта в браузере, Mornye ждёт здесь.",
+  "verificationTextClosed": "{extension} проверяет, что вы не робот. Страница не открылась сама: откройте её здесь или скопируйте ссылку.",
+  "verificationPaste": "Вставить ответ из браузера",
+  "verificationOpen": "Открыть страницу",
+  "verificationAgain": "Открыть страницу снова",
+  "verificationDoneTitle": "Подтверждено",
+  "verificationDoneText": "Mornye продолжит без вашей помощи.",
+  "batchAllDone": "Всё готово",
+  "batchRunInBackground": "Продолжить в фоне",
+  "updateInstall": "Установить",
+  "extensionVerificationFailed": "Проверка не пройдена",
+  "offlineAlreadySaving": "Другое сохранение ещё не закончилось. Сохраните эти песни после него.",
+  "outputPlayThrough": "Воспроизводить через",
+  "outputAutomatic": "Автоматически",
+  "outputAutomaticHint": "Общий микшер Android (AudioTrack), для любого выхода",
+  "outputAutomaticComputerHint": "Системный микшер, общий с другими приложениями",
+  "outputUsbDac": "USB-ЦАП",
+  "outputUsbDacHint": "Режим bit-perfect микшера Android: без передискретизации и смешивания",
+  "outputUsbDacNeedsAndroid": "Нужен Android 14 или новее",
+  "outputUsbDirect": "USB-ЦАП, напрямую",
+  "outputUsbDirectHint": "Собственный USB-драйвер Mornye: PCM, DoP и нативный DSD",
+  "outputHiResPlayer": "Hi-Res-плеер",
+  "outputHiResPlayerHint": "AAudio, открывается с частотой каждой песни",
+  "outputConnected": "Подключено: {name}",
+  "outputRests": "Эквалайзер, AutoMix и нормализация громкости на этом выходе не применяются.",
+  "outputExclusive": "Монопольно",
+  "outputExclusiveHint": "{driver} в монопольном режиме, с частотой каждой песни. Другие приложения молчат.",
+  "outputExclusiveRests": "AutoMix и предпрослушивание выключены. Для bit-perfect оставьте полную громкость и отключите эквалайзер и нормализацию громкости.",
+  "outputHeadphones": "Наушники и колонки",
+  "outputVolumeTitle": "Сначала убавьте громкость",
+  "outputVolumeMessage": "ЦАП может звучать намного громче телефона, а кнопки телефона могут на него не действовать.",
+  "outputVolumeDown": "Убавлено",
+  "outputNotNow": "Не сейчас",
+  "settingsPicturePlugIn": "Подключите ЦАП",
+  "outputBitDepthHint": "Наименьший размер сэмпла для ЦАП. Песни дополняются, но не обрезаются.",
+  "outputAtLeastBits": "Не менее {bits} бит",
+  "outputSampleFormat": "Формат сэмплов",
+  "outputTrackFormatHint": "Автоматически: 16 бит для песен до 16 бит, выше 32-битный float.",
+  "outputAaudioFormatHint": "Автоматически берётся наименьший, в который помещается песня. Слишком малый формат пропускается.",
+  "outputBuffer": "Буфер",
+  "outputBufferHint": "Длинный выдержит загруженное устройство, короткий быстрее реагирует.",
+  "outputBursts": "Буфер в пакетах",
+  "outputBurstsHint": "Пакет: столько звуковое оборудование берёт за раз.",
+  "outputSharing": "Режим доступа",
+  "outputSharingExclusiveHint": "В обход микшера Android. Отклоняется, если устройство не умеет.",
+  "outputShared": "Общий",
+  "outputSharedHint": "Через микшер Android, поэтому не bit-perfect. Работает на любом устройстве.",
+  "outputPerformance": "Режим производительности",
+  "outputPerformanceLow": "Низкая задержка",
+  "outputPerformanceNone": "Нет",
+  "outputPerformancePower": "Энергосбережение",
+  "outputFilter": "Фильтр передискретизации",
+  "outputFilterHint": "Только для песен, частоту которых ЦАП не принимает.",
+  "outputFilterSharp": "Крутой",
+  "outputFilterSharpHint": "Ровный до 20 кГц при 44,1 кГц",
+  "outputFilterGentle": "Плавный",
+  "outputFilterGentleHint": "Ровный до 17,6 кГц при 44,1 кГц, меньше звона",
+  "outputUsbTransfers": "Звук на шине USB",
+  "outputUsbTransfersHint": "Передаётся заранее. Увеличьте, если слышен треск.",
+  "outputRateHint": "Фиксированная частота пересчитывает все песни с другой частотой.",
+  "outputFilterLength": "Длина фильтра передискретизации",
+  "outputFilterLengthHint": "В отводах. Длиннее значит чище и больше нагрузка на процессор.",
+  "outputDeviceBuffer": "Буфер устройства",
+  "outputDeviceBufferHint": "Запрашивается у звуковой карты через {driver}.",
+  "outputNextSong": "Форматы, частоты и буферы действуют со следующей песни.",
+  "outputReset": "Сбросить ручные настройки",
+  "outputResetHint": "Всё, что задано вручную, снова станет автоматическим.",
+  "outputBitPerfectModes": "Форматы bit-perfect",
+  "outputThisDevice": "Это устройство",
+  "outputPerformanceHint": "Под что Android настраивает поток.",
+  "outputFormat16Loss": "Hi-res-песни теряют лишние биты",
+  "outputComputerFormatHint": "Автоматически сохраняется формат каждой песни.",
+  "playbackGainTitle": "Усиление",
+  "playbackGainDescription": "Тихие песни громче, а громкие тише",
+  "playbackGainRememberDescription": "Если выключено, действует общее усиление",
+  "playbackGainPeaksNote": "Выше 0 dB самые громкие моменты могут звучать сжато или искажаться.",
+  "playbackGainLowerOnly": "На этом выходе усиление может только убавить громкость песен.",
+  "playbackGainUnavailable": "Этот выход играет песни без изменений, например при трансляции, прямом USB или bit-perfect, поэтому усиление здесь не действует.",
+  "playbackTempoRememberSong": "Запомнить для этой песни",
+  "playbackTempoRememberShow": "Запомнить для этого шоу",
+  "playbackTempoRememberBook": "Запомнить для этой книги",
+  "playbackTempoReset": "Сбросить",
+  "playbackBpmSong": "Темп этой песни: {bpm} BPM",
+  "playbackBpmFinding": "Определяем ритм…",
+  "playbackBpmUnknown": "Ровный ритм не найден. Нажимайте в такт, чтобы задать его.",
+  "playbackBpmRange": "Эта песня может звучать от {slowest} до {fastest} BPM",
+  "playbackBpmTap": "Отстучать ритм",
+  "playbackBpmKeepTapping": "Продолжайте нажимать",
+  "playbackBpmSlower": "На 1 BPM медленнее",
+  "playbackBpmFaster": "На 1 BPM быстрее",
+  "playbackBpmHalve": "Уменьшить BPM песни вдвое",
+  "playbackBpmDouble": "Увеличить BPM песни вдвое",
+  "lockPlayerTitle": "Экран блокировки",
+  "lockPlayerSubtitle": "Играющая песня поверх экрана блокировки",
+  "lockPlayerShow": "Показывать на экране блокировки",
+  "lockPlayerShowSubtitle": "Смахните вверх, чтобы разблокировать, вниз, чтобы увидеть обычный экран блокировки",
+  "lockPlayerLook": "Вид",
+  "lockPlayerLookClock": "Часы",
+  "lockPlayerLookCover": "Обложка",
+  "lockPlayerMovingCovers": "Движущиеся обложки",
+  "lockPlayerMovingCoversSubtitle": "Вид «Обложка» показывает видео обложки, если оно есть",
+  "lockPlayerWhilePaused": "Показывать и на паузе",
+  "lockPlayerSwipe": "Переключать песни смахиванием",
+  "lockPlayerUnlock": "Разблокировать",
+  "lockPlayerAllowTitle": "Показывать Mornye на экране блокировки?",
+  "lockPlayerAllowMessage": "Android просит одно разрешение: «Поверх других приложений». На следующей странице найдите Mornye и включите его. Mornye использует его только для этого плеера.",
+  "lockPlayerNotAllowed": "Нужно разрешение",
+  "lockPlayerNotAllowedMessage": "Включите «Поверх других приложений» для Mornye. До этого плеер не появится на экране блокировки.",
+  "lockPlayerMaker": "Не появляется?",
+  "lockPlayerMakerAllow": "Разрешить «Показывать на экране блокировки»",
+  "lockPlayerMakerAllowSubtitle": "На этом телефоне есть ещё одно разрешение, среди разрешений приложения",
+  "lockPlayerIdleTitle": "Экран простоя",
+  "lockPlayerIdleSubtitle": "Играющая песня, пока компьютером никто не пользуется",
+  "lockPlayerIdleShow": "Показывать, когда компьютер простаивает",
+  "lockPlayerIdleShowSubtitle": "Пока песня играет в окне Mornye. Любое движение закрывает его.",
+  "lockPlayerIdleAfter": "Показывать через"
 }

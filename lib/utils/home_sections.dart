@@ -1,14 +1,88 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/models/home_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 
-/// [computer] for a Material computer, whose mixes lead its Top Picks.
+/// Which sections a style's Home has, and how a move among them is saved.
+@immutable
+class HomeArrangement {
+  const HomeArrangement({
+    required this.mornye,
+    required this.stage,
+    required this.player,
+    required this.radio,
+  });
+
+  final bool mornye;
+
+  /// Home leads with the stage of Top Picks: the Material Home anywhere but
+  /// on TV.
+  final bool stage;
+
+  /// The built-in player is in use, and the Radio tab is on.
+  final bool player;
+  final bool radio;
+
+  bool available(HomeSection section) => section.availableIn(
+    mornye: mornye,
+    player: player,
+    radio: radio,
+    desktop: isDesktopPlatform,
+    ios: defaultTargetPlatform == TargetPlatform.iOS,
+  );
+
+  /// A computer keeps the Shortcuts beside the greeting, where they are only
+  /// shown or hidden.
+  bool get keepsShortcuts => isDesktopPlatform && !mornye;
+
+  List<HomeSection> sectionsOf(HomeLayout layout) =>
+      stage ? layout.stageSections : layout.sections;
+
+  /// The sections that take a place in the list of [layout]. Continue
+  /// listening is one of the Top Picks while they show.
+  List<HomeSection> listed(HomeLayout layout) => [
+    for (final section in sectionsOf(layout))
+      if (_movable(layout, section)) section,
+  ];
+
+  bool _movable(HomeLayout layout, HomeSection section) =>
+      available(section) &&
+      !(keepsShortcuts && section == HomeSection.shortcuts) &&
+      !(stage &&
+          section == HomeSection.continueListening &&
+          layout.shows(HomeSection.mixes));
+
+  /// [layout] with its listed sections in the order of [listed]. The other
+  /// style's sections keep their places in the saved order.
+  HomeLayout arranged(HomeLayout layout, List<HomeSection> listed) {
+    var next = 0;
+    final order = [
+      for (final section in sectionsOf(layout))
+        _movable(layout, section) ? listed[next++] : section,
+    ];
+    return stage ? layout.withStageOrder(order) : layout.withOrder(order);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is HomeArrangement &&
+      mornye == other.mornye &&
+      stage == other.stage &&
+      player == other.player &&
+      radio == other.radio;
+
+  @override
+  int get hashCode => Object.hash(mornye, stage, player, radio);
+}
+
+/// [stage] as in [HomeArrangement.stage]: the mixes then are the Top Picks.
 String homeSectionName(
   AppLocalizations l10n,
   HomeSection section, {
-  bool computer = false,
+  bool stage = false,
 }) => switch (section) {
-  HomeSection.mixes when computer => l10n.homeTopPicks,
+  HomeSection.mixes when stage => l10n.homeTopPicks,
   HomeSection.downloads => l10n.libraryDownloads,
   HomeSection.topPicks => l10n.homeTopPicks,
   HomeSection.recentlyPlayed => l10n.homeRecentlyPlayed,
@@ -30,15 +104,15 @@ String homeSectionName(
 };
 
 /// One line on what [section] shows, for the page that arranges Home.
-/// [pinsApart] when the style has its own Pinned section; [computer] as in
+/// [pinsApart] when the style has its own Pinned section; [stage] as in
 /// [homeSectionName].
 String homeSectionAbout(
   AppLocalizations l10n,
   HomeSection section, {
   bool pinsApart = false,
-  bool computer = false,
+  bool stage = false,
 }) => switch (section) {
-  HomeSection.mixes when computer => l10n.homeSectionAboutComputerPicks,
+  HomeSection.mixes when stage => l10n.homeSectionAboutComputerPicks,
   HomeSection.downloads => l10n.homeSectionAboutDownloads,
   HomeSection.topPicks => l10n.homeSectionAboutTopPicks,
   HomeSection.recentlyPlayed => l10n.homeSectionAboutRecentlyPlayed,
@@ -62,9 +136,9 @@ String homeSectionAbout(
   HomeSection.onRepeat => l10n.homeSectionAboutOnRepeat,
 };
 
-IconData homeSectionIcon(HomeSection section, {bool computer = false}) =>
+IconData homeSectionIcon(HomeSection section, {bool stage = false}) =>
     switch (section) {
-      HomeSection.mixes when computer => homeSectionIcon(HomeSection.topPicks),
+      HomeSection.mixes when stage => homeSectionIcon(HomeSection.topPicks),
       HomeSection.downloads => Icons.download_outlined,
       HomeSection.topPicks => Icons.auto_awesome_mosaic_outlined,
       HomeSection.recentlyPlayed => Icons.history,

@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 
@@ -69,21 +70,153 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a large cover waits behind the small one already decoded', (
+    tester,
+  ) async {
+    final path = await tester.runAsync(() async {
+      final folder = await Directory.systemTemp.createTemp('player-cover-');
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(Colors.teal, BlendMode.src);
+      final image = await recorder.endRecording().toImage(400, 400);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      final file = File('${folder.path}/cover.png');
+      await file.writeAsBytes(bytes!.buffer.asUint8List());
+      return file.path;
+    });
+    addTearDown(() => File(path!).parent.delete(recursive: true));
+    addTearDown(PaintingBinding.instance.imageCache.clear);
+    Widget cover({int? width, AppMotionSpec? crossfade}) => MediaQuery(
+      data: const MediaQueryData(),
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: PlayerArtwork(
+          artUri: path,
+          colorScheme: const ColorScheme.light(),
+          cacheWidth: width,
+          crossfade: crossfade,
+        ),
+      ),
+    );
+    const fade = AppMotionSpec(Duration(milliseconds: 200), Curves.linear);
+
+    // Nothing at hand: the note, and no decode of a second size.
+    await tester.pumpWidget(cover(width: 300));
+    expect(find.byType(Image), findsOneWidget);
+    await tester.pumpWidget(cover(width: 300, crossfade: fade));
+    expect(find.byType(AppIcon), findsOneWidget);
+    expect(find.byType(Image), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
+
+    await tester.runAsync(() async {
+      await precacheImage(
+        ResizeImage(
+          FileImage(File(path!)),
+          width: PlayerArtwork.miniCacheWidth,
+        ),
+        tester.element(find.byType(SizedBox)),
+      );
+    });
+    for (final crossfade in [null, fade]) {
+      await tester.pumpWidget(cover(width: 300, crossfade: crossfade));
+      expect(find.byType(AppIcon), findsNothing);
+      expect(
+        tester.widgetList<RawImage>(find.byType(RawImage)).first.image?.width,
+        PlayerArtwork.miniCacheWidth,
+      );
+      await tester.pumpWidget(const SizedBox());
+      PaintingBinding.instance.imageCache.evict(
+        await ResizeImage(
+          FileImage(File(path!)),
+          width: 300,
+        ).obtainKey(ImageConfiguration.empty),
+      );
+    }
+  });
+
+  testWidgets('a cover that decodes late fades in, one at hand is there', (
+    tester,
+  ) async {
+    final file = await tester.runAsync(() async {
+      final folder = await Directory.systemTemp.createTemp('late-cover-');
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(Colors.teal, BlendMode.src);
+      final image = await recorder.endRecording().toImage(40, 40);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      return File(
+        '${folder.path}/cover.png',
+      ).writeAsBytes(bytes!.buffer.asUint8List());
+    });
+    addTearDown(() => file!.parent.delete(recursive: true));
+    final cache = PaintingBinding.instance.imageCache;
+    addTearDown(cache.clear);
+    double opacity() => tester
+        .widgetList<FadeTransition>(
+          find.ancestor(
+            of: find.byType(RawImage),
+            matching: find.byType(FadeTransition),
+          ),
+        )
+        .fold(1, (all, fade) => all * fade.opacity.value);
+    const crossfade = AppMotionSpec(Duration(milliseconds: 200), Curves.linear);
+    for (final motion in [null, crossfade]) {
+      cache
+        ..clear()
+        ..clearLiveImages();
+      final cover = MaterialApp(
+        home: PlayerArtwork(
+          artUri: file!.path,
+          colorScheme: const ColorScheme.light(),
+          cacheWidth: PlayerArtwork.miniCacheWidth,
+          crossfade: motion,
+        ),
+      );
+      await tester.pumpWidget(cover);
+      final drawn = find.byWidgetPredicate(
+        (widget) => widget is RawImage && widget.image != null,
+      );
+      for (var i = 0; i < 20 && drawn.evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      expect(drawn, findsOneWidget);
+      expect(opacity(), lessThan(0.1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(opacity(), 1);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(cover);
+      expect(drawn, findsOneWidget);
+      expect(opacity(), 1);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   Future<List<int>> transitionWidths(
     WidgetTester tester,
     List<Size> sizes,
-    double devicePixelRatio,
-  ) async {
+    double devicePixelRatio, {
+    MaterialMotionTier tier = MaterialMotionTier.flagship,
+  }) async {
     final widths = <int>[];
     for (final size in sizes) {
       await tester.pumpWidget(
         MediaQuery(
           data: MediaQueryData(size: size, devicePixelRatio: devicePixelRatio),
-          child: Builder(
-            builder: (context) {
-              widths.add(PlayerArtwork.transitionCacheWidth(context));
-              return const SizedBox.shrink();
-            },
+          child: MaterialMotionScope(
+            tier: tier,
+            child: Builder(
+              builder: (context) {
+                widths.add(PlayerArtwork.transitionCacheWidth(context));
+                return const SizedBox.shrink();
+              },
+            ),
           ),
         ),
       );
@@ -121,6 +254,14 @@ void main() {
   testWidgets('the artwork decode stops at 2048 pixels', (tester) async {
     final widths = await transitionWidths(tester, [const Size(400, 1000)], 4);
     expect(widths.single, 2048);
+    // A smaller budget stays at the largest size covers are stored at.
+    final small = await transitionWidths(
+      tester,
+      [const Size(400, 1000)],
+      4,
+      tier: MaterialMotionTier.mid,
+    );
+    expect(small.single, 1280);
   });
 
   testWidgets(
@@ -330,6 +471,59 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
+
+  for (final sameFrame in [false, true]) {
+    testWidgets('a cover decoded under the player is ready on return '
+        '(song changed as the bar hid: $sameFrame)', (tester) async {
+      const path = '/pending-under-player.png';
+      final cache = PaintingBinding.instance.imageCache;
+      final pending = Completer<ImageInfo>();
+      final key = FileImage(File(path));
+      cache.putIfAbsent(
+        key,
+        () => OneFrameImageStreamCompleter(pending.future),
+      );
+      addTearDown(() => cache.evict(key));
+      Widget bar(String? song, {bool hidden = false}) => MaterialApp(
+        home: TickerMode(
+          enabled: !hidden,
+          child: PlayerArtwork(
+            artUri: song,
+            colorScheme: const ColorScheme.dark(),
+            crossfade: const AppMotionSpec(
+              Duration(milliseconds: 200),
+              Curves.linear,
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(bar(null));
+      if (!sameFrame) await tester.pumpWidget(bar(path));
+      await tester.pumpWidget(bar(path, hidden: true));
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(Colors.blue, BlendMode.src);
+      final picture = recorder.endRecording();
+      pending.complete(ImageInfo(image: picture.toImageSync(1, 1)));
+      picture.dispose();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpWidget(bar(path));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(RawImage), findsOneWidget);
+      final incoming = tester.widget<FadeTransition>(
+        find
+            .ancestor(
+              of: find.byType(RawImage),
+              matching: find.byType(FadeTransition),
+            )
+            .first,
+      );
+      expect(incoming.opacity.value, 1);
+      expect(tester.hasRunningAnimations, isFalse);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
 
   testWidgets('a growing crossfade waits for the frame, then fades and grows', (
     tester,

@@ -10,8 +10,7 @@ import 'package:mornye/screens/settings/metadata_provider_priority_page.dart';
 import 'package:mornye/screens/settings/metadata_separator_settings_page.dart';
 import 'package:mornye/widgets/settings_choice_item.dart';
 import 'package:mornye/widgets/settings_group.dart';
-import 'package:mornye/widgets/settings_previews.dart';
-import 'package:mornye/widgets/settings_previews_download.dart';
+import 'package:mornye/widgets/settings_page_frame.dart';
 import 'package:mornye/widgets/settings_reveal_group.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
@@ -22,6 +21,12 @@ class MetadataSettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final rows = _MetadataRows(context, ref, ref.watch(settingsProvider));
+    if (materialRefreshedLayout(context)) {
+      return SettingsPageFrame(
+        title: context.l10n.settingsMetadata,
+        slivers: _partSlivers(context, rows),
+      );
+    }
 
     return PopScope(
       canPop: true,
@@ -29,11 +34,7 @@ class MetadataSettingsPage extends ConsumerWidget {
         body: CustomScrollView(
           slivers: [
             AppSliverHeader.page(title: context.l10n.settingsMetadata),
-            // Material leads with a drawing of the file's tags at every size.
-            if (materialRefreshedLayout(context))
-              ..._phoneSlivers(context, rows)
-            else
-              ..._allSlivers(context, rows),
+            ..._allSlivers(context, rows),
             const SliverToBoxAdapter(child: SizedBox(height: 32)),
             const NavBarSliverSpacer(),
           ],
@@ -59,13 +60,15 @@ class MetadataSettingsPage extends ConsumerWidget {
         ],
       ),
 
-      if (embed)
-        ...settingsSectionSlivers(
+      SliverToBoxAdapter(
+        child: SettingsRevealSlot.section(
+          visible: embed,
           title: context.l10n.downloadMetadataTags,
           children: [
             for (final tag in _downloadTags(context)) rows.downloadTag(tag),
           ],
         ),
+      ),
 
       ..._providerAndDuplicateSlivers(context, rows),
     ];
@@ -86,19 +89,12 @@ class MetadataSettingsPage extends ConsumerWidget {
     ),
   ];
 
-  /// Material's page: everything hangs on Embed Metadata, so its tag card
-  /// comes first and the tag switches follow while tags are written.
-  List<Widget> _phoneSlivers(BuildContext context, _MetadataRows rows) {
+  /// Material's part: everything hangs on Embed Metadata, so it comes first
+  /// and the tag switches follow while tags are written.
+  List<Widget> _partSlivers(BuildContext context, _MetadataRows rows) {
     final l10n = context.l10n;
-    final settings = rows.settings;
-    final embed = settings.embedMetadata;
+    final embed = rows.settings.embedMetadata;
     final tags = _downloadTags(context);
-    final first = '${l10n.trackArtist} A';
-    final second = '${l10n.trackArtist} B';
-    final target = settingsSearchTargetOf(context);
-    final artistSearched =
-        target == l10n.optionsArtistTagMode ||
-        target == l10n.metadataSeparators;
     return [
       SliverToBoxAdapter(
         child: SettingsSectionHeader(title: l10n.sectionDownload),
@@ -106,32 +102,6 @@ class MetadataSettingsPage extends ConsumerWidget {
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
           children: [
-            SettingsPreviewRow(
-              height: MetadataTagPreview.height,
-              child: MetadataTagPreview(
-                embed: embed,
-                coverDimension: settings.embeddedCoverMaxDimension,
-                coverLabel: settings.embeddedCoverMaxDimension > 0
-                    ? _getEmbeddedCoverSizeLabel(
-                        context,
-                        settings.embeddedCoverMaxDimension,
-                      )
-                    : l10n.trackConvertOriginal,
-                tags: [
-                  for (final tag in tags)
-                    (
-                      key: tag.key,
-                      label: tag.title,
-                      on: !settings.excludedDownloadTags.contains(tag.key),
-                    ),
-                  (
-                    key: 'replaygain',
-                    label: l10n.optionsReplayGain,
-                    on: settings.embedReplayGain,
-                  ),
-                ],
-              ),
-            ),
             rows.embed(),
             SettingsReveal(
               visible: embed,
@@ -139,32 +109,13 @@ class MetadataSettingsPage extends ConsumerWidget {
               child: rows.coverSize(),
             ),
             SettingsReveal(visible: embed, child: rows.replayGain()),
+            SettingsReveal(
+              visible: embed,
+              label: l10n.optionsArtistTagMode,
+              child: rows.artistTagMode(),
+            ),
+            SettingsReveal(visible: embed, child: rows.separators()),
           ],
-        ),
-      ),
-      // One reveal for the whole group keeps its drawing first, so a wide
-      // page sets it beside the rows; a search for either row shows it.
-      SliverToBoxAdapter(
-        child: SettingsReveal(
-          visible: embed || artistSearched,
-          child: SettingsRevealGroup(
-            children: [
-              SettingsPreviewRow(
-                height: ArtistTagPreview.height,
-                child: ArtistTagPreview(
-                  first: first,
-                  second: second,
-                  values: artistTagPreviewValues(
-                    '$first, $second',
-                    settings.artistTagMode,
-                    settings.metadataSeparators.artist,
-                  ),
-                ),
-              ),
-              rows.artistTagMode(),
-              rows.separators(),
-            ],
-          ),
         ),
       ),
       // The tag switches mean nothing while no tags are written.

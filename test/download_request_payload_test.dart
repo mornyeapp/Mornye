@@ -148,6 +148,7 @@ void main() {
         albumFolderTemplate: '[2024] {album}',
         filenameFormat: '{title}',
         autoConvertSmartDitherHighPass: true,
+        downloadAction: '1800000000000.1234567890abcdef1234567890abcdef',
         useExtensions: false,
         useFallback: true,
         durationRetryExclude: ['first-provider'],
@@ -156,6 +157,7 @@ void main() {
       final updated = payload.withStrategy(useExtensions: true);
 
       expect(updated.useExtensions, isTrue);
+      expect(updated.toJson()['download_action'], payload.downloadAction);
       expect(updated.toJson()['duration_retry_exclude'], ['first-provider']);
       expect(updated.useFallback, isTrue);
       expect(updated.trackName, payload.trackName);

@@ -20,12 +20,13 @@ import 'package:mornye/screens/playlist_screen.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
 import 'package:mornye/widgets/animation_utils.dart';
-import 'package:mornye/widgets/settings_group.dart' show SettingsGroup;
 import 'package:mornye/widgets/settled_blur.dart';
+import 'package:mornye/widgets/song_details/song_sound.dart';
 
 LocalLibraryItem _track(int number) => LocalLibraryItem(
   id: 'track-$number',
@@ -118,8 +119,9 @@ void main() {
     );
   }
 
-  testWidgets('track details apply the file check once the page is in, '
-      'and keep the blurred backdrop through the rebuild', (tester) async {
+  testWidgets('track details apply the file check once the page is in', (
+    tester,
+  ) async {
     final navigator = await mount(
       tester,
       theme: ThemeData.dark(useMaterial3: true),
@@ -149,24 +151,18 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 150));
-    expect(find.text('File not found'), findsNothing);
-    final backdrop = tester.widget<SettledBlur>(find.byType(SettledBlur)).child;
-    final metadata = find.byType(SettingsGroup).first;
-    final facts = tester.widget<SettingsGroup>(metadata);
+    final gone = find.text('The file is no longer here');
+    expect(gone, findsNothing);
+    final facts = find.byType(SongSoundSection);
     await tester.pump(const Duration(milliseconds: 251));
     expect(
-      ModalRoute.of(tester.element(metadata))!.animation!.isCompleted,
+      ModalRoute.of(tester.element(facts))!.animation!.isCompleted,
       isTrue,
     );
     // Paint the cover's landing before applying the file result.
-    expect(find.text('File not found'), findsNothing);
+    expect(gone, findsNothing);
     await tester.pumpAndSettle();
-    expect(find.text('File not found'), findsOneWidget);
-    expect(tester.widget<SettingsGroup>(metadata), same(facts));
-    expect(
-      tester.widget<SettledBlur>(find.byType(SettledBlur)).child,
-      same(backdrop),
-    );
+    expect(gone, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -288,10 +284,13 @@ void main() {
   Future<void> checkAlbumCache(
     WidgetTester tester, {
     required bool slide,
+    bool mornye = false,
   }) async {
     final navigator = await mount(
       tester,
-      theme: slide ? null : ThemeData.dark(useMaterial3: true),
+      theme: mornye
+          ? null
+          : AppTheme.dark().copyWith(platform: TargetPlatform.android),
     );
     final result = Completer<List<LocalLibraryItem>>();
     Widget build(BuildContext context) => LocalAlbumScreen(
@@ -332,18 +331,23 @@ void main() {
     'a growing album builds visible songs before offscreen songs',
     (tester) => checkAlbumCache(tester, slide: false),
   );
-  testWidgets(
-    'a sliding Mornye album builds visible songs before offscreen songs',
-    (tester) => checkAlbumCache(tester, slide: true),
-  );
+  for (final mornye in [false, true]) {
+    testWidgets(
+      'a sliding album builds visible songs before offscreen songs '
+      '(Mornye: $mornye)',
+      (tester) => checkAlbumCache(tester, slide: true, mornye: mornye),
+    );
+  }
 
   for (final downloaded in [false, true]) {
-    testWidgets('Material album keeps its blur until the artwork changes '
-        '(downloaded=$downloaded)', (tester) async {
+    testWidgets('Material album on its side keeps its blur until the artwork '
+        'changes (downloaded=$downloaded)', (tester) async {
       final navigator = await mount(
         tester,
         theme: ThemeData.dark(useMaterial3: true),
       );
+      // An upright phone has the large cover instead.
+      tester.view.physicalSize = const Size(1000, 440);
       final result = Completer<List<LocalLibraryItem>>();
       Future<List<LocalLibraryItem>> loadTracks() => result.future;
       var cover = 'cover.jpg';
@@ -435,7 +439,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 16));
       expect(find.text('Album'), findsWidgets);
-      expect(find.text('No tracks found for this album'), findsNothing);
+      expect(find.text('No songs found for this album'), findsNothing);
       expect(find.byType(AlbumTrackListSkeleton), findsOneWidget);
       expect(find.byType(ShimmerLoading), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsNothing);

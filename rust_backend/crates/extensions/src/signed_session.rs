@@ -5,7 +5,9 @@ mod coordinator;
 mod device;
 mod exchange;
 mod fetch;
+mod migration;
 mod pow;
+mod power;
 pub mod protocol;
 mod store;
 #[cfg(test)]

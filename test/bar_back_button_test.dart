@@ -127,10 +127,17 @@ void main() {
         expect(find.byType(BarBackButton), findsOneWidget);
         final top = _top(tester);
         final back = _rect(tester, _back());
-        // At the edge inset, centred on a 56 dp row, a 48 dp target at least.
+        // At the edge inset, centred on a 56 dp row, a 48 dp target around a
+        // 40 dp circle, not the whole slot.
         expect(back.left, 8);
         expect(back.center.dy, top + kToolbarHeight / 2);
-        expect(back.shortestSide, greaterThanOrEqualTo(48));
+        expect(back.size, const Size.square(48));
+        final circle = _rect(
+          tester,
+          find.descendant(of: _back(), matching: find.byType(Material)).first,
+        );
+        expect(circle.size, const Size.square(40));
+        expect(circle.center, back.center);
         backs.add(back);
         await tester.pumpWidget(const SizedBox());
       }
@@ -222,7 +229,8 @@ void main() {
         matching: find.text('Long Album'),
       ),
     );
-    expect(word.left, back.right);
+    // Air between the circle and the word: they never touch.
+    expect(word.left, greaterThanOrEqualTo(back.right + 8));
     expect(word.center.dy, closeTo(kToolbarHeight / 2, 1));
   });
 
@@ -261,7 +269,7 @@ void main() {
             )
             .first,
       );
-      expect(word.left, back.right);
+      expect(word.left, greaterThanOrEqualTo(back.right + 8));
       expect(word.right, lessThanOrEqualTo(share.left));
       expect(word.center.dy, closeTo(_top(tester) + kToolbarHeight / 2, 1));
     });

@@ -16,6 +16,9 @@ import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/desktop/compact_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart'
+    show DesktopSlider;
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/settings_choice_item.dart';
 import 'package:mornye/widgets/settings_form.dart';
@@ -188,6 +191,81 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('desktop sliders keep their heights and RTL interaction', (
+    tester,
+  ) async {
+    double? changed;
+    await pump(
+      tester,
+      Directionality(
+        textDirection: TextDirection.rtl,
+        child: SizedBox(
+          width: 240,
+          child: Column(
+            children: [
+              SettingsFormSlider(
+                value: 0.5,
+                onChanged: (value) => changed = value,
+              ),
+              const DesktopSlider(
+                value: 2,
+                centered: true,
+                semanticLabel: 'Level',
+                onChanged: null,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    final form = find.byType(SettingsFormSlider);
+    expect(tester.getSize(form).height, 22);
+    expect(tester.getSize(find.byType(DesktopSlider)).height, 20);
+    expect(find.bySemanticsLabel('Level'), findsOneWidget);
+    final disabled = tester.widget<Slider>(find.byType(Slider).last);
+    expect(disabled.onChanged, isNull);
+    expect(disabled.value, 1);
+    final track = find.byType(Slider).last;
+    final colors = SliderTheme.of(tester.element(track));
+    // At the maximum in RTL the disabled fill runs left from the midpoint.
+    expect(
+      tester.renderObject(track),
+      paints
+        ..rrect(color: colors.disabledInactiveTrackColor)
+        ..rrect(
+          rrect: RRect.fromLTRBR(10, 8, 120, 12, const Radius.circular(2)),
+          color: colors.disabledActiveTrackColor,
+        )
+        ..rrect(color: const Color(0x40000000))
+        ..rrect(color: const Color(0xff9a9a9a)),
+    );
+    await tester.tapAt(tester.getCenter(form) - const Offset(80, 0));
+    await tester.pumpAndSettle();
+    expect(changed, greaterThan(0.5));
+  });
+
+  testWidgets('a disabled pop-up keeps its value without opening', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      Center(
+        child: SettingsFormPopUp(
+          labels: const ['First', 'Second'],
+          selectedIndex: 1,
+          enabled: false,
+          semanticLabel: 'Style',
+          onChanged: (_) => fail('Disabled choice changed'),
+        ),
+      ),
+    );
+    expect(tester.getSemantics(find.bySemanticsLabel('Style')).value, 'Second');
+    await tester.tap(find.text('Second'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CompactMenu), findsNothing);
+  });
+
   testWidgets('a titled choice is a labelled pop-up button', (tester) async {
     String? chosen;
     var acted = 0;
@@ -227,8 +305,13 @@ void main() {
     expect(gap, SettingsFormMetrics.labelGap);
     expect(find.text('How it looks'), findsOneWidget);
 
+    final buttonLeft = tester.getTopLeft(popUp).dx;
     await tester.tap(find.text('First'));
     await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.byType(CompactMenu)).dx,
+      buttonLeft + 12 - compactMenuCheckedTextStart,
+    );
     await tester.tap(find.text('Second').last);
     await tester.pumpAndSettle();
     expect(chosen, 'b');

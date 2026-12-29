@@ -15,6 +15,7 @@ import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_shape.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/cover_stand_in.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/desktop/artist_album_sections.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart';
@@ -206,6 +207,12 @@ class _ArtistConcertsScreenState extends State<ArtistConcertsScreen> {
                               imageUrl: widget.coverUrl!,
                               fit: BoxFit.cover,
                               memCacheWidth: 288,
+                              placeholder: (_, url) => CoverStandIn(
+                                [url],
+                                orElse: ColoredBox(
+                                  color: scheme.surfaceContainerHigh,
+                                ),
+                              ),
                               errorWidget: (_, _, _) => noPhoto,
                             ),
                     ),

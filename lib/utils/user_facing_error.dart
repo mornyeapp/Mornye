@@ -6,6 +6,8 @@ const connectionErrorMessage =
     'Unable to connect. Check your internet connection.';
 const timedOutErrorMessage = 'The request timed out. Please try again.';
 const cancelledErrorMessage = 'The operation was cancelled.';
+const noPlayableAudioMessage =
+    'No playable audio found. Check the file or copy it again.';
 const keyringErrorMessage =
     'The system keyring could not be opened. Unlock it and try again.';
 

@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mornye/app.dart' show appScrollBehavior, buildAppContent;
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/download_item.dart';
@@ -17,7 +18,9 @@ import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/explore_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
+import 'package:mornye/providers/folder_playlists_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
+import 'package:mornye/providers/listening_rewind_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/recent_access_provider.dart';
@@ -30,29 +33,40 @@ import 'package:mornye/screens/main_shell.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/screens/podcasts/podcast_show_screen.dart';
 import 'package:mornye/screens/queue_tab.dart';
+import 'package:mornye/screens/settings/places/settings_place_page.dart';
+import 'package:mornye/screens/settings/places/settings_profile_card.dart';
+import 'package:mornye/screens/settings/profile/profile_page.dart';
 import 'package:mornye/screens/settings/settings_tab.dart';
+import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/services/share_intent_service.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/seasonal_decoration.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_navigation.dart';
-import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
+import 'package:mornye/widgets/lazy_tab_view.dart';
+import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
 import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/mornye_bottom_bar.dart';
+import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:mornye/widgets/player_underlay.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
+import 'package:mornye/widgets/floating_chrome_row.dart';
+import 'package:mornye/widgets/tablet_navigation_bar.dart';
+import 'package:mornye/widgets/tool_button_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mornye/widgets/app_snack_bar.dart';
@@ -97,7 +111,9 @@ void main() {
     WidgetTester tester, {
     required bool desktop,
     required bool mornye,
+    bool appContent = false,
     bool lowEnd = false,
+    MaterialMotionTier? motionTier,
     Stream<MediaItem?>? items,
     ValueNotifier<bool>? style,
     AppSettings settings = const AppSettings(
@@ -107,6 +123,10 @@ void main() {
     Size? size,
     Locale? locale,
     double? userScale,
+    DateTime? today,
+    int songs = 0,
+    List<String>? reads,
+    Future<void> Function()? onFirstFrame,
   }) async {
     // Whether the Mornye style is on; a test may change it while it runs.
     final mornyeStyle = style ?? ValueNotifier(mornye);
@@ -132,10 +152,23 @@ void main() {
         overrides: [
           initialSettingsProvider.overrideWithValue(settings),
           lowEndDeviceProvider.overrideWithValue(lowEnd),
+          if (today != null) seasonalTodayProvider.overrideWithValue(today),
+          if (motionTier != null)
+            materialMotionTierProvider.overrideWithValue(motionTier),
           settingsProvider.overrideWith(_Settings.new),
           extensionProvider.overrideWith(_Extensions.new),
           exploreProvider.overrideWith(_Explore.new),
-          downloadHistoryProvider.overrideWith(_History.new),
+          downloadHistoryProvider.overrideWith(() => _History(songs)),
+          if (reads != null) ...[
+            folderPlaylistsProvider.overrideWith((ref) {
+              reads.add('folders');
+              return const [];
+            }),
+            listeningRewindSpotlightProvider.overrideWith((ref) {
+              reads.add('rewind');
+              return null;
+            }),
+          ],
           recentAccessProvider.overrideWith(_Recent.new),
           localLibraryProvider.overrideWith(_Local.new),
           libraryCollectionsProvider.overrideWith(_Collections.new),
@@ -159,6 +192,10 @@ void main() {
             theme: mornye
                 ? MornyeTheme.build(Brightness.dark)
                 : AppTheme.dark(),
+            // The snow falls behind what the app's own lists scroll.
+            scrollBehavior: today == null
+                ? null
+                : appScrollBehavior(disableOverscrollEffects: false),
             locale: locale,
             // Another language needs the strings of the Material widgets too.
             localizationsDelegates: locale == null
@@ -168,7 +205,18 @@ void main() {
             routerConfig: router,
             // A tablet's own 1.2 times the Interface size, as the app scales.
             builder: (context, child) {
-              final content = AppScaffoldMessenger(child: child!);
+              if (appContent) {
+                return buildAppContent(
+                  context,
+                  child,
+                  heroAnimationsEnabled: settings.heroAnimationsEnabled,
+                );
+              }
+              final content = AppScaffoldMessenger(
+                child: motionTier == null
+                    ? child!
+                    : MaterialMotionScope(tier: motionTier, child: child!),
+              );
               if (userScale == null) return content;
               return AdaptiveUiScale(
                 scale: 1.2 * userScale,
@@ -180,8 +228,99 @@ void main() {
         ),
       ),
     );
+    await onFirstFrame?.call();
     await tester.pump();
     await settle(tester);
+  }
+
+  for (final root in [false, true]) {
+    testWidgets('cover flights follow reduced motion on the '
+        '${root ? 'root' : 'tab'} navigator', (tester) async {
+      final dispatcher = tester.platformDispatcher;
+      addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+      await pumpShell(tester, desktop: false, mornye: false, appContent: true);
+      final tab = ShellNavigationService.homeTabNavigatorKey.currentState!;
+      final shell = tester.element(find.byType(MainShell));
+      final navigator = root ? Navigator.of(shell, rootNavigator: true) : tab;
+      const flight = Key('cover-flight');
+      const thumbnail = Key('cover-row');
+      SteadyPageRoute<void> page(double size) => SteadyPageRoute<void>(
+        builder: (context) => Scaffold(
+          body: Center(
+            child: Hero(
+              tag: 'cover',
+              flightShuttleBuilder: (_, _, _, _, _) =>
+                  const SizedBox.expand(key: flight),
+              child: SizedBox.square(
+                key: size == 40 ? thumbnail : null,
+                dimension: size,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final row = page(40);
+      unawaited(tab.push(row));
+      await settle(tester);
+      const usual = FakeAccessibilityFeatures();
+      const reduce = FakeAccessibilityFeatures(reduceMotion: true);
+      const disable = FakeAccessibilityFeatures(disableAnimations: true);
+      for (final (push, pop) in [
+        (usual, reduce),
+        (reduce, disable),
+        (disable, usual),
+        (usual, usual),
+      ]) {
+        dispatcher.accessibilityFeaturesTestValue = push;
+        await tester.pump();
+        expect(tester.element(find.byType(MainShell)), same(shell));
+        expect(ShellNavigationService.activeTabNavigator(), same(tab));
+        expect(row.isCurrent, isTrue);
+        unawaited(navigator.push(page(200)));
+        await tester.pump();
+        await tester.pump();
+        expect(
+          find.byKey(flight),
+          push == usual ? findsOneWidget : findsNothing,
+        );
+        await settle(tester);
+        dispatcher.accessibilityFeaturesTestValue = pop;
+        await tester.pump();
+        navigator.pop();
+        await tester.pump();
+        await tester.pump();
+        expect(
+          find.byKey(flight),
+          pop == usual ? findsOneWidget : findsNothing,
+        );
+        await settle(tester);
+        expect(find.byKey(thumbnail), findsOneWidget);
+      }
+
+      // A flight in either direction must give its cover back as motion stops.
+      for (final returning in [false, true]) {
+        dispatcher.accessibilityFeaturesTestValue = usual;
+        await tester.pump();
+        unawaited(navigator.push(page(200)));
+        if (returning) {
+          await settle(tester);
+          navigator.pop();
+        }
+        await tester.pump();
+        await tester.pump();
+        expect(find.byKey(flight), findsOneWidget);
+        dispatcher.accessibilityFeaturesTestValue = returning
+            ? disable
+            : reduce;
+        await tester.pump();
+        await tester.pump();
+        expect(find.byKey(flight), findsNothing);
+        if (!returning) navigator.pop();
+        await settle(tester);
+        expect(find.byKey(thumbnail), findsOneWidget);
+      }
+    });
   }
 
   for (final mornye in [false, true]) {
@@ -377,7 +516,8 @@ void main() {
             final widget = element.widget;
             if (widget is DesktopShellLayout ||
                 widget is MornyeBottomBar ||
-                widget is ExpressiveNavigationBar) {
+                widget is FloatingNavigationBar ||
+                widget is ExpressiveNavigationRail) {
               barBuilds++;
             }
           };
@@ -427,16 +567,377 @@ void main() {
   /// The tab view's fade and the page it shows. The shell's PageView is the
   /// first in the tree; Library holds its own.
   Finder tabView() => find.byType(PageView).first;
+  // The shell's colour over the page shows it this far.
   double tabOpacity(WidgetTester tester) => tester
-      .widget<FadeTransition>(
-        find
-            .ancestor(of: tabView(), matching: find.byType(FadeTransition))
-            .first,
-      )
+      .widget<MaterialTabTransition>(find.byType(MaterialTabTransition))
       .opacity
       .value;
   double? tabPage(WidgetTester tester) =>
       tester.widget<PageView>(tabView()).controller!.page;
+
+  testWidgets('Material stages the first Library visit behind Home', (
+    tester,
+  ) async {
+    await pumpShell(tester, desktop: false, mornye: false);
+    await tester.pump(const Duration(seconds: 2));
+    await settle(tester);
+    final library = find.byType(QueueTab, skipOffstage: false);
+    final navigator =
+        ShellNavigationService.libraryTabNavigatorKey.currentState;
+    expect(navigator, isNotNull);
+    expect(navigator!.focusNode.hasFocus, isFalse);
+    expect(tester.widget<PageView>(tabView()).allowImplicitScrolling, isFalse);
+    expect(ShellNavigationService.searchTabNavigatorKey.currentState, isNull);
+    expect(library, findsNothing);
+
+    ShellNavigationService.requestTab(ShellTab.library);
+    await tester.pump();
+    // The first frame belongs to the navigation feedback.
+    expect(library, findsNothing);
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(tabPage(tester), 0);
+    expect(library, findsOneWidget);
+    final page = tester.state(library);
+    await settle(tester);
+    expect(tabPage(tester), 1);
+    expect(tester.state(find.byType(QueueTab)), same(page));
+    expect(
+      ShellNavigationService.libraryTabNavigatorKey.currentState,
+      same(navigator),
+    );
+    expect(ShellNavigationService.searchTabNavigatorKey.currentState, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  group('a Library with songs', () {
+    const withSongs = AppSettings(
+      searchProvider: 'example',
+      hasSearchedBefore: true,
+      localLibraryEnabled: true,
+      defaultLibraryView: 'last',
+    );
+    final tab = find.byType(QueueTab, skipOffstage: false);
+    final pills = find.byType(LibraryPill, skipOffstage: false);
+
+    testWidgets('has its header ready behind Home and reads at the visit', (
+      tester,
+    ) async {
+      final reads = <String>[];
+      await pumpShell(
+        tester,
+        desktop: false,
+        mornye: false,
+        settings: withSongs,
+        songs: 3,
+        reads: reads,
+      );
+      await settle(tester);
+      expect(tab, findsOneWidget);
+      expect(pills, findsWidgets);
+      expect(find.byType(ToolButtonGroup, skipOffstage: false), findsOneWidget);
+      expect(
+        find.descendant(
+          of: tab,
+          matching: find.byType(PageView, skipOffstage: false),
+          skipOffstage: false,
+        ),
+        findsNothing,
+      );
+      await tester.pump(const Duration(seconds: 5));
+      expect(reads, isEmpty);
+
+      final state = tester.state(tab);
+      final pill = pills.evaluate().first;
+      ShellNavigationService.requestTab(ShellTab.library);
+      await tester.pump();
+      expect(reads, isEmpty);
+      await settle(tester);
+      expect(reads, unorderedEquals(['folders', 'rewind']));
+      expect(tester.state(find.byType(QueueTab)), same(state));
+      expect(pill.mounted, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('builds its header anew when it changed before the visit', (
+      tester,
+    ) async {
+      await pumpShell(
+        tester,
+        desktop: false,
+        mornye: false,
+        settings: withSongs,
+        songs: 3,
+        reads: [],
+      );
+      final state = tester.state(tab);
+      final container = ProviderScope.containerOf(tester.element(tab));
+      (container.read(downloadHistoryProvider.notifier) as _History).add();
+      ShellNavigationService.requestTab(ShellTab.library);
+      await settle(tester);
+      expect(tester.state(find.byType(QueueTab)), isNot(same(state)));
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final (reason, mornye, lowEnd) in [
+      ('in the Mornye style', true, false),
+      ('on a low-end phone', false, true),
+    ]) {
+      testWidgets('stays lazy $reason', (tester) async {
+        await pumpShell(
+          tester,
+          desktop: false,
+          mornye: mornye,
+          lowEnd: lowEnd,
+          settings: withSongs,
+          songs: 3,
+          reads: [],
+        );
+        expect(tab, findsNothing);
+      });
+    }
+  });
+
+  testWidgets('falling snow does not keep the Library from being prepared', (
+    tester,
+  ) async {
+    await pumpShell(
+      tester,
+      desktop: false,
+      mornye: false,
+      appContent: true,
+      motionTier: MaterialMotionTier.flagship,
+      today: DateTime(2026, 12, 24),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await settle(tester);
+    expect(tester.binding.transientCallbackCount, greaterThan(0));
+    expect(
+      ShellNavigationService.libraryTabNavigatorKey.currentState,
+      isNotNull,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('the Library waits for a finger to leave the screen', (
+    tester,
+  ) async {
+    late TestGesture finger;
+    await pumpShell(
+      tester,
+      desktop: false,
+      mornye: false,
+      onFirstFrame: () async =>
+          finger = await tester.startGesture(const Offset(200, 500)),
+    );
+    final library = ShellNavigationService.libraryTabNavigatorKey;
+    expect(library.currentState, isNull);
+    await finger.up();
+    await settle(tester);
+    expect(library.currentState, isNotNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a first Library tap immediately reversed leaves data lazy', (
+    tester,
+  ) async {
+    await pumpShell(tester, desktop: false, mornye: false);
+    ShellNavigationService.requestTab(ShellTab.library);
+    await tester.pump();
+    ShellNavigationService.requestTab(ShellTab.home);
+    await settle(tester);
+    expect(tabPage(tester), 0);
+    expect(find.byType(QueueTab, skipOffstage: false), findsNothing);
+    ShellNavigationService.requestTab(ShellTab.library);
+    await settle(tester);
+    expect(find.byType(QueueTab), findsOneWidget);
+  });
+
+  testWidgets('a low-end phone keeps the first Library visit lazy', (
+    tester,
+  ) async {
+    await pumpShell(tester, desktop: false, mornye: false, lowEnd: true);
+    expect(ShellNavigationService.libraryTabNavigatorKey.currentState, isNull);
+    ShellNavigationService.requestTab(ShellTab.library);
+    await settle(tester);
+    expect(find.byType(QueueTab), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a low motion tier keeps the first destination lazy and '
+      'visible through a rapid return to Home', (tester) async {
+    await pumpShell(
+      tester,
+      desktop: false,
+      mornye: false,
+      motionTier: MaterialMotionTier.low,
+    );
+    expect(ShellNavigationService.libraryTabNavigatorKey.currentState, isNull);
+    ShellNavigationService.requestTab(ShellTab.library);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(tabPage(tester), 1);
+    final transition = tester.widget<MaterialTabTransition>(
+      find.byType(MaterialTabTransition),
+    );
+    expect(transition.opacity.value, inExclusiveRange(0, 1));
+    ShellNavigationService.requestTab(ShellTab.home);
+    await settle(tester);
+    expect(tabPage(tester), 0);
+    expect(transition.opacity.value, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a prepared Library jump with reduced motion is immediate', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await pumpShell(tester, desktop: false, mornye: false);
+    expect(find.byType(QueueTab, skipOffstage: false), findsNothing);
+    ShellNavigationService.requestTab(ShellTab.library);
+    await tester.pump();
+    expect(find.byType(QueueTab), findsOneWidget);
+    expect(tabOpacity(tester), 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a parked Material tab keeps its visibility wrappers', (
+    tester,
+  ) async {
+    await pumpShell(tester, desktop: false, mornye: false);
+    ShellNavigationService.requestTab(ShellTab.library);
+    await settle(tester);
+    ShellNavigationService.requestTab(ShellTab.home);
+    await settle(tester);
+    final library = find.byType(QueueTab, skipOffstage: false);
+    final scope = find.ancestor(
+      of: library,
+      matching: find.byType(HiddenTabMediaQuery, skipOffstage: false),
+    );
+    final parked = tester.widget<HiddenTabMediaQuery>(scope);
+    expect(parked.hidden, isTrue);
+    final excluded = find.ancestor(
+      of: scope,
+      matching: find.byWidgetPredicate(
+        (widget) => widget is HeroMode && !widget.enabled,
+        skipOffstage: false,
+      ),
+    );
+    expect(excluded, findsWidgets);
+    ShellNavigationService.requestTab(ShellTab.repository);
+    await settle(tester);
+    expect(tester.widget<HiddenTabMediaQuery>(scope), same(parked));
+    ShellNavigationService.requestTab(ShellTab.library);
+    await settle(tester);
+    expect(excluded, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('only the visible Material tab offers covers to a root flight', (
+    tester,
+  ) async {
+    await pumpShell(tester, desktop: false, mornye: false);
+    final root = Navigator.of(
+      tester.element(find.byType(MainShell)),
+      rootNavigator: true,
+    );
+    const picture = ColoredBox(color: Colors.blue);
+    var flights = 0;
+    MaterialPageRoute<void> page(double size) => MaterialPageRoute<void>(
+      builder: (_) => Scaffold(
+        body: Center(
+          child: Hero(
+            tag: 'album-art',
+            flightShuttleBuilder: (_, _, _, _, _) {
+              flights++;
+              return picture;
+            },
+            child: SizedBox.square(dimension: size, child: picture),
+          ),
+        ),
+      ),
+    );
+    ShellNavigationService.requestTab(ShellTab.library);
+    await settle(tester);
+    final library = ShellNavigationService.activeTabNavigator()!;
+    unawaited(library.push(page(48)));
+    await settle(tester);
+    ShellNavigationService.requestTab(ShellTab.home);
+    await settle(tester);
+    unawaited(root.push(page(180)));
+    await settle(tester);
+    root.pop();
+    await settle(tester);
+    expect(flights, 0);
+    ShellNavigationService.requestTab(ShellTab.library);
+    await settle(tester);
+    unawaited(root.push(page(180)));
+    await settle(tester);
+    expect(flights, 1);
+    root.pop();
+    await settle(tester);
+    expect(flights, 2);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Search takes focus when requested mid-way into track details', (
+    tester,
+  ) async {
+    messenger.setMockMethodCallHandler(backend, (call) async {
+      if (call.method == 'safStat') return '{"exists":false}';
+      if (call.method == 'getSafFileModTimes') return '{}';
+      return null;
+    });
+    await pumpShell(tester, desktop: false, mornye: false);
+    final home = tester.element(find.byType(HomeTab));
+    final item = DownloadHistoryItem(
+      id: 'recent',
+      trackName: 'Recent song',
+      artistName: 'Artist',
+      albumName: 'Album',
+      filePath: 'content://library/document/recent.flac',
+      service: 'example',
+      downloadedAt: DateTime(2026),
+    );
+    var homeBuilds = 0;
+    final saved = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, _) {
+      if (identical(element, home)) homeBuilds++;
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = saved);
+    final closed = openDownloadedTrackDetails(home, item);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byType(TrackMetadataScreen), findsOneWidget);
+    ShellNavigationService.requestSearch();
+    await settle(tester);
+    final field = find.byType(EditableText).hitTestable();
+    expect(field, findsOneWidget);
+    expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);
+    await tester.enterText(field, 'ab');
+    await tester.pump();
+    ShellNavigationService.requestTab(ShellTab.home);
+    await settle(tester);
+    expect(find.byType(TrackMetadataScreen), findsOneWidget);
+    ShellNavigationService.activeTabNavigator()!.pop();
+    await settle(tester);
+    await closed;
+    expect(find.byType(TrackMetadataScreen), findsNothing);
+    expect(homeBuilds, 0);
+
+    // On a repeat visit the user can also switch before the page push.
+    final pending = openDownloadedTrackDetails(home, item);
+    ShellNavigationService.requestSearch();
+    await settle(tester);
+    expect(find.byType(TrackMetadataScreen, skipOffstage: false), findsNothing);
+    await pending;
+    expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);
+    expect(ShellNavigationService.hasPendingSearchQuery, isFalse);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('each destination starts one frame in on the current display', (
     tester,
@@ -464,6 +965,31 @@ void main() {
       expect((tabOpacity(tester) * 255).round(), greaterThan(0));
       await settle(tester);
     }
+  });
+
+  testWidgets('a delayed frame partway in keeps a tab coming in smoothly', (
+    tester,
+  ) async {
+    tester.view.display.refreshRate = 120;
+    addTearDown(tester.view.display.resetRefreshRate);
+    await pumpShell(tester, desktop: false, mornye: false);
+    ShellNavigationService.requestTab(ShellTab.library);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 90));
+    const tick = Duration(microseconds: 8333);
+    for (var i = 0; i < 7; i++) {
+      await tester.pump(tick);
+    }
+    final start = tabOpacity(tester);
+    await tester.pump(tick);
+    final before = tabOpacity(tester);
+    await tester.pump(tick * 4);
+    expect(
+      tabOpacity(tester) - before,
+      inExclusiveRange(0, 2 * (before - start)),
+    );
+    await settle(tester);
+    expect(tabOpacity(tester), 1);
   });
 
   testWidgets('a slow fade on a fast display shows the new destination', (
@@ -530,6 +1056,67 @@ void main() {
     });
   }
 
+  for (final profile in [false, true]) {
+    testWidgets(
+      'a hidden Settings tab ignores a held tap (profile: $profile)',
+      (tester) async {
+        await pumpShell(
+          tester,
+          desktop: false,
+          mornye: false,
+          settings: _radioOff,
+        );
+        ShellNavigationService.requestTab(ShellTab.settings);
+        await settle(tester);
+        await settle(tester);
+        final target = profile
+            ? find.byType(SettingsProfileCard)
+            : find.text('Appearance');
+        final hand = await tester.startGesture(
+          tester.getCenter(target.hitTestable()),
+        );
+        await tester.pump(const Duration(milliseconds: 40));
+        ShellNavigationService.requestTab(ShellTab.home);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 32));
+        await hand.up();
+        await settle(tester);
+        await settle(tester);
+        expect(find.byType(ProfilePage), findsNothing);
+        expect(
+          find.byType(SettingsPlacePage, skipOffstage: false),
+          findsNothing,
+        );
+        expect(find.byType(HomeTab).hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('a hidden Settings tab ignores number shortcuts', (tester) async {
+    await pumpShell(tester, desktop: true, mornye: false);
+    ShellNavigationService.requestTab(ShellTab.settings);
+    await settle(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await settle(tester);
+    final page = tester.widget<SettingsPlacePage>(
+      find.byType(SettingsPlacePage),
+    );
+    final place = page.route.place.value;
+    ShellNavigationService.requestTab(ShellTab.home);
+    await settle(tester);
+    expect(find.byType(HomeTab).hitTestable(), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit6);
+    await settle(tester);
+    expect(page.route.place.value, place);
+    ShellNavigationService.requestTab(ShellTab.settings);
+    await settle(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit6);
+    await settle(tester);
+    expect(page.route.place.value, isNot(place));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a desktop style change keeps the page of the marked '
       'destination', (tester) async {
     final style = ValueNotifier(true);
@@ -558,7 +1145,7 @@ void main() {
       mornye: false,
       style: style,
       size: _portraitTablet,
-      // A Material tablet lists Settings only while Radio is off.
+      // Material lists Settings only while Radio is off.
       settings: _radioOff,
     );
     ShellNavigationService.requestTab(ShellTab.settings);
@@ -612,6 +1199,28 @@ void main() {
       expect(tabOpacity(tester), greaterThan(entering));
       await settle(tester);
       expect(tabPage(tester), 1.0);
+      expect(tabOpacity(tester), 1);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('returning mid-exit restores the visible tab ($platform)', (
+      tester,
+    ) async {
+      await pumpShell(tester, desktop: desktop, mornye: false);
+      ShellNavigationService.requestTab(ShellTab.library);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      final dimmed = tabOpacity(tester);
+      expect(dimmed, inExclusiveRange(0, 1));
+      ShellNavigationService.requestTab(ShellTab.home);
+      await tester.pump();
+      expect(tabOpacity(tester), closeTo(dimmed, 0.001));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(tabPage(tester), 0);
+        expect(tabOpacity(tester), greaterThan(dimmed));
+      }
+      await settle(tester);
       expect(tabOpacity(tester), 1);
       expect(tester.takeException(), isNull);
     });
@@ -794,7 +1403,7 @@ void main() {
     await pumpShell(tester, desktop: false, mornye: false);
     final bar = find.byType(FloatingNavigationBar);
     expect(bar, findsOneWidget);
-    expect(find.byType(ExpressiveNavigationBar), findsNothing);
+    expect(find.byType(ExpressiveNavigationRail), findsNothing);
     expect(
       find.descendant(of: bar, matching: findByTooltip('Settings')),
       findsNothing,
@@ -812,6 +1421,40 @@ void main() {
     await settle(tester);
     expect(find.byType(SettingsTab).hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a fading Home ignores taps on its profile button', (
+    tester,
+  ) async {
+    await pumpShell(
+      tester,
+      desktop: false,
+      mornye: false,
+      motionTier: MaterialMotionTier.low,
+    );
+    final profile = find.byType(HomeProfileButton);
+    final settings = find.semantics.byPredicate(
+      (node) => node.tooltip == 'Settings',
+    );
+    expect(profile.hitTestable(), findsOneWidget);
+    expect(settings, findsOne);
+    final target = tester.getCenter(profile);
+    ShellNavigationService.requestTab(ShellTab.library);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 32));
+    // Home is still painted after Library has been selected.
+    expect(tabPage(tester), 0);
+    expect(settings, findsNothing);
+    await tester.tapAt(target);
+    await settle(tester);
+    await settle(tester);
+    expect(find.byType(SettingsTab), findsNothing);
+    expect(tabPage(tester), 1);
+
+    ShellNavigationService.requestTab(ShellTab.home);
+    await settle(tester);
+    expect(profile.hitTestable(), findsOneWidget);
+    expect(settings, findsOne);
   });
 
   testWidgets('the floating bar labels only the selected destination', (
@@ -1098,58 +1741,114 @@ void main() {
     expect(clippedShell, findsNothing);
   });
 
-  testWidgets('the Radio tab takes the place of Settings on a Material tablet '
-      'and gives it back', (tester) async {
-    await pumpShell(
-      tester,
-      desktop: false,
-      mornye: false,
-      size: _portraitTablet,
-      settings: _radioOff,
+  testWidgets('Mornye keeps Settings behind the profile button without Radio', (
+    tester,
+  ) async {
+    await pumpShell(tester, desktop: false, mornye: true, settings: _radioOff);
+    expect(
+      find.descendant(
+        of: find.byType(MornyeTabBar),
+        matching: find.text('Settings'),
+      ),
+      findsNothing,
     );
-    // A tablet floats the phone's bar, which names every destination in a
-    // tooltip.
-    final bar = find.byType(FloatingNavigationBar);
-    Finder destination(String label) =>
-        find.descendant(of: bar, matching: findByTooltip(label));
-    final settings = ProviderScope.containerOf(
-      tester.element(find.byType(MainShell)),
-    ).read(settingsProvider.notifier);
-    // Switched off: Settings is in the bar and Home has no profile button.
-    expect(destination('Settings'), findsOneWidget);
-    expect(destination('Radio'), findsNothing);
-    expect(find.byType(HomeProfileButton), findsNothing);
-    ShellNavigationService.requestTab(ShellTab.settings);
-    await settle(tester);
-    expect(find.byType(SettingsTab).hitTestable(), findsOneWidget);
-
-    // Switched on from Settings: its tab is gone, so Home shows meanwhile.
-    settings.setShowRadioTab(true);
-    await settle(tester);
-    await settle(tester);
-    expect(destination('Settings'), findsNothing);
-    expect(destination('Radio'), findsOneWidget);
-    expect(find.byType(HomeTab).hitTestable(), findsOneWidget);
-    expect(find.byType(HomeProfileButton), findsOneWidget);
-    // Settings now opens as a page, once.
-    ShellNavigationService.requestTab(ShellTab.settings);
-    await settle(tester);
-    ShellNavigationService.requestTab(ShellTab.settings);
-    await settle(tester);
-    expect(find.byType(SettingsTab).hitTestable(), findsOneWidget);
-    expect(find.byType(HomeTab).hitTestable(), findsNothing);
-    Navigator.of(tester.element(find.byType(SettingsTab))).pop();
-    await settle(tester);
-
-    // Switched off again without leaving Home: back on the Settings tab.
-    settings.setShowRadioTab(false);
-    await settle(tester);
-    await settle(tester);
-    expect(destination('Radio'), findsNothing);
-    expect(find.byType(SettingsTab).hitTestable(), findsOneWidget);
-    expect(find.byType(HomeProfileButton), findsNothing);
-    expect(tester.takeException(), isNull);
+    expect(find.byType(HomeProfileButton).hitTestable(), findsOneWidget);
   });
+
+  for (final (device, size) in [('phone', null), ('tablet', _portraitTablet)]) {
+    testWidgets(
+      'the Radio tab takes the place of Settings on a Material $device '
+      'and gives it back',
+      (tester) async {
+        await pumpShell(
+          tester,
+          desktop: false,
+          mornye: false,
+          size: size,
+          settings: _radioOff,
+        );
+        // The floating bar names every destination in a tooltip.
+        final bar = find.byType(FloatingNavigationBar);
+        Finder destination(String label) =>
+            find.descendant(of: bar, matching: findByTooltip(label));
+        final settings = ProviderScope.containerOf(
+          tester.element(find.byType(MainShell)),
+        ).read(settingsProvider.notifier);
+        // Switched off: Settings is in the bar and Home has no profile button.
+        expect(destination('Settings'), findsOneWidget);
+        expect(destination('Radio'), findsNothing);
+        expect(find.byType(HomeProfileButton), findsNothing);
+        ShellNavigationService.requestTab(ShellTab.settings);
+        await settle(tester);
+        expect(find.byType(SettingsTab).hitTestable(), findsOneWidget);
+
+        // Switched on from Settings: its tab is gone, so Home shows meanwhile.
+        settings.setShowRadioTab(true);
+        await settle(tester);
+        await settle(tester);
+        expect(destination('Settings'), findsNothing);
+        expect(destination('Radio'), findsOneWidget);
+        expect(find.byType(HomeTab).hitTestable(), findsOneWidget);
+        expect(find.byType(HomeProfileButton), findsOneWidget);
+        // Settings now opens as a page, once.
+        ShellNavigationService.requestTab(ShellTab.settings);
+        await settle(tester);
+        ShellNavigationService.requestTab(ShellTab.settings);
+        await settle(tester);
+        expect(find.byType(SettingsTab).hitTestable(), findsOneWidget);
+        expect(find.byType(HomeTab).hitTestable(), findsNothing);
+        Navigator.of(tester.element(find.byType(SettingsTab))).pop();
+        await settle(tester);
+
+        // Switched off again without leaving Home: back on the Settings tab.
+        settings.setShowRadioTab(false);
+        await settle(tester);
+        await settle(tester);
+        expect(destination('Radio'), findsNothing);
+        expect(find.byType(SettingsTab).hitTestable(), findsOneWidget);
+        expect(find.byType(HomeProfileButton), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final (device, size) in [('phone', null), ('tablet', _portraitTablet)]) {
+    testWidgets('a Settings category covers the bar on a Material $device', (
+      tester,
+    ) async {
+      await pumpShell(
+        tester,
+        desktop: false,
+        mornye: false,
+        size: size,
+        settings: _radioOff,
+      );
+      final bar = find.byType(FloatingNavigationBar).hitTestable();
+      ShellNavigationService.requestTab(ShellTab.settings);
+      await settle(tester);
+      expect(bar, findsOneWidget);
+
+      final category = find
+          .descendant(
+            of: find.byType(SettingsTab),
+            matching: find.text('Appearance'),
+          )
+          .hitTestable();
+      await tester.tap(category);
+      await settle(tester);
+      await settle(tester);
+      expect(find.byType(SettingsPlacePage).hitTestable(), findsOneWidget);
+      expect(bar, findsNothing);
+
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      await settle(tester);
+      expect(find.byType(SettingsPlacePage), findsNothing);
+      expect(category, findsOneWidget);
+      expect(bar, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   for (final (device, size) in [('phone', null), ('tablet', _portraitTablet)]) {
     testWidgets(
@@ -1330,7 +2029,10 @@ void main() {
       tester.view.physicalSize = const Size(1500, 1000);
       await settle(tester);
 
-      expect(find.byType(ExpressiveNavigationRail), findsOneWidget);
+      expect(
+        find.byType(mornye ? ExpressiveNavigationRail : TabletNavigationBar),
+        findsOneWidget,
+      );
       expect(bar, findsNothing);
       // The tab pages moved with the tab view instead of starting over.
       expect(tester.element(find.byType(_ProbePage)), same(probe));
@@ -1390,7 +2092,14 @@ void main() {
         final bar = find.byType(FloatingNavigationBar);
         final mini = find.byType(MiniPlayer);
         expect(bar, rail ? findsNothing : findsOneWidget);
-        expect(find.byType(ExpressiveNavigationBar), findsNothing);
+        expect(
+          find.byType(TabletNavigationBar),
+          size == _landscapeTablet ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.byType(ExpressiveNavigationRail),
+          size == _landscapePhone ? findsOneWidget : findsNothing,
+        );
         expect(
           find.ancestor(of: mini, matching: find.byType(PlayerArtworkTheme)),
           findsNothing,
@@ -1425,7 +2134,8 @@ void main() {
         );
         expect(FloatingChromeSurface.frostedOpacity, lessThan(0.8));
         // The shapes span the phone less 12 dp a side; in a wider pane they
-        // are 560 dp wide, centred in the space beside the rail.
+        // are 560 dp wide, centred in the space beside the rail. An upright
+        // tablet lays them on one row.
         final card = tester.getRect(
           find.descendant(
             of: mini,
@@ -1443,15 +2153,18 @@ void main() {
         expect(frame.start, paneLeft);
         expect(frame.maxWidth, 560 + 24);
         expect(card.height, 64);
-        expect(card.center.dx, paneLeft + paneWidth / 2);
-        if (size == null) {
+        final oneRow = size == _portraitTablet;
+        if (!oneRow) expect(card.center.dx, paneLeft + paneWidth / 2);
+        if (oneRow) {
+          expect(card.right, window.width - FloatingChromeRow.margin);
+        } else if (size == null) {
           expect(card.left, FloatingChrome.sideMargin);
         } else {
           expect(card.width, 560);
         }
         if (rail) {
           expect(card.bottom, window.height - FloatingChrome.bottomMargin);
-          // A tablet's rail stands apart from the page by its tone alone.
+          // A tablet's bar floats beside the page with nothing between.
           expect(
             find.descendant(
               of: find.byType(MainShell),
@@ -1459,6 +2172,13 @@ void main() {
             ),
             size == _landscapePhone ? findsOneWidget : findsNothing,
           );
+        } else if (oneRow) {
+          final stadium = tester.getRect(bar);
+          expect(stadium.left, FloatingChromeRow.margin);
+          expect(card.left - stadium.right, FloatingChrome.gap);
+          expect(stadium.top, card.top);
+          expect(stadium.bottom, card.bottom);
+          expect(stadium.bottom, window.height - FloatingChrome.bottomMargin);
         } else {
           // Two shapes of one width with an 8 dp gap between them.
           final stadium = tester.getRect(bar);
@@ -1737,7 +2457,7 @@ void main() {
         ),
       );
       if (desktop) {
-        final player = find.byType(DesktopPlayerBar);
+        final player = find.byKey(const ValueKey('desktop-player-island'));
         expect(bar.bottom, tester.getRect(player).top - 12);
         expect(player.hitTestable(), findsOneWidget);
         // A message floats above both.
@@ -1754,18 +2474,21 @@ void main() {
             matching: find.byType(FloatingChromeSurface),
           ),
         );
-        expect(bar.left, card.left);
-        expect(bar.right, card.right);
-        if (size == _landscapeTablet) {
-          // The rail's foot is not under the bar's backdrop.
-          final rail = tester.getRect(find.byType(ExpressiveNavigationRail));
+        if (size == _portraitTablet) {
+          // It takes the place of the whole row, in the middle of it.
+          expect(bar.width, 560);
+          expect(bar.center.dx, _portraitTablet.width / 2);
           expect(
-            find
-                .byType(ExpressiveNavigationRail)
-                .hitTestable(at: const Alignment(0, 0.95)),
-            findsOneWidget,
+            bar.bottom,
+            _portraitTablet.height - FloatingChrome.bottomMargin,
           );
-          expect(bar.left, greaterThan(rail.right));
+        } else {
+          expect(bar.left, card.left);
+          expect(bar.right, card.right);
+        }
+        if (size == _landscapeTablet) {
+          final beside = find.byType(TabletNavigationBar);
+          expect(bar.left, greaterThan(tester.getRect(beside).right));
         }
       }
       overlay.hide(animate: false);
@@ -1785,7 +2508,7 @@ const _radioOff = AppSettings(
   showRadioTab: false,
 );
 
-/// A landscape tablet: the rail, and the mini player beside it.
+/// A landscape tablet: the bar beside the page, the mini player over it.
 const _landscapeTablet = Size(1280, 800);
 
 /// A landscape phone: the phone arrangement with the rail.
@@ -1844,8 +2567,15 @@ class _Explore extends ExploreNotifier {
 }
 
 class _History extends DownloadHistoryNotifier {
+  _History(this.songs);
+
+  final int songs;
+
   @override
-  DownloadHistoryState build() => DownloadHistoryState();
+  DownloadHistoryState build() =>
+      DownloadHistoryState(totalCount: songs, loadedIndexVersion: 1);
+
+  void add() => state = state.copyWith(totalCount: state.totalCount + 1);
 }
 
 class _Recent extends RecentAccessNotifier {

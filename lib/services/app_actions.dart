@@ -43,6 +43,14 @@ enum DownloadControl {
   }
 }
 
+/// Plays what an assistant asks for in words and names the song; null when it
+/// finds no music.
+typedef AssistantPlay =
+    Future<({String title, String artist})?> Function(
+      String query,
+      Map<String, dynamic> extras,
+    );
+
 /// Carries [AppAction]s from the system to the app through
 /// `com.zarz.mornye/app_actions`. The native side keeps what it is asked
 /// before `ready` and shows the titles it is sent, in the app's language.
@@ -55,6 +63,46 @@ class AppActionService {
 
   final MethodChannel _channel;
   Map<String, String>? _titles;
+  AssistantPlay? _onAsk;
+  bool _initialized = false;
+
+  /// Answers assistants, also while the player runs without the app's pages.
+  /// [initialize] takes over the other requests once they are up.
+  Future<void> answerAssistant(AssistantPlay onAsk) async {
+    _onAsk = onAsk;
+    if (_initialized) return;
+    _channel.setMethodCallHandler(
+      (call) async => call.method == 'ask' ? await _ask(call.arguments) : false,
+    );
+    await _send('playerReady');
+  }
+
+  Future<Map<String, String>?> _ask(Object? arguments) async {
+    try {
+      final (query, extras) = _spoken(arguments);
+      final song = await _onAsk?.call(query, extras);
+      if (song == null) return null;
+      return {'title': song.title, 'artist': song.artist};
+    } catch (error) {
+      _log.w('ask failed: $error');
+      return null;
+    }
+  }
+
+  static (String, Map<String, dynamic>) _spoken(Object? arguments) {
+    final request = arguments is Map ? arguments : const <Object?, Object?>{};
+    final extras = request['extras'];
+    return (
+      request['query']?.toString() ?? '',
+      extras is Map ? extras.cast<String, dynamic>() : const {},
+    );
+  }
+
+  Future<bool> Function(AppAction action)? _onAction;
+
+  /// Runs [action] for a menu the app fills itself.
+  Future<bool> run(AppAction action) async =>
+      await _onAction?.call(action) ?? false;
 
   /// Set by the download queue; answers whether there was a run to control.
   bool Function(DownloadControl control)? onDownloads;
@@ -64,7 +112,8 @@ class AppActionService {
   /// and answers whether it found music; [onSearch] looks for the words;
   /// [onContinue] goes on with a song another device played; [onOpen] plays
   /// or shows what a result of the system's search names by its id;
-  /// [onPage] opens the page a system notification is about.
+  /// [onPage] opens the page a system notification is about; [onNotice] takes
+  /// a tapped notice Android drew itself, with the button if it was one.
   Future<void> initialize({
     required Future<bool> Function(AppAction action) onAction,
     required Future<bool> Function(String query, Map<String, dynamic> extras)
@@ -74,7 +123,10 @@ class AppActionService {
     onContinue,
     Future<bool> Function(String id)? onOpen,
     Future<bool> Function(NotificationLink link)? onPage,
+    void Function(String? link, String? button)? onNotice,
   }) async {
+    _initialized = true;
+    _onAction = onAction;
     _channel.setMethodCallHandler((call) async {
       try {
         switch (call.method) {
@@ -82,15 +134,10 @@ class AppActionService {
             final action = AppAction.parse(call.arguments);
             return action != null && await onAction(action);
           case 'play':
-            final arguments = call.arguments;
-            final request = arguments is Map
-                ? arguments.cast<String, dynamic>()
-                : const <String, dynamic>{};
-            final extras = request['extras'];
-            return await onPlay(
-              request['query']?.toString() ?? '',
-              extras is Map ? extras.cast<String, dynamic>() : const {},
-            );
+            final (query, extras) = _spoken(call.arguments);
+            return await onPlay(query, extras);
+          case 'ask':
+            return await _ask(call.arguments);
           case 'search':
             onSearch?.call(call.arguments?.toString() ?? '');
             return onSearch != null;
@@ -100,6 +147,11 @@ class AppActionService {
             final page = NotificationPage.parse(call.arguments);
             if (page == null) return false;
             return await onPage?.call(NotificationLink(page)) ?? false;
+          case 'notice':
+            final notice = call.arguments;
+            if (notice is! Map || onNotice == null) return false;
+            onNotice(notice['link']?.toString(), notice['button']?.toString());
+            return true;
           case 'continue':
             final song = call.arguments;
             if (song is! Map || onContinue == null) return false;

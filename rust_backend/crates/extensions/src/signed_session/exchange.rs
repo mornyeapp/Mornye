@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
 
 enum Bootstrap {
-    Session(Record, Option<Box<Offer>>),
+    Session(Box<Record>, Option<Box<Offer>>),
     Challenge {
         url: String,
         callback: String,
@@ -22,7 +22,14 @@ enum Bootstrap {
     },
 }
 
-fn response_record(body: &[u8]) -> Result<Record, String> {
+#[derive(Default)]
+struct SessionMetadata {
+    account_bound: bool,
+    other_access: bool,
+}
+
+fn response_record(body: &[u8]) -> Result<(Record, SessionMetadata), String> {
+    let mut metadata = SessionMetadata::default();
     let fields = protocol::session_fields(
         body,
         &[
@@ -34,13 +41,24 @@ fn response_record(body: &[u8]) -> Result<Record, String> {
             "challenge_url",
             "auth_url",
         ],
+        |key| {
+            // Check presence, including null, without reading or storing
+            // account types or interpreting the gateway's access decisions.
+            metadata.account_bound |= key == "auth_type"
+                || key == "access_expires_at"
+                || key.ends_with("_access_expires_at");
+            metadata.other_access |= matches!(
+                key,
+                "api_key_id" | "initial_access" | "promotion" | "promo" | "device_receipt"
+            ) || key.ends_with("_promotion");
+        },
     )?;
     let record: Record =
         serde_json::from_value(Value::Object(fields)).map_err(|_| "invalid session response")?;
     if !record.refresh_after.is_empty() && protocol::parse_time(&record.refresh_after).is_none() {
         return Err("invalid session refresh time".into());
     }
-    Ok(record)
+    Ok((record, metadata))
 }
 
 impl SignedSessionClient {
@@ -61,6 +79,8 @@ impl SignedSessionClient {
             let state = self.scope.lock().expect("signed session coordinator lock");
             let record = self.load()?;
             if record.usable(self.registry.auth.now()) && !state.blocked(&record) {
+                drop(state);
+                self.schedule_migration(&record);
                 return Ok(false);
             }
         }
@@ -85,13 +105,11 @@ impl SignedSessionClient {
         lease: Option<&Arc<RequestLease>>,
     ) -> Result<String, String> {
         let _permit = self
-            .device
-            .as_ref()
+            .active_device()
             .map(|device| device.acquire(&|| self.check(check)))
             .transpose()?;
         if let Some(pending) = self
-            .device
-            .as_ref()
+            .active_device()
             .and_then(|device| device.pending(&self.registry.auth))
         {
             self.diagnostic("joined device challenge");
@@ -100,7 +118,7 @@ impl SignedSessionClient {
         loop {
             self.check(check)?;
             let mut state = self.scope.lock().expect("signed session coordinator lock");
-            if self.device.is_some() && state.challenge.is_some() {
+            if self.device_bound() && state.challenge.is_some() {
                 state.clear_challenge(&self.registry.auth);
             }
             if let Some(challenge) = state.challenge.as_ref().filter(|challenge| {
@@ -121,7 +139,7 @@ impl SignedSessionClient {
                 .registry
                 .auth
                 .pending(&self.id)
-                .filter(|pending| self.device.is_none() && !pending.auth_url.trim().is_empty())
+                .filter(|pending| !self.device_bound() && !pending.auth_url.trim().is_empty())
             {
                 let url = pending.auth_url.clone();
                 state.remember(pending);
@@ -167,6 +185,8 @@ impl SignedSessionClient {
                         latest.expires_at.clone_from(&record.expires_at);
                         latest.refresh_after.clone_from(&record.refresh_after);
                         latest.capabilities.clone_from(&record.capabilities);
+                        latest.free_grant.clear();
+                        latest.download_pow_package = record.download_pow_package.clone();
                         self.store.save(&latest).map_err(|error| {
                             format!("save bootstrapped signed session: {error}")
                         })?;
@@ -187,7 +207,7 @@ impl SignedSessionClient {
                             state: nonce,
                             created_at: self.registry.auth.now(),
                         };
-                        if let Some(device) = &self.device {
+                        if let Some(device) = self.active_device() {
                             device.remember(&pending)?;
                         }
                         self.registry.auth.register_pending(pending.clone())?;
@@ -222,10 +242,13 @@ impl SignedSessionClient {
         let mut attempt = 0;
         let (response, policy, received) = loop {
             let headers = self
-                .device
-                .as_ref()
+                .active_device()
                 .map(|device| {
-                    device.bootstrap_headers(&self.config.app_version, self.registry.auth.now())
+                    device.bootstrap_headers(
+                        &self.config.app_version,
+                        &record.install_id,
+                        self.registry.auth.now(),
+                    )
                 })
                 .transpose()?
                 .unwrap_or_default();
@@ -288,7 +311,7 @@ impl SignedSessionClient {
             return Err(error);
         }
         let body = Zeroizing::new(response.body);
-        let record = response_record(&body)
+        let (mut record, metadata) = response_record(&body)
             .map_err(|error| format!("decode signed-session bootstrap response: {error}"))?;
         let boot = protocol::object_fields(
             &body,
@@ -308,21 +331,23 @@ impl SignedSessionClient {
             {
                 return Err("invalid or expired bootstrap session".into());
             }
-            if let Some(device) = &self.device {
+            if let Some(device) = self.active_device() {
                 if boot.contains_key("challenge_id") {
                     return Err("ambiguous verification response".into());
                 }
                 device.complete(boot.get("device_receipt").and_then(Value::as_str))?;
             }
+            let policy = policy.filter(|_| !metadata.account_bound);
+            self.note_download_negotiation(&mut record, policy, &body);
             let offer = Offer::parse(policy, &body, &record, received);
-            return Ok(Bootstrap::Session(record, offer.map(Box::new)));
+            return Ok(Bootstrap::Session(Box::new(record), offer.map(Box::new)));
         }
         let text = |key| boot.get(key).and_then(Value::as_str).unwrap_or("");
         let mut auth_url = text("auth_url").to_owned();
         if auth_url.is_empty() {
             auth_url = text("challenge_url").to_owned();
         }
-        if self.device.is_some() {
+        if self.device_bound() {
             if boot.get("device_verification").and_then(Value::as_i64) != Some(1)
                 || text("challenge_id").trim().is_empty()
                 || text("challenge_id").len() > 512
@@ -436,6 +461,13 @@ impl SignedSessionClient {
         if let Some(job) = result? {
             job.start(self, None, check);
         }
+        if self.store.link.is_some() {
+            let state = self.scope.lock().expect("signed session coordinator lock");
+            if let Ok(record) = self.load() {
+                drop(state);
+                self.schedule_migration(&record);
+            }
+        }
         Ok(())
     }
 
@@ -446,13 +478,12 @@ impl SignedSessionClient {
         check: Check<'_>,
     ) -> Result<Option<Job>, String> {
         let _permit = self
-            .device
-            .as_ref()
+            .active_device()
             .map(|device| device.acquire(&|| self.check(check)))
             .transpose()?;
         let grant_hash =
             crate::binary::encode(&Sha256::digest(grant), "hex").expect("hex encoding");
-        let record = {
+        let (record, legacy_challenge) = {
             let state = self.scope.lock().expect("signed session coordinator lock");
             if state.clear_generation != generation {
                 return Err("signed-session exchange was superseded by session clear".into());
@@ -465,19 +496,30 @@ impl SignedSessionClient {
                 }
                 return Ok(None);
             }
-            record
+            let legacy_challenge = self
+                .store
+                .link
+                .as_ref()
+                .is_some_and(|link| !link.confirmed())
+                && (state
+                    .challenge
+                    .as_ref()
+                    .is_some_and(|challenge| challenge.extension_id == self.id)
+                    || self.registry.auth.pending(&self.id).is_some());
+            (record, legacy_challenge)
         };
         let url = protocol::endpoint(&self.config, &self.config.endpoints.exchange)?;
         let headers = BTreeMap::from([("content-type".into(), "application/json".into())]);
         let mut input = json!({"grant":grant,"install_id":record.install_id,"app_version":self.config.app_version,"platform":self.config.platform});
-        if let Some(device) = &self.device {
+        if let Some(device) = self.active_device() {
             if !device
                 .pending(&self.registry.auth)
                 .is_some_and(|pending| pending.extension_id == self.id)
             {
                 return Err("no matching verification in progress".into());
             }
-            let proof = device.exchange_proof(&self.config.app_version, grant)?;
+            let proof =
+                device.exchange_proof(&self.config.app_version, &record.install_id, grant)?;
             input["device_proof"] = proof.into();
         }
         let proof = input["device_proof"].as_str().map(str::to_owned);
@@ -513,15 +555,20 @@ impl SignedSessionClient {
                 return Err(error);
             }
             let bytes = Zeroizing::new(response.body);
-            if self.device.is_some() {
+            if self.device_bound() {
                 let fields = protocol::object_fields(&bytes, &["device_receipt"], &[], &[])?;
                 receipt = fields
                     .get("device_receipt")
                     .and_then(Value::as_str)
                     .map(|value| Zeroizing::new(value.to_owned()));
             }
-            let session =
+            let (mut session, metadata) =
                 response_record(&bytes).map_err(|_| "invalid session exchange response")?;
+            let policy = policy.filter(|_| !metadata.account_bound);
+            if legacy_challenge && !metadata.account_bound && !metadata.other_access {
+                session.free_grant = session.generation();
+            }
+            self.note_download_negotiation(&mut session, policy, &bytes);
             let offer = Offer::parse(policy, &bytes, &session, received);
             exchanged = Some((session, offer));
             break;
@@ -547,7 +594,9 @@ impl SignedSessionClient {
             latest.expires_at.clone_from(&exchanged.expires_at);
             latest.refresh_after.clone_from(&exchanged.refresh_after);
             latest.capabilities.clone_from(&exchanged.capabilities);
-            if let Some(device) = &self.device {
+            latest.free_grant.clone_from(&exchanged.free_grant);
+            latest.download_pow_package = exchanged.download_pow_package.clone();
+            if let Some(device) = self.active_device() {
                 device.complete(receipt.as_ref().map(|value| value.as_str()))?;
             }
             self.store.save(&latest)?;
@@ -586,6 +635,7 @@ impl SignedSessionClient {
                 &json!({"install_id":record.install_id}).to_string(),
                 &BTreeMap::new(),
                 None,
+                None,
                 check,
             );
             let mut state = self.scope.lock().expect("signed session coordinator lock");
@@ -594,7 +644,7 @@ impl SignedSessionClient {
                 if !(200..300).contains(&response.status) {
                     return Err(format!("session refresh failed: HTTP {}", response.status));
                 }
-                let refreshed = response_record(&Zeroizing::new(response.body))?;
+                let (refreshed, _) = response_record(&Zeroizing::new(response.body))?;
                 self.check(check)?;
                 if state.clear_generation != generation {
                     return Err("signed-session refresh was superseded by session clear".into());
@@ -608,7 +658,12 @@ impl SignedSessionClient {
                     {
                         return Err("invalid session refresh response".into());
                     }
-                    let mut changed = false;
+                    // A refreshed session keeps ordinary download rights, but
+                    // only a fresh bootstrap or grant can negotiate song work.
+                    let mut changed =
+                        !latest.download_pow_package.is_empty() || !latest.free_grant.is_empty();
+                    latest.free_grant.clear();
+                    latest.download_pow_package.clear();
                     if !refreshed.capabilities.is_empty()
                         && refreshed.capabilities != latest.capabilities
                     {

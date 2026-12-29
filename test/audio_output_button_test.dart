@@ -8,12 +8,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/services/cast_output.dart';
 import 'package:mornye/services/link/features/link_phone_client.dart';
+import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/audio_output_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/output_waves_glyph.dart';
 
 import 'support/link_fakes.dart';
+import 'support/menu_flow.dart';
 import 'support/tooltip_finder.dart';
 
 void main() {
@@ -47,7 +49,7 @@ void main() {
     messenger.setMockMethodCallHandler(channel, null);
     messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
   });
-  const searching = 'Looking for Google Cast, DLNA and FCast devices…';
+  const searching = 'Looking for Google Cast, DLNA, FCast and BluOS devices…';
 
   testWidgets(
     'iOS opens AirPlay from the sheet and keeps controls up until it closes',
@@ -142,7 +144,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text(
-          'Google Cast, DLNA and FCast devices on the same Wi-Fi network',
+          'Google Cast, DLNA, FCast and BluOS devices on the same Wi-Fi network',
         ),
         findsOneWidget,
       );
@@ -161,7 +163,7 @@ void main() {
           {'id': '', 'name': 'Broken entry'},
         ],
       });
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.text('Living Room'), findsOneWidget);
       expect(find.text('Google Cast · Chromecast'), findsOneWidget);
       expect(find.text('Broken entry'), findsNothing);
@@ -203,7 +205,7 @@ void main() {
     );
     expect(find.text('Other TVs and speakers'), findsOneWidget);
     expect(
-      find.text('DLNA and FCast devices on the same Wi-Fi network'),
+      find.text('DLNA, FCast and BluOS devices on the same Wi-Fi network'),
       findsOneWidget,
     );
     await tester.tap(find.text('This device and Bluetooth'));
@@ -328,9 +330,12 @@ void main() {
       final discover = calls.lastWhere((call) => call.method == 'discover');
       expect(discover.arguments, {
         'on': true,
-        'kinds': ['dlna', 'fcast', 'roku'],
+        'kinds': ['dlna', 'fcast', 'bluos', 'roku'],
       });
-      expect(find.text('Looking for DLNA and FCast devices…'), findsOneWidget);
+      expect(
+        find.text('Looking for DLNA, FCast and BluOS devices…'),
+        findsOneWidget,
+      );
       await tester.pumpWidget(const SizedBox());
     }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
@@ -406,6 +411,69 @@ void main() {
       expect(find.byKey(const ValueKey('audio-output-stop')), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+    for (final form in [MenuForm.phone, MenuForm.tablet]) {
+      testWidgets('a ${form.name} lists the receivers in the output sheet', (
+        tester,
+      ) async {
+        tester.view
+          ..physicalSize = form.size
+          ..devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final reports = <bool>[];
+        await tester.pumpWidget(
+          app(output: output, theme: AppTheme.dark(), onChanged: reports.add),
+        );
+        await tester.tap(findByTooltip('Audio Output'));
+        await tester.pumpAndSettle();
+        expect(openSurfaces(), 1);
+
+        // Searching keeps a spinner turning, so nothing settles here.
+        await tester.tap(find.text('Other TVs and speakers'));
+        await turnPage(tester);
+        final searching = find.text(
+          'Looking for DLNA, FCast and BluOS devices…',
+        );
+        expect(searching.hitTestable(), findsOneWidget);
+        expect(openSurfaces(), 1);
+
+        await tester.tap(backButton());
+        await turnPage(tester);
+        expect(searching, findsNothing);
+        expect(find.text('Cast to TV').hitTestable(), findsOneWidget);
+        expect(openSurfaces(), 1);
+        expect(reports, [true]);
+
+        await tester.tap(find.text('Other TVs and speakers'));
+        await turnPage(tester);
+        events.add({
+          'devices': [
+            {'id': 'dlna:uuid-1', 'name': 'Kitchen', 'kind': 'dlna'},
+          ],
+        });
+        await tester.pumpAndSettle();
+        messenger.setMockMethodCallHandler(castChannel, (call) async {
+          calls.add(call);
+          if (call.method == 'connect') {
+            events.add({
+              'connected': true,
+              'deviceId': 'dlna:uuid-1',
+              'deviceName': 'Kitchen',
+              'host': '192.0.2.40',
+              'kind': 'dlna',
+            });
+          }
+          return null;
+        });
+        await tester.tap(find.text('Kitchen').hitTestable());
+        await tester.pumpAndSettle();
+        expect(output.deviceName, 'Kitchen');
+        expect(openSurfaces(), 0);
+        expect(reports, [true, false]);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+    }
   });
 
   testWidgets('successful native request has no error and disposal is safe', (

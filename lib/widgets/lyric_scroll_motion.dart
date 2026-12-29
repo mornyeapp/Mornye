@@ -1,7 +1,8 @@
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/rendering.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Shares the translation with the row's edge fade during paint. The list
 /// and the stagger use the same clock but finish at different times.
@@ -12,13 +13,13 @@ class LyricScrollTranslation {
 
 /// One shared clock adds a small, staggered spring to upcoming visible rows.
 /// Only painting moves: lyric timings and list extents stay fixed.
-class LyricScrollMotion extends StatefulWidget {
+class LyricScrollMotion extends SingleChildRenderObjectWidget {
   const LyricScrollMotion({
     super.key,
     required this.progress,
     required this.distance,
     required this.rowsAfterFocus,
-    required this.child,
+    required Widget super.child,
     this.enabled = true,
     this.motionRevision = 0,
     this.previousProgress = 1,
@@ -28,7 +29,6 @@ class LyricScrollMotion extends StatefulWidget {
   final Animation<double> progress;
   final double distance;
   final int rowsAfterFocus;
-  final Widget child;
   final bool enabled;
   final LyricScrollTranslation? translation;
 
@@ -54,13 +54,56 @@ class LyricScrollMotion extends StatefulWidget {
   );
 
   @override
-  State<LyricScrollMotion> createState() => _LyricScrollMotionState();
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderLyricScrollMotion()
+        ..update(this, enabled && !MediaQuery.disableAnimationsOf(context));
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) {
+    (renderObject as _RenderLyricScrollMotion).update(
+      this,
+      enabled && !MediaQuery.disableAnimationsOf(context),
+    );
+  }
 }
 
-class _LyricScrollMotionState extends State<LyricScrollMotion> {
+/// The shared clock moves several rows at once. Keep the translation in
+/// paint so none of them needs a widget build or a new matrix each frame.
+class _RenderLyricScrollMotion extends RenderProxyBox {
+  Animation<double>? _progress;
+  LyricScrollTranslation? _translation;
+  int _revision = 0;
+  double _distance = 0;
+  double _delay = 0;
   double _initialOffset = 0;
+  double _dy = 0;
 
-  double _offset(LyricScrollMotion motion, double progress) {
+  void update(LyricScrollMotion motion, bool enabled) {
+    if (!enabled) {
+      _initialOffset = 0;
+    } else if (_revision != motion.motionRevision) {
+      // A fast phrase can interrupt the spring, even on the row that has
+      // just become the focus. Carry over exactly what was on screen.
+      _initialOffset = _offset(motion.previousProgress);
+    }
+    _revision = motion.motionRevision;
+    _translation = motion.translation;
+    _distance = enabled && motion.rowsAfterFocus > 0
+        ? motion.distance.clamp(-96.0, 96.0)
+        : 0;
+    _delay = motion.rowsAfterFocus.clamp(1, 6) * 0.035;
+    final progress = _initialOffset == 0 && _distance == 0
+        ? null
+        : motion.progress;
+    if (_progress != progress) {
+      if (attached) _progress?.removeListener(_tick);
+      _progress = progress;
+      if (attached) _progress?.addListener(_tick);
+    }
+    _tick();
+  }
+
+  double _offset(double progress) {
     if (progress >= 1) return 0;
     final t = progress * LyricScrollMotion.duration.inMilliseconds / 1000;
     final scroll = LyricScrollMotion.scrollCurve.transform(
@@ -70,41 +113,53 @@ class _LyricScrollMotionState extends State<LyricScrollMotion> {
       ),
     );
     final inherited = _initialOffset * (1 - scroll);
-    if (motion.rowsAfterFocus <= 0) return inherited;
-    final delay = motion.rowsAfterFocus.clamp(1, 6) * 0.035;
-    final following = t <= delay ? 0.0 : LyricScrollMotion._spring.x(t - delay);
-    return inherited + motion.distance.clamp(-96, 96) * (scroll - following);
+    if (_distance == 0) return inherited;
+    final following = t <= _delay
+        ? 0.0
+        : LyricScrollMotion._spring.x(t - _delay);
+    return inherited + _distance * (scroll - following);
   }
 
   @override
-  void didUpdateWidget(covariant LyricScrollMotion oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.motionRevision != widget.motionRevision) {
-      _initialOffset = _offset(oldWidget, widget.previousProgress);
-    }
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _progress?.addListener(_tick);
+    _tick();
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (!widget.enabled ||
-        (_initialOffset == 0 &&
-            (widget.rowsAfterFocus <= 0 || widget.distance == 0)) ||
-        MediaQuery.disableAnimationsOf(context)) {
-      widget.translation?._offset = 0;
-      return widget.child;
-    }
-    return AnimatedBuilder(
-      animation: widget.progress,
-      child: widget.child,
-      builder: (context, child) {
-        final offset = _offset(widget, widget.progress.value);
-        widget.translation?._offset = offset;
-        return Transform.translate(
-          offset: Offset(0, offset),
-          transformHitTests: true,
-          child: child,
-        );
-      },
+  void detach() {
+    _progress?.removeListener(_tick);
+    super.detach();
+  }
+
+  void _tick() {
+    final dy = _offset(_progress?.value ?? 1);
+    _translation?._offset = dy;
+    if (_dy == dy) return;
+    _dy = dy;
+    markNeedsPaint();
+    markNeedsSemanticsUpdate();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    super.paint(context, offset.translate(0, _dy));
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    transform.translateByDouble(0, _dy, 0, 1);
+  }
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (_dy == 0) return super.hitTest(result, position: position);
+    return result.addWithPaintOffset(
+      offset: Offset(0, _dy),
+      position: position,
+      hitTest: (result, transformed) =>
+          super.hitTest(result, position: transformed),
     );
   }
 }

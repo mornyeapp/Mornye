@@ -915,6 +915,7 @@ extension _DownloadQueueFinalization on DownloadQueueNotifier {
       ).finalize(
         result: result,
         filePath: filePath,
+        requestedService: context.item.service,
         requestedExtension: context.outputExt,
         forceConversion: _shouldRequestContainerConversion(
           context.item.service,

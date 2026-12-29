@@ -1,19 +1,7 @@
 part of 'setup_screen.dart';
 
-/// What each page of setup asks, in the order the pages run.
-enum _SetupStep { welcome, language, storage, notification, nearby, folder }
-
+/// The pages of setup on Android TV.
 extension _SetupScreenSteps on _SetupScreenState {
-  /// The steps this device shows, as the page view lists them.
-  List<_SetupStep> get _steps => [
-    _SetupStep.welcome,
-    _SetupStep.language,
-    if (!_isDesktop && !isAndroidTv) _SetupStep.storage,
-    if (_androidSdkVersion >= 33 && !isAndroidTv) _SetupStep.notification,
-    if (_asksNearby) _SetupStep.nearby,
-    _SetupStep.folder,
-  ];
-
   /// The step count in a ring that fills on a spring as setup goes on.
   Widget _buildStepRing(ColorScheme colorScheme) {
     final progress = (_currentStep + 1) / _totalSteps;
@@ -82,168 +70,7 @@ extension _SetupScreenSteps on _SetupScreenState {
     );
   }
 
-  /// Setup on a Material phone: the wizard's steps without their own action
-  /// buttons, and the step's action as one filled button at the foot.
-  Widget _buildMaterialPhone(ColorScheme colorScheme) {
-    final steps = _steps;
-    return Column(
-      children: [
-        _buildStepHeader(colorScheme),
-        Expanded(
-          child: PageView(
-            controller: _pageController,
-            physics: const NeverScrollableScrollPhysics(),
-            children: [
-              for (final step in steps)
-                switch (step) {
-                  _SetupStep.welcome => _buildWelcomeStep(
-                    colorScheme,
-                    footInset: 0,
-                  ),
-                  _SetupStep.language => _buildLanguageStep(
-                    colorScheme,
-                    listEnd: 24,
-                  ),
-                  _SetupStep.storage => _buildStorageStep(
-                    colorScheme,
-                    phone: true,
-                  ),
-                  _SetupStep.notification => _buildNotificationStep(
-                    colorScheme,
-                    phone: true,
-                  ),
-                  _SetupStep.nearby => _buildNearbyStep(
-                    colorScheme,
-                    phone: true,
-                  ),
-                  _SetupStep.folder => _buildDirectoryStep(
-                    colorScheme,
-                    phone: true,
-                  ),
-                },
-            ],
-          ),
-        ),
-        _phoneActionBar(steps[_currentStep.clamp(0, steps.length - 1)]),
-      ],
-    );
-  }
-
-  /// The foot of a step: its action until the step is settled, then Next,
-  /// and on the last step Get Started once a folder is chosen.
-  Widget _phoneActionBar(_SetupStep step) {
-    final l10n = context.l10n;
-    if (step == _SetupStep.folder) {
-      return _selectedDirectory == null
-          ? _phoneFoot(
-              label: l10n.setupSelectFolder,
-              onPressed: _selectDirectory,
-            )
-          : _phoneFoot(
-              label: l10n.setupGetStarted,
-              loading: _isLoading,
-              onPressed: () {
-                if (!_isLoading) unawaited(_completeSetup());
-              },
-            );
-    }
-    if (_isStepCompleted(_currentStep)) {
-      return _phoneFoot(label: l10n.setupNext, onPressed: _nextPage);
-    }
-    return switch (step) {
-      _SetupStep.storage => _phoneFoot(
-        label: l10n.setupGrantPermission,
-        onPressed: _requestStoragePermission,
-      ),
-      _SetupStep.notification => _phoneFoot(
-        label: l10n.setupEnableNotifications,
-        onPressed: _requestNotificationPermission,
-        secondaryLabel: l10n.setupSkipForNow,
-        onSecondary: () async {
-          _setState(() => _notificationPermissionSkipped = true);
-          await _saveProgress();
-        },
-      ),
-      _SetupStep.nearby => _phoneFoot(
-        label: l10n.setupNearbyEnable,
-        onPressed: _requestNearbyDevicesOnce,
-      ),
-      _ => _phoneFoot(label: l10n.setupNext, onPressed: _nextPage),
-    };
-  }
-
-  /// The tutorial's foot button, with an optional quiet text action under it.
-  Widget _phoneFoot({
-    required String label,
-    required VoidCallback? onPressed,
-    bool loading = false,
-    String? secondaryLabel,
-    VoidCallback? onSecondary,
-  }) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final scale = responsiveScale(context: context, min: 0.86, max: 1.05);
-    final textScale = effectiveTextScale(context);
-    final secondary = secondaryLabel;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 400),
-              child: SizedBox(
-                width: double.infinity,
-                height: (56 * scale) + ((textScale - 1) * 6),
-                child: ExpressiveButton(
-                  onPressed: onPressed,
-                  style: FilledButton.styleFrom(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(28),
-                    ),
-                  ),
-                  child: loading
-                      ? AppLoadingIndicator(
-                          size: 20,
-                          color: colorScheme.onPrimary,
-                        )
-                      : Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                ),
-              ),
-            ),
-          ),
-          if (secondary != null) ...[
-            const SizedBox(height: 8),
-            ExpressiveButton(
-              text: true,
-              onPressed: onSecondary,
-              child: Text(secondary),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  /// Asks for Nearby devices unless a request is already running.
-  void _requestNearbyDevicesOnce() {
-    if (!_isLoading) unawaited(_requestNearbyDevices());
-  }
-
-  /// [footInset] balances the header so the content sits at the screen's
-  /// centre; a phone's foot button already does.
-  Widget _buildWelcomeStep(
-    ColorScheme colorScheme, {
-    double footInset = _headerHeight,
-  }) {
+  Widget _buildWelcomeStep(ColorScheme colorScheme) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final shortestSide = MediaQuery.sizeOf(context).shortestSide;
@@ -253,13 +80,15 @@ extension _SetupScreenSteps on _SetupScreenState {
         final logoSize = (shortestSide * 0.24).clamp(80.0, 104.0);
         final titleGap = (shortestSide * 0.06).clamp(16.0, 32.0);
         final subtitleGap = (shortestSide * 0.04).clamp(8.0, 16.0);
-        final totalPadding = 48.0 + footInset;
+        // The bottom padding balances the header, so the content sits at the
+        // screen's centre.
+        const totalPadding = 48.0 + _headerHeight;
         final minContentHeight = constraints.maxHeight > totalPadding
             ? constraints.maxHeight - totalPadding
             : 0.0;
 
         return SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + footInset),
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 24 + _headerHeight),
           child: Center(
             child: ConstrainedBox(
               constraints: BoxConstraints(
@@ -302,10 +131,6 @@ extension _SetupScreenSteps on _SetupScreenState {
                       height: 1.5,
                     ),
                   ),
-                  if (!isAndroidTv) ...[
-                    SizedBox(height: titleGap),
-                    _buildRestoreAction(colorScheme),
-                  ],
                 ],
               ),
             ),
@@ -315,43 +140,12 @@ extension _SetupScreenSteps on _SetupScreenState {
     );
   }
 
-  /// Restoring a backup, or word that one was restored.
-  Widget _buildRestoreAction(ColorScheme colorScheme) {
-    if (_backupRestored) return _buildRestoredNote(colorScheme);
-    return ExpressiveButton(
-      text: true,
-      onPressed: _isLoading ? null : _restoreBackup,
-      icon: _restoringBackup
-          ? AppLoadingIndicator(size: 18, color: colorScheme.primary)
-          : const Icon(Icons.settings_backup_restore),
-      child: Text(context.l10n.setupRestoreBackup),
-    );
-  }
-
-  Widget _buildRestoredNote(ColorScheme colorScheme, {double? fontSize}) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      AppIcon(Icons.check_circle, size: 20, color: colorScheme.primary),
-      const SizedBox(width: 8),
-      Flexible(
-        child: Text(
-          context.l10n.setupBackupRestored,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: colorScheme.onSurfaceVariant,
-            fontSize: fontSize,
-          ),
-        ),
-      ),
-    ],
-  );
-
   void _onLanguageSelected(String locale) {
     _setState(() => _selectedLocale = locale);
     ref.read(settingsProvider.notifier).setLocale(locale);
   }
 
-  /// [listEnd] keeps the last language clear of a floating Next button.
-  Widget _buildLanguageStep(ColorScheme colorScheme, {double listEnd = 80}) {
+  Widget _buildLanguageStep(ColorScheme colorScheme) {
     final languages = supportedLanguageChoices;
 
     return LayoutBuilder(
@@ -362,8 +156,6 @@ extension _SetupScreenSteps on _SetupScreenState {
         final titleGap = (shortestSide * 0.06).clamp(16.0, 32.0);
         final descriptionGap = (shortestSide * 0.04).clamp(8.0, 16.0);
         final actionGap = (shortestSide * 0.09).clamp(20.0, 48.0);
-        // Desktop already centers setup in a narrow column, so the inset
-        // follows this step's width rather than the window's.
         final inset = wideInsetForWidth(
           constraints.maxWidth,
           contentMaxWidth: 560,
@@ -414,12 +206,7 @@ extension _SetupScreenSteps on _SetupScreenState {
                 child: Scrollbar(
                   controller: _languageScrollController,
                   thumbVisibility: true,
-                  child: _buildLanguageList(
-                    languages,
-                    colorScheme,
-                    inset,
-                    listEnd,
-                  ),
+                  child: _buildLanguageList(languages, colorScheme, inset),
                 ),
               ),
             ),
@@ -433,11 +220,11 @@ extension _SetupScreenSteps on _SetupScreenState {
     List<(String, String, IconData)> languages,
     ColorScheme colorScheme,
     double inset,
-    double listEnd,
   ) {
     return ListView.builder(
       controller: _languageScrollController,
-      padding: EdgeInsets.fromLTRB(24 + inset, 0, 24 + inset, listEnd),
+      // The end keeps the last language clear of the floating Next button.
+      padding: EdgeInsets.fromLTRB(24 + inset, 0, 24 + inset, 80),
       itemCount: languages.length,
       itemBuilder: (context, index) {
         final lang = languages[index];
@@ -527,124 +314,13 @@ extension _SetupScreenSteps on _SetupScreenState {
     );
   }
 
-  // With [phone] the step's action is the foot button, so the page shows
-  // only what the step has settled.
-  Widget _buildStorageStep(ColorScheme colorScheme, {bool phone = false}) {
-    return _StepLayout(
-      title: context.l10n.setupStorageRequired,
-      description: context.l10n.setupStorageDescription,
-      icon: Icons.folder,
-      footInset: phone ? 0 : _headerHeight,
-      child: _storagePermissionGranted
-          ? _SuccessCard(
-              text: context.l10n.setupStorageGranted,
-              colorScheme: colorScheme,
-            )
-          : phone
-          ? null
-          : ExpressiveButton(
-              tonal: true,
-              onPressed: _requestStoragePermission,
-              icon: const Icon(Icons.folder_open),
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 16,
-                ),
-              ),
-              child: Text(context.l10n.setupGrantPermission),
-            ),
-    );
-  }
-
-  Widget _buildNotificationStep(ColorScheme colorScheme, {bool phone = false}) {
-    return _StepLayout(
-      title: context.l10n.setupNotificationEnable,
-      description: context.l10n.setupNotificationBackgroundDescription,
-      icon: Icons.notifications,
-      footInset: phone ? 0 : _headerHeight,
-      child: _notificationPermissionGranted
-          ? _SuccessCard(
-              text: context.l10n.setupNotificationGranted,
-              colorScheme: colorScheme,
-            )
-          : _notificationPermissionSkipped
-          ? _SuccessCard(
-              text: context.l10n.setupNotificationSkipped,
-              colorScheme: colorScheme,
-              icon: Icons.notifications_off_outlined,
-              neutral: true,
-            )
-          : phone
-          ? null
-          : Column(
-              children: [
-                ExpressiveButton(
-                  tonal: true,
-                  onPressed: _requestNotificationPermission,
-                  icon: const Icon(Icons.notifications_active),
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 16,
-                    ),
-                  ),
-                  child: Text(context.l10n.setupEnableNotifications),
-                ),
-                ExpressiveButton(
-                  text: true,
-                  onPressed: () async {
-                    _setState(() => _notificationPermissionSkipped = true);
-                    await _saveProgress();
-                  },
-                  child: Text(context.l10n.setupSkipForNow),
-                ),
-              ],
-            ),
-    );
-  }
-
-  Widget _buildNearbyStep(ColorScheme colorScheme, {bool phone = false}) {
-    return _StepLayout(
-      title: context.l10n.setupNearbyEnable,
-      description: context.l10n.setupNearbyDescription,
-      icon: Icons.devices,
-      footInset: phone ? 0 : _headerHeight,
-      // No Skip: Android 17 blocks Link and network storage without it.
-      // A refusal still enables Next, so nobody is stuck here; the button
-      // stays to ask again.
-      child: _nearbyGranted
-          ? _SuccessCard(
-              text: context.l10n.setupNearbyGranted,
-              colorScheme: colorScheme,
-            )
-          : phone && !_nearbyRefused
-          ? null
-          : ExpressiveButton(
-              tonal: true,
-              onPressed: phone
-                  ? _requestNearbyDevicesOnce
-                  : _requestNearbyDevices,
-              icon: const Icon(Icons.wifi_find),
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 16,
-                ),
-              ),
-              child: Text(context.l10n.setupNearbyEnable),
-            ),
-    );
-  }
-
-  Widget _buildDirectoryStep(ColorScheme colorScheme, {bool phone = false}) {
+  Widget _buildDirectoryStep(ColorScheme colorScheme) {
     return _StepLayout(
       title: context.l10n.setupFolderChoose,
       description: _platform == TargetPlatform.android
           ? context.l10n.storageDownloadFolderHint
           : context.l10n.setupFolderDescription,
       icon: Icons.create_new_folder,
-      footInset: phone ? 0 : _headerHeight,
       child: Column(
         children: [
           if (_selectedDirectory != null)
@@ -658,8 +334,7 @@ extension _SetupScreenSteps on _SetupScreenState {
                 ),
                 title: Text(
                   _selectedDirectory!,
-                  // A phone shows the whole chosen path, not its start.
-                  maxLines: phone ? 3 : 1,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 // Says what else choosing this folder does, once it does.
@@ -676,7 +351,7 @@ extension _SetupScreenSteps on _SetupScreenState {
                 ),
               ),
             )
-          else if (!phone)
+          else
             ExpressiveButton(
               tonal: true,
               onPressed: _selectDirectory,
@@ -689,7 +364,6 @@ extension _SetupScreenSteps on _SetupScreenState {
               ),
               child: Text(context.l10n.setupSelectFolder),
             ),
-          const ExtensionStorageSetting(),
         ],
       ),
     );
@@ -701,19 +375,14 @@ class _StepLayout extends StatelessWidget {
   final String description;
   final IconData icon;
 
-  /// The step's action or what it has settled; none leaves the text alone.
-  final Widget? child;
-
-  /// Bottom padding that balances the header, so the content sits at the
-  /// optical centre of the screen; a phone's foot button already does.
-  final double footInset;
+  /// The step's action or what it has settled.
+  final Widget child;
 
   const _StepLayout({
     required this.title,
     required this.description,
     required this.icon,
     required this.child,
-    this.footInset = _headerHeight,
   });
 
   @override
@@ -727,14 +396,15 @@ class _StepLayout extends StatelessWidget {
         final titleGap = (shortestSide * 0.06).clamp(16.0, 32.0);
         final descriptionGap = (shortestSide * 0.04).clamp(8.0, 16.0);
         final actionGap = (shortestSide * 0.09).clamp(20.0, 48.0);
-        final totalPadding = 48.0 + footInset;
+        // The bottom padding balances the header, so the content sits at the
+        // screen's centre.
+        const totalPadding = 48.0 + _headerHeight;
         final minContentHeight = constraints.maxHeight > totalPadding
             ? constraints.maxHeight - totalPadding
             : 0.0;
-        final status = child;
 
         return SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + footInset),
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 24 + _headerHeight),
           child: Center(
             child: ConstrainedBox(
               constraints: BoxConstraints(
@@ -774,64 +444,14 @@ class _StepLayout extends StatelessWidget {
                     ),
                     textAlign: TextAlign.center,
                   ),
-                  if (status != null) ...[SizedBox(height: actionGap), status],
+                  SizedBox(height: actionGap),
+                  child,
                 ],
               ),
             ),
           ),
         );
       },
-    );
-  }
-}
-
-class _SuccessCard extends StatelessWidget {
-  final String text;
-  final ColorScheme colorScheme;
-
-  final IconData icon;
-
-  /// A plain card for a step that was skipped rather than granted.
-  final bool neutral;
-
-  const _SuccessCard({
-    required this.text,
-    required this.colorScheme,
-    this.icon = Icons.check_circle,
-    this.neutral = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final foreground = neutral
-        ? colorScheme.onSurfaceVariant
-        : colorScheme.onPrimaryContainer;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: neutral
-            ? colorScheme.surfaceContainerHighest
-            : colorScheme.primaryContainer,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: foreground),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(
-                fontWeight: neutral ? FontWeight.w500 : FontWeight.bold,
-                color: foreground,
-              ),
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

@@ -28,6 +28,7 @@ import 'package:mornye/services/library_database.dart' show LocalLibraryItem;
 import 'package:mornye/services/metadata_cover_resources.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sheet_pages.dart' show SheetFlow;
 
 /// With [covers], which owns a picked image until the caller's writes end,
 /// Set common values also offers a cover for every song.
@@ -46,16 +47,42 @@ Future<ReEnrichFieldSelection?> showReEnrichFieldDialog(
   return showAppBottomSheet<ReEnrichFieldSelection>(
     context: context,
     useRootNavigator: true,
-    title: editing == null ? l10n.trackReEnrich : l10n.selectionEditDetails,
-    subtitle: editing == null
-        ? l10n.trackReEnrichBatchSubtitle
-        : l10n.trackReEnrichModeManualSubtitle,
+    title: _title(l10n, editing: editing != null),
+    subtitle: _subtitle(l10n, editing: editing != null),
     maxHeightFactor: 0.9,
     builder: (ctx) => _ReEnrichFieldSheet(
       selectedCount: selectedCount,
       covers: covers,
       pickCover: pickCover,
       common: editing == null ? null : commonManualValues(editing),
+    ),
+  );
+}
+
+String _title(AppLocalizations l10n, {required bool editing}) =>
+    editing ? l10n.selectionEditDetails : l10n.trackReEnrich;
+
+String _subtitle(AppLocalizations l10n, {required bool editing}) => editing
+    ? l10n.trackReEnrichModeManualSubtitle
+    : l10n.trackReEnrichBatchSubtitle;
+
+/// [showReEnrichFieldDialog] as a step of a [SheetFlow].
+WidgetBuilder reEnrichFieldPage({
+  required int selectedCount,
+  MetadataCoverResources? covers,
+  CoverImagePicker pickCover = pickCoverImage,
+  List<LocalLibraryItem>? editing,
+}) {
+  final common = editing == null ? null : commonManualValues(editing);
+  return (context) => AppBottomSheet(
+    title: _title(context.l10n, editing: editing != null),
+    subtitle: _subtitle(context.l10n, editing: editing != null),
+    maxHeightFactor: 0.9,
+    child: _ReEnrichFieldSheet(
+      selectedCount: selectedCount,
+      covers: covers,
+      pickCover: pickCover,
+      common: common,
     ),
   );
 }
@@ -240,7 +267,7 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
               _manualValues.isEmpty &&
               _cover == null)
       ? null
-      : () => Navigator.pop(
+      : () => SheetFlow.answer(
           context,
           ReEnrichFieldSelection(
             mode: _mode,

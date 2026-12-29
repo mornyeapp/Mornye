@@ -14,6 +14,7 @@ import 'package:mornye/services/lyrics_translation_languages.dart';
 import 'package:mornye/services/spoken_transcript.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:whisper_ggml_plus/whisper_ggml_plus.dart' show WhisperVadMode;
 
 const _vtt =
     'WEBVTT\n\ncue 1\n00:06.250 --> 00:09.000 align:start\n<i>The train</i> &amp; bus\narrived.';
@@ -124,6 +125,13 @@ void main() {
     expect(saved?.lines.first.text, 'Good morning');
     expect(saved?.lines.first.translation, 'Selamat pagi');
     expect(saved?.lines.last.translation, 'Selamat datang');
+  });
+
+  test('local transcription needs no bundled activity detector', () {
+    final request = LocalSpeechModel.request('speech.wav');
+    expect(request.audio, 'speech.wav');
+    expect(request.vadMode, WhisperVadMode.disabled);
+    expect(request.vadModelPath, '');
   });
 
   test('cancelled and interrupted downloads leave no model files', () async {

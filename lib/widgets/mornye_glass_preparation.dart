@@ -6,7 +6,20 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
     show GlassAccessibilityScope, LiquidGlassWidgets;
 import 'package:mornye/controllers/mornye_glass_warmup.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
+import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+
+/// Whether any Mornye glass here is a lens. The bar of a phone at the frosted
+/// level is one too, and a flat one becomes it with Full Liquid Glass.
+final mornyeDrawsLensProvider = Provider<bool>(
+  (ref) => switch (ref.watch(mornyeGlassLevelProvider)) {
+    MornyeGlassLevel.liquid => true,
+    MornyeGlassLevel.frosted => usesMornyePhoneGlassSettings,
+    MornyeGlassLevel.flat =>
+      usesMornyePhoneGlassSettings &&
+          ref.watch(themeProvider.select((s) => s.mornyeFullLiquidGlass)),
+  },
+);
 
 /// Starts the one-time preparation when the full glass theme is enabled,
 /// including switching to Mornye or enabling blur after the app has started.
@@ -22,8 +35,7 @@ class MornyeGlassPreparation extends ConsumerWidget {
     );
     if (!MornyeGlassWarmup.isReady &&
         context.isMornye &&
-        (usesMornyePhoneGlassSettings ||
-            ref.watch(mornyeGlassLevelProvider) == MornyeGlassLevel.liquid) &&
+        ref.watch(mornyeDrawsLensProvider) &&
         MornyeTheme.glassClarityOf(context) > 0.2 &&
         !contrastBlocked) {
       final view = View.maybeOf(context);

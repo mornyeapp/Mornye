@@ -14,6 +14,28 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class NativeWorkerPolicyTest {
     @Test
+    fun cancelOnlyTargetsTheActiveRunOnce() {
+        assertTrue(NativeWorkerPolicy.acceptsCancel("current", "current", active = true, cancelled = false))
+        assertFalse(NativeWorkerPolicy.acceptsCancel("previous", "current", active = true, cancelled = false))
+        assertFalse(NativeWorkerPolicy.acceptsCancel("", "", active = true, cancelled = false))
+        assertFalse(NativeWorkerPolicy.acceptsCancel("current", "current", active = false, cancelled = false))
+        assertFalse(NativeWorkerPolicy.acceptsCancel("current", "current", active = true, cancelled = true))
+        // Existing app commands do not carry a notification run ID.
+        assertTrue(NativeWorkerPolicy.acceptsCancel(null, "current", active = true, cancelled = false))
+        assertFalse(NativeWorkerPolicy.acceptsCancel(null, "current", active = true, cancelled = true))
+    }
+
+    @Test
+    fun cancelIncludesPreparationButKeepsTerminalResults() {
+        for (status in listOf("queued", "preparing", "downloading", "finalizing")) {
+            assertTrue(NativeWorkerPolicy.canCancelItem(status))
+        }
+        for (status in listOf("completed", "failed", "skipped")) {
+            assertFalse(NativeWorkerPolicy.canCancelItem(status))
+        }
+    }
+
+    @Test
     fun nativeWorkerRespectsCompletedRetriesAndLongCooldowns() {
         for (type in listOf("server_busy", "rate_limited", "clock_skew", "transfer_pending")) {
             assertFalse(NativeWorkerPolicy.shouldRetryRateLimit(type, "HTTP 429", 0))

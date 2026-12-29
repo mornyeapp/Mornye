@@ -11,7 +11,6 @@ import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
-import 'package:mornye/utils/artist_utils.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/lyrics_provider_names.dart';
@@ -27,6 +26,7 @@ import 'package:mornye/widgets/lyrics_editor_sheet.dart'
     show canSavePlayerLyrics;
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/sheet_choice_settle.dart';
+import 'package:mornye/widgets/sheet_pages.dart' show SheetFlow;
 
 final _log = AppLogger('LyricsPicker');
 
@@ -35,7 +35,14 @@ typedef LyricsProviderFetcher =
     Future<Map<String, dynamic>> Function(String provider);
 
 /// What a lyrics result is, for its label in the picker.
-enum LyricsResultKind { wordSynced, synced, plain, instrumental, none }
+enum LyricsResultKind {
+  wordSynced,
+  synced,
+  plain,
+  instrumental,
+  none,
+  unavailable,
+}
 
 /// One provider's answer in the picker.
 class LyricsProviderResult {
@@ -49,6 +56,9 @@ class LyricsProviderResult {
   static final _wordTiming = RegExp(r'<\d+:\d+(?:[.:]\d+)?>');
 
   factory LyricsProviderResult.fromBridge(Map<String, dynamic> result) {
+    if (result['unavailable'] == true) {
+      return const LyricsProviderResult('', LyricsResultKind.unavailable);
+    }
     final lyrics = result['lyrics']?.toString() ?? '';
     if (result['instrumental'] == true) {
       return LyricsProviderResult(lyrics, LyricsResultKind.instrumental);
@@ -65,7 +75,8 @@ class LyricsProviderResult {
     );
   }
 
-  bool get usable => kind != LyricsResultKind.none;
+  bool get usable =>
+      kind != LyricsResultKind.none && kind != LyricsResultKind.unavailable;
 }
 
 final _tags = RegExp(r'\[[^\]]*\]|<[^>]*>');
@@ -124,7 +135,8 @@ Future<void> choosePlayerLyrics(
   final chosen = await showLyricsProviderPicker(
     context,
     title: edit.item.title,
-    artist: primaryArtistName(edit.item.artist ?? ''),
+    // Keep all credits so providers can look up collaborations.
+    artist: edit.item.artist?.trim() ?? '',
     durationMs: edit.item.duration?.inMilliseconds ?? 0,
     loadProviders: loadProviders,
     fetch: fetch,
@@ -166,27 +178,39 @@ Future<String?> showLyricsProviderPicker(
   LyricsProviderFetcher? fetch,
   Future<bool> Function(BuildContext context)? confirm,
 }) {
-  return showAppBottomSheet<String>(
-    context: context,
-    useRootNavigator: true,
-    title: context.l10n.lyricsPickerTitle,
-    subtitle: [
-      title,
-      artist,
-    ].where((value) => value.trim().isNotEmpty).join(' · '),
-    maxHeightFactor: 0.82,
-    builder: (_) => LyricsProviderPicker(
-      loadProviders: loadProviders ?? PlatformBridge.getEnabledLyricsProviders,
-      fetch:
-          fetch ??
-          (provider) => PlatformBridge.getLyricsFromProvider(
-            provider,
-            trackName: title,
-            artistName: artist,
-            spotifyId: spotifyId,
-            durationMs: durationMs,
-          ),
-      confirm: confirm,
+  final heading = context.l10n.lyricsPickerTitle;
+  final song = [
+    title,
+    artist,
+  ].where((value) => value.trim().isNotEmpty).join(' · ');
+  Widget picker(BuildContext _) => LyricsProviderPicker(
+    loadProviders: loadProviders ?? PlatformBridge.getEnabledLyricsProviders,
+    fetch:
+        fetch ??
+        (provider) => PlatformBridge.getLyricsFromProvider(
+          provider,
+          trackName: title,
+          artistName: artist,
+          spotifyId: spotifyId,
+          durationMs: durationMs,
+        ),
+    confirm: confirm,
+  );
+  return SheetFlow.choose<String>(
+    context,
+    (_) => AppBottomSheet(
+      title: heading,
+      subtitle: song,
+      maxHeightFactor: 0.82,
+      child: Builder(builder: picker),
+    ),
+    otherwise: () => showAppBottomSheet<String>(
+      context: context,
+      useRootNavigator: true,
+      title: heading,
+      subtitle: song,
+      maxHeightFactor: 0.82,
+      builder: picker,
     ),
   );
 }
@@ -220,7 +244,8 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker>
   static const _still = AppMotionSpec(Duration.zero, Curves.linear);
 
   List<String>? _providers;
-  final _results = <String, LyricsProviderResult>{};
+  // A reply updates one row. Completed rows keep their preview and count.
+  final _results = <ValueNotifier<LyricsProviderResult?>>[];
 
   /// The provider picked in the Material style, checked until the sheet
   /// closes.
@@ -232,7 +257,7 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker>
     if (confirm != null && !await confirm(context)) return;
     if (!mounted) return;
     settleThen(
-      () => Navigator.pop(context, lyrics),
+      () => SheetFlow.answer(context, lyrics),
       show: () => _chosen = provider,
     );
   }
@@ -243,6 +268,14 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker>
     unawaited(_load());
   }
 
+  @override
+  void dispose() {
+    for (final result in _results) {
+      result.dispose();
+    }
+    super.dispose();
+  }
+
   Future<void> _load() async {
     List<String> providers;
     try {
@@ -251,21 +284,26 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker>
       providers = const [];
     }
     if (!mounted) return;
-    setState(() => _providers = providers);
+    setState(() {
+      _providers = providers;
+      for (final _ in providers) {
+        _results.add(ValueNotifier(null));
+      }
+    });
     var next = 0;
     Future<void> worker() async {
       while (mounted && next < providers.length) {
-        final provider = providers[next++];
+        final index = next++;
         LyricsProviderResult result;
         try {
           result = LyricsProviderResult.fromBridge(
-            await widget.fetch(provider),
+            await widget.fetch(providers[index]),
           );
         } catch (_) {
           result = LyricsProviderResult.none;
         }
         if (!mounted) return;
-        setState(() => _results[provider] = result);
+        _results[index].value = result;
       }
     }
 
@@ -274,18 +312,19 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker>
 
   String _status(BuildContext context, LyricsProviderResult result) {
     final l10n = context.l10n;
-    final lines = lyricsPreviewLines(result.lyrics, limit: -1).length;
     final kind = switch (result.kind) {
       LyricsResultKind.wordSynced => l10n.lyricsPickerWordSynced,
       LyricsResultKind.synced => l10n.lyricsPickerSynced,
       LyricsResultKind.plain => l10n.lyricsPickerPlain,
       LyricsResultKind.instrumental => l10n.lyricsPickerInstrumental,
       LyricsResultKind.none => l10n.lyricsPickerNotFound,
+      LyricsResultKind.unavailable => l10n.audioInfoUnavailable,
     };
-    return switch (result.kind) {
-      LyricsResultKind.instrumental || LyricsResultKind.none => kind,
-      _ => '$kind · ${l10n.lyricsPickerLineCount(lines)}',
-    };
+    if (!result.usable || result.kind == LyricsResultKind.instrumental) {
+      return kind;
+    }
+    final lines = lyricsPreviewLines(result.lyrics, limit: -1).length;
+    return '$kind · ${l10n.lyricsPickerLineCount(lines)}';
   }
 
   @override
@@ -327,12 +366,15 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker>
           connected: materialRefreshedLayout(context) ? true : null,
           children: [
             for (var index = 0; index < providers.length; index++)
-              _tile(
-                providers[index],
-                _results[providers[index]],
-                extensionNames: extensionNames,
-                previewStyle: previewStyle,
-                last: index == providers.length - 1,
+              ValueListenableBuilder(
+                valueListenable: _results[index],
+                builder: (context, result, _) => _tile(
+                  providers[index],
+                  result,
+                  extensionNames: extensionNames,
+                  previewStyle: previewStyle,
+                  last: index == providers.length - 1,
+                ),
               ),
           ],
         ),
@@ -375,12 +417,15 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker>
           padding: EdgeInsets.zero,
           children: [
             for (var index = 0; index < providers.length; index++)
-              _desktopRow(
-                context,
-                providers[index],
-                _results[providers[index]],
-                extensionNames: extensionNames,
-                last: index == providers.length - 1,
+              ValueListenableBuilder(
+                valueListenable: _results[index],
+                builder: (context, result, _) => _desktopRow(
+                  context,
+                  providers[index],
+                  result,
+                  extensionNames: extensionNames,
+                  last: index == providers.length - 1,
+                ),
               ),
           ],
         ),
@@ -416,7 +461,7 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker>
     required bool last,
   }) {
     final colors = Theme.of(context).colorScheme;
-    final preview = result == null || result.kind == LyricsResultKind.none
+    final preview = result == null || !result.usable
         ? const <String>[]
         : lyricsPreviewLines(result.lyrics);
     final usable = result != null && result.usable;
@@ -463,7 +508,7 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker>
     required TextStyle? previewStyle,
     required bool last,
   }) {
-    final preview = result == null || result.kind == LyricsResultKind.none
+    final preview = result == null || !result.usable
         ? const <String>[]
         : lyricsPreviewLines(result.lyrics);
     // A Material row applies on tap, so it has no page arrow: the spinner

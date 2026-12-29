@@ -12,7 +12,6 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_action_button.dart';
-import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/mornye_player_queue.dart';
 import 'package:mornye/widgets/player_queue_sheet.dart';
 
@@ -63,6 +62,7 @@ Future<_Collections> _pump(
         libraryPlaylistPickerSummariesProvider.overrideWith(
           (ref, request) async => [_playlist],
         ),
+        playlistPocketSongsProvider.overrideWith((ref) async => const {}),
         currentMediaItemProvider.overrideWithBuild(
           (ref, notifier) => Stream.value(queue.firstOrNull),
         ),
@@ -124,15 +124,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Evening'));
       await tester.pump();
-      // The picker's Done is the last action; the queue has its own below.
-      final done = mornye
-          ? tester
-                .widget<AppActionButton>(find.byType(AppActionButton).last)
-                .onPressed
-          : tester
-                .widget<ExpressiveButton>(find.byType(ExpressiveButton).last)
-                .onPressed;
-      done!();
+      if (mornye) {
+        // The picker's Done is the last action; the queue has its own below.
+        tester
+            .widget<AppActionButton>(find.byType(AppActionButton).last)
+            .onPressed!();
+      }
       await tester.pumpAndSettle();
       expect(collections.added, hasLength(1));
       expect(collections.added.single.$1, 'evening');

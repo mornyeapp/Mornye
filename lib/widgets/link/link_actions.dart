@@ -13,6 +13,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/app_navigation_service.dart';
 import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/features/link_connect_devices.dart';
+import 'package:mornye/services/link/features/link_desktop_remote.dart';
 import 'package:mornye/services/link/features/link_downloads.dart';
 import 'package:mornye/services/link/features/link_library_lookup.dart';
 import 'package:mornye/services/link/features/link_phone_features.dart';
@@ -210,6 +211,22 @@ Future<void> linkContinueOnPhone(
   } on Object catch (error) {
     if (context.mounted) _failed(context, handoff.client, error, name: name);
   }
+}
+
+/// Moves the music to this phone from whichever device plays it. With nothing
+/// to take over, the phone's own queue comes back.
+Future<void> linkPlayOnPhone(BuildContext context, ProviderContainer ref) {
+  final remote = ref.read(linkDesktopRemoteProvider);
+  if (remote.connection != LinkConnectionState.connected ||
+      remote.player?.track == null) {
+    ref.read(linkPlaysOnDesktopProvider.notifier).set(false);
+    return Future.value();
+  }
+  final source = ref.read(linkActiveConnectDevicesProvider);
+  final playing = source.devices
+      .where((device) => !device.self && device.id == source.activeId)
+      .firstOrNull;
+  return linkContinueOnPhone(context, ref, target: playing?.id);
 }
 
 /// Moves the music to a paired computer, handing off the phone queue when it
@@ -651,12 +668,14 @@ List<ContextMenuAction> linkTransferActions(
       ContextMenuAction(
         icon: linkSendToHostIcon(client),
         label: context.l10n.linkSendToDesktop(linkDesktopName(client)),
+        kind: MenuKind.send,
         onSelected: () => linkSendSongsToDesktop(context, ref, phoneSongs),
       ),
     if (desktopSongs.isNotEmpty)
       ContextMenuAction(
         icon: Icons.phone_android,
         label: context.l10n.linkSaveToPhone,
+        kind: MenuKind.send,
         onSelected: () => linkSaveSongsToPhone(context, ref, desktopSongs),
       ),
   ];
@@ -678,8 +697,9 @@ ContextMenuAction? linkTrackTransferAction(
   return ContextMenuAction(
     icon: Icons.devices,
     label: context.l10n.linkTransferPhoneWith(linkDesktopName(client)),
-    onSelected: () =>
-        unawaited(_showTrackTransferSheet(context, ref, client, tracks)),
+    kind: MenuKind.send,
+    hosted: true,
+    onSelected: () => _showTrackTransferSheet(context, ref, client, tracks),
   );
 }
 
@@ -831,10 +851,3 @@ linkTransferSongsOfPlaying(
     ]),
   );
 }
-
-/// Reports a request to the paired desktop that failed.
-void linkReportFailure(
-  BuildContext context,
-  LinkClientApi client,
-  Object error,
-) => _failed(context, client, error);

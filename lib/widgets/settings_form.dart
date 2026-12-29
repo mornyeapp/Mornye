@@ -6,6 +6,8 @@ import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart' show MornyeSettingsTheme;
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart'
+    show DesktopSlider;
 
 /// Sets the desktop Settings pane in the Mornye style. Inside it the shared
 /// settings rows draw themselves as the reference app's Settings window form:
@@ -874,193 +876,18 @@ class SettingsFormSegments extends StatelessWidget {
 /// A slider with a thin track and a small white knob, as on the reference
 /// app's Sound Enhancer. Its track spans the row, so the captions pages set
 /// under its ends line up with them.
-class SettingsFormSlider extends StatelessWidget {
+class SettingsFormSlider extends DesktopSlider {
   const SettingsFormSlider({
     super.key,
-    required this.value,
-    required this.onChanged,
-    this.onChangeEnd,
-    this.min = 0,
-    this.max = 1,
-    this.divisions,
-    this.semanticFormatterCallback,
-    this.centered = false,
-  });
-
-  final double value;
-  final ValueChanged<double>? onChanged;
-  final ValueChanged<double>? onChangeEnd;
-  final double min;
-  final double max;
-  final int? divisions;
-  final SemanticFormatterCallback? semanticFormatterCallback;
-
-  /// Fills the track from its middle, for values either side of zero.
-  final bool centered;
-
-  static const _knob = Size(20, 14.5);
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return SizedBox(
-      height: SettingsFormMetrics.controlHeight,
-      child: SliderTheme(
-        data: SliderTheme.of(context).copyWith(
-          trackHeight: 4,
-          trackGap: 0,
-          trackShape: _FormTrackShape(_knob.width / 2, centered: centered),
-          thumbShape: const _KnobShape(_knob),
-          overlayShape: SliderComponentShape.noOverlay,
-          tickMarkShape: SliderTickMarkShape.noTickMark,
-          showValueIndicator: ShowValueIndicator.never,
-          activeTrackColor: colors.primary,
-          inactiveTrackColor: colors.onSurface.withValues(alpha: 0.15),
-          disabledActiveTrackColor: colors.onSurface.withValues(alpha: 0.3),
-          disabledInactiveTrackColor: colors.onSurface.withValues(alpha: 0.1),
-        ),
-        child: Slider(
-          padding: EdgeInsets.zero,
-          value: value.clamp(min, max),
-          min: min,
-          max: max,
-          divisions: divisions,
-          semanticFormatterCallback: semanticFormatterCallback,
-          onChanged: onChanged,
-          onChangeEnd: onChangeEnd,
-        ),
-      ),
-    );
-  }
-}
-
-/// A track painted across the row with its values mapped [reach] inside,
-/// so the knob stays on the track at both ends, as a native slider's does.
-class _FormTrackShape extends SliderTrackShape {
-  const _FormTrackShape(this.reach, {required this.centered});
-
-  final double reach;
-  final bool centered;
-
-  @override
-  Rect getPreferredRect({
-    required RenderBox parentBox,
-    Offset offset = Offset.zero,
-    required SliderThemeData sliderTheme,
-    bool isEnabled = false,
-    bool isDiscrete = false,
-  }) {
-    final height = sliderTheme.trackHeight ?? 4;
-    return Rect.fromLTWH(
-      offset.dx + reach,
-      offset.dy + (parentBox.size.height - height) / 2,
-      max(0, parentBox.size.width - 2 * reach),
-      height,
-    );
-  }
-
-  @override
-  void paint(
-    PaintingContext context,
-    Offset offset, {
-    required RenderBox parentBox,
-    required SliderThemeData sliderTheme,
-    required Animation<double> enableAnimation,
-    required Offset thumbCenter,
-    Offset? secondaryOffset,
-    bool isEnabled = false,
-    bool isDiscrete = false,
-    required TextDirection textDirection,
-  }) {
-    final mapped = getPreferredRect(
-      parentBox: parentBox,
-      offset: offset,
-      sliderTheme: sliderTheme,
-    );
-    final track = Rect.fromLTRB(
-      mapped.left - reach,
-      mapped.top,
-      mapped.right + reach,
-      mapped.bottom,
-    );
-    final radius = Radius.circular(track.height / 2);
-    final canvas = context.canvas;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(track, radius),
-      Paint()
-        ..color =
-            (isEnabled
-                ? sliderTheme.inactiveTrackColor
-                : sliderTheme.disabledInactiveTrackColor) ??
-            Colors.white24,
-    );
-    final start = centered
-        ? mapped.center.dx
-        : textDirection == TextDirection.rtl
-        ? track.right
-        : track.left;
-    final active = Rect.fromLTRB(
-      min(start, thumbCenter.dx),
-      track.top,
-      max(start, thumbCenter.dx),
-      track.bottom,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(active, radius),
-      Paint()
-        ..color =
-            (isEnabled
-                ? sliderTheme.activeTrackColor
-                : sliderTheme.disabledActiveTrackColor) ??
-            Colors.white,
-    );
-  }
-}
-
-class _KnobShape extends SliderComponentShape {
-  const _KnobShape(this.size);
-
-  final Size size;
-
-  @override
-  Size getPreferredSize(bool isEnabled, bool isDiscrete) => size;
-
-  @override
-  void paint(
-    PaintingContext context,
-    Offset center, {
-    required Animation<double> activationAnimation,
-    required Animation<double> enableAnimation,
-    required bool isDiscrete,
-    required TextPainter labelPainter,
-    required RenderBox parentBox,
-    required SliderThemeData sliderTheme,
-    required TextDirection textDirection,
-    required double value,
-    required double textScaleFactor,
-    required Size sizeWithOverflow,
-  }) {
-    final knob = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: center, width: size.width, height: size.height),
-      Radius.circular(size.height / 2),
-    );
-    final canvas = context.canvas;
-    canvas.drawRRect(
-      knob.shift(const Offset(0, 0.5)),
-      Paint()
-        ..color = const Color(0x40000000)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1),
-    );
-    canvas.drawRRect(
-      knob,
-      Paint()
-        ..color = Color.lerp(
-          const Color(0xff9a9a9a),
-          Colors.white,
-          enableAnimation.value,
-        )!,
-    );
-  }
+    required super.value,
+    required super.onChanged,
+    super.onChangeEnd,
+    super.min,
+    super.max,
+    super.divisions,
+    super.semanticFormatterCallback,
+    super.centered,
+  }) : super(controlHeight: SettingsFormMetrics.controlHeight);
 }
 
 /// A link row in the desktop Settings form: a small picture or glyph, the

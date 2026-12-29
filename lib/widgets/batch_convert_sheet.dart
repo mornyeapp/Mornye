@@ -20,8 +20,84 @@ import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/utils/audio_conversion_utils.dart';
+import 'package:mornye/utils/conversion_size.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/convert_size_bars.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sheet_pages.dart';
+
+/// What a [BatchConvertSheet] was set to.
+class BatchConvertChoice {
+  const BatchConvertChoice({
+    required this.format,
+    required this.bitrate,
+    required this.quality,
+    required this.processing,
+    required this.keepOriginal,
+  });
+
+  final String format;
+  final String bitrate;
+  final LosslessConversionQuality quality;
+  final LosslessConversionProcessing processing;
+  final bool keepOriginal;
+}
+
+/// The conversion options as a step of [flow], a sheet of its own over
+/// [context] where there are no pages.
+SheetStep<BatchConvertChoice> batchConvertStep(
+  SheetFlow flow,
+  BuildContext context, {
+  required List<String> formats,
+  required String title,
+  String? subtitle,
+  String? confirmLabel,
+  String Function(
+    String format,
+    String bitrate,
+    bool isLosslessTarget,
+    LosslessConversionQuality losslessQuality,
+  )?
+  confirmLabelBuilder,
+  bool sourceIsLossless = true,
+  int? sourceBitDepth,
+  int? sourceSampleRate,
+  List<ConversionSource>? sources,
+}) {
+  Widget page(BuildContext sheetContext) => BatchConvertSheet(
+    formats: formats,
+    title: title,
+    subtitle: subtitle,
+    confirmLabel: confirmLabel,
+    confirmLabelBuilder: confirmLabelBuilder,
+    sourceIsLossless: sourceIsLossless,
+    sourceBitDepth: sourceBitDepth,
+    sourceSampleRate: sourceSampleRate,
+    sources: sources,
+    onConvert: (format, bitrate, quality, processing, keepOriginal) =>
+        SheetFlow.answer(
+          sheetContext,
+          BatchConvertChoice(
+            format: format,
+            bitrate: bitrate,
+            quality: quality,
+            processing: processing,
+            keepOriginal: keepOriginal,
+          ),
+        ),
+  );
+  return flow.step(
+    page,
+    otherwise: () => showAppModalBottomSheet<BatchConvertChoice>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      // The sheet draws its own glass.
+      mornyeGlass: false,
+      builder: page,
+    ),
+  );
+}
 
 /// Conversion options shared by the queue, album and single-track sheets.
 class BatchConvertSheet extends StatefulWidget {
@@ -39,6 +115,9 @@ class BatchConvertSheet extends StatefulWidget {
   final bool sourceIsLossless;
   final int? sourceBitDepth;
   final int? sourceSampleRate;
+
+  /// The files, to show how large they get. Null leaves the sizes out.
+  final List<ConversionSource>? sources;
   final void Function(
     String format,
     String bitrate,
@@ -59,6 +138,7 @@ class BatchConvertSheet extends StatefulWidget {
     this.subtitle,
     this.sourceBitDepth,
     this.sourceSampleRate,
+    this.sources,
   });
 
   @override
@@ -104,6 +184,7 @@ class _BatchConvertSheetState extends State<BatchConvertSheet> {
     final bitDepthOptions = availableLosslessBitDepthOptions(
       widget.sourceBitDepth,
     );
+    final inMenu = SheetPageScope.innerOf(context) != null;
     final sampleRateOptions = availableLosslessSampleRateOptions(
       widget.sourceSampleRate,
     );
@@ -205,7 +286,11 @@ class _BatchConvertSheetState extends State<BatchConvertSheet> {
         onPressed: _convert,
         icon: const Icon(Icons.swap_horiz),
         style: FilledButton.styleFrom(
-          padding: const EdgeInsets.symmetric(vertical: 16),
+          padding: EdgeInsets.symmetric(
+            vertical: SheetPageFrame.of(context) == SheetPageForm.panel
+                ? 10
+                : 16,
+          ),
         ),
         label: Text(_confirmLabel()),
       ),
@@ -313,6 +398,11 @@ class _BatchConvertSheetState extends State<BatchConvertSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // Under a menu's cover the title stays, with the way back.
+            if (inMenu) ...[
+              const AppSheetHandle(),
+              SheetPageHeader(title: widget.title, subtitle: widget.subtitle),
+            ],
             Flexible(
               child: SingleChildScrollView(
                 controller: scrollController,
@@ -320,20 +410,21 @@ class _BatchConvertSheetState extends State<BatchConvertSheet> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const AppSheetHandle(),
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        tokens.gapXl,
-                        tokens.gapLg,
-                        tokens.gapXl,
-                        widget.subtitle == null ? tokens.gapSm : tokens.gapXs,
+                    if (!inMenu) const AppSheetHandle(),
+                    if (!inMenu)
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          tokens.gapXl,
+                          tokens.gapLg,
+                          tokens.gapXl,
+                          widget.subtitle == null ? tokens.gapSm : tokens.gapXs,
+                        ),
+                        child: Text(
+                          widget.title,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
                       ),
-                      child: Text(
-                        widget.title,
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                    ),
-                    if (widget.subtitle case final subtitle?)
+                    if (widget.subtitle case final subtitle? when !inMenu)
                       Padding(
                         padding: EdgeInsets.symmetric(horizontal: tokens.gapXl),
                         child: Text(
@@ -342,6 +433,7 @@ class _BatchConvertSheetState extends State<BatchConvertSheet> {
                               ?.copyWith(color: cs.onSurfaceVariant),
                         ),
                       ),
+                    if (widget.sources case final sources?) _sizes(sources),
                     ...options,
                     if (showNote)
                       Padding(
@@ -390,12 +482,8 @@ class _BatchConvertSheetState extends State<BatchConvertSheet> {
               ),
             ),
             Padding(
-              padding: EdgeInsets.fromLTRB(
-                tokens.gapLg,
-                tokens.gapMd,
-                tokens.gapLg,
-                tokens.gapLg,
-              ),
+              // As wide as the boxes, which keep this edge in a panel too.
+              padding: EdgeInsets.fromLTRB(16, tokens.gapMd, 16, 16),
               child: convertButton,
             ),
           ],
@@ -418,10 +506,30 @@ class _BatchConvertSheetState extends State<BatchConvertSheet> {
         ),
         child: desktopInfoLayout(context)
             ? desktopSheet
-            : materialPhoneLayout(context)
+            : phoneSheetLayout(context)
             ? phoneSheet
             : sheet,
       ),
+    );
+  }
+
+  Widget _sizes(List<ConversionSource> sources) {
+    var (now, after) = (0, 0);
+    for (final source in sources) {
+      now += source.bytes;
+      after += source.bytesAs(
+        _selectedFormat,
+        kbps: int.tryParse(_selectedBitrate.replaceAll('k', '')),
+        maxBitDepth: _selectedMaxBitDepth,
+        maxSampleRate: _selectedMaxSampleRate,
+      );
+    }
+    return ConvertSizeBars(
+      now: now,
+      after: after,
+      target: _isLosslessTarget
+          ? _selectedFormat
+          : '$_selectedFormat $_selectedBitrate',
     );
   }
 
@@ -860,7 +968,7 @@ class _BatchConvertSheetState extends State<BatchConvertSheet> {
     Widget? footer,
   }) {
     // A phone puts the label over the box, as its other sheet groups do.
-    final phone = materialPhoneLayout(context);
+    final phone = phoneSheetLayout(context);
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

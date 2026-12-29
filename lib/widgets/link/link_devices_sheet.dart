@@ -36,12 +36,26 @@ import 'package:mornye/widgets/settings_group.dart';
 /// Opens the Devices sheet: where the music plays, this phone or the paired
 /// desktop, and the desktop's downloads.
 Future<void> showLinkDevicesSheet(BuildContext context) =>
-    showAppScrollableBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
-      title: context.l10n.linkDevicesTitle,
-      builder: (context, controller) =>
-          LinkDevicesSheet(scrollController: controller),
+      useRootNavigator: true,
+      isScrollControlled: true,
+      builder: (_) => const LinkDevicesPage(),
     );
+
+/// The sheet of [showLinkDevicesSheet], also a page after another.
+class LinkDevicesPage extends StatelessWidget {
+  const LinkDevicesPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => AppScrollableSheet(
+    keyboardInside: true,
+    builder: (context, controller) => AppBottomSheet(
+      title: context.l10n.linkDevicesTitle,
+      child: LinkDevicesSheet(scrollController: controller),
+    ),
+  );
+}
 
 /// The Devices entry of the player, drawn as the device that plays: this
 /// phone, or the desktop playing in its place. Empty while no desktop is
@@ -185,22 +199,8 @@ class LinkDevicesSheet extends ConsumerWidget {
       action(root);
     }
 
-    void playHere(BuildContext root) {
-      // Takes over what the desktop plays; with nothing to take over, the
-      // phone's own queue comes back.
-      if (connected && desktopHasTrack) {
-        final active = activeConnectDevice(selectedServerId);
-        unawaited(
-          linkContinueOnPhone(
-            root,
-            container,
-            target: active == null || active.self ? null : active.id,
-          ),
-        );
-      } else {
-        ref.read(linkPlaysOnDesktopProvider.notifier).set(false);
-      }
-    }
+    void playHere(BuildContext root) =>
+        unawaited(linkPlayOnPhone(root, container));
 
     void playOnDesktop(BuildContext root, String serverId) {
       final handoff = ref.read(playbackPlayingProvider);

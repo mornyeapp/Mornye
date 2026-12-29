@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/services/automix_analysis.dart';
 import 'package:mornye/services/music_player_service.dart';
@@ -428,6 +429,56 @@ void main() {
       }
     });
   }
+
+  test('Previous reaches Played after resuming a shuffled queue', () async {
+    await handler.restoreSession(
+      items: _tracks,
+      index: 2,
+      position: const Duration(seconds: 30),
+      shuffle: true,
+      originalOrder: [1, 0, 2],
+    );
+    await handler.play();
+    // The first press restarts the song. A second one goes back in play
+    // order, even though no track change happened since the app reopened.
+    await handler.skipToPrevious();
+    expect(handler.mediaItem.value?.id, 'three');
+    expect(handler.playbackState.value.updatePosition, Duration.zero);
+    await handler.skipToPrevious();
+    expect(handler.mediaItem.value?.id, 'two');
+    expect(native.resumedSources.last, '/two.flac');
+    await handler.skipToPrevious();
+    expect(handler.mediaItem.value?.id, 'one');
+    expect(native.resumedSources.last, '/one.flac');
+    await handler.skipToPrevious();
+    expect(handler.playbackState.value.queueIndex, 0);
+  });
+
+  test('Previous follows actual jumps before restored Played rows', () async {
+    await handler.restoreSession(
+      items: _passTracks,
+      index: 3,
+      position: Duration.zero,
+      shuffle: true,
+    );
+    await handler.play();
+    await handler.skipToQueueItem(7);
+    await handler.skipToPrevious();
+    expect(handler.playbackState.value.queueIndex, 3);
+    await handler.skipToPrevious();
+    expect(handler.playbackState.value.queueIndex, 2);
+    await handler.skipToNext();
+    await handler.skipToPrevious();
+    expect(handler.playbackState.value.queueIndex, 2);
+  });
+
+  test('Previous skips repeated visits to the same shuffled entry', () async {
+    await handler.setQueueAndPlay(_tracks, initialIndex: 2, shuffle: true);
+    await handler.skipToQueueItem(2);
+    await handler.skipToPrevious();
+    expect(handler.playbackState.value.queueIndex, 1);
+    expect(native.resumedSources.last, '/two.flac');
+  });
 
   test('rapid Previous discards a later track still preparing', () async {
     final gate = Completer<void>();
@@ -1053,6 +1104,45 @@ void main() {
       () => native.calls.any((call) => call.$2 == 'setPlaybackRate'),
     );
   }
+
+  test(
+    'a ReplayGain edit replaces only the affected AutoMix preparation',
+    () async {
+      const channel = MethodChannel('com.zarz.mornye/backend');
+      final original = musicPlayerRuntime.settings;
+      addTearDown(() {
+        native.messenger.setMockMethodCallHandler(channel, null);
+        musicPlayerRuntime.configure(original);
+      });
+      var gain = '-6 dB';
+      native.messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'readFileMetadata') {
+          return {'replaygain_track_gain': gain};
+        }
+        return null;
+      });
+      musicPlayerRuntime.configure(
+        original.copyWith(playbackNormalization: true),
+      );
+      await prepare();
+      await _until(() => !autoMixPreparing.value);
+      final prepared = native.prepared;
+      await handler.onReplayGainChanged(_tracks.last.source);
+      expect(native.prepared, prepared);
+      gain = '-12 dB';
+      await handler.onReplayGainChanged(_tracks[1].source);
+      expect(native.live, isNot(contains(prepared)));
+      expect(native.playing, {'music-player'});
+      expect(native.lastVolume('music-player'), closeTo(0.501, 0.001));
+      await _until(() => native.live.length == 2 && !autoMixPreparing.value);
+      final incoming = native.prepared;
+      native.positions['music-player'] = 55000;
+      await _until(() => handler.mediaItem.value?.id == 'two');
+      await _until(() => (native.lastVolume(incoming) ?? 0) > 0);
+      await handler.pause();
+      expect(native.lastVolume(incoming), closeTo(0.251, 0.001));
+    },
+  );
 
   Future<String> startMix({int startPosition = 55000}) async {
     await prepare();

@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 
 const _rowHeight = 48.0;
@@ -16,26 +19,32 @@ Widget _rows(ScrollController controller, int count) => ListView(
 
 Future<void> _open(
   WidgetTester tester,
-  Future<void> Function(BuildContext context) show,
-) async {
+  Future<void> Function(BuildContext context) show, {
+  ThemeData? theme,
+  bool settle = true,
+}) async {
   await tester.pumpWidget(
-    MaterialApp(
-      theme: AppTheme.light(),
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: Builder(
-        builder: (context) => Scaffold(
-          body: TextButton(
-            onPressed: () => show(context),
-            child: const Text('open'),
+    ProviderScope(
+      child: MaterialApp(
+        theme: theme ?? AppTheme.light(),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => show(context),
+              child: const Text('open'),
+            ),
           ),
         ),
       ),
     ),
   );
   await tester.tap(find.text('open'));
-  await tester.pumpAndSettle();
+  if (settle) await tester.pumpAndSettle();
 }
+
+Widget _same(BuildContext _, Widget body, Widget? _) => body;
 
 double _listHeight(WidgetTester tester) =>
     tester.getSize(find.byType(ListView)).height;
@@ -44,6 +53,259 @@ double _screenHeight(WidgetTester tester) =>
     tester.view.physicalSize.height / tester.view.devicePixelRatio;
 
 void main() {
+  for (final (mornye, desktop) in [
+    (true, false),
+    (true, true),
+    (false, true),
+  ]) {
+    testWidgets('late content grows the sheet without a jump '
+        '(Mornye $mornye, computer $desktop)', (tester) async {
+      debugDesktopPlatformOverride = desktop;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      final body = ValueNotifier(const SizedBox(height: 60));
+      addTearDown(body.dispose);
+      await _open(
+        tester,
+        (context) => showAppBottomSheet<void>(
+          context: context,
+          title: 'Rows',
+          maxHeightFactor: .9,
+          builder: (_) =>
+              ValueListenableBuilder(valueListenable: body, builder: _same),
+        ),
+        theme: mornye ? MornyeTheme.build(Brightness.light) : null,
+      );
+      // The body is laid out in full, so only what holds it can be measured.
+      final sheet = find
+          .ancestor(
+            of: find.byType(AppBottomSheet),
+            matching: find.byType(SheetResizeBox),
+          )
+          .first;
+      double height() => tester.getSize(sheet).height;
+      final before = height();
+
+      body.value = const SizedBox(height: 260);
+      await tester.pump();
+      expect(height(), moreOrLessEquals(before));
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(height(), inExclusiveRange(before, before + 200));
+      await tester.pumpAndSettle();
+      expect(height(), moreOrLessEquals(before + 200));
+
+      // Content that eases its own height has the sheet right behind it.
+      for (var i = 1; i < 6; i++) {
+        body.value = SizedBox(height: 260 - 10.0 * i);
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(height(), closeTo(before + 200 - 10 * i, 10.5));
+      }
+      await tester.pumpAndSettle();
+      expect(height(), moreOrLessEquals(before + 150));
+    });
+  }
+
+  for (final mornye in [false, true]) {
+    testWidgets('content that comes while the sheet rises does not make it '
+        'leap (Mornye $mornye)', (tester) async {
+      final body = ValueNotifier(const SizedBox(height: 60));
+      addTearDown(body.dispose);
+      await _open(
+        tester,
+        (context) => showAppBottomSheet<void>(
+          context: context,
+          title: 'Rows',
+          builder: (_) =>
+              ValueListenableBuilder(valueListenable: body, builder: _same),
+        ),
+        theme: mornye ? MornyeTheme.build(Brightness.light) : null,
+        settle: false,
+      );
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final sheet = find.byType(AppBottomSheet);
+      final top = tester.getTopLeft(sheet).dy;
+      final bottom = _screenHeight(tester);
+      expect(top, lessThan(bottom - 20));
+      body.value = const SizedBox(height: 260);
+      await tester.pump();
+      expect(tester.getTopLeft(sheet).dy, moreOrLessEquals(top));
+      await tester.pumpAndSettle();
+      expect(tester.getBottomLeft(sheet).dy, moreOrLessEquals(bottom));
+    });
+  }
+
+  Future<void> openRows(
+    WidgetTester tester,
+    ValueNotifier<double> rows, {
+    ThemeData? theme,
+    bool settle = true,
+    bool keyboardInside = false,
+  }) {
+    Widget body(BuildContext _, ScrollController controller) =>
+        SingleChildScrollView(
+          controller: controller,
+          child: ValueListenableBuilder(
+            valueListenable: rows,
+            builder: (_, height, _) =>
+                SizedBox(key: const ValueKey('rows'), height: height),
+          ),
+        );
+    return _open(
+      tester,
+      (context) => keyboardInside
+          ? showAppScrollableBottomSheet<void>(
+              context: context,
+              title: 'Rows',
+              builder: body,
+            )
+          : showAppModalBottomSheet<void>(
+              context: context,
+              isScrollControlled: true,
+              builder: (context) => Padding(
+                padding: EdgeInsets.only(
+                  bottom: MediaQuery.viewInsetsOf(context).bottom,
+                ),
+                child: AppScrollableSheet(builder: body),
+              ),
+            ),
+      theme: theme,
+      settle: settle,
+    );
+  }
+
+  final rowsBox = find.byKey(const ValueKey('rows'));
+  double sheetTop(WidgetTester tester) => tester
+      .getTopLeft(
+        find.ancestor(of: rowsBox, matching: find.byType(SheetResizeBox)).last,
+      )
+      .dy;
+
+  testWidgets('content that gets shorter stays at the top of its sheet', (
+    tester,
+  ) async {
+    final rows = ValueNotifier(300.0);
+    addTearDown(rows.dispose);
+    await openRows(tester, rows);
+    final top = sheetTop(tester);
+    final above = tester.getTopLeft(rowsBox).dy - top;
+
+    rows.value = 180;
+    await tester.pump();
+    expect(sheetTop(tester), moreOrLessEquals(top));
+    for (var i = 0; i < 30; i++) {
+      expect(
+        tester.getTopLeft(rowsBox).dy - sheetTop(tester),
+        moreOrLessEquals(above, epsilon: .5),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await tester.pumpAndSettle();
+    expect(sheetTop(tester), moreOrLessEquals(top + 120, epsilon: 1));
+  });
+
+  testWidgets(
+    'a Mornye computer never shows a dialog taller than its content',
+    (tester) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      final rows = ValueNotifier(200.0);
+      addTearDown(rows.dispose);
+      await openRows(
+        tester,
+        rows,
+        theme: MornyeTheme.build(Brightness.light),
+        settle: false,
+      );
+      await tester.pump();
+      final box = find
+          .ancestor(of: rowsBox, matching: find.byType(SheetResizeBox))
+          .last;
+      var shown = 0;
+      for (var i = 0; i < 12; i++) {
+        final visible = tester
+            .widgetList<Visibility>(
+              find.ancestor(of: rowsBox, matching: find.byType(Visibility)),
+            )
+            .every((each) => each.visible);
+        if (visible) {
+          shown++;
+          expect(tester.getSize(box).height, lessThan(320));
+        }
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(shown, greaterThan(8));
+    },
+  );
+
+  for (final inside in [false, true]) {
+    testWidgets('a sheet goes up and down with the keyboard '
+        '(${inside ? 'inside' : 'below'} it)', (tester) async {
+      final rows = ValueNotifier(120.0);
+      addTearDown(rows.dispose);
+      addTearDown(tester.view.resetViewInsets);
+      final ratio = tester.view.devicePixelRatio;
+      void keyboard(double height) =>
+          tester.view.viewInsets = FakeViewPadding(bottom: height * ratio);
+      await openRows(tester, rows, keyboardInside: inside);
+      final foot = _screenHeight(tester);
+      // The rows scroll in a sheet that is too short, so their top is measured.
+      final above = foot - tester.getTopLeft(rowsBox).dy;
+      Future<void> move(double height) async {
+        keyboard(height);
+        await tester.pump(const Duration(milliseconds: 16));
+        // One step behind at most.
+        expect(
+          tester.getTopLeft(rowsBox).dy,
+          closeTo(foot - height - above, 25),
+        );
+      }
+
+      for (var i = 1; i <= 10; i++) {
+        await move(24.0 * i);
+      }
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(tester.getTopLeft(rowsBox).dy, closeTo(foot - 240 - above, 1));
+      for (var i = 9; i >= 0; i--) {
+        await move(24.0 * i);
+      }
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(rowsBox).dy, closeTo(foot - above, 1));
+    });
+  }
+
+  testWidgets('a tall sheet over a keyboard stays under the status bar', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 900);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 50);
+    tester.view.viewPadding = const FakeViewPadding(top: 50);
+    addTearDown(tester.view.reset);
+    await _open(
+      tester,
+      (context) => showAppModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (_) => const AppBottomSheet(
+          title: 'Tall',
+          maxHeightFactor: 0.85,
+          child: SingleChildScrollView(child: SizedBox(height: 2000)),
+        ),
+      ),
+    );
+    Rect sheet() => tester.getRect(find.byType(AppBottomSheet));
+    expect(sheet().top, moreOrLessEquals(900 * 0.15));
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+    expect(sheet().top, moreOrLessEquals(50));
+
+    tester.view.viewInsets = FakeViewPadding.zero;
+    await tester.pumpAndSettle();
+    expect(sheet().top, moreOrLessEquals(900 * 0.15));
+  });
+
   testWidgets('a list that fills the sheet ends at its last row', (
     tester,
   ) async {

@@ -14,6 +14,7 @@ const _extensionMasterKeyName = 'extension_storage_master_key_v2';
 const _localMasterKeyFileName = '.master_key_unsecured';
 const _keyRecordFileName = '.key_record';
 const _deviceMarker = '.v2-device-install';
+const _upgradeMarker = '.v2-device-upgrade';
 const _lostSuffix = '.lost';
 
 final _log = AppLogger('ExtensionStorage');
@@ -165,6 +166,8 @@ class ExtensionStorageService {
             await _writeLocalMasterKey(dataDir, key);
             final marker = File(p.join(dataDir.path, _deviceMarker));
             if (await marker.exists()) await marker.delete();
+            final upgrade = File(p.join(dataDir.path, _upgradeMarker));
+            if (await upgrade.exists()) await upgrade.delete();
           } else if (local != null) {
             final secured = await _secureStorage.read(
               key: _extensionMasterKeyName,
@@ -257,12 +260,18 @@ class ExtensionStorageService {
     required bool fresh,
   }) async {
     final local = await _readLocalMasterKey(dataDir);
-    if (local != null) return local;
+    if (local != null) {
+      // 5.6.0 left the identity behind when it lost the key.
+      await _forgetDevice(dataDir);
+      return local;
+    }
     // A read that fails (a locked keyring, a keystore that is not ready)
     // says nothing about the key: it propagates and nothing is touched.
     final existing = await _secureStorage.read(key: _extensionMasterKeyName);
     if (existing != null) {
-      return _validateMasterKey(existing);
+      final key = _validateMasterKey(existing);
+      await _prepareDeviceUpgrade(dataDir);
+      return key;
     }
 
     // The store answered and has no key. Encrypted files cannot be read
@@ -305,6 +314,8 @@ class ExtensionStorageService {
     Directory dataDir,
     _KeyRecord record,
   ) async {
+    // A recovered key must not inherit permission to enroll old identities.
+    await _forgetDevice(dataDir);
     final setAside = await _setAsideEncryptedData(dataDir);
     final _KeyRecord next = (
       issued: false,
@@ -317,6 +328,21 @@ class ExtensionStorageService {
       '$setAside encrypted files set aside',
     );
     return next;
+  }
+
+  /// Ends the device's shared identity, which only the lost key could prove.
+  /// With any of it left, the extensions that use it refuse to start.
+  static Future<void> _forgetDevice(Directory dataDir) async {
+    for (final marker in [_deviceMarker, _upgradeMarker]) {
+      final file = File(p.join(dataDir.path, marker));
+      if (await file.exists()) await file.delete();
+    }
+    for (final entry in await dataDir.list(followLinks: false).toList()) {
+      final name = p.basename(entry.path);
+      if (name.startsWith('.v2-device') && name.endsWith('.enc')) {
+        await _setAside(entry.path);
+      }
+    }
   }
 
   /// Whether the secure store took [key] and gives it back. A store that
@@ -365,6 +391,24 @@ class ExtensionStorageService {
         }),
         flush: true,
       );
+
+  // Revisit earlier upgrades on every storage initialization. Rust still
+  // requires a verified provider session and explicit gateway approval.
+  static Future<void> _prepareDeviceUpgrade(Directory dataDir) async {
+    try {
+      final marker = File(p.join(dataDir.path, _upgradeMarker));
+      if (await File(p.join(dataDir.path, _deviceMarker)).exists() ||
+          await marker.exists() ||
+          !await Directory(p.join(dataDir.path, 'signed_sessions')).exists()) {
+        return;
+      }
+      final record = await _readKeyRecord(dataDir);
+      if (record.lost != 0 || record.notice) return;
+      await marker.create(exclusive: true);
+    } on FileSystemException {
+      // Optional enrollment must never prevent a legacy installation starting.
+    }
+  }
 
   /// Renames every encrypted file to `<name>.lost`, replacing the one from an
   /// earlier loss, and returns how many. Nothing reads those files; they are

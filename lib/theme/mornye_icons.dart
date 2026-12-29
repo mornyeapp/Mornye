@@ -317,7 +317,8 @@ IconData _cupertinoFor(IconData icon) {
     Icons.hub_outlined => CupertinoIcons.link,
     Icons.campaign_outlined => CupertinoIcons.speaker_2,
     Icons.drag_handle => CupertinoIcons.line_horizontal_3,
-    Icons.swap_vert => CupertinoIcons.arrow_up_arrow_down,
+    Icons.swap_vert ||
+    Icons.swap_vert_rounded => CupertinoIcons.arrow_up_arrow_down,
     Icons.file_open_outlined => CupertinoIcons.doc,
     Icons.directions_car => CupertinoIcons.car_detailed,
     // Preserve meaning for symbols without a Cupertino counterpart, such as

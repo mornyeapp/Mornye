@@ -7,8 +7,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
+import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
 
 const _text = 'AAAA BBBB';
@@ -68,6 +70,88 @@ Future<List<int>> _pixels(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('a hidden translation stops extending a completed word sweep', (
+    tester,
+  ) async {
+    const lyrics = ParsedLyrics(
+      synced: true,
+      wordSynced: true,
+      plainText: _text,
+      lines: [
+        LyricLine(
+          time: Duration.zero,
+          end: Duration(seconds: 10),
+          text: _text,
+          words: [
+            LyricWord(
+              time: Duration.zero,
+              end: Duration(seconds: 1),
+              text: _text,
+            ),
+          ],
+          translation: 'Translated',
+          translationWords: [
+            LyricWord(
+              time: Duration.zero,
+              end: Duration(seconds: 10),
+              text: 'Translated',
+            ),
+          ],
+        ),
+      ],
+    );
+    final show = ValueNotifier(false);
+    final preview = ValueNotifier<Duration?>(null);
+    addTearDown(show.dispose);
+    addTearDown(preview.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          playbackStateProvider.overrideWith(
+            (ref) => Stream.value(
+              PlaybackState(
+                playing: true,
+                processingState: AudioProcessingState.ready,
+                updatePosition: const Duration(seconds: 2),
+              ),
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: ValueListenableBuilder(
+              valueListenable: show,
+              builder: (context, visible, _) => SyncedLyricsView(
+                lyrics: lyrics,
+                seekPreview: preview,
+                colorScheme: Theme.of(context).colorScheme,
+                isActive: true,
+                showPronunciation: false,
+                showTranslation: visible,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    for (final visible in [false, true, false]) {
+      show.value = visible;
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      final painter = tester.widget<CustomPaint>(_paint).painter!;
+      var ticks = 0;
+      void count() => ticks++;
+      painter.addListener(count);
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      painter.removeListener(count);
+      expect(ticks, visible ? greaterThan(0) : 0);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   for (final mornye in [false, true]) {
     for (final reducedMotion in [false, true]) {
       for (final milliseconds in [200, 650]) {
@@ -139,6 +223,118 @@ void main() {
       }
     }
   }
+
+  testWidgets('a cached word sweep rests outside the lyric viewport', (
+    tester,
+  ) async {
+    final playback = StreamController<PlaybackState>.broadcast();
+    final preview = ValueNotifier<Duration?>(null);
+    addTearDown(playback.close);
+    addTearDown(preview.dispose);
+    final theme = ThemeData.dark();
+    final lyrics = ParsedLyrics(
+      synced: true,
+      wordSynced: true,
+      plainText: '',
+      lines: [
+        ..._lyrics.lines,
+        for (var i = 0; i < 30; i++)
+          LyricLine(
+            time: Duration(seconds: 20 + i),
+            text: 'Line $i',
+          ),
+      ],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          playbackStateProvider.overrideWith((ref) => playback.stream),
+        ],
+        child: MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 412,
+                height: 260,
+                child: SyncedLyricsView(
+                  lyrics: lyrics,
+                  seekPreview: preview,
+                  colorScheme: theme.colorScheme,
+                  isActive: true,
+                  showPronunciation: false,
+                  showTranslation: false,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    Future<PlaybackState> play(int seconds) async {
+      final state = PlaybackState(
+        playing: true,
+        processingState: AudioProcessingState.ready,
+        updatePosition: Duration(seconds: seconds),
+      );
+      playback.add(state);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      return state;
+    }
+
+    await tester.pumpAndSettle();
+    await play(2);
+    final view = tester.getRect(find.byType(SyncedLyricsView));
+    final box = tester.renderObject<RenderBox>(_paint);
+    final painter = tester.widget<CustomPaint>(_paint).painter!;
+    final early = await _pixels(tester);
+    var ticks = 0;
+    void count() => ticks++;
+    painter.addListener(count);
+    final finger = await tester.startGesture(view.center);
+    await finger.moveBy(const Offset(0, -24));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(ticks, greaterThan(0));
+    final out =
+        box.localToGlobal(Offset(0, box.size.height)).dy - view.top + 32;
+    await finger.moveBy(Offset(0, -out));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(box.attached, isTrue);
+    expect(
+      box.localToGlobal(Offset(0, box.size.height)).dy,
+      lessThan(view.top),
+    );
+    ticks = 0;
+    final report = await play(6);
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(ticks, 0);
+
+    await finger.moveBy(Offset(0, out));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(tester.renderObject<RenderBox>(_paint), same(box));
+    // A report can be several hundred milliseconds old by the time the
+    // user comes back. The painter must not rewind to the last update.
+    // ignore: avoid_dynamic_calls
+    Duration position() => (painter as dynamic).currentPosition() as Duration;
+    expect(position(), greaterThanOrEqualTo(report.position));
+    expect(await _pixels(tester), isNot(orderedEquals(early)));
+    // The viewport check runs after layout. The next frame enables the
+    // ticker, which first advances on the following vsync.
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(ticks, greaterThan(0));
+    painter.removeListener(count);
+    await finger.up();
+    preview.value = const Duration(seconds: 9);
+    await tester.pump();
+    expect(position(), preview.value);
+    preview.value = null;
+    await tester.pump();
+    expect(position(), greaterThanOrEqualTo(report.position));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   for (final mornye in [false, true]) {
     testWidgets(
@@ -471,6 +667,318 @@ void main() {
     await report(500);
     expect(position(), lessThan(600000));
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('rapid Material phrases draw only one copy of each line', (
+    tester,
+  ) async {
+    final playback = StreamController<PlaybackState>.broadcast();
+    final preview = ValueNotifier<Duration?>(null);
+    addTearDown(playback.close);
+    addTearDown(preview.dispose);
+    final theme = ThemeData.dark();
+    final lyrics = ParsedLyrics(
+      synced: true,
+      wordSynced: true,
+      plainText: '',
+      lines: List.generate(5, (index) {
+        final start = Duration(milliseconds: index * 300);
+        final end = start + const Duration(milliseconds: 300);
+        final text = 'Phrase $index';
+        return LyricLine(
+          time: start,
+          end: end,
+          text: text,
+          words: [LyricWord(time: start, end: end, text: text)],
+        );
+      }),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          playbackStateProvider.overrideWith((ref) => playback.stream),
+        ],
+        child: MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: SyncedLyricsView(
+              lyrics: lyrics,
+              seekPreview: preview,
+              colorScheme: theme.colorScheme,
+              isActive: true,
+              showPronunciation: false,
+              showTranslation: false,
+            ),
+          ),
+        ),
+      ),
+    );
+    Future<void> report(int millis) async {
+      playback.add(
+        PlaybackState(
+          processingState: AudioProcessingState.ready,
+          updatePosition: Duration(milliseconds: millis),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+
+    Finder timed(int i) => find.byWidgetPredicate(
+      (widget) => widget is Semantics && widget.properties.label == 'Phrase $i',
+    );
+    await report(75);
+    await tester.pumpAndSettle();
+    expect(timed(0), findsOneWidget);
+    await report(375);
+    expect(timed(1), findsOneWidget);
+    expect(timed(0), findsNothing);
+    expect(find.text('Phrase 1'), findsNothing);
+    expect(find.text('Phrase 0'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a low tier draws the word sweep on the shared clock', (
+    tester,
+  ) async {
+    tester.view.display.refreshRate = 120;
+    addTearDown(tester.view.display.reset);
+    addTearDown(DecorativePhase.debugResetClock);
+    final playback = StreamController<PlaybackState>.broadcast();
+    final preview = ValueNotifier<Duration?>(null);
+    final tier = ValueNotifier(MaterialMotionTier.low);
+    addTearDown(playback.close);
+    addTearDown(preview.dispose);
+    addTearDown(tier.dispose);
+    final theme = ThemeData.dark();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          playbackStateProvider.overrideWith((ref) => playback.stream),
+        ],
+        child: MaterialApp(
+          theme: theme,
+          home: ValueListenableBuilder(
+            valueListenable: tier,
+            builder: (_, value, child) =>
+                MaterialMotionScope(tier: value, child: child!),
+            child: Scaffold(
+              body: WordTimedLyricLine(
+                line: _lyrics.lines.single,
+                initialPosition: Duration.zero,
+                seekPreview: preview,
+                style: theme.textTheme.titleLarge!,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    Future<void> report(int seconds, {bool playing = true, double speed = 1}) {
+      playback.add(
+        PlaybackState(
+          playing: playing,
+          processingState: AudioProcessingState.ready,
+          updatePosition: Duration(seconds: seconds),
+          speed: speed,
+        ),
+      );
+      return tester.pump().then((_) => tester.pump());
+    }
+
+    Future<int> framesInOneSecond() async {
+      var frames = 0;
+      for (var vsync = 0; vsync < 120; vsync++) {
+        await tester.binding.delayed(const Duration(microseconds: 8333));
+        if (tester.binding.hasScheduledFrame) frames++;
+        await tester.pump();
+      }
+      return frames;
+    }
+
+    int position() {
+      final painter = tester.widget<CustomPaint>(_paint).painter!;
+      // ignore: avoid_dynamic_calls
+      return ((painter as dynamic).currentPosition() as Duration)
+          .inMilliseconds;
+    }
+
+    await report(2);
+    expect(DecorativePhase.debugClockRunning, isTrue);
+    expect(await framesInOneSecond(), inInclusiveRange(27, 30));
+    // Seek, speed and pause reach the sweep with the report itself.
+    await report(12);
+    expect(position(), inInclusiveRange(12000, 12200));
+    await report(5, speed: 2);
+    final before = position();
+    final elapsed = Stopwatch()..start();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    expect(position() - before, closeTo(elapsed.elapsedMilliseconds * 2, 20));
+    await report(6, playing: false);
+    expect(position(), 6000);
+    expect(DecorativePhase.debugClockRunning, isFalse);
+    expect(await framesInOneSecond(), 0);
+    await report(7);
+    expect(DecorativePhase.debugClockRunning, isTrue);
+    // The line is over: nothing is left to sing.
+    await report(21);
+    expect(DecorativePhase.debugClockRunning, isFalse);
+    expect(await framesInOneSecond(), 0);
+
+    await report(7);
+    preview.value = const Duration(seconds: 3);
+    await tester.pump();
+    expect(DecorativePhase.debugClockRunning, isFalse);
+    expect(position(), 3000);
+    preview.value = null;
+    await tester.pump();
+    expect(DecorativePhase.debugClockRunning, isTrue);
+    // Better devices keep a sweep at the display's own rate.
+    tier.value = MaterialMotionTier.mid;
+    await tester.pump();
+    expect(DecorativePhase.debugClockRunning, isFalse);
+    expect(await framesInOneSecond(), 120);
+    tier.value = MaterialMotionTier.low;
+    await tester.pump();
+    expect(await framesInOneSecond(), inInclusiveRange(27, 30));
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(DecorativePhase.debugClockRunning, isFalse);
+  });
+
+  testWidgets('a rebuild with an older position leaves the sweep alone', (
+    tester,
+  ) async {
+    final playback = StreamController<PlaybackState>.broadcast();
+    final preview = ValueNotifier<Duration?>(null);
+    final held = ValueNotifier(const Duration(seconds: 2));
+    addTearDown(playback.close);
+    addTearDown(preview.dispose);
+    addTearDown(held.dispose);
+    final theme = ThemeData.dark();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          playbackStateProvider.overrideWith((ref) => playback.stream),
+        ],
+        child: MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: ValueListenableBuilder(
+              valueListenable: held,
+              builder: (_, position, _) => WordTimedLyricLine(
+                line: _lyrics.lines.single,
+                initialPosition: position,
+                seekPreview: preview,
+                style: theme.textTheme.titleLarge!,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    playback.add(
+      PlaybackState(
+        playing: true,
+        processingState: AudioProcessingState.ready,
+        updatePosition: const Duration(seconds: 2),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    held.value = const Duration(milliseconds: 1500);
+    await tester.pump();
+    int position() {
+      final painter = tester.widget<CustomPaint>(_paint).painter!;
+      // ignore: avoid_dynamic_calls
+      return ((painter as dynamic).currentPosition() as Duration)
+          .inMicroseconds;
+    }
+
+    final before = position();
+    final elapsed = Stopwatch()..start();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
+    // Taken for a report, it would run the sweep a quarter slower.
+    expect(position() - before, closeTo(elapsed.elapsedMicroseconds, 20000));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Material keeps the word sweep on tiers without lift', (
+    tester,
+  ) async {
+    final playback = StreamController<PlaybackState>.broadcast();
+    final preview = ValueNotifier<Duration?>(null);
+    final tier = ValueNotifier(MaterialMotionTier.low);
+    addTearDown(playback.close);
+    addTearDown(preview.dispose);
+    addTearDown(tier.dispose);
+    final theme = ThemeData.dark();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          playbackStateProvider.overrideWith((ref) => playback.stream),
+          lowEndDeviceProvider.overrideWithValue(false),
+        ],
+        child: MaterialApp(
+          theme: theme,
+          home: ValueListenableBuilder(
+            valueListenable: tier,
+            builder: (_, value, child) =>
+                MaterialMotionScope(tier: value, child: child!),
+            child: Scaffold(
+              body: SyncedLyricsView(
+                lyrics: _lyrics,
+                seekPreview: preview,
+                colorScheme: theme.colorScheme,
+                isActive: true,
+                showPronunciation: false,
+                showTranslation: false,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    Future<void> at(int seconds) async {
+      playback.add(
+        PlaybackState(
+          processingState: AudioProcessingState.ready,
+          updatePosition: Duration(seconds: seconds),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await at(2);
+    final early = await _pixels(tester);
+    await at(7);
+    final later = await _pixels(tester);
+    expect(later, isNot(orderedEquals(early)));
+    for (final value in MaterialMotionTier.values) {
+      tier.value = value;
+      await tester.pumpAndSettle();
+      final painter = tester.widget<CustomPaint>(_paint).painter! as dynamic;
+      // ignore: avoid_dynamic_calls
+      final lift = painter.highlightLift as double;
+      // With no wrapping or gaps, each height has a rectangular clip.
+      final canvas = TestRecordingCanvas();
+      (painter as CustomPainter).paint(canvas, tester.getSize(_paint));
+      final calls = canvas.invocations.map(
+        (call) => call.invocation.memberName,
+      );
+      expect(calls, contains(#clipRect));
+      expect(calls, isNot(contains(#clipPath)), reason: value.name);
+      if (value.atLeast(MaterialMotionTier.high)) {
+        expect(lift, greaterThan(0));
+      } else {
+        expect(lift, 0);
+        expect(await _pixels(tester), orderedEquals(later));
+      }
+    }
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

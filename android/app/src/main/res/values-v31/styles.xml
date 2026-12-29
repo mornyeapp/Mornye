@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The widget cuts the corners, so a cover can fill any room without being stretched. -->
+    <style name="WidgetCover">
+        <item name="android:scaleType">centerCrop</item>
+    </style>
+</resources>

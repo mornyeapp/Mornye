@@ -21,22 +21,8 @@ import 'package:mornye/widgets/animation_utils.dart'
     show AlbumTrackListSkeleton;
 import 'package:mornye/widgets/track_card.dart';
 
+import 'support/library_playback_recorder.dart';
 import 'support/tooltip_finder.dart';
-
-class _Player extends PlaybackController {
-  int? _start;
-  List<String>? _paths;
-
-  @override
-  Future<void> playMediaQueue(
-    Iterable<PlayableMedia> queue, {
-    required int startIndex,
-    required String externalPath,
-  }) async {
-    _start = startIndex;
-    _paths = queue.map((item) => item.source).toList();
-  }
-}
 
 UnifiedLibraryItem _song(String id, String title) =>
     UnifiedLibraryItem.fromLocalLibrary(
@@ -99,7 +85,51 @@ class _Collections extends LibraryCollectionsNotifier {
 }
 
 void main() {
-  testWidgets('tapping the last repeated song starts at that occurrence', (
+  for (final extra in [0, 1000]) {
+    testWidgets(
+      'tapping the last repeated song starts at that occurrence ($extra more)',
+      (tester) async {
+        const file = FolderPlaylist(
+          LocalLibrarySource(id: 'disk', path: '/music', displayName: 'Disk'),
+          'set.m3u',
+          '/music/set.m3u',
+          {},
+        );
+        final a = _song('a', 'First');
+        final b = _song('b', 'Second');
+        final tracks = [a, b, a, ...List.filled(extra, b)];
+        final player = LibraryPlaybackRecorder();
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              folderPlaylistContentsProvider((
+                sourceId: 'disk',
+                relativePath: 'set.m3u',
+              )).overrideWith(
+                (ref) async => (tracks: tracks, missing: 1, ambiguous: 2),
+              ),
+              playbackProvider.overrideWith(() => player),
+            ],
+            child: MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: const FolderPlaylistScreen(playlist: file),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('1 unavailable'), findsOneWidget);
+        expect(find.textContaining('2 with multiple matches'), findsOneWidget);
+        await tester.tap(find.text('First').last);
+        await tester.pumpAndSettle();
+        expect(player.starts.single, 2);
+        expect(player.queues.single, tracks.map((item) => item.filePath));
+        expect(player.deferredStarts, extra == 0 ? isEmpty : [a.filePath]);
+      },
+    );
+  }
+
+  testWidgets('the header and its buttons stand while the file is read', (
     tester,
   ) async {
     const file = FolderPlaylist(
@@ -108,19 +138,14 @@ void main() {
       '/music/set.m3u',
       {},
     );
-    final a = _song('a', 'First');
-    final b = _song('b', 'Second');
-    final player = _Player();
+    final read = Completer<FolderPlaylistContents>();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           folderPlaylistContentsProvider((
             sourceId: 'disk',
             relativePath: 'set.m3u',
-          )).overrideWith(
-            (ref) async => (tracks: [a, b, a], missing: 1, ambiguous: 2),
-          ),
-          playbackProvider.overrideWith(() => player),
+          )).overrideWith((ref) => read.future),
         ],
         child: MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -129,12 +154,25 @@ void main() {
         ),
       ),
     );
+    final play = find.byTooltip('Play');
+    final more = find.byTooltip('Show menu');
+    final places = [tester.getRect(play), tester.getRect(more)];
+    final songs = tester.getTopLeft(find.byType(AlbumTrackListSkeleton)).dy;
+    // Neither answers yet.
+    await tester.tap(play);
+    await tester.tap(more);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Find in this list'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    read.complete((
+      tracks: [_song('a', 'First'), _song('b', 'Second')],
+      missing: 0,
+      ambiguous: 0,
+    ));
     await tester.pumpAndSettle();
-    expect(find.textContaining('1 unavailable'), findsOneWidget);
-    expect(find.textContaining('2 with multiple matches'), findsOneWidget);
-    await tester.tap(find.text('First').last);
-    expect(player._start, 2);
-    expect(player._paths, [a.filePath, b.filePath, a.filePath]);
+    expect([tester.getRect(play), tester.getRect(more)], places);
+    expect(tester.getTopLeft(find.byType(TrackCard).first).dy, songs);
   });
 
   Future<(_Queue, _Collections)> openMore(
@@ -153,7 +191,7 @@ void main() {
           )).overrideWith(
             (ref) async => (tracks: songs, missing: missing, ambiguous: 0),
           ),
-          playbackProvider.overrideWith(_Player.new),
+          playbackProvider.overrideWith(LibraryPlaybackRecorder.new),
           musicPlayerControllerProvider.overrideWithValue(queue),
           playerUiEnabledProvider.overrideWithValue(true),
           libraryCollectionsProvider.overrideWith(() => collections),
@@ -229,8 +267,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.longPress(find.text('Second'));
     await tester.pumpAndSettle();
-    expect(find.text('Add to playlist'), findsOneWidget);
-    await tester.tap(find.text('Add to queue'));
+    expect(find.text('Playlist'), findsOneWidget);
+    await tester.tap(find.text('Queue'));
     await tester.pumpAndSettle();
     expect(queue.queued.single.$1, ['b']);
     expect(queue.queued.single.$2, isFalse);
@@ -263,7 +301,7 @@ void main() {
               sourceId: 'disk',
               relativePath: 'set.m3u',
             )).overrideWith((ref) => reading.future),
-            playbackProvider.overrideWith(_Player.new),
+            playbackProvider.overrideWith(LibraryPlaybackRecorder.new),
           ],
           child: MaterialApp(
             localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -282,8 +320,8 @@ void main() {
       // One title column whatever the number's width.
       final first = tester.getTopLeft(find.text('Song 0')).dx;
       expect(tester.getTopLeft(find.text('Song 9')).dx, first);
-      final count = tester.widget<Text>(find.text('10 tracks'));
-      final context = tester.element(find.text('10 tracks'));
+      final count = tester.widget<Text>(find.text('10 songs'));
+      final context = tester.element(find.text('10 songs'));
       expect(
         count.style?.color,
         Theme.of(context).colorScheme.onSurfaceVariant,

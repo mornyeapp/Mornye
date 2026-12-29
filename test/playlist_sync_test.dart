@@ -641,7 +641,7 @@ void main() {
       final page = await LinkCollectionSyncStore(
         () async => db,
       ).changesSince(0);
-      final wire = jsonEncode(page.toJson('changes', (c) => c.toJson()));
+      final wire = jsonEncode(page.toJson('changes'));
       expect(wire, contains('My mix'));
       expect(wire, isNot(contains('Road trip')));
       expect(wire, isNot(contains('externalPlaylistLink')));

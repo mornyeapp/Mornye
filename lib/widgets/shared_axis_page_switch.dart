@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/repainting_slide_transition.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
@@ -59,24 +60,6 @@ class SharedAxisPageSwitch extends StatefulWidget {
 
 final _switches = Expando<_SharedAxisPageSwitchState>();
 
-/// [simulation] one display frame into its run.
-class _Along extends Simulation {
-  _Along(this.simulation, this.seconds)
-    : super(tolerance: simulation.tolerance);
-
-  final Simulation simulation;
-  final double seconds;
-
-  @override
-  double x(double time) => simulation.x(time + seconds);
-
-  @override
-  double dx(double time) => simulation.dx(time + seconds);
-
-  @override
-  bool isDone(double time) => simulation.isDone(time + seconds);
-}
-
 /// [curve] from [from] to [to] over [seconds], on a clock that moves at
 /// most 50 ms a frame: the slow frame a pick rebuilds the pages in cannot
 /// swallow the whole exit.
@@ -123,7 +106,11 @@ class _SharedAxisPageSwitchState extends State<SharedAxisPageSwitch>
   // Made on the first switch, so a pager only swiped has no tickers.
   // The short exit already limits its own steps. Give just the incoming
   // page the same protection from a slow first build as a pushed page.
-  late final _ticks = SteadyStartTicks(this, enabled: () => !_leaving);
+  late final _ticks = SteadyStartTicks(
+    this,
+    enabled: () => !_leaving,
+    smoothGaps: true,
+  );
   AnimationController? _fade;
   AnimationController? _slide;
   final _opacity = ProxyAnimation(kAlwaysCompleteAnimation);
@@ -135,6 +122,12 @@ class _SharedAxisPageSwitchState extends State<SharedAxisPageSwitch>
   /// Whether the page shown is fading out; it takes no touches meanwhile.
   bool _leaving = false;
 
+  // A pick on a hidden pager must already be in place when it reappears.
+  // Gestures on the PageView always follow the finger.
+  bool get _animate =>
+      MaterialMotionScope.allows(context, MaterialMotionTier.mid) &&
+      TickerMode.valuesOf(context).enabled;
+
   @override
   void initState() {
     super.initState();
@@ -144,10 +137,10 @@ class _SharedAxisPageSwitchState extends State<SharedAxisPageSwitch>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_target == null || !MediaQuery.disableAnimationsOf(context)) return;
+    if (_target == null || _animate) return;
     // Jumping reports the page to the surrounding tab. Let its build finish.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !MediaQuery.disableAnimationsOf(context)) return;
+      if (!mounted || _animate) return;
       final page = _target;
       if (page == null) return;
       final leaving = _leaving;
@@ -194,16 +187,22 @@ class _SharedAxisPageSwitchState extends State<SharedAxisPageSwitch>
 
   void _switchTo(int page) {
     if (!widget.controller.hasClients) return;
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (!_animate) {
       _settle();
       widget.controller.jumpToPage(page);
       return;
     }
-    final shown = _target ?? _shownPage().round();
+    // The arriving page can already be dragged. From then on the pager,
+    // not the last picked destination, tells us what is on screen.
+    final shown = _leaving ? _target : _shownPage().round();
     if (page == shown) return;
     _target = page;
-    // A switch picked while one fades out only renames where it lands.
-    if (_leaving) return;
+    if (_leaving) {
+      // A new destination only changes where the switch lands. Picking the
+      // page still on screen brings it back without a jump or a second fade.
+      if (page == _shownPage()) _arrive();
+      return;
+    }
     final fade = _fade ??= (AnimationController(vsync: _ticks, value: 1)
       ..addListener(_onFade));
     final slide = _slide ??= AnimationController.unbounded(vsync: _ticks);
@@ -245,19 +244,20 @@ class _SharedAxisPageSwitchState extends State<SharedAxisPageSwitch>
       return;
     }
     final from = _shownPage();
+    final returning = page == from;
     final toward = (page > from ? 1 : -1) * _forward;
-    widget.controller.jumpToPage(page);
-    // Both start a frame along, so the frame of the jump already shows the
-    // picked page.
-    final frame =
-        SteadyStartTicks.frameFor(context).inMicroseconds /
-        Duration.microsecondsPerSecond;
+    if (!returning) widget.controller.jumpToPage(page);
+    // Only a new page needs a frame's lead. A reversal is already visible.
+    final frame = returning
+        ? 0.0
+        : SteadyStartTicks.frameFor(context).inMicroseconds /
+              Duration.microsecondsPerSecond;
     fade
         .animateWith(
-          _Along(
+          TimeShiftedSimulation(
             SpringSimulation(
               MotionPace.spring(_fadeSpring),
-              0,
+              returning ? fade.value : 0,
               1,
               0,
               tolerance: _fadeTolerance,
@@ -271,10 +271,10 @@ class _SharedAxisPageSwitchState extends State<SharedAxisPageSwitch>
     // The slide outlasts the fade; once still it rests exactly in place.
     slide
         .animateWith(
-          _Along(
+          TimeShiftedSimulation(
             SpringSimulation(
               MotionPace.spring(_slideSpring),
-              -toward * SharedAxisPageSwitch.distance,
+              returning ? slide.value : -toward * SharedAxisPageSwitch.distance,
               0,
               0,
               tolerance: _slideTolerance,
@@ -298,40 +298,27 @@ class _SharedAxisPageSwitchState extends State<SharedAxisPageSwitch>
     if (_leaving) setState(() => _leaving = false);
   }
 
-  bool _onScrollStart(ScrollStartNotification notification) {
-    // A finger on the pages takes them as they are.
-    if (notification.depth == 0 &&
-        notification.dragDetails != null &&
-        !_leaving &&
-        _target != null) {
-      _settle();
-    }
-    return false;
-  }
-
+  // The pager follows the finger as soon as the new page is in place.
+  // Its remaining fade and slide finish without snapping at touch slop.
   @override
-  Widget build(BuildContext context) =>
-      NotificationListener<ScrollStartNotification>(
-        onNotification: _onScrollStart,
-        child: IgnorePointer(
-          ignoring: _leaving,
-          child: FadeTransition(
-            opacity: _opacity,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                // A pager fills its viewport. Convert the spring's logical
-                // pixels to a fraction once per width, then move at paint.
-                final width = constraints.maxWidth;
-                final unit = width > 0 ? 1 / width : 0.0;
-                return RepaintingSlideTransition(
-                  position: _offset.drive(
-                    Tween<Offset>(begin: Offset.zero, end: Offset(unit, 0)),
-                  ),
-                  child: widget.child,
-                );
-              },
+  Widget build(BuildContext context) => IgnorePointer(
+    ignoring: _leaving,
+    child: FadeTransition(
+      opacity: _opacity,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // A pager fills its viewport. Convert the spring's logical
+          // pixels to a fraction once per width, then move at paint.
+          final width = constraints.maxWidth;
+          final unit = width > 0 ? 1 / width : 0.0;
+          return RepaintingSlideTransition(
+            position: _offset.drive(
+              Tween<Offset>(begin: Offset.zero, end: Offset(unit, 0)),
             ),
-          ),
-        ),
-      );
+            child: widget.child,
+          );
+        },
+      ),
+    ),
+  );
 }

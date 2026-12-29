@@ -158,6 +158,10 @@ abstract class SwitchingPlaybackDeck
   /// The deck playing now, for checks that need the engine's own type.
   PlaybackDeck get activeDeck => _active;
 
+  /// A native output picker must follow the actual engine, even when a
+  /// setting requests another one but the switch cannot be made.
+  VoidCallback? onActiveDeckChanged;
+
   void _attach(PlaybackDeck deck) {
     void Function(T) forward<T>(StreamController<T> to) => (value) {
       if (identical(deck, _active)) to.add(value);
@@ -213,6 +217,7 @@ abstract class SwitchingPlaybackDeck
     final position = reload ? await previous.getCurrentPosition() : null;
     if (_disposed) return;
     _active = target;
+    onActiveDeckChanged?.call();
     if (target.tempoSupport != previous.tempoSupport) {
       notifyPlaybackTempoSupportChanged();
     }
@@ -465,6 +470,7 @@ abstract class SwitchingPlaybackDeck
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    onActiveDeckChanged = null;
     _trigger?.removeListener(_triggerChanged);
     await _switching;
     for (final subscriptions in _subscriptions.values) {

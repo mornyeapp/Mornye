@@ -137,54 +137,53 @@ class AudiobookDatabase {
     'added_at': folder.addedAt.toIso8601String(),
   };
 
-  /// Removes folder [id] with its books and their bookmarks; returns the
+  /// Removes folder [id] with its books and their bookmarks and returns the
   /// books it held.
   Future<List<Audiobook>> removeFolder(String id) async {
     final db = await _open();
     return db.transaction((txn) async {
-      final removed = await _booksWhere(txn, 'folder_id = ?', [id]);
-      await txn.delete('folders', where: 'id = ?', whereArgs: [id]);
-      await txn.delete('books', where: 'folder_id = ?', whereArgs: [id]);
-      await _deleteBookmarksOf(txn, [for (final book in removed) book.id]);
+      final batch = txn.batch();
+      final removed = await _removeFolder(txn, batch, id);
+      await batch.commit(noResult: true);
       return removed;
     });
   }
 
-  /// Puts [folders] in place of every folder; returns the books of the
-  /// folders that are gone, which are removed with their bookmarks.
+  static Future<List<Audiobook>> _removeFolder(
+    Transaction txn,
+    Batch batch,
+    String id,
+  ) async {
+    final removed = await _booksWhere(txn, 'folder_id = ?', [id]);
+    batch.delete('folders', where: 'id = ?', whereArgs: [id]);
+    batch.delete('books', where: 'folder_id = ?', whereArgs: [id]);
+    _deleteMatching(batch, 'bookmarks', 'book_id', [
+      for (final book in removed) book.id,
+    ]);
+    return removed;
+  }
+
+  /// Replaces the folders and returns the removed books, deleting their bookmarks.
   Future<List<Audiobook>> replaceFolders(List<AudiobookFolder> folders) async {
     final db = await _open();
     return db.transaction((txn) async {
       final keep = {for (final folder in folders) folder.id};
       final rows = await txn.query('folders', columns: ['id']);
-      final goneFolderIds = <String>[
-        for (final row in rows)
-          if (!keep.contains(row['id']! as String)) row['id']! as String,
-      ];
+      final batch = txn.batch();
       final removed = <Audiobook>[];
-      if (goneFolderIds.isNotEmpty) {
-        for (final id in goneFolderIds) {
-          removed.addAll(await _booksWhere(txn, 'folder_id = ?', [id]));
-        }
-        final batch = txn.batch();
-        for (final id in goneFolderIds) {
-          batch.delete('folders', where: 'id = ?', whereArgs: [id]);
-          batch.delete('books', where: 'folder_id = ?', whereArgs: [id]);
-        }
-        await batch.commit(noResult: true);
+      for (final row in rows) {
+        final id = row['id']! as String;
+        if (keep.contains(id)) continue;
+        removed.addAll(await _removeFolder(txn, batch, id));
       }
-      await _deleteBookmarksOf(txn, [for (final book in removed) book.id]);
-      if (folders.isNotEmpty) {
-        final batch = txn.batch();
-        for (final folder in folders) {
-          batch.insert(
-            'folders',
-            _folderRow(folder),
-            conflictAlgorithm: ConflictAlgorithm.replace,
-          );
-        }
-        await batch.commit(noResult: true);
+      for (final folder in folders) {
+        batch.insert(
+          'folders',
+          _folderRow(folder),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
       }
+      if (batch.length > 0) await batch.commit(noResult: true);
       return removed;
     });
   }
@@ -229,22 +228,8 @@ class AudiobookDatabase {
     'book_json': jsonEncode(book.toJson()),
   };
 
-  Future<void> upsertBooks(List<Audiobook> books) async {
-    if (books.isEmpty) return;
-    final db = await _open();
-    final batch = db.batch();
-    for (final book in books) {
-      batch.insert(
-        'books',
-        _bookRow(book),
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
-    }
-    await batch.commit(noResult: true);
-  }
-
-  /// Makes [books] the books of [folderId]; returns the ones that went,
-  /// whose bookmarks go with them.
+  /// Replaces the books of [folderId] and returns the ones that went,
+  /// deleting their bookmarks.
   Future<List<Audiobook>> replaceBooks(
     String folderId,
     List<Audiobook> books,
@@ -257,25 +242,18 @@ class AudiobookDatabase {
         for (final book in before)
           if (!keep.contains(book.id)) book,
       ];
-      if (removed.isNotEmpty) {
-        final batch = txn.batch();
-        for (final book in removed) {
-          batch.delete('books', where: 'id = ?', whereArgs: [book.id]);
-        }
-        await batch.commit(noResult: true);
+      final batch = txn.batch();
+      final ids = [for (final book in removed) book.id];
+      _deleteMatching(batch, 'books', 'id', ids);
+      _deleteMatching(batch, 'bookmarks', 'book_id', ids);
+      for (final book in books) {
+        batch.insert(
+          'books',
+          _bookRow(book),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
       }
-      await _deleteBookmarksOf(txn, [for (final book in removed) book.id]);
-      if (books.isNotEmpty) {
-        final batch = txn.batch();
-        for (final book in books) {
-          batch.insert(
-            'books',
-            _bookRow(book),
-            conflictAlgorithm: ConflictAlgorithm.replace,
-          );
-        }
-        await batch.commit(noResult: true);
-      }
+      if (batch.length > 0) await batch.commit(noResult: true);
       return removed;
     });
   }
@@ -331,15 +309,15 @@ class AudiobookDatabase {
           if (chapter.end != null) 'endMs': chapter.end!.inMilliseconds,
         },
     ]);
-    await db.transaction((txn) async {
-      await txn.delete('chapters', where: 'source = ?', whereArgs: [source]);
-      await txn.insert('chapters', {
-        'source': source,
-        'signature': signature,
-        'chapters_json': encoded,
-        'updated_at': (now ?? DateTime.now()).millisecondsSinceEpoch,
-      });
+    final batch = db.batch();
+    batch.delete('chapters', where: 'source = ?', whereArgs: [source]);
+    batch.insert('chapters', {
+      'source': source,
+      'signature': signature,
+      'chapters_json': encoded,
+      'updated_at': (now ?? DateTime.now()).millisecondsSinceEpoch,
     });
+    await batch.commit(noResult: true);
   }
 
   /// Forgets the chapters cached for [sources].
@@ -348,9 +326,7 @@ class AudiobookDatabase {
     if (list.isEmpty) return;
     final db = await _open();
     final batch = db.batch();
-    for (final source in list) {
-      batch.delete('chapters', where: 'source = ?', whereArgs: [source]);
-    }
+    _deleteMatching(batch, 'chapters', 'source', list);
     await batch.commit(noResult: true);
   }
 
@@ -440,20 +416,20 @@ class AudiobookDatabase {
     await db.delete('bookmarks', where: 'id = ?', whereArgs: [id]);
   }
 
-  static Future<void> _deleteBookmarksOf(
-    DatabaseExecutor db,
-    List<String> bookIds,
-  ) async {
+  static void _deleteMatching(
+    Batch batch,
+    String table,
+    String column,
+    List<String> values,
+  ) {
     const chunkSize = 400;
-    for (var start = 0; start < bookIds.length; start += chunkSize) {
-      final end = start + chunkSize > bookIds.length
-          ? bookIds.length
-          : start + chunkSize;
-      final chunk = bookIds.sublist(start, end);
+    for (var start = 0; start < values.length; start += chunkSize) {
+      final end = (start + chunkSize).clamp(0, values.length);
+      final chunk = values.sublist(start, end);
       final placeholders = List.filled(chunk.length, '?').join(',');
-      await db.delete(
-        'bookmarks',
-        where: 'book_id IN ($placeholders)',
+      batch.delete(
+        table,
+        where: '$column IN ($placeholders)',
         whereArgs: chunk,
       );
     }

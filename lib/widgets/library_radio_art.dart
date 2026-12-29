@@ -1,10 +1,8 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/models/unified_library_item.dart';
-import 'package:mornye/providers/artist_picture_provider.dart';
 import 'package:mornye/services/sqlite_helpers.dart' show normalizeLookupText;
 import 'package:mornye/widgets/app_icon.dart';
-import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/library_artist_picture.dart';
 import 'package:mornye/widgets/library_mix_cover.dart';
 
 /// Where each circle of a station sits on its square: the center's share
@@ -74,7 +72,7 @@ class LibraryRadioCircles extends StatelessWidget {
 }
 
 /// One artist: their saved picture, or the cover of a song of theirs.
-class _ArtistCircle extends ConsumerWidget {
+class _ArtistCircle extends StatelessWidget {
   const _ArtistCircle({
     required this.artist,
     required this.song,
@@ -90,7 +88,7 @@ class _ArtistCircle extends ConsumerWidget {
   final double ringWidth;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final inner = diameter - 2 * ringWidth;
     final song = this.song;
@@ -106,7 +104,6 @@ class _ArtistCircle extends ConsumerWidget {
             ),
           )
         : LibraryItemArtwork(item: song, size: inner, iconSize: inner / 3);
-    final picture = ref.watch(libraryArtistPictureProvider(artist)).value?.uri;
     final cacheWidth = (inner * MediaQuery.devicePixelRatioOf(context)).round();
     return Container(
       key: ValueKey('radio-artist-$artist'),
@@ -117,16 +114,11 @@ class _ArtistCircle extends ConsumerWidget {
       child: ClipOval(
         child: SizedBox.square(
           dimension: inner,
-          child: picture == null
-              ? cover(context)
-              : LocalOrNetworkCoverImage(
-                  url: picture,
-                  width: inner,
-                  height: inner,
-                  localCacheWidth: cacheWidth,
-                  networkCacheWidth: cacheWidth,
-                  placeholder: cover,
-                ),
+          child: LibraryArtistPicture(
+            artist: artist,
+            cacheWidth: cacheWidth,
+            fallback: cover,
+          ),
         ),
       ),
     );

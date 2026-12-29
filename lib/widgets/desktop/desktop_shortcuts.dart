@@ -21,12 +21,15 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_refresh_indicator.dart';
 import 'package:mornye/widgets/open_audio_button.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
+import 'package:mornye/widgets/desktop/desktop_first_run.dart';
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
 import 'package:mornye/widgets/desktop/desktop_now_playing.dart'
     show desktopPanelOnScreen, toggleDesktopPanel;
 import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/desktop/desktop_window_controls.dart';
+import 'package:mornye/widgets/sleep_timer/desk/sleep_timer_host.dart'
+    show desktopSleepCard;
 import 'package:url_launcher/url_launcher.dart';
 
 /// Keyboard shortcuts for desktop builds, plus the macOS menu bar that
@@ -160,7 +163,9 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
             (_nothingFocused ||
                 desktopCommandShortcut(command)?.trigger !=
                     LogicalKeyboardKey.space),
-      // Text fields use these keys for caret movement.
+      // Leave editing shortcuts to the focused field.
+      DesktopCommand.shuffle ||
+      DesktopCommand.repeat ||
       DesktopCommand.next ||
       DesktopCommand.previous ||
       DesktopCommand.volumeUp ||
@@ -172,14 +177,16 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
         _editingText ||
             _canCloseTopLayer ||
             desktopWindowMode.value != DesktopWindowMode.windowed,
-      // The Mornye sidebar always shows.
-      DesktopCommand.toggleSidebar => !context.isMornye,
       _ => true,
     };
   }
 
   void _run(DesktopCommand command) {
     if (_playerCommand(command) && !ref.read(playerUiEnabledProvider)) return;
+    if (DesktopFirstRun.onCommand case final firstRun?) {
+      firstRun(command);
+      if (!DesktopFirstRun.keepsForWindow(command)) return;
+    }
     final controller = ref.read(musicPlayerControllerProvider);
     switch (command) {
       case DesktopCommand.openAudioFiles:
@@ -219,6 +226,11 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
           }),
         );
       case DesktopCommand.search:
+        // Settings searches itself while it is in front.
+        if (_rootNavigator?.canPop() != true &&
+            ShellNavigationService.openPageSearch()) {
+          return;
+        }
         _closePages();
         ShellNavigationService.requestSearch();
       case DesktopCommand.settings:
@@ -242,7 +254,9 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
       case DesktopCommand.upNext:
         toggleDesktopPanel(DesktopInspectorPanel.upNext);
       case DesktopCommand.toggleSidebar:
-        toggleDesktopSidebar();
+        context.isMornye
+            ? toggleMornyeSidebar(_windowWidth)
+            : toggleDesktopSidebar();
       case DesktopCommand.refresh:
         AppRefreshIndicator.refreshVisible();
       case DesktopCommand.miniPlayer:
@@ -263,6 +277,7 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
   }
 
   void _selectDestination(int position) {
+    if (DesktopFirstRun.onCommand != null) return;
     final settings = ref.read(settingsProvider);
     final tabs = desktopDestinationTabs(
       showStore: settings.showExtensionStore,
@@ -281,6 +296,8 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
   /// Closes pages above the shell (Now Playing, Settings) before switching
   /// destinations, stopping at a dialog or sheet.
   void _closePages() {
+    desktopSleepCard.value = null;
+    desktopSidebarDrawerOpen.value = false;
     _rootNavigator?.popUntil(
       (route) => route.isFirst || route is! PageRoute<dynamic>,
     );
@@ -293,16 +310,26 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
 
   bool get _canCloseTopLayer =>
       _rootNavigator?.canPop() == true ||
+      desktopSleepCard.value != null ||
+      desktopSidebarDrawerOpen.value ||
       canDismissDesktopPlayerLayer(_windowWidth) ||
       ShellNavigationService.activeBackNavigator()?.canPop() == true;
 
   /// Closes what Escape closes: a dialog or page over the shell first, then
-  /// the floating inspector or Now Playing, then the active destination's
-  /// own pages.
+  /// the sleep timer's card, the floating inspector or Now Playing, then the
+  /// active destination's own pages.
   void _closeTopLayer() {
     final root = _rootNavigator;
     if (root != null && root.canPop()) {
       unawaited(root.maybePop());
+      return;
+    }
+    if (desktopSleepCard.value != null) {
+      desktopSleepCard.value = null;
+      return;
+    }
+    if (desktopSidebarDrawerOpen.value) {
+      desktopSidebarDrawerOpen.value = false;
       return;
     }
     if (dismissDesktopPlayerLayer(_windowWidth)) {
@@ -330,6 +357,10 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
     final pressed = event.buttons & ~_lastPointerButtons;
     _lastPointerButtons = event.buttons;
     if ((pressed & kBackMouseButton) != 0) {
+      if (DesktopFirstRun.onCommand case final firstRun?) {
+        firstRun(DesktopCommand.back);
+        return;
+      }
       _goBack();
     } else if ((pressed & kForwardMouseButton) != 0) {
       ShellNavigationService.navigateForward();

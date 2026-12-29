@@ -1,4 +1,4 @@
-//! Built-in Apple Music and Zarz-LRC providers.
+//! Built-in Paxsenix and Zarz-LRC providers.
 
 use super::*;
 use crate::lyrics::http;
@@ -99,7 +99,7 @@ impl BuiltinLyricsClient {
         http::decode(&response.body, true, check).map(Some)
     }
 
-    pub(super) fn apple(
+    pub(super) fn paxsenix(
         &self,
         request: &SearchRequest,
         check: &Check<'_>,
@@ -210,7 +210,7 @@ impl BuiltinLyricsClient {
         if let Some(message) = errors::detect_payload(raw) {
             return Err(LyricsError::classified(
                 errors::classify_payload(0, &message),
-                format!("apple music proxy returned non-lyric payload: {message}"),
+                format!("apple music lyrics host returned non-lyric payload: {message}"),
             ));
         }
         let multi_person = request.options.multi_person_word_by_word;
@@ -224,7 +224,7 @@ impl BuiltinLyricsClient {
                     }
                     Err(_) => raw.into(),
                 };
-                (text, "Apple Music")
+                (text, "Paxsenix")
             }
             AppleLyricsSource::ZarzLrc => (
                 payloads::format_zarz_lrc_apple(raw, multi_person, word_timing)
@@ -243,21 +243,6 @@ mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    struct Resolver;
-    impl TrackResolver for Resolver {
-        fn deezer_id_from_spotify(&self, _: &str, _: &Check<'_>) -> Result<String, LyricsError> {
-            unreachable!("token test must not resolve tracks")
-        }
-    }
-
-    #[test]
-    fn zarz_lrc_lyrics_credit_never_names_the_proxy() {
-        let lyrics = LyricsResponse::from_text("[00:01.00]Example", "Zarz-LRC", "Zarz-LRC");
-        let saved = mornye_core::lyrics::lrc::with_metadata(&lyrics, "Track", "Artist");
-        assert!(saved.contains("source: Zarz-LRC"));
-        assert!(!saved.contains("Paxsenix"));
-    }
-
     #[test]
     #[ignore = "requires live Apple catalog and Zarz-LRC access"]
     fn live_zarz_lrc_lyrics_works_without_paxsenix() {
@@ -265,7 +250,6 @@ mod tests {
         let client = BuiltinLyricsClient::with_endpoints(
             &network,
             "",
-            Arc::new(Resolver),
             BTreeMap::from([(
                 "https://lyrics.paxsenix.org".into(),
                 "https://127.0.0.1:9".into(),
@@ -286,9 +270,26 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires live Apple catalog and Paxsenix access"]
+    fn live_paxsenix_lyrics_name_their_source() {
+        let network = NetworkService::new().unwrap();
+        let client = BuiltinLyricsClient::new(&network, "");
+        let request = SearchRequest {
+            track: "Never Gonna Give You Up".into(),
+            artist: "Rick Astley".into(),
+            duration: 213.0,
+            ..SearchRequest::default()
+        };
+        let lyrics = client.fetch("apple_music", &request, &|| Ok(())).unwrap();
+        assert!(lyrics.is_synced());
+        assert_eq!(lyrics.provider, "Paxsenix");
+        assert_eq!(lyrics.source, "Paxsenix");
+    }
+
+    #[test]
     fn waiting_for_another_token_refresh_remains_cancellable() {
         let network = NetworkService::new().unwrap();
-        let client = BuiltinLyricsClient::new(&network, "", Arc::new(Resolver));
+        let client = BuiltinLyricsClient::new(&network, "");
         let _held = client.apple_token.lock().unwrap();
         let calls = AtomicUsize::new(0);
         let result = client.apple_token(&|| {

@@ -143,6 +143,7 @@ int main() {
     try {
         for (unsigned channels : {1u, 2u}) {
             preservesPrecisionAndSeeks(16, 44100, channels);
+            preservesPrecisionAndSeeks(24, 44100, channels);
             preservesPrecisionAndSeeks(24, 96000, channels);
             preservesPrecisionAndSeeks(32, 192000, channels);
         }

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/shared_axis_page_switch.dart';
 
@@ -21,6 +22,8 @@ void main() {
     WidgetTester tester, {
     Size view = const Size(400, 800),
     bool reducedMotion = false,
+    bool visible = true,
+    MaterialMotionTier tier = MaterialMotionTier.flagship,
     TextDirection direction = TextDirection.ltr,
   }) async {
     tester.view.physicalSize = view;
@@ -29,6 +32,10 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light(),
+        builder: (_, child) => MaterialMotionScope(
+          tier: tier,
+          child: TickerMode(enabled: visible, child: child!),
+        ),
         home: Builder(
           builder: (context) => MediaQuery(
             data: MediaQuery.of(
@@ -228,6 +235,30 @@ void main() {
     await settle(tester);
   });
 
+  testWidgets('a missed tick after handoff does not skip the incoming slide', (
+    tester,
+  ) async {
+    tester.view.display.refreshRate = 120;
+    addTearDown(tester.view.display.resetRefreshRate);
+    await pump(tester);
+    go(2);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 45));
+    await tester.pump(const Duration(milliseconds: 45));
+    expect(controller.page, 2);
+    const tick = Duration(microseconds: 8333);
+    for (var i = 0; i < 7; i++) {
+      await tester.pump(tick);
+    }
+    final start = shift(tester);
+    await tester.pump(tick);
+    final before = shift(tester);
+    await tester.pump(tick * 4);
+    expect(before - shift(tester), inExclusiveRange(0, 2 * (start - before)));
+    await settle(tester);
+    expect(controller.page, 2);
+  });
+
   testWidgets('a slide moves the pager without rebuilding its animation', (
     tester,
   ) async {
@@ -303,6 +334,54 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('returning mid-exit brings the same page back from its pose', (
+    tester,
+  ) async {
+    await pump(tester);
+    go(2);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 48));
+    final dimmed = opacity(tester);
+    final left = shift(tester);
+    expect(dimmed, inExclusiveRange(0, 1));
+    expect(left, lessThan(0));
+    go(0);
+    await tester.pump();
+    expect(opacity(tester), closeTo(dimmed, 0.001));
+    expect(shift(tester), closeTo(left, 0.001));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(opacity(tester), greaterThan(dimmed));
+    expect(shift(tester), greaterThan(left));
+    await settle(tester);
+    expect(opacity(tester), 1);
+    expect(shift(tester), 0);
+    expect(controller.page, 0);
+    expect(built, isNot(contains(2)));
+  });
+
+  testWidgets('a new pick can interrupt a return without a jump', (
+    tester,
+  ) async {
+    await pump(tester, direction: TextDirection.rtl);
+    go(1);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 44));
+    final farthest = shift(tester);
+    go(0);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+    final during = shift(tester);
+    expect(during, inExclusiveRange(0, farthest));
+    go(3);
+    await tester.pump();
+    expect(shift(tester), closeTo(during, 0.001));
+    await settle(tester);
+    expect(controller.page, 3);
+    expect(shift(tester), 0);
+    expect(opacity(tester), 1);
+    expect(built, isNot(contains(1)));
+  });
+
   testWidgets('a finger on the pages while one comes in takes them as is', (
     tester,
   ) async {
@@ -313,14 +392,71 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.text('page 1'), findsOneWidget);
     expect(opacity(tester), lessThan(1));
+    final visible = opacity(tester);
+    final x = shift(tester);
     final gesture = await tester.startGesture(const Offset(200, 400));
     await gesture.moveBy(const Offset(-40, 0));
     await tester.pump();
-    expect(opacity(tester), 1);
-    expect(shift(tester), 0);
+    expect(opacity(tester), visible);
+    expect(shift(tester), x);
+    await gesture.moveBy(const Offset(-120, 0));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(controller.page, inExclusiveRange(1, 2));
+    expect(opacity(tester), greaterThan(visible));
+    expect(shift(tester), lessThan(x));
     await gesture.up();
     await tester.pumpAndSettle();
+    expect(opacity(tester), 1);
+    expect(shift(tester), 0);
   });
+
+  testWidgets('a low tier picks directly and keeps an interactive swipe', (
+    tester,
+  ) async {
+    await pump(tester, tier: MaterialMotionTier.low);
+    go(3);
+    await tester.pump();
+    expect(controller.page, 3);
+    expect(built, [3]);
+    expect(opacity(tester), 1);
+    expect(shift(tester), 0);
+    final finger = await tester.startGesture(const Offset(25, 400));
+    await finger.moveBy(const Offset(35, 0));
+    await finger.moveBy(const Offset(245, 0));
+    await tester.pump();
+    expect(controller.page, inExclusiveRange(2, 3));
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(controller.page, 2);
+  });
+
+  for (final hidden in [false, true]) {
+    testWidgets('a switch settles when its budget drops (hidden: $hidden)', (
+      tester,
+    ) async {
+      await pump(tester, tier: MaterialMotionTier.mid);
+      go(2);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(opacity(tester), inExclusiveRange(0, 1));
+      await pump(
+        tester,
+        tier: hidden ? MaterialMotionTier.mid : MaterialMotionTier.low,
+        visible: !hidden,
+      );
+      await tester.pump();
+      expect(controller.page, 2);
+      expect(opacity(tester), 1);
+      expect(shift(tester), 0);
+      go(1);
+      await tester.pump();
+      expect(controller.page, 1);
+      await pump(tester);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(shift(tester), 0);
+      expect(opacity(tester), 1);
+    });
+  }
 
   testWidgets('reduced motion shows the page at once', (tester) async {
     await pump(tester, reducedMotion: true);

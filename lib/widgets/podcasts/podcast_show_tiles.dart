@@ -1,5 +1,7 @@
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
+import 'package:mornye/providers/podcast_episode_sort_provider.dart';
 import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/screens/podcasts/podcast_show_screen.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -14,11 +16,26 @@ import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/radio/radio_common.dart'
     show mediaRowCoverRadius, mediaRowCoverSize, mediaRowStyle;
 import 'package:mornye/widgets/shelf_tile_ink.dart';
+import 'package:mornye/widgets/spoken/spoken_now.dart';
 import 'package:mornye/widgets/track_card.dart';
 
-/// Opens the show behind [feedUrl], followed or not.
-Future<void> openPodcastShow(BuildContext context, String feedUrl) =>
-    pushPage<void>(context, (_) => PodcastShowScreen(feedUrl: feedUrl));
+/// Opens the show behind [feedUrl], followed or not. [known] is what the
+/// row it opens from shows of it.
+Future<void> openPodcastShow(
+  BuildContext context,
+  String feedUrl, {
+  PodcastSearchResult? known,
+}) => pushPage<void>(
+  context,
+  (_) => PodcastShowScreen(feedUrl: feedUrl, known: known),
+);
+
+/// What the page of the followed show [showId] reads on this device.
+List<ProviderListenable<Object?>> podcastShowReads(String showId) => [
+  podcastEpisodesProvider(showId),
+  podcastEpisodeSortsProvider,
+  spokenSpeedProvider(showId),
+];
 
 /// A show found by a search or the chart: cover, title, author and genre.
 class PodcastShowRow extends StatelessWidget {
@@ -31,6 +48,7 @@ class PodcastShowRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    void open() => openPodcastShow(context, result.feedUrl, known: result);
     final details = [
       if (result.author.trim().isNotEmpty) result.author.trim(),
       if (result.genre case final genre? when genre.trim().isNotEmpty)
@@ -54,7 +72,7 @@ class PodcastShowRow extends StatelessWidget {
           cover: artwork,
           subtitle: details.isEmpty ? null : Text(details.join(' · ')),
           rule: !last,
-          onTap: () => openPodcastShow(context, result.feedUrl),
+          onTap: open,
         );
       }
       // A chart reads as the desktop's other ranked lists.
@@ -62,7 +80,7 @@ class PodcastShowRow extends StatelessWidget {
         button: true,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () => openPodcastShow(context, result.feedUrl),
+          onTap: open,
           child: DesktopRankRow(
             rank: rank,
             artwork: artwork,
@@ -90,7 +108,7 @@ class PodcastShowRow extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-      onTap: () => openPodcastShow(context, result.feedUrl),
+      onTap: open,
     );
   }
 }

@@ -13,20 +13,38 @@ import 'package:mornye/widgets/desktop/library_track_menu.dart';
 
 import 'support/fixed_settings.dart';
 
-UnifiedLibraryItem _local(String name, String path, {String? format}) =>
-    UnifiedLibraryItem.fromLocalLibrary(
-      LocalLibraryItem(
-        id: 'local-$name',
-        trackName: name,
-        artistName: 'Artist',
-        albumName: 'Album',
-        filePath: path,
-        scannedAt: DateTime(2026),
-        format: format,
-      ),
-    );
+UnifiedLibraryItem _local(
+  String name,
+  String path, {
+  String? format,
+  String? cover,
+}) => UnifiedLibraryItem.fromLocalLibrary(
+  LocalLibraryItem(
+    id: 'local-$name',
+    trackName: name,
+    artistName: 'Artist',
+    albumName: 'Album',
+    filePath: path,
+    coverPath: cover,
+    scannedAt: DateTime(2026),
+    format: format,
+  ),
+);
 
 void main() {
+  test('a menu stops at the third different cover of a large selection', () {
+    var read = 0;
+    Iterable<UnifiedLibraryItem> items() sync* {
+      for (final cover in [null, 'a', 'a', '  ', 'b', 'c', 'd']) {
+        read++;
+        yield _local('Title', '/library/song.flac', cover: cover);
+      }
+    }
+
+    expect(menuCoversOf(items()), ['a', 'b', 'c']);
+    expect(read, 6);
+  });
+
   test('track information uses translated fields and the saved file name', () {
     final item = UnifiedLibraryItem.fromDownloadHistory(
       DownloadHistoryItem(

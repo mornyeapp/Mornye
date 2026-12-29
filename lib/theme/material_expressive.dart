@@ -28,11 +28,9 @@ class MaterialExpressiveScope extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final expressive = _expressiveThemes[theme] ??=
-        M3EThemeData.fromMaterial(theme).copyWith(
-          fontFamily: theme.textTheme.bodyMedium?.fontFamily,
-          navigationBarTheme: const M3ENavigationBarTheme(heightMedium: 72),
-        );
+    final expressive = _expressiveThemes[theme] ??= M3EThemeData.fromMaterial(
+      theme,
+    ).copyWith(fontFamily: theme.textTheme.bodyMedium?.fontFamily);
     // Both libraries use the same ThemeData. Installing just the tokens keeps
     // the existing Material theme, including its custom fonts and extensions.
     final content = M3EInheritedTheme(

@@ -9,21 +9,31 @@ import 'package:mornye/utils/logger.dart';
 final _log = AppLogger('AppRemoteConfig');
 
 class AppRemoteConfig {
-  final RemoteAnnouncement? announcement;
+  /// In the order the server wants them read.
+  final List<RemoteAnnouncement> announcements;
   final DonateConfig donate;
 
-  const AppRemoteConfig({this.announcement, required this.donate});
+  const AppRemoteConfig({this.announcements = const [], required this.donate});
+
+  /// More than this in one go is not news but noise.
+  static const maxAnnouncements = 5;
 
   factory AppRemoteConfig.fromJson(Map<String, dynamic> json) {
-    final announcementJson = json['announcement'];
     final donateJson = json['donate'];
+    // A server that only knows single messages sends no list.
+    final listJson = json['announcements'];
+    final ids = <String>{};
 
     return AppRemoteConfig(
-      announcement: announcementJson is Map
-          ? RemoteAnnouncement.fromJson(
-              Map<String, dynamic>.from(announcementJson),
-            )
-          : null,
+      announcements: (listJson is List ? listJson : [json['announcement']])
+          .whereType<Map<Object?, Object?>>()
+          .map(
+            (value) =>
+                RemoteAnnouncement.fromJson(Map<String, dynamic>.from(value)),
+          )
+          .where((message) => ids.add(message.id))
+          .take(maxAnnouncements)
+          .toList(growable: false),
       donate: donateJson is Map
           ? DonateConfig.fromJson(Map<String, dynamic>.from(donateJson))
           : DonateConfig.fallback(),
@@ -43,6 +53,64 @@ class RemoteConfigSnapshot {
   });
 }
 
+enum AnnouncementButtonLook { main, soft, text }
+
+/// A button of a [RemoteAnnouncement], as the server describes it. One that
+/// leads nowhere closes the message.
+class AnnouncementButton {
+  /// Null for the app's own word for closing.
+  final String? label;
+  final String? url;
+
+  /// The name of a page of the app. [url] takes its place in a version that
+  /// does not have it.
+  final String? page;
+
+  /// Null leaves it to the button's place in the row.
+  final AnnouncementButtonLook? look;
+
+  /// Whether the message stays when its link or page has opened.
+  final bool keepsOpen;
+
+  const AnnouncementButton({
+    this.label,
+    this.url,
+    this.page,
+    this.look,
+    this.keepsOpen = false,
+  });
+
+  factory AnnouncementButton.fromJson(Map<String, dynamic> json) =>
+      AnnouncementButton(
+        label: _readNullableString(json['label']),
+        url: _readNullableString(json['url']),
+        page: _readNullableString(json['page']),
+        look: AnnouncementButtonLook.values
+            .asNameMap()[_readString(json['look'])],
+        keepsOpen: _readBool(json['keeps_open']),
+      );
+
+  bool get closes => url == null && page == null;
+
+  /// This button in an app with the pages [hasPage] knows, or null where it
+  /// would lead nowhere.
+  AnnouncementButton? where(bool Function(String page) hasPage) {
+    if (closes) return this;
+    if (label == null) return null;
+    if (page != null && hasPage(page!)) return this;
+    final link = Uri.tryParse(url ?? '');
+    if (link == null || link.host.isEmpty || !link.scheme.startsWith('http')) {
+      return null;
+    }
+    return AnnouncementButton(
+      label: label,
+      url: url,
+      look: look,
+      keepsOpen: keepsOpen,
+    );
+  }
+}
+
 class RemoteAnnouncement {
   final String id;
   final bool enabled;
@@ -58,6 +126,15 @@ class RemoteAnnouncement {
   final String? maxVersion;
   final String priority;
 
+  /// What the server puts under the message; empty for the single link.
+  final List<AnnouncementButton> buttons;
+
+  /// The name of the sign in its picture, null for the one of [priority].
+  final String? icon;
+
+  /// Whether it comes back at every start, however often it was closed.
+  final bool repeats;
+
   const RemoteAnnouncement({
     required this.id,
     required this.enabled,
@@ -72,6 +149,9 @@ class RemoteAnnouncement {
     this.minVersion,
     this.maxVersion,
     this.priority = 'normal',
+    this.buttons = const [],
+    this.icon,
+    this.repeats = false,
   });
 
   factory RemoteAnnouncement.fromJson(Map<String, dynamic> json) {
@@ -95,15 +175,49 @@ class RemoteAnnouncement {
       priority: _readString(json['priority']).isEmpty
           ? 'normal'
           : _readString(json['priority']),
+      buttons: [
+        if (json['buttons'] case final List<Object?> buttons)
+          for (final button in buttons)
+            if (button is Map<Object?, Object?>)
+              AnnouncementButton.fromJson(Map<String, dynamic>.from(button)),
+      ],
+      icon: _readNullableString(json['icon']),
+      repeats: _readString(json['repeat']) == 'always',
     );
   }
 
+  bool get isUrgent => priority.toLowerCase() == 'high';
   bool get hasCta =>
       ctaEnabled &&
       ctaLabel != null &&
       ctaLabel!.isNotEmpty &&
       ctaUrl != null &&
       ctaUrl!.isNotEmpty;
+
+  static const maxButtons = 3;
+
+  /// The buttons in their order, without those that lead nowhere here. There
+  /// is always a way out: a closing button is added where none is sent,
+  /// unless the message is not [dismissible] and a link ends it. [stuck] adds
+  /// one there too, for a link that does not open.
+  List<AnnouncementButton> buttonsWhere(
+    bool Function(String page) hasPage, {
+    bool stuck = false,
+  }) {
+    final sent = buttons.isNotEmpty
+        ? buttons
+        : [if (hasCta) AnnouncementButton(label: ctaLabel, url: ctaUrl)];
+    final shown = sent
+        .map((button) => button.where(hasPage))
+        .nonNulls
+        .take(maxButtons)
+        .toList();
+    final leaves =
+        shown.any((button) => button.closes) ||
+        !dismissible && !stuck && shown.any((button) => !button.keepsOpen);
+    if (leaves) return shown;
+    return [...shown.take(maxButtons - 1), const AnnouncementButton()];
+  }
 
   bool isActive({DateTime? now, String currentVersion = AppInfo.version}) {
     if (!enabled || id.isEmpty || title.isEmpty || message.isEmpty) {
@@ -435,22 +549,22 @@ class AppRemoteConfigService {
     }
   }
 
-  Future<RemoteAnnouncement?> fetchActiveAnnouncement({String? locale}) async {
+  /// The messages to show now, without those the person has closed.
+  Future<List<RemoteAnnouncement>> fetchAnnouncements({String? locale}) async {
     final snapshot =
         await fetchConfigSnapshot(locale: locale) ?? await readCachedConfig();
-    final announcement = snapshot?.config.announcement;
-    if (announcement == null || !announcement.isActive()) {
-      return null;
-    }
+    final announcements = snapshot?.config.announcements ?? const [];
+    if (announcements.isEmpty) return const [];
 
     final prefs = await SharedPreferences.getInstance();
     final dismissedIds =
         prefs.getStringList(_dismissedAnnouncementIdsKey) ?? const <String>[];
-    if (dismissedIds.contains(announcement.id)) {
-      return null;
-    }
-
-    return announcement;
+    return [
+      for (final message in announcements)
+        if (message.isActive() &&
+            (message.repeats || !dismissedIds.contains(message.id)))
+          message,
+    ];
   }
 
   Future<void> markAnnouncementDismissed(String id) async {

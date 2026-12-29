@@ -14,9 +14,11 @@ import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/reorder_lift.dart';
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sheet_choice_settle.dart';
+import 'package:mornye/widgets/sheet_pages.dart';
 
 /// Picks how a Library album orders its songs, for the header. [songs] are
-/// the album's titles as the page shows them.
+/// the album's titles as the page shows them. Only Custom Order reads them.
 class AlbumTrackSortButton extends ConsumerWidget {
   const AlbumTrackSortButton({
     super.key,
@@ -25,7 +27,7 @@ class AlbumTrackSortButton extends ConsumerWidget {
   });
 
   final AlbumTrackSortKey albumKey;
-  final List<String> songs;
+  final Iterable<String> songs;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => HeaderCircleButton(
@@ -42,10 +44,19 @@ ContextMenuAction albumTrackSortAction(
   BuildContext button,
   WidgetRef ref, {
   required AlbumTrackSortKey albumKey,
-  required List<String> songs,
+  required Iterable<String> songs,
 }) => ContextMenuAction(
   icon: Icons.sort,
   label: button.l10n.albumSortSongs,
+  kind: MenuKind.hostedValue,
+  value: switch (albumTrackChoiceIn(
+    ref.read(albumTrackChoicesProvider),
+    albumKey,
+  ).sort) {
+    AlbumTrackSort.album => button.l10n.albumSortAlbumOrder,
+    AlbumTrackSort.mostPlayed => button.l10n.albumSortMostPlayed,
+    AlbumTrackSort.custom => button.l10n.albumSortCustom,
+  },
   onSelected: () =>
       showAlbumTrackSortMenu(button, ref, albumKey: albumKey, songs: songs),
 );
@@ -55,7 +66,7 @@ Future<void> showAlbumTrackSortMenu(
   BuildContext button,
   WidgetRef ref, {
   required AlbumTrackSortKey albumKey,
-  required List<String> songs,
+  required Iterable<String> songs,
 }) async {
   if (!button.mounted) return;
   final l10n = button.l10n;
@@ -65,9 +76,37 @@ Future<void> showAlbumTrackSortMenu(
     albumKey,
   ).sort;
   void pick(AlbumTrackSort next) => choices.setSort(albumKey, next);
+  Widget order(BuildContext _, ScrollController controller) => _CustomOrderList(
+    albumKey: albumKey,
+    songs: songs,
+    controller: controller,
+  );
+
+  if (materialPhoneLayout(button)) {
+    return SheetFlow.run(button, (flow) async {
+      final sorts = flow.step<AlbumTrackSort>((_) => _SortChoices(sort));
+      while (true) {
+        final next = await sorts.ask();
+        if (next == null) return;
+        if (next != AlbumTrackSort.custom) return pick(next);
+        // Back from the order leads to the choices.
+        await flow
+            .step<void>(
+              (_) => AppScrollableSheet(
+                keyboardInside: true,
+                builder: (context, controller) => AppBottomSheet(
+                  title: l10n.albumSortCustom,
+                  child: order(context, controller),
+                ),
+              ),
+            )
+            .ask();
+        if (!flow.isOpen) return;
+      }
+    });
+  }
   await showHeaderMenu(
     button,
-    choiceTitle: l10n.albumSortSongs,
     groups: [
       [
         ContextMenuAction(
@@ -86,22 +125,71 @@ Future<void> showAlbumTrackSortMenu(
           icon: Icons.swap_vert,
           label: l10n.albumSortCustom,
           checked: sort == AlbumTrackSort.custom,
-          onSelected: () {
+          hosted: true,
+          onSelected: () async {
             if (!button.mounted) return;
-            showAppScrollableBottomSheet<void>(
+            await showAppScrollableBottomSheet<void>(
               context: Navigator.of(button, rootNavigator: true).context,
               title: l10n.albumSortCustom,
-              builder: (sheetContext, controller) => _CustomOrderList(
-                albumKey: albumKey,
-                songs: songs,
-                controller: controller,
-              ),
+              builder: order,
             );
           },
         ),
       ],
     ],
   );
+}
+
+/// The three orders on a phone, as the first page of their sheet.
+class _SortChoices extends StatefulWidget {
+  const _SortChoices(this.selected);
+
+  final AlbumTrackSort selected;
+
+  @override
+  State<_SortChoices> createState() => _SortChoicesState();
+}
+
+class _SortChoicesState extends State<_SortChoices>
+    with SingleTickerProviderStateMixin, SheetChoiceSettle {
+  late var _shown = widget.selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return AppBottomSheet(
+      title: l10n.albumSortSongs,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: AppSheetOptions(
+          children: [
+            for (final (sort, icon, label) in [
+              (
+                AlbumTrackSort.album,
+                Icons.format_list_numbered,
+                l10n.albumSortAlbumOrder,
+              ),
+              (
+                AlbumTrackSort.mostPlayed,
+                Icons.trending_up,
+                l10n.albumSortMostPlayed,
+              ),
+              (AlbumTrackSort.custom, Icons.swap_vert, l10n.albumSortCustom),
+            ])
+              AppSheetOption.choice(
+                leading: AppIcon(icon),
+                title: Text(label),
+                selected: sort == _shown,
+                onTap: () => settleThen(
+                  () => SheetFlow.answer(context, sort),
+                  show: () => _shown = sort,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// The album's songs with drag handles. Every drop applies at once, so the
@@ -114,7 +202,7 @@ class _CustomOrderList extends ConsumerStatefulWidget {
   });
 
   final AlbumTrackSortKey albumKey;
-  final List<String> songs;
+  final Iterable<String> songs;
   final ScrollController controller;
 
   @override

@@ -1,7 +1,10 @@
 //! Casting for the app: the media server receivers stream from, and senders
-//! for Google Cast (on platforms without Google's Cast SDK), DLNA renderers
-//! and FCast receivers, behind one service.
+//! for Google Cast (on platforms without Google's Cast SDK), DLNA renderers,
+//! FCast and BluOS receivers, behind one service.
 
+mod bluos;
+#[cfg(test)]
+mod bluos_tests;
 mod discovery;
 mod dlna;
 #[cfg(test)]

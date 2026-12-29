@@ -1168,25 +1168,23 @@ void main() {
     ) async {
       _view(tester, _phone);
       var picked = -1;
-      Future<void> show(int step, {String last = 'C', int? count}) =>
-          tester.pumpWidget(
-            _host(
-              AppChoiceChipGroup(
-                child: Row(
-                  children: [
-                    for (final (i, label) in ['A', 'B', last].indexed)
-                      LibraryPill(
-                        label: label,
-                        count: count,
-                        selection: (1 - (i - step / 10).abs()).clamp(0.0, 1.0),
-                        selected: i == (step / 10).round(),
-                        onTap: () => picked = step,
-                      ),
-                  ],
-                ),
-              ),
+      Future<void> show(int step, {String last = 'C'}) => tester.pumpWidget(
+        _host(
+          AppChoiceChipGroup(
+            child: Row(
+              children: [
+                for (final (i, label) in ['A', 'B', last].indexed)
+                  LibraryPill(
+                    label: label,
+                    selection: (1 - (i - step / 10).abs()).clamp(0.0, 1.0),
+                    selected: i == (step / 10).round(),
+                    onTap: () => picked = step,
+                  ),
+              ],
             ),
-          );
+          ),
+        ),
+      );
 
       await show(0);
       final untouched = tester.widget<Text>(find.text('C'));
@@ -1199,8 +1197,6 @@ void main() {
       expect(picked, 10);
       await show(10, last: 'D');
       expect(find.text('D'), findsOneWidget);
-      await show(10, last: 'D', count: 9);
-      expect(find.text('D  9', findRichText: true), findsOneWidget);
     });
 
     testWidgets('reducing motion stops a travelling choice on its target', (
@@ -1224,8 +1220,7 @@ void main() {
       expect(tester.binding.transientCallbackCount, 0);
     });
 
-    testWidgets('pills that follow a swipe keep following it, and a count '
-        'keeps its lighter weight', (tester) async {
+    testWidgets('pills that follow a swipe keep following it', (tester) async {
       _view(tester, _phone);
       Future<void> pumpAt(double page) => tester.pumpWidget(
         _host(
@@ -1237,7 +1232,6 @@ void main() {
                   for (final (index, label) in ['One', 'Two'].indexed)
                     LibraryPill(
                       label: label,
-                      count: 12,
                       selection: (1 - (page - index).abs()).clamp(0.0, 1.0),
                       selected: page.round() == index,
                       onTap: () {},
@@ -1260,22 +1254,6 @@ void main() {
         expect(fillsOf(tester, pill('Two')).travelling, isEmpty);
       }
       expect(fillsOf(tester, pill('Two')).own, [chosen]);
-      final count =
-          tester
-                  .widget<RichText>(
-                    find.descendant(
-                      of: pill('Two'),
-                      matching: find.byType(RichText),
-                    ),
-                  )
-                  .text
-              as TextSpan;
-      final label = count.children!.single as TextSpan;
-      expect(label.text, 'Two');
-      final countSpan = label.children!.single as TextSpan;
-      expect(countSpan.text, '  12');
-      expect(countSpan.style!.fontWeight, FontWeight.w400);
-      expect(countSpan.style!.color!.a, closeTo(0.86, 0.01));
     });
   });
 
@@ -1761,6 +1739,7 @@ void main() {
   group('sheet resize', () {
     late StateSetter setBody;
     var tall = false;
+    double? bodyHeight;
 
     Future<void> open(
       WidgetTester tester, {
@@ -1771,6 +1750,7 @@ void main() {
     }) async {
       _view(tester, size);
       tall = false;
+      bodyHeight = null;
       await tester.pumpWidget(
         _host(
           Builder(
@@ -1783,7 +1763,7 @@ void main() {
                     setBody = setState;
                     return SizedBox(
                       key: const ValueKey('body'),
-                      height: tall ? 400 : 100,
+                      height: bodyHeight ?? (tall ? 400 : 100),
                     );
                   },
                 ),
@@ -1905,7 +1885,26 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('Mornye and TV keep their old sheet, which changes at once', (
+    testWidgets('content that moves by itself is followed, and a later change '
+        'eases again', (tester) async {
+      await open(tester);
+      final short = height(tester);
+      for (var i = 1; i <= 40; i++) {
+        setBody(() => bodyHeight = 100 + i * 5);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(height(tester), closeTo(content(tester), 6));
+      await tester.pumpAndSettle();
+      expect(height(tester), closeTo(short + 200, 0.5));
+      setBody(() => bodyHeight = 400);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(height(tester), lessThan(content(tester) - 10));
+      await tester.pumpAndSettle();
+      expect(height(tester), closeTo(short + 300, 0.5));
+    });
+
+    testWidgets('a Mornye sheet eases as well; on TV it changes at once', (
       tester,
     ) async {
       addTearDown(() => debugAndroidTvOverride = null);
@@ -1918,6 +1917,11 @@ void main() {
         final short = height(tester);
         setBody(() => tall = true);
         await tester.pump();
+        if (!tv) {
+          await tester.pump(const Duration(milliseconds: 60));
+          expect(height(tester), lessThan(short + 290), reason: name);
+          await tester.pumpAndSettle();
+        }
         expect(height(tester), closeTo(short + 300, 0.5), reason: name);
         await tester.pumpWidget(const SizedBox());
       }

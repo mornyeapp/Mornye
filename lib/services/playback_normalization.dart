@@ -1,14 +1,22 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:mornye/utils/audio_format_utils.dart'
+    show fileExtension, replayGainMetadataWasRead;
+
+typedef _Gains = ({double? track, double? album});
+
+/// The linear volume of a gain of [db] decibels.
+double volumeOfGain(double db) => pow(10.0, db / 20.0).toDouble();
+
 /// Caches successful tag reads by stable media identity. Descriptor paths are
 /// short-lived and require their display-name hint to select the audio parser.
 class PlaybackNormalizationCache {
   final Future<Map<String, dynamic>> Function(String, {String? displayName})
   readMetadata;
   final void Function(Object)? onReadError;
-  final Map<String, ({double? track, double? album})> _gains = {};
-  int _generation = 0;
+  final _gains = <String, _Gains>{};
+  final _pending = <String, Future<_Gains?>>{};
   static final _gainNumber = RegExp(r'-?\d+(\.\d+)?');
 
   PlaybackNormalizationCache({
@@ -28,7 +36,7 @@ class PlaybackNormalizationCache {
 
   void invalidate(String source) {
     _gains.remove(source);
-    _generation++;
+    _pending.remove(source);
   }
 
   /// The player volume for [path]. [preampDb] shifts the -18 LUFS reference
@@ -73,7 +81,7 @@ class PlaybackNormalizationCache {
   /// The highest volume [boost] allows: +12 dB, the equalizer's input range.
   static final maxBoostVolume = pow(10.0, 12 / 20.0).toDouble();
 
-  Future<({double? track, double? album})?> _gainsFor(
+  Future<_Gains?> _gainsFor(
     String path, {
     String? cacheKey,
     String? displayName,
@@ -81,22 +89,44 @@ class PlaybackNormalizationCache {
     final key = cacheKey ?? path;
     final cached = _gains[key];
     if (cached != null) return cached;
-    final generation = _generation;
+    final reading = _pending.putIfAbsent(key, () async {
+      final document = key != path && key.startsWith('content://');
+      if (document &&
+          path.startsWith('/proc/self/fd/') &&
+          fileExtension(displayName).isEmpty) {
+        return _readGains(key, null);
+      }
+      final gains = await _readGains(path, displayName);
+      // A decoder can play an open descriptor even when the tag reader
+      // cannot reopen it. The document reader can stage a copy if needed.
+      if (gains == null && document) return _readGains(key, null);
+      return gains;
+    });
+    final gains = await reading;
+    // An edit invalidates just this document, including its in-flight read.
+    if (!identical(_pending[key], reading)) {
+      return _gains[key] ?? await _pending[key];
+    }
+    _pending.remove(key);
+    if (gains != null) {
+      if (_gains.length >= 128) _gains.remove(_gains.keys.first);
+      _gains[key] = gains;
+    }
+    return gains;
+  }
+
+  Future<_Gains?> _readGains(String path, String? displayName) async {
     try {
       final metadata = await readMetadata(path, displayName: displayName);
       if (metadata['error'] != null) {
         onReadError?.call(metadata['error'] as Object);
         return null;
       }
-      final gains = (
+      if (!replayGainMetadataWasRead(metadata)) return null;
+      return (
         track: _gain(metadata['replaygain_track_gain']),
         album: _gain(metadata['replaygain_album_gain']),
       );
-      if (generation == _generation) {
-        if (_gains.length >= 128) _gains.remove(_gains.keys.first);
-        _gains[key] = gains;
-      }
-      return gains;
     } catch (error) {
       onReadError?.call(error);
       return null;

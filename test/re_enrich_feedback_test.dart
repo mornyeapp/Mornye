@@ -65,7 +65,7 @@ void main() {
     );
     await tester.tap(find.text('Review'));
     await tester.pumpAndSettle();
-    expect(find.text('2 proposed changes across 1 track'), findsOneWidget);
+    expect(find.text('2 proposed changes across 1 song'), findsOneWidget);
     final card = tester.getRect(find.byType(ListTile));
     for (final value in ['2012-07-16', 'INY091200026']) {
       final row = tester.getRect(
@@ -285,7 +285,7 @@ void main() {
           await tester.pumpAndSettle();
           expect(
             find
-                .text('No metadata changes were found for the selected tracks.')
+                .text('No metadata changes were found for the selected songs.')
                 .hitTestable(),
             findsOneWidget,
           );

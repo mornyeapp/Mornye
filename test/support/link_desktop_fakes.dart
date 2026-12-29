@@ -42,8 +42,10 @@ class FakeLinkBackend implements LinkDesktopBackend {
   int catalogSongs = 0;
   bool running = false;
   String? runningName;
+  List<String> addresses = const ['https://192.168.1.5:47710'];
 
-  /// Holds [setCatalog] and [stop] open while set.
+  /// Holds [start], [setCatalog] and [stop] open while set.
+  Completer<void>? startGate;
   Completer<void>? catalogGate;
   Completer<void>? stopGate;
 
@@ -93,7 +95,7 @@ class FakeLinkBackend implements LinkDesktopBackend {
     serverId: 'server-1',
     name: name,
     // As the Rust server sends them: full URLs, not bare IPs.
-    addresses: const ['https://192.168.1.5:47710'],
+    addresses: addresses,
     receivedDir: receivedDir,
   );
 
@@ -151,6 +153,7 @@ class FakeLinkBackend implements LinkDesktopBackend {
     calls.add('start:$name');
     startPlatform = platform;
     startFeatures = features;
+    if (startGate case final gate?) await gate.future;
     final error = startError;
     if (error != null) throw error;
     running = true;
@@ -608,10 +611,10 @@ class FakeTransferDownloads implements LinkTransferDownloads {
 /// songs are kept in [phoneFolder], by default a folder that does not
 /// exist until a phone sends its songs.
 List<Override> linkHostOverrides({
-  required FakeLinkBackend backend,
+  required LinkDesktopBackend backend,
   required FakeLinkPlayer player,
   FakeLinkDownloads? downloads,
-  FakeLinkCatalogExporter? exporter,
+  LinkCatalogExporter? exporter,
   List<String>? openedUrls,
   FakeLinkPhoneLibrary? phoneLibrary,
   Directory? phoneFolder,

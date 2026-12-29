@@ -81,18 +81,24 @@ is_macho() {
 # Remove non-macOS Flutter assets before signing and imaging.
 FLUTTER_ASSETS_DIR="$STAGED_APP/Contents/Frameworks/App.framework/Resources/flutter_assets"
 if [[ -d "$FLUTTER_ASSETS_DIR" ]]; then
-  rm -rf \
-    "$FLUTTER_ASSETS_DIR/packages/media_kit/assets/web" \
-    "$FLUTTER_ASSETS_DIR/packages/record_web" \
-    "$FLUTTER_ASSETS_DIR/packages/flutter_local_notifications_web"
-  rm -f \
-    "$FLUTTER_ASSETS_DIR/packages/liquid_glass_easy/lib/assets/shaders/metaball_"* \
-    "$FLUTTER_ASSETS_DIR/packages/liquid_glass_easy/lib/assets/shaders/liquid_glass_desktop.frag" \
-    "$FLUTTER_ASSETS_DIR/packages/liquid_glass_easy/lib/assets/shaders/liquid_glass_border.frag" \
-    "$FLUTTER_ASSETS_DIR/assets/licenses/usb.txt" \
-    "$FLUTTER_ASSETS_DIR/assets/licenses/oboe.txt" \
-    "$FLUTTER_ASSETS_DIR/assets/licenses/wavpack.txt" \
-    "$FLUTTER_ASSETS_DIR/assets/licenses/flac.txt"
+  # App.framework/Resources normally links to a version inside the app.
+  APP_ROOT="$(cd "$STAGED_APP" && pwd -P)"
+  ASSETS_ROOT="$(cd "$FLUTTER_ASSETS_DIR" && pwd -P)"
+  if [[ "$ASSETS_ROOT" != "$APP_ROOT"/* ]]; then
+    echo "Error: Flutter assets resolve outside the staged app." >&2
+    exit 1
+  fi
+  PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+  DART="$PROJECT_DIR/.fvm/flutter_sdk/bin/cache/dart-sdk/bin/dart"
+  if [[ ! -x "$DART" ]]; then DART="$(command -v dart || true)"; fi
+  # A prebuilt app can be packaged offline with an older dependency set.
+  PACKAGES="$PROJECT_DIR/.dart_tool/package_config.json"
+  if [[ -n "$DART" && -f "$PACKAGES" ]] &&
+      grep -Eq '"name"[[:space:]]*:[[:space:]]*"standard_message_codec"' "$PACKAGES"; then
+    "$DART" "$PROJECT_DIR/scripts/filter_native_assets.dart" desktop "$FLUTTER_ASSETS_DIR"
+  else
+    echo "Keeping all Flutter assets. Dart or the asset codec is unavailable." >&2
+  fi
 fi
 
 # When packaging a single-architecture DMG, thin every universal Mach-O slice

@@ -6,14 +6,12 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
-import 'package:mornye/utils/nav_bar_inset.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/settings_group.dart';
-import 'package:mornye/widgets/settings_previews.dart';
-import 'package:mornye/widgets/settings_previews_appearance.dart';
+import 'package:mornye/widgets/settings_page_frame.dart';
 import 'package:mornye/widgets/settings_reveal_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
-import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 
 class AppSettingsPage extends ConsumerWidget {
@@ -25,32 +23,19 @@ class AppSettingsPage extends ConsumerWidget {
     final hasHistory = ref.watch(
       downloadHistoryProvider.select((state) => state.totalCount > 0),
     );
-    final rows = _AppRows(
-      context,
-      ref,
-      settings,
-      hasHistory: hasHistory,
-      page: this,
-    );
+    final rows = _AppRows(context, ref, settings, hasHistory: hasHistory);
 
     return MornyeSettingsTheme(
-      child: PopScope(
-        canPop: true,
-        child: Scaffold(
-          body: CustomScrollView(
-            slivers: [
-              AppSliverHeader.page(title: context.l10n.settingsApp),
-              // Material groups the rows by purpose at every size, the rare
-              // ones last; Mornye and a TV keep the long list.
-              if (materialRefreshedLayout(context))
-                ..._materialSlivers(context, rows, settings)
-              else
+      child: SettingsPageFrame(
+        title: context.l10n.settingsApp,
+        // Material groups the rows by purpose, the rare ones last; Mornye
+        // and a TV keep the long list.
+        slivers: materialRefreshedLayout(context)
+            ? _materialSlivers(context, rows, settings)
+            : [
                 ..._allSlivers(context, rows, settings),
-              const SliverToBoxAdapter(child: SizedBox(height: 32)),
-              const NavBarSliverSpacer(),
-            ],
-          ),
-        ),
+                const SliverToBoxAdapter(child: SizedBox(height: 32)),
+              ],
       ),
     );
   }
@@ -97,17 +82,11 @@ class AppSettingsPage extends ConsumerWidget {
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
           children: [
-            // The drawing shows a phone's tab bar, which wider screens lack.
-            if (materialPhoneLayout(context))
-              SettingsPreviewRow(
-                height: 128,
-                child: StartupTabPreview(
-                  tab: settings.effectiveStartupTab,
-                  radio: settings.showsRadioTab,
-                  repo: settings.showExtensionStore,
-                ),
-              ),
             rows.startupTab(),
+            // A computer lists both, and without the built-in player there is
+            // no Radio to choose instead.
+            if (!isDesktopPlatform && settings.usesBuiltInPlayer)
+              rows.settingsTab(),
             rows.extensionStore(),
           ],
         ),
@@ -146,80 +125,44 @@ class AppSettingsPage extends ConsumerWidget {
       ),
     ];
   }
+}
 
-  void _showDisableHistoryDialog(
-    BuildContext context,
-    WidgetRef ref,
-    ColorScheme colorScheme,
-  ) {
-    showAppDialog<void>(
-      context: context,
-      builder: (context) => AppAlertDialog(
-        title: Text(context.l10n.dialogDisableHistoryTitle),
-        content: Text(context.l10n.dialogDisableHistoryMessage),
-        actions: [
-          AppDialogAction(
-            isDefault: true,
-            onPressed: () => Navigator.pop(context),
-            child: Text(context.l10n.dialogCancel),
-          ),
-          AppDialogAction(
-            isDestructive: true,
-            onPressed: () {
-              ref.read(downloadHistoryProvider.notifier).clearHistory();
-              ref.read(settingsProvider.notifier).setSaveDownloadHistory(false);
-              Navigator.pop(context);
-              showAppSnackBar(
-                context,
-                content: Text(context.l10n.snackbarHistoryCleared),
-              );
-            },
-            style: TextButton.styleFrom(foregroundColor: colorScheme.error),
-            child: Text(context.l10n.dialogDisableAndClear),
-          ),
-        ],
-      ),
+/// The page's rows, shared by its two arrangements.
+class _AppRows {
+  _AppRows(this.context, this.ref, this.settings, {required this.hasHistory});
+
+  final BuildContext context;
+  final WidgetRef ref;
+  final AppSettings settings;
+  final bool hasHistory;
+
+  Future<void> _confirmClearHistory({bool disableSaving = false}) async {
+    final l10n = context.l10n;
+    final confirmed = await showAppConfirmDialog(
+      context,
+      title: disableSaving
+          ? l10n.dialogDisableHistoryTitle
+          : l10n.dialogClearHistoryTitle,
+      message: disableSaving
+          ? l10n.dialogDisableHistoryMessage
+          : l10n.dialogClearHistoryMessage,
+      confirmLabel: disableSaving
+          ? l10n.dialogDisableAndClear
+          : l10n.dialogClear,
+      cancelIsDefault: true,
+      destructive: true,
+      filled: false,
+      errorConfirm: true,
     );
+    if (!confirmed || !context.mounted) return;
+    ref.read(downloadHistoryProvider.notifier).clearHistory();
+    if (disableSaving) {
+      ref.read(settingsProvider.notifier).setSaveDownloadHistory(false);
+    }
+    showAppSnackBar(context, content: Text(l10n.snackbarHistoryCleared));
   }
 
-  void _showClearHistoryDialog(
-    BuildContext context,
-    WidgetRef ref,
-    ColorScheme colorScheme,
-  ) {
-    showAppDialog<void>(
-      context: context,
-      builder: (context) => AppAlertDialog(
-        title: Text(context.l10n.dialogClearHistoryTitle),
-        content: Text(context.l10n.dialogClearHistoryMessage),
-        actions: [
-          AppDialogAction(
-            isDefault: true,
-            onPressed: () => Navigator.pop(context),
-            child: Text(context.l10n.dialogCancel),
-          ),
-          AppDialogAction(
-            isDestructive: true,
-            onPressed: () {
-              ref.read(downloadHistoryProvider.notifier).clearHistory();
-              Navigator.pop(context);
-              showAppSnackBar(
-                context,
-                content: Text(context.l10n.snackbarHistoryCleared),
-              );
-            },
-            style: TextButton.styleFrom(foregroundColor: colorScheme.error),
-            child: Text(context.l10n.dialogClear),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _cleanupOrphanedDownloads(
-    BuildContext context,
-    WidgetRef ref,
-  ) async {
+  Future<void> _cleanupOrphanedDownloads() async {
     // The dialog sits on the root navigator, while this page may live in a
     // tab or settings detail navigator: popping through the page context
     // closed the page and left the blocking dialog up.
@@ -262,23 +205,6 @@ class AppSettingsPage extends ConsumerWidget {
       }
     }
   }
-}
-
-/// The page's rows, shared by its two arrangements.
-class _AppRows {
-  _AppRows(
-    this.context,
-    this.ref,
-    this.settings, {
-    required this.hasHistory,
-    required this.page,
-  });
-
-  final BuildContext context;
-  final WidgetRef ref;
-  final AppSettings settings;
-  final bool hasHistory;
-  final AppSettingsPage page;
 
   Widget startupTab() => SettingsSegmentedRow(
     icon: Icons.tab_outlined,
@@ -295,6 +221,16 @@ class _AppRows {
         .read(settingsProvider.notifier)
         .setStartupTab(StartupTab.values.byName(name)),
     showDivider: true,
+  );
+
+  /// Settings or Radio in the bar: one takes the place of the other.
+  Widget settingsTab() => SettingsSwitchItem(
+    key: const ValueKey('settings-tab'),
+    icon: Icons.settings_outlined,
+    title: context.l10n.optionsSettingsTab,
+    subtitle: context.l10n.optionsSettingsTabSubtitle,
+    value: !settings.showsRadioTab,
+    onChanged: (v) => ref.read(settingsProvider.notifier).setShowRadioTab(!v),
   );
 
   Widget extensionStore() => SettingsSwitchItem(
@@ -342,7 +278,7 @@ class _AppRows {
     subtitle: context.l10n.cleanupOrphanedDownloadsSubtitle,
     // Acts at once: no page arrow.
     trailing: const SizedBox.shrink(),
-    onTap: () => page._cleanupOrphanedDownloads(context, ref),
+    onTap: _cleanupOrphanedDownloads,
   );
 
   Widget clearHistory() => SettingsDimmed(
@@ -353,13 +289,7 @@ class _AppRows {
       subtitle: hasHistory
           ? context.l10n.optionsClearHistorySubtitle
           : context.l10n.queueEmptyHistory,
-      onTap: hasHistory
-          ? () => page._showClearHistoryDialog(
-              context,
-              ref,
-              Theme.of(context).colorScheme,
-            )
-          : null,
+      onTap: hasHistory ? _confirmClearHistory : null,
     ),
   );
 
@@ -369,22 +299,11 @@ class _AppRows {
     subtitle: context.l10n.settingsSaveDownloadHistorySubtitle,
     value: settings.saveDownloadHistory,
     onChanged: (enabled) {
-      if (enabled) {
-        ref.read(settingsProvider.notifier).setSaveDownloadHistory(true);
+      if (!enabled && ref.read(downloadHistoryProvider).items.isNotEmpty) {
+        _confirmClearHistory(disableSaving: true);
         return;
       }
-
-      final hasHistory = ref.read(downloadHistoryProvider).items.isNotEmpty;
-      if (hasHistory) {
-        page._showDisableHistoryDialog(
-          context,
-          ref,
-          Theme.of(context).colorScheme,
-        );
-        return;
-      }
-
-      ref.read(settingsProvider.notifier).setSaveDownloadHistory(false);
+      ref.read(settingsProvider.notifier).setSaveDownloadHistory(enabled);
     },
     showDivider: false,
   );

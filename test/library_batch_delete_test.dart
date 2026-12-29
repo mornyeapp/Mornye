@@ -187,8 +187,8 @@ void main() {
             message,
             contains(
               mode == 'none'
-                  ? 'Could not delete 3 tracks'
-                  : 'Could not delete 1 track',
+                  ? 'Could not delete 3 songs'
+                  : 'Could not delete 1 song',
             ),
           );
           expect(message, isNot(contains('Deleted 0')));

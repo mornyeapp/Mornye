@@ -12,6 +12,8 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/library_playlist_drag_source.dart';
+import 'package:mornye/widgets/playlist_picker_sheet.dart';
+import 'package:mornye/widgets/settings_group.dart';
 
 final _log = AppLogger('SongDrag');
 
@@ -79,6 +81,12 @@ class SongDrag<T> {
 
   int get count => _songs.length;
 
+  /// The first song, where it is known at once.
+  Track? get lead => switch (_songs.isEmpty ? null : _track(_songs.first)) {
+    final Track track => track,
+    _ => null,
+  };
+
   Future<List<Track>> tracks() async => [
     for (final song in _songs) ?await _track(song),
   ];
@@ -91,6 +99,9 @@ class SongDragSource extends StatelessWidget {
   const SongDragSource({super.key, required this.drag, required this.child});
 
   static const double distance = 8;
+
+  /// Whether songs are on their way under the pointer.
+  static final ValueNotifier<bool> dragging = ValueNotifier(false);
 
   /// Null leaves the row without a drag.
   final SongDrag<Object?>? drag;
@@ -106,9 +117,16 @@ class SongDragSource extends StatelessWidget {
       // The sidebar lies outside the page's own overlay.
       rootOverlay: true,
       dragAnchorStrategy: (_, _, _) => const Offset(-12, -8),
+      onDragStarted: () => dragging.value = true,
+      // Told even where the row has scrolled away by then.
+      onDragCompleted: () => dragging.value = false,
+      onDraggableCanceled: (_, _) => dragging.value = false,
       feedback: Builder(
-        builder: (context) =>
-            LibraryPlaylistDragChip(trackName: drag.title, count: drag.count),
+        builder: (context) => LibraryPlaylistDragChip(
+          trackName: drag.title,
+          count: drag.count,
+          song: materialRefreshedLayout(context) ? drag.lead : null,
+        ),
       ),
       child: child,
     );
@@ -123,6 +141,9 @@ class _MouseDraggable extends Draggable<SongDrag<Object?>> {
     super.maxSimultaneousDrags,
     super.rootOverlay,
     super.dragAnchorStrategy,
+    super.onDragStarted,
+    super.onDragCompleted,
+    super.onDraggableCanceled,
   });
 
   @override
@@ -170,15 +191,25 @@ class PlaylistDropTarget extends ConsumerWidget {
     required this.playlist,
     required this.radius,
     this.inset = EdgeInsets.zero,
-    required this.child,
-  });
+    required Widget this.child,
+  }) : builder = null;
+
+  /// A row that shows on its own that songs are over it.
+  const PlaylistDropTarget.builder({
+    super.key,
+    required this.playlist,
+    required Widget Function(BuildContext context, bool over) this.builder,
+  }) : radius = 0,
+       inset = EdgeInsets.zero,
+       child = null;
 
   final UserPlaylistCollection playlist;
 
   /// The corners and the margin of the row's own fill, which the mark fits.
   final double radius;
   final EdgeInsets inset;
-  final Widget child;
+  final Widget? child;
+  final Widget Function(BuildContext context, bool over)? builder;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) =>
@@ -186,6 +217,9 @@ class PlaylistDropTarget extends ConsumerWidget {
         onAcceptWithDetails: (details) =>
             dropSongsOnPlaylist(context, ref, playlist, details.data),
         builder: (context, over, _) {
+          if (builder case final builder?) {
+            return builder(context, over.isNotEmpty);
+          }
           final color = Theme.of(context).colorScheme.primary;
           final tint = AppMotion.effectsFast(
             context,
@@ -194,7 +228,7 @@ class PlaylistDropTarget extends ConsumerWidget {
           return Stack(
             fit: StackFit.passthrough,
             children: [
-              child,
+              child!,
               Positioned.fill(
                 child: IgnorePointer(
                   child: Padding(
@@ -218,6 +252,27 @@ class PlaylistDropTarget extends ConsumerWidget {
           );
         },
       );
+}
+
+/// Names a new playlist for the songs of [drag].
+Future<void> dropSongsOnNewPlaylist(
+  BuildContext context,
+  WidgetRef ref,
+  SongDrag<Object?> drag,
+) async {
+  final l10n = context.l10n;
+  final List<Track> tracks;
+  try {
+    tracks = await drag.tracks();
+  } catch (error, stack) {
+    _log.e('Failed to read dragged songs', error, stack);
+    if (context.mounted) {
+      showAppSnackBar(context, content: Text(l10n.errorMessage(error)));
+    }
+    return;
+  }
+  if (!context.mounted) return;
+  await showAddTracksToPlaylistSheet(context, ref, tracks, toNewPlaylist: true);
 }
 
 /// Adds the songs of [drag] to [playlist] and says how many it already had.

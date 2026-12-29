@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/control_surface.dart';
@@ -15,6 +16,13 @@ import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
+
+/// For a list under a search field: dragging it puts a touch device's
+/// keyboard away, so the results get the whole screen. A computer's field
+/// keeps the keys while its list scrolls.
+ScrollViewKeyboardDismissBehavior get searchedListKeyboard => isDesktopPlatform
+    ? ScrollViewKeyboardDismissBehavior.manual
+    : ScrollViewKeyboardDismissBehavior.onDrag;
 
 /// The standard search field used by top-level app surfaces.
 ///

@@ -154,9 +154,6 @@ jobs:
       - name: Prepare Flutter framework patch
         run: dart scripts/prepare_flutter_sdk.dart
 
-      - name: Generate app icons
-        run: dart run flutter_launcher_icons
-
       - name: Build release APKs
         env:
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
@@ -244,6 +241,11 @@ jobs:
           for abi in arm64 arm32; do
             "$ANDROID_HOME/build-tools/37.0.0/zipalign" -c -P 16 4 \
               "$apk_dir/Mornye-${VERSION}-${abi}.apk"
+            # Every app icon choice must still have an icon of its own.
+            icons=$("$ANDROID_HOME/build-tools/37.0.0/aapt2" dump xmltree --file AndroidManifest.xml \
+              "$apk_dir/Mornye-${VERSION}-${abi}.apk" \
+              | awk '/ E: /{alias=/activity-alias/} alias && /:icon\(/{sub(/.*=/, ""); print}' | sort | uniq -u | wc -l)
+            [ "$icons" -eq 9 ] || { echo "Expected 9 different app icons, found $icons" >&2; exit 1; }
           done
           (cd "$apk_dir" && sha256sum Mornye-*.apk > SHA256SUMS.txt)
 
@@ -328,9 +330,6 @@ jobs:
       - name: Prepare Flutter framework patch
         run: dart scripts/prepare_flutter_sdk.dart
 
-      - name: Generate app icons
-        run: dart run flutter_launcher_icons
-
       - name: Configure Rust application pods
         working-directory: ios
         run: |
@@ -383,6 +382,10 @@ jobs:
             ios/build/Runner.xcarchive/Products/Applications/Runner.app \
             --dsym ios/build/Runner.xcarchive/dSYMs/Runner.app.dSYM \
             --backend rust --archs arm64 --platform ios --release
+          # Every app icon choice must be in the app.
+          icons=$(plutil -extract CFBundleIcons.CFBundleAlternateIcons raw -o - \
+            ios/build/Runner.xcarchive/Products/Applications/Runner.app/Info.plist | grep -c '^AppIcon' || true)
+          [ "$icons" -eq 9 ] || { echo "Expected 9 app icon choices, found $icons" >&2; exit 1; }
 
       - name: Create IPA
         env:
@@ -395,19 +398,7 @@ jobs:
           # Prune non-iOS Flutter assets from the unsigned IPA bundle.
           assets="Payload/Runner.app/Frameworks/App.framework/flutter_assets"
           if [ -d "$assets" ]; then
-            rm -rf \
-              "$assets/packages/media_kit/assets/web" \
-              "$assets/packages/record_web" \
-              "$assets/packages/flutter_local_notifications_web"
-            rm -f \
-              "$assets/packages/liquid_glass_easy/lib/assets/shaders/metaball_"* \
-              "$assets/packages/liquid_glass_easy/lib/assets/shaders/liquid_glass_skia.frag" \
-              "$assets/packages/liquid_glass_easy/lib/assets/shaders/liquid_glass_desktop.frag" \
-              "$assets/packages/liquid_glass_easy/lib/assets/shaders/liquid_glass_border"* \
-              "$assets/assets/licenses/usb.txt" \
-              "$assets/assets/licenses/oboe.txt" \
-              "$assets/assets/licenses/wavpack.txt" \
-              "$assets/assets/licenses/flac.txt"
+            dart "$GITHUB_WORKSPACE/scripts/filter_native_assets.dart" ios "$assets"
           fi
           ipa="$GITHUB_WORKSPACE/build/ios/ipa/Mornye-${VERSION}-ios-unsigned.ipa"
           rm -f "$ipa"
@@ -1366,18 +1357,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Download Android APK
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: android-apk
-          path: ./release
-
-      - name: Download iOS IPA
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ios-ipa
-          path: ./release
-
       - name: Generate changelog with git-cliff for Telegram
         uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
         with:
@@ -1409,9 +1388,6 @@ jobs:
         run: |
           CHANGELOG=$(cat /tmp/changelog.txt)
 
-          ARM64_APK=$(find ./release -name "*arm64*.apk" | head -1)
-          ARM32_APK=$(find ./release -name "*arm32*.apk" | head -1)
-
           # Prepare message with changelog (HTML format)
           printf '%s\n' \
             "<b>Mornye ${VERSION} Released!</b>" \
@@ -1424,38 +1400,12 @@ jobs:
 
           MESSAGE=$(cat /tmp/telegram_message.txt)
 
-          # Send message first (using HTML parse mode)
-          # Use --data-urlencode for proper encoding of special chars (+, &, etc.)
-          # Use || true to ensure file uploads continue even if message fails
-          curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+          # The post links to the release; the APKs are over the 50 MB a bot may
+          # upload. A post Telegram refuses fails the job.
+          curl -sS --fail-with-body -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
             --data-urlencode "chat_id=${TELEGRAM_CHANNEL_ID}" \
             --data-urlencode "text=${MESSAGE}" \
             --data-urlencode "parse_mode=HTML" \
-            --data-urlencode "disable_web_page_preview=true" || true
-
-          if [ -f "$ARM64_APK" ]; then
-            echo "Uploading arm64 APK to Telegram..."
-            curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument" \
-              -F chat_id="${TELEGRAM_CHANNEL_ID}" \
-              -F document=@"${ARM64_APK}" \
-              -F caption="Mornye ${VERSION} - arm64 (recommended)"
-          fi
-
-          if [ -f "$ARM32_APK" ]; then
-            echo "Uploading arm32 APK to Telegram..."
-            curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument" \
-              -F chat_id="${TELEGRAM_CHANNEL_ID}" \
-              -F document=@"${ARM32_APK}" \
-              -F caption="Mornye ${VERSION} - arm32"
-          fi
-
-          IOS_IPA=$(find ./release -name "*ios*.ipa" | head -1)
-          if [ -f "$IOS_IPA" ]; then
-            echo "Uploading iOS IPA to Telegram..."
-            curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument" \
-              -F chat_id="${TELEGRAM_CHANNEL_ID}" \
-              -F document=@"${IOS_IPA}" \
-              -F caption="Mornye ${VERSION} - iOS (unsigned, sideload required)"
-          fi
+            --data-urlencode "disable_web_page_preview=true"
 
           echo "Telegram notification sent!"

@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 
 /// A continuous player track with no thumb in either gesture state, or with
@@ -56,10 +54,10 @@ class MornyePlayerSlider extends StatelessWidget {
         trackGap: 0,
         trackShape: knob == null
             ? const RoundedRectSliderTrackShape()
-            : _KnobTrackShape(knob!.width / 2),
+            : MornyeKnobTrack(knob!.width / 2),
         thumbShape: knob == null
             ? SliderComponentShape.noThumb
-            : _PillThumbShape(knob!, knobColor),
+            : MornyePillThumb(knob!, knobColor),
         overlayShape: SliderComponentShape.noOverlay,
         showValueIndicator: label == null
             ? ShowValueIndicator.never
@@ -82,10 +80,16 @@ class MornyePlayerSlider extends StatelessWidget {
 
 /// A track that maps values [reach] inside its painted ends, so a knob of
 /// twice [reach] stays on it at both ends.
-class _KnobTrackShape extends SliderTrackShape {
-  const _KnobTrackShape(this.reach);
+class MornyeKnobTrack extends SliderTrackShape {
+  const MornyeKnobTrack(this.reach) : centered = false, _desktop = false;
+
+  /// The thinner settings track also paints the theme's disabled colours.
+  const MornyeKnobTrack.desktop(this.reach, {required this.centered})
+    : _desktop = true;
 
   final double reach;
+  final bool centered;
+  final bool _desktop;
 
   @override
   Rect getPreferredRect({
@@ -95,11 +99,11 @@ class _KnobTrackShape extends SliderTrackShape {
     bool isEnabled = false,
     bool isDiscrete = false,
   }) {
-    final height = sliderTheme.trackHeight ?? 6;
+    final height = sliderTheme.trackHeight ?? (_desktop ? 4.0 : 6.0);
     return Rect.fromLTWH(
       offset.dx + reach,
       offset.dy + (parentBox.size.height - height) / 2,
-      math.max(0, parentBox.size.width - 2 * reach),
+      (parentBox.size.width - 2 * reach).clamp(0.0, double.infinity),
       height,
     );
   }
@@ -130,27 +134,43 @@ class _KnobTrackShape extends SliderTrackShape {
     );
     final radius = Radius.circular(track.height / 2);
     final canvas = context.canvas;
+    final disabled = _desktop && !isEnabled;
+    final inactive = disabled
+        ? sliderTheme.disabledInactiveTrackColor
+        : sliderTheme.inactiveTrackColor;
+    final active = disabled
+        ? sliderTheme.disabledActiveTrackColor
+        : sliderTheme.activeTrackColor;
     canvas.drawRRect(
       RRect.fromRectAndRadius(track, radius),
-      Paint()..color = sliderTheme.inactiveTrackColor ?? Colors.white24,
+      Paint()..color = inactive ?? Colors.white24,
     );
-    final rtl = textDirection == TextDirection.rtl;
-    final active = rtl
-        ? Rect.fromLTRB(thumbCenter.dx, track.top, track.right, track.bottom)
-        : Rect.fromLTRB(track.left, track.top, thumbCenter.dx, track.bottom);
+    final start = centered
+        ? mapped.center.dx
+        : textDirection == TextDirection.rtl
+        ? track.right
+        : track.left;
+    final from = start < thumbCenter.dx ? start : thumbCenter.dx;
+    final to = start < thumbCenter.dx ? thumbCenter.dx : start;
     canvas.drawRRect(
-      RRect.fromRectAndRadius(active, radius),
-      Paint()..color = sliderTheme.activeTrackColor ?? Colors.white,
+      RRect.fromRectAndRadius(
+        Rect.fromLTRB(from, track.top, to, track.bottom),
+        radius,
+      ),
+      Paint()..color = active ?? Colors.white,
     );
   }
 }
 
 /// A [size] pill in [color] with a faint shadow under it.
-class _PillThumbShape extends SliderComponentShape {
-  const _PillThumbShape(this.size, this.color);
+class MornyePillThumb extends SliderComponentShape {
+  const MornyePillThumb(this.size, Color this.color);
+
+  /// Settings use a tighter shadow and a white knob that dims to grey.
+  const MornyePillThumb.desktop(this.size) : color = null;
 
   final Size size;
-  final Color color;
+  final Color? color;
 
   @override
   Size getPreferredSize(bool isEnabled, bool isDiscrete) => size;
@@ -175,12 +195,25 @@ class _PillThumbShape extends SliderComponentShape {
       Radius.circular(size.height / 2),
     );
     final canvas = context.canvas;
+    final desktop = color == null;
     canvas.drawRRect(
       pill.shift(const Offset(0, 0.5)),
       Paint()
-        ..color = const Color(0x33000000)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5),
+        ..color = desktop ? const Color(0x40000000) : const Color(0x33000000)
+        ..maskFilter = desktop
+            ? const MaskFilter.blur(BlurStyle.normal, 1)
+            : const MaskFilter.blur(BlurStyle.normal, 1.5),
     );
-    canvas.drawRRect(pill, Paint()..color = color);
+    canvas.drawRRect(
+      pill,
+      Paint()
+        ..color =
+            color ??
+            Color.lerp(
+              const Color(0xff9a9a9a),
+              Colors.white,
+              enableAnimation.value,
+            )!,
+    );
   }
 }

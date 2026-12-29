@@ -1,13 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_expressive.dart';
-import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_content_card.dart';
@@ -18,12 +15,6 @@ import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/backup_restore_flow.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
-import 'package:mornye/widgets/desktop/compact_menu.dart';
-import 'package:mornye/widgets/desktop/desktop_push_button.dart';
-import 'package:mornye/widgets/desktop/desktop_step_panel.dart';
-import 'package:mornye/widgets/extension_storage_setting.dart';
-import 'package:mornye/widgets/mornye_context_menu.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:path_provider/path_provider.dart';
@@ -34,12 +25,17 @@ import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/local_network_access.dart';
 import 'package:mornye/services/saf_migration_prompt_store.dart';
 import 'package:mornye/services/setup_progress_store.dart';
+import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
+import 'package:mornye/screens/onboarding/onboarding_flow.dart';
+import 'package:mornye/screens/onboarding/onboarding_step.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/constants/language_choices.dart';
+import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/audio_format_utils.dart';
 import 'package:mornye/utils/desktop_folders.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/android_tv.dart';
@@ -47,7 +43,6 @@ import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/widgets/scroll_edge_fade.dart';
 import 'package:mornye/utils/logger.dart';
 
-part 'setup_desktop.dart';
 part 'setup_steps.dart';
 
 final _log = AppLogger('SetupScreen');
@@ -55,6 +50,9 @@ final _log = AppLogger('SetupScreen');
 // Height of the back-button/progress header row above the PageView
 // (16 vertical padding * 2 + 48 button).
 const _headerHeight = 80.0;
+
+// Welcome, language and folder: the steps of Android TV.
+const _totalSteps = 3;
 
 class SetupScreen extends ConsumerStatefulWidget {
   const SetupScreen({super.key});
@@ -64,7 +62,8 @@ class SetupScreen extends ConsumerStatefulWidget {
 }
 
 class _SetupScreenState extends ConsumerState<SetupScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver
+    implements OnboardingSetup {
   final _progressStore = SetupProgressStore();
   final _platform = defaultTargetPlatform;
   // Desktop has no runtime storage permission: setup skips that step and
@@ -78,22 +77,31 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
   bool _initializing = true;
   int _currentStep = 0;
 
+  /// The step of the first run anywhere but on Android TV.
+  OnboardingPage? _page;
+
   String _selectedLocale = 'system';
   bool _storagePermissionGranted = false;
   bool _notificationPermissionGranted = false;
-  bool _notificationPermissionSkipped = false;
   bool _nearbyGranted = false;
-
-  /// Set once Android refuses Nearby devices, so setup can go on.
-  bool _nearbyRefused = false;
   String? _selectedDirectory;
   String? _selectedDirectoryBookmark;
   String? _selectedTreeUri;
 
   /// The folder a computer offers before the person chooses one.
   String? _desktopDefaultDirectory;
+
+  /// Folders dropped onto the window together with the chosen one. They only
+  /// join the Library.
+  List<String> _moreDirectories = const [];
+
+  /// Songs counted so far in the folders of a computer.
+  int _songsFound = 0;
   bool _isLoading = false;
   bool _restoringBackup = false;
+
+  /// Set while the page turns to another step; the buttons stay as they are.
+  bool _turning = false;
 
   /// Whether setup restored a backup, which also skips the tutorial.
   bool _backupRestored = false;
@@ -112,12 +120,6 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
     };
   }
 
-  int get _totalSteps => _isDesktop || isAndroidTv
-      ? 3
-      : _androidSdkVersion >= 33
-      ? (_asksNearby ? 6 : 5)
-      : 4;
-
   /// Android 17 asks for Nearby devices before LAN access, which Mornye Link
   /// and network storage need. Earlier releases allow it without asking.
   bool get _asksNearby =>
@@ -126,6 +128,145 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
       _androidSdkVersion >= 37;
 
   void _setState(VoidCallback fn) => setState(fn);
+
+  @override
+  List<SetupTicket> get tickets => [
+    if (_platform == TargetPlatform.android) ...[
+      SetupTicket.storage,
+      if (_androidSdkVersion >= 33) SetupTicket.notifications,
+      if (_asksNearby) SetupTicket.nearby,
+    ],
+  ];
+
+  @override
+  bool isAllowed(SetupTicket ticket) => switch (ticket) {
+    SetupTicket.storage => _storagePermissionGranted,
+    SetupTicket.notifications => _notificationPermissionGranted,
+    SetupTicket.nearby => _nearbyGranted,
+  };
+
+  @override
+  Future<void> allow(SetupTicket ticket) => switch (ticket) {
+    SetupTicket.storage => _requestStoragePermission(),
+    SetupTicket.notifications => _requestNotificationPermission(),
+    SetupTicket.nearby => _requestNearbyDevices(),
+  };
+
+  @override
+  String? get folder => _selectedDirectory;
+
+  @override
+  bool get folderIsOwnChoice => _folderIsOwnChoice;
+
+  @override
+  Future<void> chooseFolder() => _selectDirectory();
+
+  @override
+  Future<void> useDefaultFolder() async {
+    if (_isLoading) return;
+    final folder = _isDesktop
+        ? _desktopDefaultDirectory
+        : await _getDefaultDirectory();
+    if (!mounted) return;
+    setState(() {
+      _selectedTreeUri = '';
+      _selectedDirectoryBookmark = null;
+      _selectedDirectory = folder;
+      _moreDirectories = const [];
+      _songsFound = 0;
+    });
+    await _saveProgress();
+  }
+
+  @override
+  Future<void> takeFolders(List<String> paths) async {
+    if (paths.isEmpty) return;
+    _takeDesktopDirectory(paths.first, more: paths.sublist(1));
+    await _saveProgress();
+  }
+
+  @override
+  Stream<int> countSongs() async* {
+    final chosen = _selectedDirectory;
+    if (chosen == null) return;
+    var songs = 0;
+    for (final path in [chosen, ..._moreDirectories]) {
+      final folder = Directory(path);
+      if (!await folder.exists()) continue;
+      // A folder inside that may not be read counts as empty.
+      final files = folder
+          .list(recursive: true, followLinks: false)
+          .handleError((Object _) {});
+      await for (final file in files) {
+        if (file is! File || audioFormatForPath(file.path) == null) continue;
+        if (p.basename(file.path).startsWith('.')) continue;
+        songs++;
+        if (chosen == _selectedDirectory) _songsFound = songs;
+        if (songs % 20 == 0) yield songs;
+      }
+    }
+    yield songs;
+  }
+
+  @override
+  String get locale => _selectedLocale;
+
+  @override
+  void chooseLocale(String code) => _onLanguageSelected(code);
+
+  @override
+  bool get backupRestored => _backupRestored;
+
+  @override
+  bool get restoringBackup => _restoringBackup;
+
+  @override
+  Future<void> restoreBackup() => _restoreBackup();
+
+  @override
+  Future<void> rememberPage(OnboardingPage page) async {
+    _page = page;
+    try {
+      await _saveProgress();
+    } catch (e, stack) {
+      _log.e('Failed to save setup step', e, stack);
+    }
+  }
+
+  @override
+  Future<bool> save() async {
+    try {
+      await _storeSetup();
+      return true;
+    } catch (e) {
+      _showSetupError(e);
+      return false;
+    }
+  }
+
+  /// The end of the first run. The flags change only here, because the app's
+  /// routes start over with them.
+  Future<bool> _finishOnboarding() async {
+    try {
+      await ref
+          .read(settingsProvider.notifier)
+          .setFirstLaunchComplete(skipTutorial: true);
+      await _progressStore.clear();
+      if (mounted) context.go('/');
+      return true;
+    } catch (e) {
+      _showSetupError(e);
+      return false;
+    }
+  }
+
+  void _showSetupError(Object error) {
+    if (!mounted) return;
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.snackbarError(context.friendlyError(error))),
+    );
+  }
 
   @override
   void initState() {
@@ -161,11 +302,11 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
       if (saved != null) {
         final draft = jsonDecode(saved) as Map<String, dynamic>;
         _currentStep = ((draft['step'] as int?) ?? 0).clamp(0, _totalSteps - 1);
+        _page = OnboardingPage.values.asNameMap()[draft['page']];
         _selectedDirectory = draft['directory'] as String?;
         _selectedDirectoryBookmark = draft['bookmark'] as String?;
         _selectedTreeUri = draft['treeUri'] as String?;
-        _notificationPermissionSkipped = draft['skipNotifications'] == true;
-        _nearbyRefused = draft['nearbyRefused'] == true;
+        _moreDirectories = [...?(draft['more'] as List?)?.cast<String>()];
         _backupRestored = draft['backupRestored'] == true;
       }
       if (_isDesktop) {
@@ -207,11 +348,11 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
   Future<void> _saveProgress({int? step}) async {
     await _progressStore.writeDraft({
       'step': step ?? _currentStep,
+      'page': _page?.name,
       'directory': _selectedDirectory,
       'bookmark': _selectedDirectoryBookmark,
       'treeUri': _selectedTreeUri,
-      'skipNotifications': _notificationPermissionSkipped,
-      'nearbyRefused': _nearbyRefused,
+      'more': _moreDirectories,
       'backupRestored': _backupRestored,
     });
   }
@@ -426,9 +567,6 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
           .requestLocalNetworkAccess();
       if (mounted) setState(() => _nearbyGranted = true);
     } on LocalNetworkPermissionException {
-      if (!mounted) return;
-      setState(() => _nearbyRefused = true);
-      await _saveProgress();
       if (mounted) await _showPermissionDeniedDialog(permissionNearby);
     } catch (e, stack) {
       _log.e('Failed to request nearby devices permission', e, stack);
@@ -539,12 +677,18 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
       ),
     );
     if (picked == null || picked.isEmpty || !mounted) return;
+    _takeDesktopDirectory(picked);
+    await _saveProgress();
+  }
+
+  void _takeDesktopDirectory(String path, {List<String> more = const []}) {
     setState(() {
-      _selectedDirectory = picked;
+      _selectedDirectory = path;
       _selectedDirectoryBookmark = null;
       _selectedTreeUri = null;
+      _moreDirectories = more;
+      _songsFound = 0;
     });
-    await _saveProgress();
   }
 
   Future<void> _showIOSDirectoryOptions() async {
@@ -694,46 +838,11 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
   }
 
   Future<void> _completeSetup() async {
-    if (_selectedDirectory == null) return;
+    if (_selectedDirectory == null || _turning) return;
     setState(() => _isLoading = true);
 
     try {
-      if (_platform != TargetPlatform.android ||
-          _selectedTreeUri == null ||
-          _selectedTreeUri!.isEmpty) {
-        final iosBookmark = _platform == TargetPlatform.iOS
-            ? _selectedDirectoryBookmark
-            : null;
-        if (iosBookmark == null || iosBookmark.isEmpty) {
-          final dir = Directory(_selectedDirectory!);
-          if (!await dir.exists()) {
-            await dir.create(recursive: true);
-          }
-        }
-        ref.read(settingsProvider.notifier).setStorageMode('app');
-        ref
-            .read(settingsProvider.notifier)
-            .setDownloadDirectory(
-              _selectedDirectory!,
-              iosBookmark: iosBookmark,
-            );
-        ref.read(settingsProvider.notifier).setDownloadTreeUri('');
-      } else {
-        ref.read(settingsProvider.notifier).setStorageMode('saf');
-        ref
-            .read(settingsProvider.notifier)
-            .setDownloadTreeUri(
-              _selectedTreeUri!,
-              displayName: _selectedDirectory,
-            );
-      }
-
-      // The folder was just chosen: the one-time prompt for older installs
-      // must not ask a new one again on its first Home.
-      if (_platform == TargetPlatform.android) {
-        await const SafMigrationPromptStore().markShown();
-      }
-      await _addChosenFolderToLibrary();
+      await _storeSetup();
       await ref
           .read(settingsProvider.notifier)
           .setFirstLaunchComplete(skipTutorial: _backupRestored);
@@ -741,53 +850,100 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
 
       if (mounted) context.go(_backupRestored ? '/' : '/tutorial');
     } catch (e) {
-      if (mounted) {
-        showAppSnackBar(
-          context,
-          content: Text(context.l10n.snackbarError(context.friendlyError(e))),
-        );
-      }
+      _showSetupError(e);
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  /// Adds a folder the person chose to the Library, so the music already
-  /// in it shows in the app. The scan runs on after setup has closed.
+  /// Stores the folder and what comes with it.
+  Future<void> _storeSetup() async {
+    if (_platform != TargetPlatform.android ||
+        _selectedTreeUri == null ||
+        _selectedTreeUri!.isEmpty) {
+      final iosBookmark = _platform == TargetPlatform.iOS
+          ? _selectedDirectoryBookmark
+          : null;
+      if (iosBookmark == null || iosBookmark.isEmpty) {
+        final dir = Directory(_selectedDirectory!);
+        if (!await dir.exists()) {
+          await dir.create(recursive: true);
+        }
+      }
+      ref.read(settingsProvider.notifier).setStorageMode('app');
+      ref
+          .read(settingsProvider.notifier)
+          .setDownloadDirectory(_selectedDirectory!, iosBookmark: iosBookmark);
+      ref.read(settingsProvider.notifier).setDownloadTreeUri('');
+    } else {
+      ref.read(settingsProvider.notifier).setStorageMode('saf');
+      ref
+          .read(settingsProvider.notifier)
+          .setDownloadTreeUri(
+            _selectedTreeUri!,
+            displayName: _selectedDirectory,
+          );
+    }
+
+    // The folder was just chosen: the one-time prompt for older installs
+    // must not ask a new one again on its first Home.
+    if (_platform == TargetPlatform.android) {
+      await const SafMigrationPromptStore().markShown();
+    }
+    await _addChosenFolderToLibrary();
+  }
+
+  /// Adds a folder the person chose, or one that turned out to hold songs, to
+  /// the Library. The scan runs on after setup has closed.
   Future<void> _addChosenFolderToLibrary() async {
-    if (!_folderIsOwnChoice) return;
+    if (!_folderIsOwnChoice && _songsFound == 0) return;
     final folder = _selectedDirectory!;
     final treeUri = _selectedTreeUri ?? '';
     try {
       final library = ref.read(localLibraryProvider.notifier);
-      final source = await library.addSource(
-        path: treeUri.isEmpty ? folder : treeUri,
-        // A tree the picker did not name is named from its address.
-        displayName: folder == treeUri ? '' : folder,
-        bookmark: _selectedDirectoryBookmark,
-      );
+      final sources = [
+        await library.addSource(
+          path: treeUri.isEmpty ? folder : treeUri,
+          // A tree the picker did not name is named from its address.
+          displayName: folder == treeUri ? '' : folder,
+          bookmark: _selectedDirectoryBookmark,
+        ),
+        for (final more in _moreDirectories)
+          await library.addSource(path: more, displayName: more),
+      ];
       if (!mounted) return;
       ref.read(settingsProvider.notifier).setLocalLibraryEnabled(true);
-      unawaited(
-        library.startSourceScan(source.id).catchError((Object e, StackTrace s) {
-          _log.e('The setup folder scan failed', e, s);
-        }),
-      );
+      final backend = ref.read(extensionProvider.notifier);
+      unawaited(_scanSources(backend, library, sources));
     } catch (e, stack) {
       // Setup still finishes; the folder can be added in Library settings.
       _log.e('Could not add the setup folder to the Library', e, stack);
     }
   }
 
-  void _nextPage() {
-    bool canProceed = false;
-    if (_currentStep == 0) {
-      canProceed = true;
-    } else {
-      canProceed = _isStepCompleted(_currentStep);
+  Future<void> _scanSources(
+    ExtensionNotifier backend,
+    LocalLibraryNotifier library,
+    List<LocalLibrarySource> sources,
+  ) async {
+    // The native scan starts with the extensions, which wait for the system's
+    // key store. That can take as long as someone needs to answer it.
+    try {
+      await backend.ensureInitialized();
+    } catch (e) {
+      _log.w('Scanning the setup folder without the extensions: $e');
     }
+    for (final source in sources) {
+      try {
+        await library.startSourceScan(source.id, waitForCurrentScan: true);
+      } catch (e, stack) {
+        _log.e('The setup folder scan failed', e, stack);
+      }
+    }
+  }
 
-    if (canProceed) {
+  void _nextPage() {
+    if (_isStepCompleted(_currentStep)) {
       unawaited(_goToStep(_currentStep + 1));
     }
   }
@@ -797,8 +953,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
   }
 
   Future<void> _goToStep(int step) async {
-    if (_isLoading) return;
-    setState(() => _isLoading = true);
+    if (_isLoading || _turning) return;
+    _turning = true;
     try {
       await _saveProgress(step: step);
       if (!mounted) return;
@@ -820,56 +976,29 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
     } catch (e, stack) {
       _log.e('Failed to save setup step', e, stack);
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      _turning = false;
     }
   }
 
-  bool _isStepCompleted(int step) {
-    if (step == 0) return true;
-    if (step == 1) return true;
-
-    final logicStep = step - 2;
-
-    if (_isDesktop || isAndroidTv) {
-      return logicStep == 0 && _selectedDirectory != null;
-    }
-    if (_androidSdkVersion >= 33) {
-      // Nearby devices, when asked, comes before the folder.
-      final folderStep = _asksNearby ? 3 : 2;
-      if (logicStep == folderStep) return _selectedDirectory != null;
-      switch (logicStep) {
-        case 0:
-          return _storagePermissionGranted;
-        case 1:
-          return _notificationPermissionGranted ||
-              _notificationPermissionSkipped;
-        case 2:
-          return _nearbyGranted || _nearbyRefused;
-      }
-    } else {
-      switch (logicStep) {
-        case 0:
-          return _storagePermissionGranted;
-        case 1:
-          return _selectedDirectory != null;
-      }
-    }
-    return false;
-  }
+  /// Only the last step, the folder, asks for something.
+  bool _isStepCompleted(int step) =>
+      step < _totalSteps - 1 || _selectedDirectory != null;
 
   @override
   Widget build(BuildContext context) {
+    if (!isAndroidTv) {
+      if (_initializing) {
+        return const Scaffold(backgroundColor: OnboardingFlow.firstBackground);
+      }
+      return OnboardingFlow(
+        setup: this,
+        firstPage: _page,
+        onDone: _finishOnboarding,
+      );
+    }
     final colorScheme = Theme.of(context).colorScheme;
     if (_initializing) {
       return const Scaffold(body: Center(child: AppLoadingIndicator()));
-    }
-    // A Mornye computer shows setup as one small centered panel.
-    if (_isDesktop && context.isMornye) {
-      return _buildFrame(colorScheme, _buildDesktopPanel(colorScheme), null);
-    }
-    // A Material phone ends each step in one filled action, as the tutorial.
-    if (!_isDesktop && materialPhoneLayout(context)) {
-      return _buildFrame(colorScheme, _buildMaterialPhone(colorScheme), null);
     }
 
     final isLastStep = _currentStep >= _totalSteps - 1;
@@ -907,84 +1036,35 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
             foregroundColor: colorScheme.onPrimary,
           );
 
-    Widget content = Column(
-      children: [
-        _buildStepHeader(colorScheme),
-
-        Expanded(
-          child: PageView(
-            controller: _pageController,
-            physics: const NeverScrollableScrollPhysics(),
-            children: [
-              _buildWelcomeStep(colorScheme),
-              _buildLanguageStep(colorScheme),
-              if (!_isDesktop && !isAndroidTv) _buildStorageStep(colorScheme),
-              if (_androidSdkVersion >= 33 && !isAndroidTv)
-                _buildNotificationStep(colorScheme),
-              if (_asksNearby) _buildNearbyStep(colorScheme),
-              _buildDirectoryStep(colorScheme),
-            ],
-          ),
-        ),
-        // Desktop windows keep the button in the centered column, beside the
-        // content, rather than in the far corner of a wide window.
-        if (_isDesktop)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-            child: Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: nextButton,
-            ),
-          ),
-      ],
-    );
-    if (_isDesktop) {
-      content = Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: content,
-        ),
-      );
-    }
-    return _buildFrame(colorScheme, content, nextButton);
-  }
-
-  Widget _buildFrame(
-    ColorScheme colorScheme,
-    Widget content,
-    Widget? nextButton,
-  ) {
     // System back goes to the previous step, as the on-screen arrow does;
     // the first step still leaves normally.
-    final scaffold = PopScope(
+    return PopScope(
       canPop: _currentStep == 0,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _prevPage();
       },
       child: Scaffold(
         backgroundColor: colorScheme.surface,
-        body: SafeArea(child: content),
-        floatingActionButton: _isDesktop ? null : nextButton,
+        body: SafeArea(
+          child: Column(
+            children: [
+              _buildStepHeader(colorScheme),
+              Expanded(
+                child: PageView(
+                  controller: _pageController,
+                  physics: const NeverScrollableScrollPhysics(),
+                  children: [
+                    _buildWelcomeStep(colorScheme),
+                    _buildLanguageStep(colorScheme),
+                    _buildDirectoryStep(colorScheme),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        floatingActionButton: nextButton,
       ),
     );
-    if (!_isDesktop) return scaffold;
-    // Enter moves on, as the default button of a desktop window would.
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.enter): _advanceFromKeyboard,
-        const SingleActivator(LogicalKeyboardKey.numpadEnter):
-            _advanceFromKeyboard,
-      },
-      child: Focus(autofocus: true, child: scaffold),
-    );
-  }
-
-  void _advanceFromKeyboard() {
-    if (_isLoading) return;
-    if (_currentStep >= _totalSteps - 1) {
-      unawaited(_completeSetup());
-    } else if (_isStepCompleted(_currentStep)) {
-      _nextPage();
-    }
   }
 }

@@ -145,6 +145,7 @@ void main() {
 
       expect(find.text('Example Provider'), findsOneWidget);
       expect(find.text('example-provider'), findsNothing);
+      expect(find.textContaining('Recent albums and singles'), findsOneWidget);
       // An extension no longer installed keeps its id.
       expect(find.text('removed-provider'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -178,6 +179,7 @@ void main() {
     expect(rows.map((row) => row.style), everyElement(TrackCardStyle.filled));
     // New releases is one short row above the run.
     expect(find.text('New releases'), findsOneWidget);
+    expect(find.textContaining('Recent albums and singles'), findsNothing);
     expect(
       tester.getTopLeft(find.text('New releases')).dy,
       lessThan(tester.getTopLeft(find.text('Installed Artist')).dy),

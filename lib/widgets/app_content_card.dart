@@ -209,7 +209,13 @@ class _LazyFilledCardSurfaceState extends State<_LazyFilledCardSurface>
   AnimationController? _controller;
   Curve _curve = Curves.linear;
   Color? _fromColor;
-  late Color _currentColor = widget.color;
+  late Color _currentColor;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentColor = widget.color;
+  }
 
   @override
   void didUpdateWidget(_LazyFilledCardSurface oldWidget) {

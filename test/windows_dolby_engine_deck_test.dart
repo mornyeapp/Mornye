@@ -532,20 +532,31 @@ void main() {
 
   group('WindowsMediaPlaybackDeck output', () {
     const channel = MethodChannel('com.zarz.mornye/windows_media_player');
+    final events = EventChannel('${channel.name}/events/test');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    late MockStreamHandlerEventSink sink;
     late List<String> calls;
     late int waits;
     late bool closed;
+    Completer<void>? pendingStop;
     late WindowsMediaPlaybackDeck deck;
 
     setUp(() {
       calls = [];
       waits = 0;
       closed = true;
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, (call) async {
-            calls.add(call.method);
-            return null;
-          });
+      pendingStop = null;
+      messenger.setMockStreamHandler(
+        events,
+        MockStreamHandler.inline(onListen: (_, value) => sink = value),
+      );
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        if (call.method == 'setSource') return {'durationMs': 22000};
+        if (call.method == 'stop') await pendingStop?.future;
+        return null;
+      });
       deck = WindowsMediaPlaybackDeck(
         playerId: 'test',
         beforeOutput: () async {
@@ -558,8 +569,67 @@ void main() {
     tearDown(() async {
       await deck.dispose();
       playbackExclusiveOutput.value = false;
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, null);
+      messenger.setMockMethodCallHandler(channel, null);
+      messenger.setMockStreamHandler(events, null);
+    });
+
+    test(
+      'only a loaded source accepts playback and completion events',
+      () async {
+        var completions = 0;
+        deck.onPlayerComplete.listen((_) => completions++);
+        await deck.configureOutput();
+        await Future<void>.delayed(Duration.zero);
+        sink.success({'event': 'state', 'state': 'playing'});
+        sink.success({'event': 'completed'});
+        await Future<void>.delayed(Duration.zero);
+        expect(deck.state, PlaybackDeckState.stopped);
+        expect(completions, 0);
+
+        await deck.setFileSource('/example.m4a');
+        expect(calls, ['create', 'stop', 'setSource', 'setVolume']);
+        expect(await deck.getDuration(), const Duration(seconds: 22));
+        sink.success({'event': 'state', 'state': 'playing'});
+        await Future<void>.delayed(Duration.zero);
+        expect(deck.state, PlaybackDeckState.playing);
+        sink.success({'event': 'completed'});
+        await Future<void>.delayed(Duration.zero);
+        expect(deck.state, PlaybackDeckState.completed);
+        expect(completions, 1);
+      },
+    );
+
+    test(
+      'cancel during stop leaves the transport stopped without a native event',
+      () async {
+        await deck.setFileSource('/one.m4a');
+        await deck.resume();
+        final stop = pendingStop = Completer<void>();
+        final loading = deck.setFileSource('/two.m4a');
+        await Future<void>.delayed(Duration.zero);
+        expect(calls.last, 'stop');
+        await deck.cancelPreparation();
+        stop.complete();
+        await loading;
+        await Future<void>.delayed(Duration.zero);
+        expect(deck.state, PlaybackDeckState.stopped);
+        expect(calls.last, 'clearSource');
+      },
+    );
+
+    test('runtime errors block resume until another source loads', () async {
+      final errors = <Object>[];
+      deck.onPlayerStateChanged.listen((_) {}, onError: errors.add);
+      await deck.setNetworkSource('https://example.invalid/song.m4a');
+      await deck.resume();
+      sink.success({'event': 'error', 'errorCode': 'decoder_failed'});
+      await Future<void>.delayed(Duration.zero);
+      expect(deck.state, PlaybackDeckState.paused);
+      expect(errors.single, isA<WindowsMediaPlaybackException>());
+      await expectLater(deck.resume(), throwsA(same(errors.single)));
+      await deck.setFileSource('/next.m4a');
+      await deck.resume();
+      expect(deck.state, PlaybackDeckState.playing);
     });
 
     test('waits for libmpv only with exclusive output on', () async {

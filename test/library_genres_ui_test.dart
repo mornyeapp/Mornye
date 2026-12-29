@@ -18,6 +18,7 @@ import 'package:mornye/services/playable_media.dart' show PlayableMedia;
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -173,7 +174,7 @@ void main() {
       );
       await _settle(tester);
       expect(find.text('Release'), findsWidgets);
-      expect(find.text('2 tracks'), findsOneWidget);
+      expect(find.text('2 songs'), findsOneWidget);
       await tester.tap(find.text('Play'));
       await _settle(tester);
       expect(player.queues.single, [for (final item in items) item.filePath]);
@@ -196,7 +197,7 @@ void main() {
       await _settle(tester);
       expect(find.text('Rock'), findsOneWidget);
       // Desktop rows carry the name only.
-      expect(find.text('3 tracks'), desktop ? findsNothing : findsOneWidget);
+      expect(find.text('3 songs'), desktop ? findsNothing : findsOneWidget);
       expect(find.text('Jazz'), findsOneWidget);
       // The page keeps the order the query sorts them in.
       expect(
@@ -283,7 +284,7 @@ void main() {
         await _settle(tester);
 
         expect(find.text('Rock'), findsWidgets);
-        expect(find.text('3 tracks'), findsOneWidget);
+        expect(find.text('3 songs'), findsOneWidget);
         // A genre is not a mix: no artists line or daily refresh.
         expect(find.text('Updated daily'), findsNothing);
         for (final id in ['r1', 'r2', 'r3']) {
@@ -296,7 +297,10 @@ void main() {
           expect(find.byType(TrackCard), findsNWidgets(3));
         }
 
-        await tester.tap(find.text('Play'));
+        // In the Material style Play is the round button by the cover.
+        await tester.tap(
+          mornye ? find.text('Play') : find.byType(HeroMainButton),
+        );
         await _settle(tester);
         const queue = [
           'network://example/r1.flac',

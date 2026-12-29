@@ -80,7 +80,7 @@ void main() {
       now: DateTime(2026, 11, 2),
     );
     await store.upsertFolder(folder);
-    await store.upsertBooks([
+    await store.replaceBooks(folder.id, [
       _book('book:b', folder.id, title: 'Beta'),
       _book('book:a', folder.id, title: 'alpha'),
     ]);
@@ -100,23 +100,87 @@ void main() {
     expect(beta.tagged, isTrue);
   });
 
+  Future<void> mark(String id) => store.upsertBookmark(
+    AudiobookBookmark(
+      id: 'mark:$id',
+      bookId: id,
+      partIndex: 0,
+      position: const Duration(minutes: 3),
+      createdAt: DateTime(2026),
+    ),
+  );
+
+  test('replacing a folder keeps bookmarks across deletion batches', () async {
+    final folder = AudiobookFolder.create(
+      kind: AudiobookFolderKind.localPath,
+      location: '/books',
+    );
+    final other = AudiobookFolder.create(
+      kind: AudiobookFolderKind.localPath,
+      location: '/other',
+    );
+    await store.replaceFolders([folder, other]);
+    final keep = _book('book:keep', folder.id);
+    final untouched = _book('book:other', other.id);
+    await store.replaceBooks(folder.id, [
+      keep,
+      for (var i = 0; i <= 400; i++) _book('book:$i', folder.id),
+    ]);
+    await store.replaceBooks(other.id, [untouched]);
+    for (final id in ['book:0', 'book:400', keep.id, untouched.id]) {
+      await mark(id);
+    }
+    final removed = await store.replaceBooks(folder.id, [keep]);
+    expect(removed, hasLength(401));
+    expect((await store.books(folderId: folder.id)).single.id, keep.id);
+    expect(
+      (await store.allBookmarks()).map((b) => b.bookId),
+      unorderedEquals([keep.id, untouched.id]),
+    );
+    expect((await store.replaceFolders([other])).single.id, keep.id);
+    expect((await store.books()).single.id, untouched.id);
+    expect((await store.allBookmarks()).single.bookId, untouched.id);
+  });
+
+  test('a failed rescan rolls back book and bookmark changes', () async {
+    final original = _book('book:original', 'f');
+    await store.replaceBooks('f', [original]);
+    await mark(original.id);
+    await database.execute('''
+      CREATE TRIGGER reject_book BEFORE INSERT ON books
+      WHEN NEW.id = 'book:broken' BEGIN SELECT RAISE(ABORT, 'rejected'); END
+    ''');
+    await expectLater(
+      store.replaceBooks('f', [
+        _book('book:added', 'f'),
+        _book('book:broken', 'f'),
+      ]),
+      throwsA(isA<DatabaseException>()),
+    );
+    expect((await store.books()).single.id, original.id);
+    expect(
+      (await store.bookmarks(original.id)).single.id,
+      'mark:book:original',
+    );
+  });
+
   test(
-    'replacing a folder\'s books drops the gone ones and their bookmarks',
+    'chapter cache replaces a version and removes only requested sources',
     () async {
-      await store.upsertBooks([_book('book:a', 'f'), _book('book:b', 'f')]);
-      await store.upsertBookmark(
-        AudiobookBookmark(
-          id: 'mark',
-          bookId: 'book:b',
-          partIndex: 0,
-          position: const Duration(minutes: 3),
-          createdAt: DateTime(2026),
-        ),
-      );
-      final removed = await store.replaceBooks('f', [_book('book:a', 'f')]);
-      expect(removed.single.id, 'book:b');
-      expect(await store.bookmarks('book:b'), isEmpty);
-      expect((await store.books()).single.id, 'book:a');
+      await store.saveChapters('first', 'old', []);
+      await store.saveChapters('first', 'new', []);
+      await store.saveChapters('last', 'new', []);
+      await store.saveChapters('other', 'new', []);
+      expect(await store.chapters('first', 'old'), isNull);
+      expect(await store.chapters('first', 'new'), isEmpty);
+      await store.removeChapters([
+        'first',
+        for (var i = 0; i < 399; i++) 'part:$i',
+        'last',
+      ]);
+      expect(await store.chapters('first', 'new'), isNull);
+      expect(await store.chapters('last', 'new'), isNull);
+      expect(await store.chapters('other', 'new'), isEmpty);
     },
   );
 
@@ -126,7 +190,8 @@ void main() {
       location: '/books',
     );
     await store.upsertFolder(folder);
-    await store.upsertBooks([_book('book:a', folder.id), _book('book:z', 'x')]);
+    await store.replaceBooks(folder.id, [_book('book:a', folder.id)]);
+    await store.replaceBooks('x', [_book('book:z', 'x')]);
     final removed = await store.removeFolder(folder.id);
     expect(removed.single.id, 'book:a');
     expect(await store.folders(), isEmpty);
@@ -214,7 +279,7 @@ void main() {
 
     test('reads once per file version and caches empty lists', () async {
       final book = _book('book:a', 'f', title: 'Novel');
-      await store.upsertBooks([book]);
+      await store.replaceBooks(book.folderId, [book]);
 
       final first = await reader.ofPart(book, 0);
       final again = await reader.ofPart(book, 0);
@@ -231,7 +296,7 @@ void main() {
 
     test('a book queue item finds its part by id', () async {
       final book = _book('book:a', 'f', title: 'Novel');
-      await store.upsertBooks([book]);
+      await store.replaceBooks(book.folderId, [book]);
       final media = PlayableMedia(
         id: book.partMediaId(0),
         source: book.parts.single.source,
@@ -276,7 +341,7 @@ void main() {
     test('installing registers the book loader', () async {
       installAudiobookChapters(reader: reader);
       final book = _book('book:a', 'f', title: 'Novel');
-      await store.upsertBooks([book]);
+      await store.replaceBooks(book.folderId, [book]);
       final chapters = await MediaChapters.instance.of(
         PlayableMedia(
           id: book.partMediaId(0),

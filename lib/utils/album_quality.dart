@@ -5,24 +5,12 @@ import 'package:mornye/utils/audio_format_utils.dart';
 import 'package:mornye/utils/audio_quality_badge_policy.dart';
 import 'package:mornye/utils/string_utils.dart';
 
-/// Reuse the summary across header rebuilds until the album or label changes.
-class AlbumQualityCache<T> {
-  AlbumQualityCache(this._item);
-
-  final UnifiedLibraryItem Function(T) _item;
-  List<T>? _source;
-  String? _mode;
-  AlbumQualitySummary? _summary;
-
-  AlbumQualitySummary? read(List<T> tracks, String mode) {
-    if (!identical(tracks, _source) || mode != _mode) {
-      _summary = AlbumQualitySummary.fromTracks(tracks.map(_item), mode);
-      _source = tracks;
-      _mode = mode;
-    }
-    return _summary;
-  }
-}
+typedef AlbumHeaderDetails = ({
+  int minutes,
+  String? genre,
+  String? releaseDate,
+  AlbumQualitySummary? quality,
+});
 
 class AlbumQualitySummary {
   AlbumQualitySummary._(this.counts, this._label);
@@ -32,11 +20,31 @@ class AlbumQualitySummary {
   final String Function(AppLocalizations) _label;
 
   String label(AppLocalizations l10n) => _label(l10n);
+}
 
-  static AlbumQualitySummary? fromTracks(
+/// Rows are replaced as a list when their metadata or sort order changes.
+/// Selection updates reuse the summary without revisiting the album.
+class AlbumDetailsCache {
+  Iterable<UnifiedLibraryItem>? _source;
+  String? _mode;
+  late AlbumHeaderDetails _summary;
+
+  AlbumHeaderDetails read(Iterable<UnifiedLibraryItem> tracks, String mode) {
+    if (!identical(tracks, _source) || mode != _mode) {
+      _summary = _summarize(tracks, mode);
+      _source = tracks;
+      _mode = mode;
+    }
+    return _summary;
+  }
+
+  AlbumHeaderDetails _summarize(
     Iterable<UnifiedLibraryItem> tracks,
     String mode,
   ) {
+    var seconds = 0;
+    String? genre;
+    String? releaseDate;
     final counts = <String?, int>{};
     final formats = <String>{};
     final labels = <String?>{};
@@ -51,6 +59,10 @@ class AlbumQualitySummary {
     for (final item in tracks) {
       final history = item.historyItem;
       final local = item.localItem;
+      final duration = history?.duration ?? local?.duration ?? 0;
+      if (duration > 0) seconds += duration;
+      genre ??= history?.genre ?? local?.genre;
+      releaseDate ??= history?.releaseDate ?? local?.releaseDate;
       final format = libraryTrackFileFormat(
         history?.format ?? local?.format,
         item.filePath,
@@ -77,7 +89,7 @@ class AlbumQualitySummary {
         else if (specs == null && label != null)
           ?albumTrackQuality(label, format),
       ].join(' ');
-      final key = detail.isEmpty ? null : detail;
+      final key = detail.isEmpty ? null : spacedAudioUnits(detail);
       counts[key] = (counts[key] ?? 0) + 1;
 
       // Compare the selected measurement and retain a real track's label.
@@ -94,23 +106,26 @@ class AlbumQualitySummary {
         highest = albumTrackQuality(label, format) ?? label;
       }
     }
+    AlbumQualitySummary? quality;
     if (formats.length > 1) {
-      return AlbumQualitySummary._(counts, (l10n) => l10n.albumMixedFormats);
-    }
-    if (labels.isEmpty || (labels.length == 1 && labels.first == null)) {
-      return null;
-    }
-    if (labels.length == 1) {
-      final label = labels.first!;
-      return AlbumQualitySummary._(counts, (_) => label);
-    }
-    if (comparable && highest != null) {
-      final quality = highest;
-      return AlbumQualitySummary._(
+      quality = AlbumQualitySummary._(counts, (l10n) => l10n.albumMixedFormats);
+    } else if (labels.length == 1) {
+      final label = labels.first;
+      if (label != null) quality = AlbumQualitySummary._(counts, (_) => label);
+    } else if (labels.length > 1) {
+      final bestLabel = highest;
+      quality = AlbumQualitySummary._(
         counts,
-        (l10n) => l10n.albumQualityUpTo(quality),
+        comparable && bestLabel != null
+            ? (l10n) => l10n.albumQualityUpTo(bestLabel)
+            : (l10n) => l10n.albumMixedQuality,
       );
     }
-    return AlbumQualitySummary._(counts, (l10n) => l10n.albumMixedQuality);
+    return (
+      minutes: (seconds / 60).round(),
+      genre: genre,
+      releaseDate: releaseDate,
+      quality: quality,
+    );
   }
 }

@@ -1,12 +1,18 @@
 package com.zarz.mornye
 
 import android.app.ActivityManager
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import org.json.JSONObject
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -15,6 +21,52 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class DownloadServiceStartupTest {
+    @Test
+    fun nativeCancelStopsTheQueueWhileFlutterCannotAnswer() {
+        // Use a disposable install with notifications enabled. No actual
+        // downloads: the worker waits for the first batch from Dart.
+        assumeTrue(InstrumentationRegistry.getArguments().getString("download_service_startup") == "true")
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val activity = context.getSystemService(ActivityManager::class.java)
+        assertFalse("No existing download may be interrupted", isPresent(activity))
+        val runId = "test-${SystemClock.elapsedRealtime()}"
+        val settings = JSONObject().put("run_id", runId).put("preparation_streaming", true)
+        val blocked = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        instrumentation.uiAutomation.adoptShellPermissionIdentity(
+            "android.permission.START_FOREGROUND_SERVICES_FROM_BACKGROUND",
+        )
+        try {
+            DownloadService.startNativeQueue(context, "[]", settings.toString())
+            val title = context.getString(R.string.download_notification_cancel)
+            fun cancelButton() = manager.activeNotifications.firstNotNullOfOrNull { entry ->
+                entry.notification.actions?.firstOrNull { it.title.toString() == title }?.actionIntent
+            }
+            awaitState("Missing native notification") {
+                val state = JSONObject(DownloadService.getNativeWorkerSnapshot(context))
+                state.optString("run_id") == runId && state.optBoolean("is_running") && cancelButton() != null
+            }
+            val cancel = checkNotNull(cancelButton())
+            Handler(Looper.getMainLooper()).post {
+                blocked.countDown()
+                release.await(4, TimeUnit.SECONDS)
+            }
+            assertTrue(blocked.await(2, TimeUnit.SECONDS))
+            cancel.send()
+            awaitState("Cancel waited for the main thread") {
+                val state = JSONObject(DownloadService.getNativeWorkerSnapshot(context))
+                state.optString("run_id") == runId && !state.optBoolean("is_running") &&
+                    state.optBoolean("cancelled_from_notification")
+            }
+        } finally {
+            release.countDown()
+            context.stopService(Intent(context, DownloadService::class.java))
+            instrumentation.uiAutomation.dropShellPermissionIdentity()
+        }
+    }
+
     @Test
     fun inlineQueueEntersForegroundBeforeReplayGainRecovery() {
         verifyStartup(fromFile = false)

@@ -1,4 +1,4 @@
-//! Host-owned proof for new installations. The gateway alone decides whether
+//! Host-owned proof for new and linked installations. The gateway decides whether
 //! a receipt still authorizes a fresh provider session.
 
 use super::catalog::{Catalog, Scope};
@@ -41,6 +41,7 @@ pub(super) struct Device {
     saved: Mutex<Saved>,
     flight: Mutex<Option<Arc<Flight>>>,
     pub(super) pow_worker: Mutex<Option<std::thread::JoinHandle<()>>>,
+    pub(super) pow_queue: Mutex<super::pow::Queue>,
 }
 
 pub(super) struct Permit<'a>(&'a Device);
@@ -59,7 +60,13 @@ impl Device {
         master: &StorageMasterKey,
         scope: Scope,
     ) -> Result<Option<Arc<Self>>, String> {
-        let marker = root.join(".v2-device-install");
+        let mut marker = root.join(".v2-device-install");
+        if !marker
+            .try_exists()
+            .map_err(|_| "device verification storage unavailable")?
+        {
+            marker = root.join(".v2-device-upgrade");
+        }
         let anchor = root.join(".v2-device.enc");
         let scope_key = scope.key();
         let path = root.join(format!(".v2-device-{scope_key}.enc"));
@@ -127,6 +134,7 @@ impl Device {
             saved: Mutex::new(saved),
             flight: Mutex::default(),
             pow_worker: Mutex::default(),
+            pow_queue: Mutex::default(),
         })))
     }
 
@@ -197,9 +205,14 @@ impl Device {
         URL_SAFE_NO_PAD.encode(self.signing.sign(message.as_bytes()).as_ref())
     }
 
+    pub(super) fn public_key(&self) -> String {
+        URL_SAFE_NO_PAD.encode(self.signing.public_key())
+    }
+
     pub fn bootstrap_headers(
         &self,
         app: &str,
+        install_id: &str,
         now: i128,
     ) -> Result<BTreeMap<String, String>, String> {
         let time = (now / 1_000_000).to_string();
@@ -212,17 +225,14 @@ impl Device {
             SCHEME,
             "bootstrap",
             app,
-            &self.install_id,
+            install_id,
             "extension",
             &time,
             &nonce,
             &state.receipt,
         ]);
         Ok(BTreeMap::from([
-            (
-                "x-mornye-device-key".into(),
-                URL_SAFE_NO_PAD.encode(self.signing.public_key()),
-            ),
+            ("x-mornye-device-key".into(), self.public_key()),
             ("x-mornye-device-platform".into(), "extension".into()),
             ("x-mornye-device-time".into(), time),
             ("x-mornye-device-nonce".into(), nonce),
@@ -231,21 +241,19 @@ impl Device {
         ]))
     }
 
-    pub fn exchange_proof(&self, app: &str, grant: &str) -> Result<String, String> {
+    pub fn exchange_proof(
+        &self,
+        app: &str,
+        install_id: &str,
+        grant: &str,
+    ) -> Result<String, String> {
         if !grant
             .strip_prefix("gr_")
             .is_some_and(|token| (20..=64).contains(&token.len()) && token.bytes().all(url_byte))
         {
             return Err("invalid verification grant".into());
         }
-        Ok(self.sign(&[
-            SCHEME,
-            "exchange",
-            app,
-            &self.install_id,
-            "extension",
-            grant,
-        ]))
+        Ok(self.sign(&[SCHEME, "exchange", app, install_id, "extension", grant]))
     }
 }
 

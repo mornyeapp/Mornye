@@ -440,6 +440,17 @@ class AppStateDatabase {
     await prefs.setBool(_queueMigrationKey, true);
   }
 
+  /// Whether a queue was left open, which the app puts back into the player.
+  Future<bool> hasPlaybackSession() async {
+    final db = await database;
+    final rows = await db.query(
+      _playbackSessionTable,
+      columns: ['id'],
+      limit: 1,
+    );
+    return rows.isNotEmpty;
+  }
+
   Future<Map<String, dynamic>?> getPlaybackSession() async {
     final stored = await readJsonTextRow(
       await database,

@@ -16,8 +16,8 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 ///
 /// Returns true when playback started (or when an error was surfaced to the
 /// user), so callers can skip enqueueing a download; returns false when no
-/// local copy is available. Stale history entries whose file no longer exists
-/// are pruned as a side effect.
+/// local copy is available. A history entry whose file is surely gone is
+/// pruned as a side effect.
 Future<bool> playLocalIfAvailable(
   BuildContext context,
   WidgetRef ref,
@@ -49,16 +49,18 @@ Future<bool> playLocalIfAvailable(
     );
 
     if (historyItem != null) {
-      final exists = await fileExists(historyItem.filePath);
-      if (exists && playsQueue) {
-        await playQueue(historyItem.filePath);
+      final path = await fileExists(historyItem.filePath)
+          ? historyItem.filePath
+          : await historyNotifier.settleMissingDownload(historyItem);
+      if (path != null && playsQueue) {
+        await playQueue(path);
         return true;
       }
-      if (exists) {
+      if (path != null) {
         await ref
             .read(playbackProvider.notifier)
             .playLocalPath(
-              path: historyItem.filePath,
+              path: path,
               title: track.name,
               artist: track.artistName,
               album: track.albumName,
@@ -67,7 +69,6 @@ Future<bool> playLocalIfAvailable(
             );
         return true;
       }
-      historyNotifier.removeFromHistory(historyItem.id);
     }
 
     if (!ref.read(settingsProvider).localLibraryEnabled) return false;

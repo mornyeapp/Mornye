@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/models/home_layout.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/models/unified_library_item.dart';
@@ -37,6 +38,7 @@ import 'package:mornye/services/suggestion_outcomes.dart';
 import 'package:mornye/services/weekly_releases.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/home_stage/home_stage.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show databaseFactoryFfi, sqfliteFfiInit;
@@ -97,6 +99,7 @@ Widget _home({
   MusicPlayerRuntime? runtime,
   List<String> genres = const [],
   Map<String, List<Track>> genreSongs = const {},
+  HomeLayout layout = const HomeLayout(),
 }) => ProviderScope(
   overrides: [
     if (runtime != null) musicPlayerRuntimeProvider.overrideWithValue(runtime),
@@ -114,7 +117,10 @@ Widget _home({
     homeNewReleasesProvider.overrideWith((ref) => Stream.value(releases)),
     settingsProvider.overrideWith(
       () => FixedSettingsNotifier(
-        const AppSettings(homeFeedProvider: AppSettings.homeFeedProviderOff),
+        AppSettings(
+          homeFeedProvider: AppSettings.homeFeedProviderOff,
+          homeLayout: layout,
+        ),
       ),
     ),
     extensionProvider.overrideWith(_Extensions.new),
@@ -275,6 +281,11 @@ void main() {
       usbAudioStatus.value = const UsbAudioStatus();
       expect(container.read(homeHiResOutputProvider), isTrue);
       usbAudioStatus.value = const UsbAudioStatus(reason: 'route_changed');
+      expect(container.read(homeHiResOutputProvider), isFalse);
+      usbAudioStatus.value = const UsbAudioStatus(
+        reason: 'active',
+        driver: 'aaudio_shared',
+      );
       expect(container.read(homeHiResOutputProvider), isFalse);
     });
   });
@@ -454,6 +465,59 @@ void main() {
       expect(tester.takeException(), isNull);
 
       expect(find.text('Connected to 3 devices'), findsOneWidget);
+    });
+
+    testWidgets('the $style Home folds the Link row away as its device '
+        'leaves', (tester) async {
+      Widget home({required bool linked}) => _home(
+        mornye: mornye,
+        genres: const ['Rock', 'Jazz'],
+        // The row comes before the stage of Top Picks.
+        layout: HomeLayout(
+          order: [
+            HomeSection.link.name,
+            for (final section in HomeSection.values)
+              if (section != HomeSection.link) section.name,
+          ],
+        ),
+        linkDevice: linked
+            ? (name: 'Studio PC', count: 1, phone: false, hosting: false)
+            : null,
+      );
+      Future<void> settle() async {
+        for (var frame = 0; frame < 80; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+      }
+
+      await _open(tester, home(linked: true));
+      final row = find.byKey(const ValueKey('home-link-device'));
+      final stage = find.byType(HomeStage);
+      final top = mornye ? null : tester.getTopLeft(stage).dy;
+
+      await tester.pumpWidget(home(linked: false));
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(row, findsOneWidget);
+      expect(find.text('Connected to Studio PC'), findsOneWidget);
+      if (top != null) {
+        expect(tester.getTopLeft(stage).dy, inExclusiveRange(top - 60, top));
+      }
+      await settle();
+      expect(row, findsNothing);
+      if (top == null) return;
+      final led = tester.getTopLeft(stage).dy;
+      expect(led, lessThan(top - 60));
+
+      // Its heading comes in over the same stage.
+      await tester.pumpWidget(home(linked: true));
+      for (var frame = 0; frame < 6; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(stage, findsOneWidget);
+      }
+      expect(tester.getTopLeft(stage).dy, inExclusiveRange(led, top + 20));
+      await settle();
+      expect(tester.getTopLeft(stage).dy, moreOrLessEquals(top, epsilon: 1));
     });
 
     testWidgets('the $style Home has no Link row without a device', (

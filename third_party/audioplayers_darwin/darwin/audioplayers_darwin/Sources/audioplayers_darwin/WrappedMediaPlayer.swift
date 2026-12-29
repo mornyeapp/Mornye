@@ -33,6 +33,10 @@ enum ReleaseMode: String {
 
   private var reference: AudioplayersDarwinPlugin
   private var player: AVPlayer
+  #if os(macOS)
+    /// The picker must route the player that actually owns the playing item.
+    var routePlayer: AVPlayer { player }
+  #endif
   private var equalizer = EqualizerAudioTap()
   private var equalizerConfiguration: [String: Any] = [:]
   /// The current item carries `equalizer`'s tap. It stays attached (and
@@ -136,9 +140,8 @@ enum ReleaseMode: String {
     self.reference = reference
     self.eventHandler = eventHandler
     self.player = player
-    // Audio follows the system route (AirPlay audio, like Music). External
-    // playback would hand the item to the receiver, which opens a full-screen
-    // player on a Mac, bypasses the equalizer tap and stops when closed.
+    // Keep video handoff off. On macOS the audio route picker targets this
+    // player directly, without changing the default Core Audio device.
     player.allowsExternalPlayback = false
     self.completionObserver = nil
     self.playerItemStatusObservation = nil

@@ -1,17 +1,18 @@
 part of 'queue_tab.dart';
 
+/// Puts the cover of a collection on the front of its pocket.
+typedef _PocketBuilder = Widget Function(Widget front);
+
 extension _QueueTabCollectionItemWidgets on _QueueTabState {
   Widget _buildDownloadGridItem(
     BuildContext context,
     DownloadItem item,
     ColorScheme colorScheme,
   ) {
-    final radius = context.tokens.borderRadiusThumb;
-    final isDownloading = item.status == DownloadStatus.downloading;
-    final isFinalizing = item.status == DownloadStatus.finalizing;
-    final isQueued = item.status == DownloadStatus.queued;
-    final isFailed = item.status == DownloadStatus.failed;
-    final progress = item.progress.clamp(0.0, 1.0);
+    final look = _songCellLook(context);
+    final radius = look == null
+        ? context.tokens.borderRadiusThumb
+        : BorderRadius.circular(look.radius);
 
     final cover = LocalOrNetworkCoverImage(
       url: item.track.coverUrl ?? '',
@@ -19,115 +20,102 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
       placeholder: (_) => const TrackCoverPlaceholder(),
     );
 
-    final onTap = isFailed || item.status == DownloadStatus.skipped
-        ? () => _showDownloadErrorDialog(context, item)
-        : () => _confirmCancelDownload(context, item);
-
-    return SmoothedProgressScope(
-      value: item.progress,
-      animate: _shouldAnimateDownloadProgress(context, item),
-      child: TrackGridCard(
-        onTap: onTap,
-        onLongPress: () => _showDownloadItemMenu(context, item),
-        onContextMenu: (position) =>
-            _showDownloadItemMenu(context, item, position: position),
-        semanticLabel: context.l10n.a11yTrackByArtist(
-          item.track.name,
-          item.track.artistName,
-        ),
-        cover: cover,
-        overlays: materialRefreshedLayout(context)
-            ? _downloadGridOverlays(item, radius, colorScheme)
-            : [
-                if (isDownloading || isFinalizing || isQueued)
-                  ClipRRect(
-                    borderRadius: radius,
-                    child: ColoredBox(
-                      color: Colors.black.withValues(alpha: 0.45),
-                    ),
-                  ),
-                if (isDownloading || isFinalizing || isQueued)
-                  Center(
-                    child: _DownloadCoverProgress(
-                      size: 34,
-                      grid: true,
-                      determinate: isDownloading && progress > 0,
-                    ),
-                  ),
-                if (isFailed)
-                  PositionedDirectional(
-                    end: 4,
-                    top: 4,
-                    child: Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: colorScheme.errorContainer,
-                        shape: BoxShape.circle,
-                      ),
-                      child: AppIcon(
-                        Icons.error_outline,
-                        color: colorScheme.error,
-                        size: 14,
-                      ),
-                    ),
-                  ),
-              ],
-        title: item.track.name,
-        subtitle: Text(item.track.artistName),
+    return TrackGridCard(
+      onTap:
+          item.status == DownloadStatus.failed ||
+              item.status == DownloadStatus.skipped
+          ? () => _showDownloadErrorDialog(context, item)
+          : () async {
+              // Keep a cancelled grid item available for retry.
+              if (await _confirmCancelDownload(context, item) == true &&
+                  mounted) {
+                ref.read(downloadQueueProvider.notifier).cancelItem(item.id);
+              }
+            },
+      onLongPress: () => _showDownloadItemMenu(context, item),
+      onContextMenu: (position) =>
+          _showDownloadItemMenu(context, item, position: position),
+      semanticLabel: context.l10n.a11yTrackByArtist(
+        item.track.name,
+        item.track.artistName,
       ),
+      cover: cover,
+      overlays: _downloadOverlays(context, item, radius, 34, grid: true),
+      coverRadius: look?.radius,
+      named: look?.named ?? true,
+      title: item.track.name,
+      subtitle: Text(item.track.artistName),
     );
   }
 
-  /// A Material grid cell's scrim, ring and failure badge, which come and
-  /// go through the download switcher as a row's control does.
-  List<Widget> _downloadGridOverlays(
+  /// Only a grid shows a ring while queued and a badge after failure.
+  /// Material keeps the switchers mounted to animate both transitions.
+  List<Widget> _downloadOverlays(
+    BuildContext context,
     DownloadItem item,
     BorderRadius radius,
-    ColorScheme colorScheme,
-  ) {
+    double size, {
+    bool grid = false,
+  }) {
+    final material = materialRefreshedLayout(context);
+    final colorScheme = Theme.of(context).colorScheme;
     final running =
         item.status == DownloadStatus.downloading ||
         item.status == DownloadStatus.finalizing ||
-        item.status == DownloadStatus.queued;
+        (grid && item.status == DownloadStatus.queued);
     final failed = item.status == DownloadStatus.failed;
+    Widget switcher(Object state, Widget child) =>
+        material ? DownloadStateSwitcher(state: state, child: child) : child;
     return [
-      _DownloadCoverScrim(shown: running, radius: radius),
-      Center(
-        child: DownloadStateSwitcher(
-          state: running ? item.status : 'idle',
-          child: running
-              ? _DownloadCoverProgress(
-                  size: 34,
-                  grid: true,
-                  determinate:
-                      item.status == DownloadStatus.downloading &&
-                      item.progress.clamp(0.0, 1.0) > 0,
-                )
-              : const SizedBox.square(dimension: 34),
+      if (material)
+        _DownloadCoverScrim(shown: running, radius: radius)
+      else if (running)
+        ClipRRect(
+          borderRadius: radius,
+          child: ColoredBox(color: Colors.black.withValues(alpha: 0.45)),
         ),
-      ),
-      PositionedDirectional(
-        end: 4,
-        top: 4,
-        child: DownloadStateSwitcher(
-          state: failed,
-          child: failed
-              ? Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: colorScheme.errorContainer,
-                    shape: BoxShape.circle,
-                  ),
-                  child: AppIcon(
-                    Icons.error_outline,
-                    color: colorScheme.error,
-                    size: 14,
-                  ),
-                )
-              // The badge's own size, so its corner does not move.
-              : const SizedBox.square(dimension: 22),
+      if (material || running)
+        Center(
+          child: switcher(
+            running ? item.status : 'idle',
+            running
+                // The smallest covers are lower than the ring and its number.
+                ? FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: _DownloadCoverProgress(
+                      size: size,
+                      grid: grid,
+                      determinate:
+                          item.status == DownloadStatus.downloading &&
+                          item.progress.clamp(0.0, 1.0) > 0,
+                    ),
+                  )
+                : SizedBox.square(dimension: size),
+          ),
         ),
-      ),
+      if (grid && (material || failed))
+        PositionedDirectional(
+          end: 4,
+          top: 4,
+          child: switcher(
+            failed,
+            failed
+                ? Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: colorScheme.errorContainer,
+                      shape: BoxShape.circle,
+                    ),
+                    child: AppIcon(
+                      Icons.error_outline,
+                      color: colorScheme.error,
+                      size: 14,
+                    ),
+                  )
+                // The badge's own size, so its corner does not move.
+                : const SizedBox.square(dimension: 22),
+          ),
+        ),
     ];
   }
 
@@ -138,7 +126,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     ColorScheme colorScheme,
     DownloadHistoryItem? historyItem, {
     required bool grid,
-    List<DownloadHistoryItem>? navigationItems,
+    required LibraryMetadataNavigation navigation,
     int? navigationIndex,
   }) {
     final track = item.track;
@@ -178,7 +166,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     void openDetails() => historyItem != null
         ? _navigateToHistoryMetadataScreen(
             historyItem,
-            navigationItems: navigationItems,
+            navigationItems: navigation.downloaded.items,
             navigationIndex: navigationIndex,
           )
         : _navigateToMetadataScreen(item);
@@ -283,14 +271,37 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
       position: position,
       completed: historyItem,
     );
+    final look = grid ? _songCellLook(context) : null;
+    // The song takes over from the running download, scrim and all.
+    final finished = _completionBridgeAt[item.id];
+    final justFinished =
+        finished != null &&
+        DateTime.now().difference(finished) < const Duration(seconds: 1);
+    final scrim = [
+      if (justFinished && materialRefreshedLayout(context))
+        _DownloadCoverScrim(
+          leaving: true,
+          shown: false,
+          radius: !grid
+              ? radius
+              : look == null
+              ? context.tokens.borderRadiusThumb
+              : BorderRadius.circular(look.radius),
+        ),
+    ];
     if (!grid) {
       return TrackCard(
         onTap: onTap,
         onContextMenu: openMenu,
-        leading: Hero(
-          tag: heroTag,
-          transitionOnUserGestures: heroFollowsBackSwipe(context),
-          child: cover,
+        leading: Stack(
+          children: [
+            Hero(
+              tag: heroTag,
+              transitionOnUserGestures: heroFollowsBackSwipe(context),
+              child: cover,
+            ),
+            for (final scrim in scrim) Positioned.fill(child: scrim),
+          ],
         ),
         title: trackName,
         subtitle: Column(
@@ -323,6 +334,8 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
       );
     }
     return TrackGridCard(
+      coverRadius: look?.radius,
+      named: look?.named ?? true,
       semanticLabel: context.l10n.a11yTrackByArtist(trackName, artistName),
       onTap: onTap,
       onContextMenu: openMenu,
@@ -331,36 +344,47 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
         transitionOnUserGestures: heroFollowsBackSwipe(context),
         child: cover,
       ),
-      overlays: [
-        PositionedDirectional(
-          end: 4,
-          top: 4,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHighest,
-              borderRadius: context.tokens.borderRadiusBadge,
-            ),
-            child: AppIcon(
-              Icons.download_done,
-              size: 12,
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-        if (quality != null && quality.isNotEmpty)
-          PositionedDirectional(
-            start: 4,
-            end: 28,
-            top: 4,
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: _buildLibraryQualityBadge(context, colorScheme, quality),
-            ),
-          ),
-        if (playback != null)
-          PositionedDirectional(end: 4, bottom: 4, child: playback),
-      ],
+      // A phone's covers carry no badges, here as in the cells after it.
+      overlays: look != null
+          ? scrim
+          : [
+              ...scrim,
+              PositionedDirectional(
+                end: 4,
+                top: 4,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colorScheme.surfaceContainerHighest,
+                    borderRadius: context.tokens.borderRadiusBadge,
+                  ),
+                  child: AppIcon(
+                    Icons.download_done,
+                    size: 12,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              if (quality != null && quality.isNotEmpty)
+                PositionedDirectional(
+                  start: 4,
+                  end: 28,
+                  top: 4,
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: _buildLibraryQualityBadge(
+                      context,
+                      colorScheme,
+                      quality,
+                    ),
+                  ),
+                ),
+              if (playback != null)
+                PositionedDirectional(end: 4, bottom: 4, child: playback),
+            ],
       title: trackName,
       subtitle: Text(artistName),
     );
@@ -425,6 +449,12 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     ValueChanged<Offset>? onContextMenu,
     Color? glyphColor,
   }) {
+    void openMenu(Offset position) => _showOpenMenu(
+      context,
+      position,
+      MenuSubject(title: title, subtitle: subtitle, icon: icon ?? Icons.folder),
+      onTap,
+    );
     if (_touchLibrary(context)) {
       // A phone's box matches its song rows, with the page arrow.
       return TrackCard(
@@ -448,9 +478,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
         trailing: const RowChevron(),
         onTap: onTap,
         onLongPress: onLongPress,
-        onContextMenu:
-            onContextMenu ??
-            (position) => _showOpenMenu(context, position, onTap),
+        onContextMenu: onContextMenu ?? openMenu,
       );
     }
     final cover =
@@ -518,9 +546,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
       ),
     );
     return DesktopContextMenuRegion(
-      onContextMenu:
-          onContextMenu ??
-          (position) => _showOpenMenu(context, position, onTap),
+      onContextMenu: onContextMenu ?? openMenu,
       child: card,
     );
   }
@@ -529,10 +555,12 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
   void _showOpenMenu(
     BuildContext context,
     Offset position,
+    MenuSubject subject,
     VoidCallback onOpen,
   ) => showContextMenu(
     context,
     position: position,
+    subject: subject,
     groups: [
       [
         ContextMenuAction(
@@ -550,90 +578,31 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     BuildContext context,
     UserPlaylistCollection playlist,
     Offset position,
-  ) {
-    final l10n = context.l10n;
-    final root = Navigator.of(context, rootNavigator: true).context;
-    Future<void> play({required bool shuffle}) async {
-      try {
-        await playSavedPlaylist(ref, playlist.id, shuffle: shuffle);
-      } catch (error) {
-        if (root.mounted) showCannotOpenFileSnackBar(root, error);
+  ) => showDesktopPlaylistMenu(
+    context,
+    ref,
+    playlist,
+    position,
+    onOpen: () => _openPlaylistById(playlist.id),
+    onRename: (name) async {
+      if (!mounted) return;
+      await ref
+          .read(libraryCollectionsProvider.notifier)
+          .renamePlaylist(playlist.id, name);
+    },
+    onDelete: () async {
+      final selected = _selectedPlaylistIds.contains(playlist.id);
+      if (!selected) {
+        _exitPlaylistSelectionMode();
+        _enterPlaylistSelectionMode(playlist.id);
       }
-    }
-
-    showContextMenu(
-      context,
-      position: position,
-      groups: [
-        [
-          ContextMenuAction(
-            icon: Icons.play_arrow_rounded,
-            label: l10n.tooltipPlay,
-            onSelected: () => play(shuffle: false),
-          ),
-          if (ref.read(playerUiEnabledProvider))
-            ContextMenuAction(
-              icon: Icons.shuffle,
-              label: l10n.actionShuffle,
-              onSelected: () => play(shuffle: true),
-            ),
-          ...trackListQueueActions(
-            root,
-            ref,
-            () => savedPlaylistTracks(ref, playlist.id),
-          ),
-        ],
-        [
-          ContextMenuAction(
-            icon: Icons.open_in_new,
-            label: l10n.desktopMenuOpen,
-            onSelected: () => _openPlaylistById(playlist.id),
-          ),
-          ContextMenuAction(
-            icon: Icons.edit_outlined,
-            label: l10n.collectionRenamePlaylist,
-            onSelected: () async {
-              final name = await promptPlaylistName(
-                root,
-                title: l10n.collectionRenamePlaylist,
-                confirmLabel: l10n.dialogSave,
-                initialName: playlist.name,
-              );
-              final trimmed = name?.trim() ?? '';
-              if (trimmed.isEmpty || !mounted) return;
-              await ref
-                  .read(libraryCollectionsProvider.notifier)
-                  .renamePlaylist(playlist.id, trimmed);
-            },
-          ),
-          homePinMenuAction(
-            context,
-            ref,
-            HomePin.playlist(id: playlist.id, name: playlist.name),
-          ),
-        ],
-        [
-          ContextMenuAction(
-            icon: Icons.delete_outline,
-            label: l10n.collectionDeletePlaylist,
-            destructive: true,
-            onSelected: () async {
-              final selected = _selectedPlaylistIds.contains(playlist.id);
-              if (!selected) {
-                _exitPlaylistSelectionMode();
-                _enterPlaylistSelectionMode(playlist.id);
-              }
-              await _deleteSelectedPlaylists(this.context);
-              // Cancelled: leave the selection that only this menu started.
-              if (!selected && mounted && _isPlaylistSelectionMode) {
-                _exitPlaylistSelectionMode();
-              }
-            },
-          ),
-        ],
-      ],
-    );
-  }
+      await _deleteSelectedPlaylists(this.context);
+      // Cancelled: leave the selection that only this menu started.
+      if (!selected && mounted && _isPlaylistSelectionMode) {
+        _exitPlaylistSelectionMode();
+      }
+    },
+  );
 
   Widget _buildCollectionGridItem({
     required BuildContext context,
@@ -647,10 +616,11 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     VoidCallback? onLongPress,
     ValueChanged<Offset>? onContextMenu,
     Color? glyphColor,
+    _PocketBuilder? pocket,
   }) {
     final cover =
         coverWidget ??
-        (_touchLibrary(context)
+        (materialRefreshedLayout(context)
             ? _quietCollectionTile(
                 context,
                 icon ?? Icons.folder,
@@ -676,7 +646,16 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     return DesktopContextMenuRegion(
       onContextMenu:
           onContextMenu ??
-          (position) => _showOpenMenu(context, position, onTap),
+          (position) => _showOpenMenu(
+            context,
+            position,
+            MenuSubject(
+              title: title,
+              subtitle: countLabel,
+              icon: icon ?? Icons.folder,
+            ),
+            onTap,
+          ),
       child: _buildCollectionGridCell(
         context: context,
         colorScheme: colorScheme,
@@ -685,6 +664,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
         countLabel: countLabel,
         onTap: onTap,
         onLongPress: onLongPress,
+        pocket: pocket,
       ),
     );
   }
@@ -721,18 +701,20 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     required String countLabel,
     required VoidCallback onTap,
     VoidCallback? onLongPress,
+    _PocketBuilder? pocket,
   }) {
     // A computer captions the tile as the album grid: two 13 pt lines.
     final desktop = context.isMornye && isDesktopPlatform;
     final dark = colorScheme.brightness == Brightness.dark;
-    if (_touchLibrary(context)) {
-      return _phoneCollectionCell(
+    if (materialRefreshedLayout(context)) {
+      return _materialCollectionCell(
         context,
         cover: cover,
         title: title,
         countLabel: countLabel,
         onTap: onTap,
         onLongPress: onLongPress,
+        pocket: pocket,
       );
     }
     return Semantics(
@@ -797,17 +779,20 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     );
   }
 
-  /// A playlist tile on a Material phone, captioned as the album cells: a
-  /// square cover, the name and its count.
-  Widget _phoneCollectionCell(
+  /// A playlist tile in the Material style, captioned as the album cells: a
+  /// square cover, or the [pocket] it is the front of, the name and its
+  /// count.
+  Widget _materialCollectionCell(
     BuildContext context, {
     required Widget cover,
     required String title,
     required String countLabel,
     required VoidCallback onTap,
     VoidCallback? onLongPress,
+    _PocketBuilder? pocket,
   }) {
     final theme = Theme.of(context);
+    final radius = _collectionRadius(context);
     return Semantics(
       button: true,
       label: context.l10n.a11yOpenTitleDetails(title, countLabel),
@@ -817,18 +802,24 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
       // It gives under a press, as Home's shelf tiles do, and its page grows
       // out of it.
       child: MornyeZoomSource(
-        radius: materialTileCoverRadius,
-        child: ExpressivePressable.builder(
-          builder: (context, pressed) => ShelfTileInk(
-            onTap: onTap,
-            onLongPress: onLongPress,
-            onHighlightChanged: pressed,
-            borderRadius: BorderRadius.circular(materialTileCoverRadius),
-            child: _phoneCollectionCaption(
-              theme,
-              cover: cover,
-              title: title,
-              countLabel: countLabel,
+        radius: radius,
+        child: RowActionHost(
+          child: ExpressivePressable.builder(
+            builder: (context, pressed) => ShelfTileInk(
+              onTap: onTap,
+              onLongPress: onLongPress,
+              onHighlightChanged: pressed,
+              borderRadius: BorderRadius.circular(radius),
+              hoverColor: isDesktopPlatform ? Colors.transparent : null,
+              bare: pocket != null,
+              child: _collectionCaption(
+                theme,
+                radius: radius,
+                cover: _HoverShade(child: cover),
+                title: title,
+                countLabel: countLabel,
+                pocket: pocket,
+              ),
             ),
           ),
         ),
@@ -836,22 +827,32 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     );
   }
 
-  Widget _phoneCollectionCaption(
+  /// The corners of a Material collection tile.
+  double _collectionRadius(BuildContext context) => _coverLibrary(context)
+      ? _coverLook(context, _playlistColumns(context)).radius
+      : materialTileCoverRadius;
+
+  Widget _collectionCaption(
     ThemeData theme, {
+    required double radius,
     required Widget cover,
     required String title,
     required String countLabel,
+    _PocketBuilder? pocket,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        AspectRatio(
-          aspectRatio: 1,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(materialTileCoverRadius),
-            child: cover,
+        if (pocket != null)
+          pocket(cover)
+        else
+          AspectRatio(
+            aspectRatio: 1,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(radius),
+              child: cover,
+            ),
           ),
-        ),
         const SizedBox(height: 8),
         Text(
           title,
@@ -874,7 +875,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     );
   }
 
-  List<_CollectionEntry> _getVisibleCollectionEntries(
+  List<_CollectionEntry> _specialCollectionEntries(
     LibraryCollectionsState collectionState,
   ) {
     final entries = <_CollectionEntry>[];
@@ -886,9 +887,6 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     }
     if (collectionState.favoriteArtistCount > 0) {
       entries.add(_CollectionEntry.favoriteArtists);
-    }
-    for (var i = 0; i < collectionState.playlists.length; i++) {
-      entries.add(_CollectionEntry.playlist(i));
     }
     return entries;
   }
@@ -922,8 +920,17 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     ),
   };
 
+  /// The early start of the page a non-playlist entry opens.
+  Widget _specialPress(_CollectionEntryType type, Widget child) =>
+      switch (type) {
+        _CollectionEntryType.loved => CollectionPress.loved(child: child),
+        _CollectionEntryType.wishlist => CollectionPress.wishlist(child: child),
+        _ => child,
+      };
+
   /// A playlist entry that accepts dragged tracks and outlines itself while
-  /// one hovers. [builder] gets the entry's tap and long-press actions.
+  /// one hovers, unless it answers in another way. [builder] gets the entry's
+  /// tap and long-press actions and whether a track hovers.
   Widget _playlistDropTarget(
     BuildContext context,
     ColorScheme colorScheme,
@@ -933,9 +940,11 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
       BuildContext context,
       VoidCallback onTap,
       VoidCallback onLongPress,
+      bool over,
     )
-    builder,
-  ) {
+    builder, {
+    bool outlined = true,
+  }) {
     return DragTarget<UnifiedLibraryItem>(
       onWillAcceptWithDetails: (_) => !_isPlaylistSelectionMode,
       onAcceptWithDetails: (details) {
@@ -949,6 +958,21 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
       },
       builder: (context, candidateData, rejectedData) {
         final isHovering = candidateData.isNotEmpty;
+        final child = CollectionPress.playlist(
+          playlist.id,
+          enabled: !_isPlaylistSelectionMode,
+          child: builder(
+            context,
+            _isPlaylistSelectionMode
+                ? () => _togglePlaylistSelection(playlist.id)
+                : () => _openPlaylistById(playlist.id),
+            _isPlaylistSelectionMode
+                ? () => _togglePlaylistSelection(playlist.id)
+                : () => _enterPlaylistSelectionMode(playlist.id),
+            isHovering,
+          ),
+        );
+        if (!outlined) return child;
         final tint = AppMotion.effectsFast(
           context,
           const AppMotionSpec(Duration(milliseconds: 150), Curves.linear),
@@ -963,19 +987,40 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
                   color: colorScheme.primary.withValues(alpha: 0.1),
                 )
               : null,
-          child: builder(
-            context,
-            _isPlaylistSelectionMode
-                ? () => _togglePlaylistSelection(playlist.id)
-                : () => _openPlaylistById(playlist.id),
-            _isPlaylistSelectionMode
-                ? () => _togglePlaylistSelection(playlist.id)
-                : () => _enterPlaylistSelectionMode(playlist.id),
-          ),
+          child: child,
         );
       },
     );
   }
+
+  /// The front of a playlist's pocket, with its check while playlists are
+  /// picked.
+  Widget _checkedFront(
+    ColorScheme colorScheme,
+    Widget front, {
+    required bool selected,
+  }) => Stack(
+    fit: StackFit.expand,
+    children: [
+      front,
+      if (_isPlaylistSelectionMode && selected)
+        ColoredBox(color: colorScheme.primary.withValues(alpha: 0.3)),
+      PositionedDirectional(
+        bottom: 10,
+        end: 10,
+        child: SelectionCheckSwap(
+          shown: _isPlaylistSelectionMode,
+          size: 24,
+          check: AnimatedSelectionCheckbox(
+            selected: selected,
+            colorScheme: colorScheme,
+            size: 24,
+            unselectedColor: colorScheme.surface.withValues(alpha: 0.85),
+          ),
+        ),
+      ),
+    ],
+  );
 
   Widget _buildAllTabGridCollectionItem({
     required BuildContext context,
@@ -983,6 +1028,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     required _CollectionEntry entry,
     required LibraryCollectionsState collectionState,
     List<UnifiedLibraryItem> filteredUnifiedItems = const [],
+    bool pocket = false,
   }) {
     if (entry.type != _CollectionEntryType.playlist) {
       final (icon, color, title, count, onTap) = _specialCollection(
@@ -990,27 +1036,75 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
         entry.type,
         collectionState,
       );
-      return _buildCollectionGridItem(
-        context: context,
-        colorScheme: colorScheme,
-        icon: icon,
-        iconBgColor: color,
-        glyphColor: _specialGlyphColor(colorScheme, entry.type),
-        title: title,
-        countLabel: entry.type == _CollectionEntryType.favoriteArtists
-            ? context.l10n.collectionArtistCount(count)
-            : context.l10n.collectionPlaylistTracks(count),
-        onTap: onTap,
+      final newest = switch (entry.type) {
+        _CollectionEntryType.loved => collectionState.loved,
+        _CollectionEntryType.wishlist => collectionState.wishlist,
+        _ => const <CollectionTrackEntry>[],
+      };
+      return _specialPress(
+        entry.type,
+        _buildCollectionGridItem(
+          context: context,
+          colorScheme: colorScheme,
+          pocket: pocket
+              ? (front) => PocketCell(
+                  songs: [
+                    for (final song in newest.take(PocketMotion.covers))
+                      song.track,
+                  ],
+                  front: front,
+                )
+              : null,
+          icon: icon,
+          iconBgColor: color,
+          glyphColor: _specialGlyphColor(colorScheme, entry.type),
+          title: title,
+          countLabel: entry.type == _CollectionEntryType.favoriteArtists
+              ? context.l10n.collectionArtistCount(count)
+              : context.l10n.collectionPlaylistTracks(count),
+          onTap: onTap,
+        ),
       );
     }
     final playlist = collectionState.playlists[entry.playlistIndex];
     final isSelected = _selectedPlaylistIds.contains(playlist.id);
+    if (pocket) {
+      return _playlistDropTarget(
+        context,
+        colorScheme,
+        playlist,
+        filteredUnifiedItems,
+        outlined: false,
+        (context, onTap, onLongPress, over) => _buildCollectionGridItem(
+          context: context,
+          colorScheme: colorScheme,
+          coverWidget: _buildPlaylistCover(context, playlist, colorScheme),
+          title: playlist.name,
+          countLabel: context.l10n.collectionPlaylistTracks(
+            playlist.trackCount,
+          ),
+          onTap: onTap,
+          onLongPress: onLongPress,
+          onContextMenu: (position) =>
+              _showPlaylistMenu(context, playlist, position),
+          pocket: (front) => Consumer(
+            builder: (context, ref, _) => PocketCell(
+              songs: watchPocketSongs(ref, playlist.id),
+              over: over,
+              name: 'playlist:${playlist.id}',
+              radius: _collectionRadius(context),
+              front: _checkedFront(colorScheme, front, selected: isSelected),
+            ),
+          ),
+        ),
+      );
+    }
     return _playlistDropTarget(
       context,
       colorScheme,
       playlist,
       filteredUnifiedItems,
-      (context, onTap, onLongPress) => Stack(
+      (context, onTap, onLongPress, _) => Stack(
         children: [
           _buildCollectionGridItem(
             context: context,
@@ -1039,7 +1133,9 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
                           ? colorScheme.primary.withValues(alpha: 0.3)
                           : Colors.transparent,
                       borderRadius: BorderRadius.circular(
-                        _touchLibrary(context) ? materialTileCoverRadius : 8,
+                        materialRefreshedLayout(context)
+                            ? _collectionRadius(context)
+                            : 8,
                       ),
                     ),
                   ),
@@ -1086,15 +1182,18 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
       final countText = entry.type == _CollectionEntryType.favoriteArtists
           ? context.l10n.collectionArtistCount(count)
           : context.l10n.collectionPlaylistTracks(count);
-      return _buildCollectionListItem(
-        context: context,
-        colorScheme: colorScheme,
-        icon: icon,
-        iconBgColor: color,
-        glyphColor: _specialGlyphColor(colorScheme, entry.type),
-        title: title,
-        subtitle: '${context.l10n.collectionFoldersTitle} • $countText',
-        onTap: onTap,
+      return _specialPress(
+        entry.type,
+        _buildCollectionListItem(
+          context: context,
+          colorScheme: colorScheme,
+          icon: icon,
+          iconBgColor: color,
+          glyphColor: _specialGlyphColor(colorScheme, entry.type),
+          title: title,
+          subtitle: '${context.l10n.collectionFoldersTitle} • $countText',
+          onTap: onTap,
+        ),
       );
     }
     final playlist = collectionState.playlists[entry.playlistIndex];
@@ -1105,7 +1204,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
       playlist,
       filteredUnifiedItems,
       // The row makes room for its check as the song rows do.
-      (context, onTap, onLongPress) => SelectionShift(
+      (context, onTap, onLongPress, _) => SelectionShift(
         selecting: _isPlaylistSelectionMode,
         width: context.tokens.minTouchTarget,
         child: Row(

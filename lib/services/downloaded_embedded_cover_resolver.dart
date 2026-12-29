@@ -6,18 +6,36 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:mornye/services/list_cover_copy.dart';
 import 'package:mornye/services/native_file_hash.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/utils/file_access.dart';
 
+export 'package:mornye/services/list_cover_copy.dart' show listCoverSize;
+
 class _EmbeddedCoverCacheEntry {
-  final String previewPath;
+  /// The song's own full size file; null while only [listPath] is known.
+  String? previewPath;
   final int? sourceModTimeMillis;
   DateTime? lastValidatedAt;
+
+  /// Whether a player or a page was given [previewPath], so the file stays.
+  bool originalWanted = false;
+
+  /// The shared copy lists show; without it they show [previewPath]. It never
+  /// comes while they already do: a cover on screen would fade in again.
+  String? listPath;
+
+  /// Whether the copy lists show the next time was asked for.
+  bool copyAsked = false;
+
+  /// The song is being read again: nothing more is stored for this entry.
+  bool retired = false;
 
   _EmbeddedCoverCacheEntry({
     required this.previewPath,
     this.sourceModTimeMillis,
+    this.listPath,
   });
 }
 
@@ -45,6 +63,9 @@ class _PendingEmbeddedCoverExtraction {
   final Completer<String?> completer = Completer<String?>();
   final LinkedHashSet<VoidCallback> callbacks = LinkedHashSet<VoidCallback>();
   bool isForeground;
+
+  /// Whether anyone asked for the full size file, not only lists.
+  bool wantsOriginal = false;
   bool started = false;
   bool cancelled = false;
 
@@ -54,8 +75,10 @@ class _PendingEmbeddedCoverExtraction {
     required this.knownModTime,
     required this.generation,
     required this.isForeground,
-    VoidCallback? onChanged,
-  }) {
+  });
+
+  void join(VoidCallback? onChanged, {required bool forList}) {
+    if (!forList) wantsOriginal = true;
     if (onChanged != null) callbacks.add(onChanged);
   }
 
@@ -106,7 +129,31 @@ class DownloadedEmbeddedCoverResolver {
   static Future<String>? _persistentCacheRootFuture;
   static String? _persistentCacheRootPath;
   static Future<void>? _persistentMaintenanceFuture;
+  static Timer? _persistentMaintenanceTimer;
+  static bool _persistentMaintenanceRequested = false;
+  static const _persistentMaintenanceInterval = Duration(seconds: 20);
+  // The root zone: the sweep outlives the list that happened to ask first.
+  static Timer Function(Duration, void Function()) _maintenanceTimerFactory =
+      Zone.root.createTimer;
+
+  /// Names since the last sweep by their song's prefix: other files with the
+  /// same prefix belong to an older state of the song.
+  static final _publishedPreviews = <String, String>{};
   static int _stagingSequence = 0;
+
+  /// Songs with the same picture share one copy, named by its content.
+  static const _listCopyPrefix = '${_persistentCacheVersion}_list_';
+  static const _maxSourcesWithoutPreview = 2000;
+  // Copies wait for each other: one that never ends must not hold the rest.
+  static const _listCopyTimeout = Duration(seconds: 15);
+  static Duration _listCopyLimit = _listCopyTimeout;
+  static final _pendingListCopies = <String, Future<bool>>{};
+  static final _listWork = <Future<void>>{};
+  static final _failedListCopies = <String>{};
+  static final _listCopyTurns = <Completer<void>>[];
+  static bool _listCopyRuns = false;
+  static Future<File?> Function(String source, String stem) _listCoverWriter =
+      writeListCover;
 
   static String cleanFilePath(String? filePath) {
     if (filePath == null) return '';
@@ -148,9 +195,27 @@ class DownloadedEmbeddedCoverResolver {
     }
   }
 
-  static String? resolve(String? filePath, {VoidCallback? onChanged}) {
+  /// Lets an album press borrow a known original without starting extraction,
+  /// pinning a preview or mistaking a shared list copy for the original.
+  static String? peekOriginal(String? filePath) {
+    final path = cleanFilePath(filePath);
+    if (!isLocalSource(path) || _pendingRefresh.contains(path)) return null;
+    return _cache[path]?.previewPath;
+  }
+
+  /// The embedded cover of [filePath] when it is known, else null until
+  /// [onChanged]. A list gives the [width] in pixels it decodes: up to
+  /// [listCoverSize] it gets the small copy that songs with the same picture
+  /// share, once an earlier list had it made. Without [width], and until
+  /// then, it is the original.
+  static String? resolve(
+    String? filePath, {
+    VoidCallback? onChanged,
+    int? width,
+  }) {
     final cleanPath = cleanFilePath(filePath);
     if (cleanPath.isEmpty) return null;
+    final forList = width != null && width <= listCoverSize;
 
     if (_pendingRefresh.remove(cleanPath)) {
       unawaited(
@@ -159,6 +224,7 @@ class DownloadedEmbeddedCoverResolver {
           forceRefresh: true,
           onChanged: onChanged,
           isForeground: true,
+          forList: forList,
         ),
       );
     }
@@ -167,14 +233,22 @@ class DownloadedEmbeddedCoverResolver {
     if (cached != null) {
       _touch(cleanPath, cached);
       _validateCachedPreviewAsync(cleanPath, cached, onChanged: onChanged);
-      return cached.previewPath;
+      if (forList) {
+        if (cached.listPath == null) _prepareListCopy(cleanPath, cached);
+        return cached.listPath ?? cached.previewPath;
+      }
+      if (cached.previewPath case final path?) {
+        cached.originalWanted = true;
+        return path;
+      }
     }
 
     // A downloaded file is the source of truth for its artwork. Start the
     // extraction on a cold cache so Library does not remain stuck on the
     // metadata provider's online cover until Metadata Screen is opened.
-    unawaited(_ensureCover(cleanPath, onChanged: onChanged));
-    return null;
+    unawaited(_ensureCover(cleanPath, onChanged: onChanged, forList: forList));
+    // The same picture, smaller, until the original is there.
+    return cached?.listPath;
   }
 
   /// Returns the cached embedded cover, waiting for one shared extraction when
@@ -201,10 +275,18 @@ class DownloadedEmbeddedCoverResolver {
     if (cached != null) {
       _touch(cleanPath, cached);
       _validateCachedPreviewAsync(cleanPath, cached, onChanged: onChanged);
-      return cached.previewPath;
+      if (cached.previewPath case final path?) {
+        cached.originalWanted = true;
+        return path;
+      }
     }
 
-    return _ensureCover(cleanPath, onChanged: onChanged, isForeground: true);
+    return await _ensureCover(
+          cleanPath,
+          onChanged: onChanged,
+          isForeground: true,
+        ) ??
+        _cache[cleanPath]?.listPath;
   }
 
   /// Whether [previewPath] belongs to this resolver. Persistent previews stay
@@ -238,6 +320,18 @@ class DownloadedEmbeddedCoverResolver {
     _pendingRefresh.add(cleanPath);
     _failedExtract.remove(cleanPath);
     onChanged?.call();
+  }
+
+  /// A full scan skips files in download history. Let the next visible row
+  /// check them immediately, without reading every download during the scan.
+  static void recheckAfterFullScan() {
+    _failedExtract.clear();
+    _cache.removeWhere((_, entry) {
+      // Without a timestamp, only a new extraction can detect an edit.
+      if (entry.sourceModTimeMillis == null) return true;
+      entry.lastValidatedAt = null;
+      return false;
+    });
   }
 
   static Future<void> invalidate(String? filePath) async {
@@ -285,11 +379,16 @@ class DownloadedEmbeddedCoverResolver {
     }
     _cacheGeneration.clear();
 
+    // The copies still to be made are let go, so the clear does not wait.
+    for (final entry in _cache.values) {
+      entry.retired = true;
+    }
     _cache.clear();
     _pendingRefresh.clear();
     _pendingPreviewValidation.clear();
     await _previewValidationFuture;
     _failedExtract.clear();
+    await Future.wait(_listWork.toList());
 
     final maintenance = _persistentMaintenanceFuture;
     if (maintenance != null) await maintenance;
@@ -314,6 +413,8 @@ class DownloadedEmbeddedCoverResolver {
   static Future<void> resetMemoryStateForTesting({
     bool preservePersistentFiles = true,
   }) async {
+    _persistentMaintenanceTimer?.cancel();
+    _persistentMaintenanceTimer = null;
     final maintenance = _persistentMaintenanceFuture;
     if (maintenance != null) await maintenance;
 
@@ -333,8 +434,18 @@ class DownloadedEmbeddedCoverResolver {
     _pendingRefresh.clear();
     _pendingPreviewValidation.clear();
     await _previewValidationFuture;
+    await Future.wait(_listWork.toList());
+    // The last copies may have asked for a sweep.
+    _persistentMaintenanceTimer?.cancel();
+    _persistentMaintenanceTimer = null;
     _validationClock = DateTime.now;
     _failedExtract.clear();
+    _failedListCopies.clear();
+    _publishedPreviews.clear();
+    _persistentMaintenanceRequested = false;
+    _listCoverWriter = writeListCover;
+    _listCopyLimit = _listCopyTimeout;
+    _maintenanceTimerFactory = Zone.root.createTimer;
     _cacheGeneration.clear();
     _drainScheduled = false;
 
@@ -448,7 +559,10 @@ class DownloadedEmbeddedCoverResolver {
                 identical(_pendingPreviewValidation[path], request);
             try {
               if (!isCurrent()) return;
-              final exists = await fileExists(entry.previewPath);
+              var exists = true;
+              for (final file in {entry.previewPath, entry.listPath}) {
+                if (file != null && !await fileExists(file)) exists = false;
+              }
               if (!isCurrent()) return;
               if (!exists) {
                 _cache.remove(path);
@@ -473,6 +587,7 @@ class DownloadedEmbeddedCoverResolver {
                   forceRefresh: true,
                   knownModTime: currentModTime,
                   onChanged: request.notify,
+                  forList: !entry.originalWanted,
                 );
               }
             } catch (_) {
@@ -506,12 +621,13 @@ class DownloadedEmbeddedCoverResolver {
     int? knownModTime,
     VoidCallback? onChanged,
     bool isForeground = false,
+    bool forList = false,
   }) {
     if (cleanPath.isEmpty) return Future<String?>.value();
 
     final inFlight = _pendingExtract[cleanPath];
     if (inFlight != null) {
-      if (onChanged != null) inFlight.callbacks.add(onChanged);
+      inFlight.join(onChanged, forList: forList);
       if (isForeground && !inFlight.started && !inFlight.isForeground) {
         inFlight.isForeground = true;
         if (_backgroundExtractionQueue.remove(inFlight)) {
@@ -523,8 +639,9 @@ class DownloadedEmbeddedCoverResolver {
     }
 
     final cached = _cache[cleanPath];
-    if (!forceRefresh && cached != null) {
-      return Future<String?>.value(cached.previewPath);
+    if (!forceRefresh && cached?.previewPath != null) {
+      if (!forList) cached!.originalWanted = true;
+      return Future<String?>.value(cached!.previewPath);
     }
     if (!forceRefresh && _failedExtract.containsKey(cleanPath)) {
       // A SAF provider may temporarily be offline or still opening its remote
@@ -547,8 +664,8 @@ class DownloadedEmbeddedCoverResolver {
       knownModTime: knownModTime,
       generation: _cacheGeneration[cleanPath] ?? 0,
       isForeground: isForeground,
-      onChanged: onChanged,
-    );
+    )..join(onChanged, forList: forList);
+    if (forceRefresh) cached?.retired = true;
     _pendingExtract[cleanPath] = job;
     if (isForeground) {
       _foregroundExtractionQueue.addLast(job);
@@ -645,6 +762,26 @@ class DownloadedEmbeddedCoverResolver {
         directory.path,
         _persistentFileName(cleanPath, modTime),
       );
+      // A list needs only the shared copy, which outlives the original.
+      if (modTime != null && !job.forceRefresh && !job.wantsOriginal) {
+        final listPath = await _findListCopy(persistentPath, cleanPath);
+        if (!_isCurrentExtraction(job)) return null;
+        if (listPath != null && !job.wantsOriginal) {
+          // Whoever asks for the original from here on starts a new read.
+          _pendingExtract.remove(cleanPath);
+          _commit(
+            job,
+            _EmbeddedCoverCacheEntry(
+              previewPath: null,
+              sourceModTimeMillis: modTime,
+              listPath: listPath,
+            ),
+          );
+          _notifyCoverChanged(job);
+          _schedulePersistentMaintenance(onlyFirst: true);
+          return null;
+        }
+      }
       // Without a timestamp a disk copy cannot be validated: it is extracted
       // again once per memory miss and named by its content below.
       if (modTime != null &&
@@ -656,11 +793,9 @@ class DownloadedEmbeddedCoverResolver {
           previewPath: persistentPath,
           sourceModTimeMillis: modTime,
         );
-        _touch(cleanPath, next);
-        _failedExtract.remove(cleanPath);
-        _trimCacheIfNeeded();
+        _commit(job, next);
         _notifyCoverChanged(job);
-        _schedulePersistentMaintenance();
+        _schedulePersistentMaintenance(onlyFirst: true);
         return persistentPath;
       }
 
@@ -718,10 +853,18 @@ class DownloadedEmbeddedCoverResolver {
         await _cleanupCoverPath(outputPath);
         return null;
       }
+      final listHash = modTime == null || job.forceRefresh
+          ? null
+          : await _storedListHash(targetPath, cleanPath);
+      // Known before the file is there, so no sweep takes it for an old one.
+      _publishedPreviews[_persistentFilePrefix(cleanPath)] = p.basename(
+        targetPath,
+      );
       final finalPath = await _publishPersistentPreview(
         stagingPath: outputPath,
         targetPath: targetPath,
         cleanPath: cleanPath,
+        listHash: listHash,
       );
       outputPath = finalPath;
 
@@ -735,17 +878,11 @@ class DownloadedEmbeddedCoverResolver {
         previewPath: finalPath,
         sourceModTimeMillis: modTime,
       );
-      _touch(cleanPath, next);
-      _failedExtract.remove(cleanPath);
-      _trimCacheIfNeeded();
+      _commit(job, next);
 
       if (previous != null && previous.previewPath != finalPath) {
         await _cleanupCacheEntry(previous);
       }
-      await _deletePersistentVariantsForSource(
-        cleanPath,
-        exceptPath: finalPath,
-      );
       _schedulePersistentMaintenance();
       _notifyCoverChanged(job);
       return finalPath;
@@ -764,6 +901,22 @@ class DownloadedEmbeddedCoverResolver {
     }
   }
 
+  /// Makes [next] the entry of the job's song, keeping what lists show.
+  static void _commit(
+    _PendingEmbeddedCoverExtraction job,
+    _EmbeddedCoverCacheEntry next,
+  ) {
+    final previous = _cache[job.cleanPath];
+    next.originalWanted = job.wantsOriginal || previous?.originalWanted == true;
+    if (!job.forceRefresh &&
+        previous?.sourceModTimeMillis == next.sourceModTimeMillis) {
+      next.listPath ??= previous?.listPath;
+    }
+    _touch(job.cleanPath, next);
+    _failedExtract.remove(job.cleanPath);
+    _trimCacheIfNeeded();
+  }
+
   static void _notifyCoverChanged(_PendingEmbeddedCoverExtraction job) {
     for (final callback in job.callbacks.toList(growable: false)) {
       try {
@@ -771,6 +924,126 @@ class DownloadedEmbeddedCoverResolver {
       } catch (_) {}
     }
   }
+
+  /// Makes the copy of [entry] lists show the next time the song is read.
+  static void _prepareListCopy(
+    String cleanPath,
+    _EmbeddedCoverCacheEntry entry,
+  ) {
+    final preview = entry.previewPath;
+    // Without a time stamp the song is not known again the next time.
+    if (entry.copyAsked ||
+        preview == null ||
+        entry.sourceModTimeMillis == null) {
+      return;
+    }
+    entry.copyAsked = true;
+    late final Future<void> work;
+    work = () async {
+      try {
+        await _noteListCopy(cleanPath, entry, preview);
+      } catch (_) {
+        // Lists go on showing the original.
+      }
+      _listWork.remove(work);
+    }();
+    _listWork.add(work);
+  }
+
+  static Future<void> _noteListCopy(
+    String cleanPath,
+    _EmbeddedCoverCacheEntry entry,
+    String preview,
+  ) async {
+    final stored = await _storedListHash(preview, cleanPath);
+    final hash =
+        stored ??
+        (await hashFileSha256(
+          preview,
+        ).timeout(_listCopyLimit)).substring(0, 32);
+    final target = p.join(p.dirname(preview), '$_listCopyPrefix$hash.jpg');
+    final made = await (_pendingListCopies[hash] ??=
+        _makeListCopy(entry, preview, target).whenComplete(() {
+          _pendingListCopies.remove(hash);
+        }));
+    if (made &&
+        stored == null &&
+        !entry.retired &&
+        identical(_cache[cleanPath], entry)) {
+      await _writeSourceSidecar(preview, cleanPath, listHash: hash);
+    }
+  }
+
+  static Future<bool> _makeListCopy(
+    _EmbeddedCoverCacheEntry entry,
+    String source,
+    String target,
+  ) async {
+    if (await _hasContent(target)) {
+      await _touchPersistentPreview(target);
+      return true;
+    }
+    if (_failedListCopies.contains(target)) return false;
+    // One at a time: a list asks for a screenful of albums at once. The last
+    // one asked for goes first, as the others may have scrolled away.
+    if (_listCopyRuns) {
+      final turn = Completer<void>();
+      _listCopyTurns.add(turn);
+      await turn.future;
+    }
+    _listCopyRuns = true;
+    try {
+      if (entry.retired) return false;
+      final copy = await _listCoverWriter(
+        source,
+        p.join(
+          p.dirname(target),
+          '.${p.basenameWithoutExtension(target)}.stage_'
+          '${DateTime.now().microsecondsSinceEpoch}_${_stagingSequence++}',
+        ),
+      ).timeout(_listCopyLimit);
+      if (copy == null) {
+        _failedListCopies.add(target);
+        return false;
+      }
+      // The original may have been replaced while it was read.
+      if (entry.retired) {
+        await _deleteFileIfPresent(copy);
+        return false;
+      }
+      await copy.rename(target);
+      _schedulePersistentMaintenance();
+      return true;
+    } catch (_) {
+      _failedListCopies.add(target);
+      return false;
+    } finally {
+      _listCopyRuns = _listCopyTurns.isNotEmpty;
+      if (_listCopyRuns) _listCopyTurns.removeLast().complete();
+    }
+  }
+
+  @visibleForTesting
+  static void setListCoverWriterForTesting(
+    Future<File?> Function(String source, String stem) writer, {
+    Duration limit = _listCopyTimeout,
+  }) {
+    _listCoverWriter = writer;
+    _listCopyLimit = limit;
+  }
+
+  /// What lists show of [filePath], after the copy for the next time is made.
+  @visibleForTesting
+  static Future<String?> listCoverForTesting(String filePath) async {
+    resolve(filePath, width: listCoverSize);
+    await Future.wait(_listWork.toList());
+    return resolve(filePath, width: listCoverSize);
+  }
+
+  @visibleForTesting
+  static void setMaintenanceTimerForTesting(
+    Timer Function(Duration, void Function()) factory,
+  ) => _maintenanceTimerFactory = factory;
 
   static void _cancelPendingExtraction(String cleanPath) {
     final job = _pendingExtract.remove(cleanPath);
@@ -809,10 +1082,13 @@ class DownloadedEmbeddedCoverResolver {
     int? modTime, {
     String? content,
   }) {
-    return '${_persistentCacheVersion}_${_stablePathHash(cleanPath)}_'
+    return '${_persistentFilePrefix(cleanPath)}'
         '${(modTime ?? 0).toRadixString(16)}'
         '${content == null ? '' : '_$content'}.jpg';
   }
+
+  static String _persistentFilePrefix(String cleanPath) =>
+      '${_persistentCacheVersion}_${_stablePathHash(cleanPath)}_';
 
   static Future<String> _contentHash(String path) async {
     return (await hashFileSha256(path)).substring(0, 16);
@@ -839,6 +1115,58 @@ class DownloadedEmbeddedCoverResolver {
   static String _persistentSourceSidecarPath(String previewPath) =>
       '$previewPath.source';
 
+  static final _listHashPattern = RegExp(r'^[0-9a-f]{32}$');
+
+  /// A sidecar holds the song's path and, once a list has asked, on a second
+  /// line the name of the shared copy. It stays when the original is swept.
+  static ({bool matches, String? listHash}) _parseSource(
+    String content,
+    String cleanPath,
+  ) {
+    if (content == cleanPath) return (matches: true, listHash: null);
+    if (content.startsWith('$cleanPath\n')) {
+      final hash = content.substring(cleanPath.length + 1);
+      if (_listHashPattern.hasMatch(hash)) {
+        return (matches: true, listHash: hash);
+      }
+    }
+    return (matches: false, listHash: null);
+  }
+
+  static Future<String?> _storedListHash(
+    String previewPath,
+    String cleanPath,
+  ) async {
+    try {
+      final sidecar = File(_persistentSourceSidecarPath(previewPath));
+      return _parseSource(await sidecar.readAsString(), cleanPath).listHash;
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  static bool _isListCopy(String path) =>
+      p.basename(path).startsWith(_listCopyPrefix);
+
+  static Future<bool> _hasContent(String path) async {
+    final stat = await File(path).stat();
+    return stat.type == FileSystemEntityType.file && stat.size > 0;
+  }
+
+  /// The shared copy made earlier for the song whose original is, or was, at
+  /// [previewPath].
+  static Future<String?> _findListCopy(
+    String previewPath,
+    String cleanPath,
+  ) async {
+    final hash = await _storedListHash(previewPath, cleanPath);
+    if (hash == null) return null;
+    final path = p.join(p.dirname(previewPath), '$_listCopyPrefix$hash.jpg');
+    if (!await _hasContent(path)) return null;
+    await _touchPersistentPreview(path);
+    return path;
+  }
+
   static Future<bool> _isReusablePersistentPreview(
     String previewPath,
     String cleanPath,
@@ -848,7 +1176,9 @@ class DownloadedEmbeddedCoverResolver {
     try {
       if (!await preview.exists() || await preview.length() <= 0) return false;
       if (!await sidecar.exists()) return false;
-      if (await sidecar.readAsString() != cleanPath) return false;
+      if (!_parseSource(await sidecar.readAsString(), cleanPath).matches) {
+        return false;
+      }
       final input = await preview.open();
       try {
         final header = await input.read(4);
@@ -870,21 +1200,31 @@ class DownloadedEmbeddedCoverResolver {
     required String stagingPath,
     required String targetPath,
     required String cleanPath,
+    String? listHash,
   }) async {
-    final target = File(targetPath);
-    final sidecar = File(_persistentSourceSidecarPath(targetPath));
+    await _writeSourceSidecar(targetPath, cleanPath, listHash: listHash);
+    // Rename replaces the target atomically, so readers never miss it.
+    await File(stagingPath).rename(targetPath);
+    return targetPath;
+  }
+
+  static Future<void> _writeSourceSidecar(
+    String previewPath,
+    String cleanPath, {
+    String? listHash,
+  }) async {
+    final sidecar = File(_persistentSourceSidecarPath(previewPath));
     final sidecarStaging = File(
       '${sidecar.path}.stage_${DateTime.now().microsecondsSinceEpoch}_'
       '${_stagingSequence++}',
     );
     try {
-      await sidecarStaging.writeAsString(cleanPath, flush: true);
+      await sidecarStaging.writeAsString(
+        listHash == null ? cleanPath : '$cleanPath\n$listHash',
+        flush: true,
+      );
       if (await sidecar.exists()) await sidecar.delete();
       await sidecarStaging.rename(sidecar.path);
-
-      // Rename replaces the target atomically, so readers never miss it.
-      await File(stagingPath).rename(target.path);
-      return targetPath;
     } finally {
       await _deleteFileIfPresent(sidecarStaging);
     }
@@ -896,11 +1236,28 @@ class DownloadedEmbeddedCoverResolver {
     } catch (_) {}
   }
 
-  static void _schedulePersistentMaintenance() {
-    if (_persistentMaintenanceFuture != null) return;
+  /// Every file added is followed by a sweep, at most one per interval: a
+  /// sweep lists the whole folder. A disk hit adds nothing and asks for the
+  /// first one of a session only.
+  static void _schedulePersistentMaintenance({bool onlyFirst = false}) {
+    if (_persistentMaintenanceTimer != null) return;
+    if (onlyFirst && _persistentMaintenanceRequested) return;
+    _persistentMaintenanceRequested = true;
+    _persistentMaintenanceTimer = _maintenanceTimerFactory(
+      _persistentMaintenanceInterval,
+      () {
+        _persistentMaintenanceTimer = null;
+        _startPersistentMaintenance();
+      },
+    );
+  }
+
+  static void _startPersistentMaintenance() {
+    final running = _persistentMaintenanceFuture;
     late final Future<void> future;
-    future = Future<void>(() async {
+    future = () async {
       try {
+        await running;
         final directory = await _getPersistentCacheDirectory();
         await _runPersistentCacheMaintenance(
           directory,
@@ -908,14 +1265,15 @@ class DownloadedEmbeddedCoverResolver {
           maxBytes: _maxPersistentCacheBytes,
           targetBytes: _persistentCacheSweepTargetBytes,
         );
+      } catch (_) {
+        // The next file added asks for another sweep.
       } finally {
         if (identical(_persistentMaintenanceFuture, future)) {
           _persistentMaintenanceFuture = null;
         }
       }
-    });
+    }();
     _persistentMaintenanceFuture = future;
-    unawaited(future);
   }
 
   static Future<void> _runPersistentCacheMaintenance(
@@ -929,19 +1287,21 @@ class DownloadedEmbeddedCoverResolver {
     }
     if (!await directory.exists()) return;
 
-    final activePaths = _cache.values
-        .map((entry) => _normalizedAbsolutePath(entry.previewPath))
-        .toSet();
-    final files = <File>[];
+    final originals = <File>[];
+    final listCopies = <File>[];
+    final sources = <File>[];
     final stats = <String, FileStat>{};
     var totalSize = 0;
+    var copiesSize = 0;
     final now = DateTime.now();
+    final published = Map.of(_publishedPreviews);
+    _publishedPreviews.clear();
+    final songPrefix = RegExp('^${_persistentCacheVersion}_[0-9a-f]{32}_');
 
     await for (final entity in directory.list(followLinks: false)) {
       if (entity is! File) continue;
       final name = p.basename(entity.path);
       try {
-        final stat = await entity.stat();
         if (name.startsWith('v1_') && name.endsWith('.jpg')) {
           await entity.delete();
           await _deleteFileIfPresent(
@@ -954,78 +1314,159 @@ class DownloadedEmbeddedCoverResolver {
             name.contains('.stage_');
         final isAbandonedSidecarStage = name.contains('.jpg.source.stage_');
         if (isAbandonedImageStage || isAbandonedSidecarStage) {
+          final stat = await entity.stat();
           if (now.difference(stat.modified) > const Duration(hours: 1)) {
             await entity.delete();
           }
           continue;
         }
+        final prefix = songPrefix.stringMatch(name);
+        final newest = _publishedPreviews[prefix] ?? published[prefix];
+        if (newest != null && name != newest && name != '$newest.source') {
+          await entity.delete();
+          continue;
+        }
         if (name.endsWith('.jpg.source')) {
-          final previewPath = entity.path.substring(
-            0,
-            entity.path.length - '.source'.length,
-          );
-          if (!await File(previewPath).exists()) await entity.delete();
+          sources.add(entity);
           continue;
         }
         if (!name.startsWith('${_persistentCacheVersion}_') ||
             !name.endsWith('.jpg')) {
           continue;
         }
-        files.add(entity);
+        final stat = await entity.stat();
+        (_isListCopy(name) ? listCopies : originals).add(entity);
         stats[entity.path] = stat;
         totalSize += stat.size;
+        if (_isListCopy(name)) copiesSize += stat.size;
       } catch (_) {}
     }
+    await _trimSourcesWithoutPreview(sources, stats);
 
-    if (files.length <= maxEntries && totalSize <= maxBytes) return;
-    files.sort(
-      (a, b) => stats[a.path]!.modified.compareTo(stats[b.path]!.modified),
-    );
-    var remainingEntries = files.length;
+    // The large originals make room, as the player reads one again from its
+    // song. The small copies serve whole screens of a list and only keep to a
+    // quarter of the space, also when no original may go.
+    if (copiesSize > maxBytes ~/ 4) {
+      _sortByAge(listCopies, stats);
+      for (final file in listCopies) {
+        if (copiesSize <= targetBytes ~/ 4) break;
+        if (!_release(file.path)) continue;
+        try {
+          await file.delete();
+          copiesSize -= stats[file.path]!.size;
+          totalSize -= stats[file.path]!.size;
+        } catch (_) {}
+      }
+    }
+
+    var remainingEntries = originals.length;
+    if (remainingEntries <= maxEntries && totalSize <= maxBytes) return;
     final byteGoal = totalSize > maxBytes ? targetBytes : maxBytes;
-    for (final file in files) {
+    _sortByAge(originals, stats);
+    for (final file in originals) {
       if (remainingEntries <= maxEntries && totalSize <= byteGoal) break;
-      if (activePaths.contains(_normalizedAbsolutePath(file.path))) continue;
-      final stat = stats[file.path]!;
+      if (!_release(file.path)) continue;
       try {
         await file.delete();
-        await _deleteFileIfPresent(
-          File(_persistentSourceSidecarPath(file.path)),
-        );
         remainingEntries--;
-        totalSize -= stat.size;
+        totalSize -= stats[file.path]!.size;
+        await _dropPlainSource(file.path);
       } catch (_) {}
     }
   }
 
+  static void _sortByAge(List<File> files, Map<String, FileStat> stats) =>
+      files.sort(
+        (a, b) => stats[a.path]!.modified.compareTo(stats[b.path]!.modified),
+      );
+
+  /// Takes [path] back from the entries that only noted it. False when a
+  /// player, a page or a list was given the file.
+  static bool _release(String path) {
+    // The names are unique, and a sweep asks for hundreds of them.
+    final name = p.basename(path);
+    bool isTarget(String? other) => other != null && other.endsWith(name);
+    final noted = <_EmbeddedCoverCacheEntry>[];
+    for (final entry in _cache.values) {
+      if (isTarget(entry.listPath)) return false;
+      if (!isTarget(entry.previewPath)) continue;
+      if (entry.originalWanted || entry.listPath == null) return false;
+      noted.add(entry);
+    }
+    for (final entry in noted) {
+      entry.previewPath = null;
+    }
+    return true;
+  }
+
+  /// Deletes the sidecar of a swept original unless it names a shared copy.
+  static Future<void> _dropPlainSource(String previewPath) async {
+    final sidecar = File(_persistentSourceSidecarPath(previewPath));
+    try {
+      final lines = (await sidecar.readAsString()).split('\n');
+      if (lines.length > 1 && _listHashPattern.hasMatch(lines.last)) return;
+    } on FileSystemException {
+      return;
+    }
+    await _deleteFileIfPresent(sidecar);
+  }
+
+  /// Sidecars left without their original still lead lists to the shared
+  /// copy; only the latest ones are kept.
+  static Future<void> _trimSourcesWithoutPreview(
+    List<File> sources,
+    Map<String, FileStat> previews,
+  ) async {
+    final alone = [
+      for (final source in sources)
+        if (!previews.containsKey(
+          source.path.substring(0, source.path.length - '.source'.length),
+        ))
+          source,
+    ];
+    if (alone.length <= _maxSourcesWithoutPreview) return;
+    final written = <String, DateTime>{};
+    for (final source in alone) {
+      written[source.path] = (await source.stat()).modified;
+    }
+    alone.sort((a, b) => written[b.path]!.compareTo(written[a.path]!));
+    for (final source in alone.skip(_maxSourcesWithoutPreview)) {
+      await _deleteFileIfPresent(source);
+    }
+  }
+
   static Future<void> _deletePersistentVariantsForSource(
-    String cleanPath, {
-    String? exceptPath,
-  }) async {
+    String cleanPath,
+  ) async {
     final directory = await _getPersistentCacheDirectory();
-    final prefix = '${_persistentCacheVersion}_${_stablePathHash(cleanPath)}_';
-    final normalizedExcept = exceptPath == null
-        ? null
-        : _normalizedAbsolutePath(exceptPath);
+    final prefix = _persistentFilePrefix(cleanPath);
+    _publishedPreviews.remove(prefix);
     try {
       await for (final entity in directory.list(followLinks: false)) {
         if (entity is! File) continue;
         final name = p.basename(entity.path);
-        if (!name.startsWith(prefix) || !name.endsWith('.jpg')) continue;
-        if (normalizedExcept != null &&
-            _normalizedAbsolutePath(entity.path) == normalizedExcept) {
+        final isSidecar = name.endsWith('.jpg.source');
+        if (!name.startsWith(prefix) ||
+            (!isSidecar && !name.endsWith('.jpg'))) {
           continue;
         }
 
-        final sidecar = File(_persistentSourceSidecarPath(entity.path));
+        final sidecar = isSidecar
+            ? entity
+            : File(_persistentSourceSidecarPath(entity.path));
         if (await sidecar.exists()) {
           try {
-            if (await sidecar.readAsString() != cleanPath) continue;
+            if (!_parseSource(
+              await sidecar.readAsString(),
+              cleanPath,
+            ).matches) {
+              continue;
+            }
           } catch (_) {
             continue;
           }
         }
-        await _deleteFileIfPresent(entity);
+        if (!isSidecar) await _deleteFileIfPresent(entity);
         await _deleteFileIfPresent(sidecar);
       }
     } catch (_) {}

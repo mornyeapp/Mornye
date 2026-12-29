@@ -1,21 +1,28 @@
 import 'package:flutter/rendering.dart' show PipelineOwner, RenderTransform;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/routes/now_playing_route.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/transition_snapshot.dart';
 
 /// The page under the full player and animated modal overlays. A shell with
-/// [enabled] takes a picture during the move. A touch or active video ends
-/// it early. Other shells keep painting their live contents as they recede.
+/// [enabled] takes a picture during the move, one with [picturesPlayer] only
+/// while the player moves. A touch or active video ends it early. Other
+/// shells keep painting their live contents.
 class PlayerUnderlay extends StatefulWidget {
   const PlayerUnderlay({
     super.key,
     this.enabled = true,
+    this.picturesPlayer = false,
     this.motionFilterQuality,
     required this.child,
   });
 
-  /// False always paints the page live.
+  /// Whether every move over the page shows it as a picture.
   final bool enabled;
+
+  /// Whether the player's own moves do, where [enabled] is false. Not for a
+  /// player whose cover is a Hero out of this page.
+  final bool picturesPlayer;
 
   /// Keep text at its native size as the player or a sheet moves the page.
   /// A null quality draws directly, without an intermediate layer.
@@ -167,7 +174,10 @@ class _PlayerUnderlayState extends State<PlayerUnderlay> {
   @override
   void didUpdateWidget(PlayerUnderlay oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.enabled != oldWidget.enabled) _follow();
+    if (widget.enabled != oldWidget.enabled ||
+        widget.picturesPlayer != oldWidget.picturesPlayer) {
+      _follow();
+    }
   }
 
   @override
@@ -182,8 +192,14 @@ class _PlayerUnderlayState extends State<PlayerUnderlay> {
   }
 
   void _follow() {
-    final moving = NowPlayingRoute.moving.value || PlayerUnderlay.overlayMoving;
-    _picture.active = widget.enabled && moving;
+    final player = NowPlayingRoute.moving.value;
+    // The receding Material page draws its picture slightly smaller.
+    _painter.filterQuality = widget.enabled
+        ? FilterQuality.none
+        : FilterQuality.low;
+    _picture.active = widget.enabled
+        ? player || PlayerUnderlay.overlayMoving
+        : widget.picturesPlayer && player;
   }
 
   // The mini player hides or shows its cover under the picture.
@@ -201,10 +217,22 @@ class _PlayerUnderlayState extends State<PlayerUnderlay> {
   }
 
   @override
-  Widget build(BuildContext context) => _Recede(
-    fill: Theme.of(context).colorScheme.surface,
-    followsPlayer: true,
-    motionFilterQuality: widget.motionFilterQuality,
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _picture,
+    builder: (context, child) => _Recede(
+      fill: Theme.of(context).colorScheme.surface,
+      // Keep the list at its native size on smaller budgets. The player
+      // itself still follows the finger, including its landing in the bar.
+      followsPlayer: MaterialMotionScope.allows(
+        context,
+        MaterialMotionTier.high,
+      ),
+      // A picture scales as it is, without a layer of its own.
+      motionFilterQuality: _picture.allowSnapshotting
+          ? null
+          : widget.motionFilterQuality,
+      child: child!,
+    ),
     child: Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: _touch,
@@ -322,18 +350,31 @@ class _Recede extends SingleChildRenderObjectWidget {
   void updateRenderObject(BuildContext context, _RenderRecede renderObject) {
     renderObject
       ..fill = fill
+      ..followsPlayer = followsPlayer
       ..motionFilterQuality = motionFilterQuality;
   }
 }
 
 class _RenderRecede extends RenderTransform {
-  _RenderRecede(this._fill, {required this.followsPlayer})
-    : super(transform: Matrix4.identity(), alignment: Alignment.center);
+  _RenderRecede(this._fill, {required bool followsPlayer})
+    : _followsPlayer = followsPlayer,
+      super(transform: Matrix4.identity(), alignment: Alignment.center);
 
   /// How much smaller the page is under a fully open player.
   static const _depth = 0.06;
 
-  final bool followsPlayer;
+  bool _followsPlayer;
+  set followsPlayer(bool value) {
+    if (_followsPlayer == value) return;
+    _followsPlayer = value;
+    if (!attached) return;
+    if (value) {
+      NowPlayingRoute.growth.addListener(_follow);
+    } else {
+      NowPlayingRoute.growth.removeListener(_follow);
+    }
+    _follow();
+  }
 
   FilterQuality? _motionFilterQuality;
   set motionFilterQuality(FilterQuality? value) {
@@ -360,18 +401,18 @@ class _RenderRecede extends RenderTransform {
   }
 
   bool get _receded =>
-      _sheetDepth > 0 || (followsPlayer && NowPlayingRoute.growth.value > 0);
+      _sheetDepth > 0 || (_followsPlayer && NowPlayingRoute.growth.value > 0);
 
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    if (followsPlayer) NowPlayingRoute.growth.addListener(_follow);
+    if (_followsPlayer) NowPlayingRoute.growth.addListener(_follow);
     _follow();
   }
 
   @override
   void detach() {
-    if (followsPlayer) NowPlayingRoute.growth.removeListener(_follow);
+    if (_followsPlayer) NowPlayingRoute.growth.removeListener(_follow);
     super.detach();
   }
 
@@ -382,7 +423,7 @@ class _RenderRecede extends RenderTransform {
   }
 
   void _follow() {
-    final player = followsPlayer ? NowPlayingRoute.growth.value : 0.0;
+    final player = _followsPlayer ? NowPlayingRoute.growth.value : 0.0;
     final scale = 1 - _depth * player - _sheetDepth;
     // Avoid rasterizing the Library's glyphs at a new size every frame.
     // A settled sheet still holds the page back but needs no extra layer.

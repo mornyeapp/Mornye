@@ -71,6 +71,28 @@ String? _encodedIsolate(String payload) {
 
 void main() {
   test(
+    'queue action survives retry and restore without upgrading legacy rows',
+    () async {
+      final legacy = _item(1);
+      expect(legacy.toJson(), isNot(contains('operationSeed')));
+      final current = DownloadItem.fromJson({
+        ...jsonDecode(jsonEncode(legacy)) as Map<String, dynamic>,
+        'operationSeed': '0123456789abcdef0123456789abcdef',
+      });
+      final retry = current.copyWith(status: DownloadStatus.downloading);
+      final restored = await decodeDownloadQueueRows([
+        {
+          'id': retry.id,
+          'item_json': encodeDownloadQueueItemForPersistence(retry),
+        },
+      ]);
+      expect(restored.items.single.operationSeed, current.operationSeed);
+      expect(restored.items.single.createdAt, current.createdAt);
+      expect(restored.items.single.status, DownloadStatus.queued);
+    },
+  );
+
+  test(
     'ordinary serialization stays inline; a large batch uses a worker',
     () async {
       final item = _item(0).copyWith(track: const _IsolateProbeTrack());

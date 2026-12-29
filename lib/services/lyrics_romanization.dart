@@ -9,11 +9,13 @@ library;
 
 import 'dart:async';
 import 'dart:isolate';
-import 'dart:ui' show Locale;
+import 'dart:ui' show Locale, PlatformDispatcher;
 
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/services.dart';
+import 'package:mornye/models/settings.dart';
 import 'package:mornye/services/lyrics_translation.dart';
+import 'package:mornye/services/lyrics_translation_languages.dart';
 import 'package:mornye/services/romanization/pinyin.dart';
 import 'package:mornye/services/romanization/text_romanizer.dart';
 import 'package:mornye/utils/logger.dart';
@@ -29,6 +31,9 @@ const pinyinDataAsset = 'assets/romanization/pinyin.bin';
 class PinyinDataLoader {
   PinyinDataLoader({Future<List<int>> Function()? read})
     : _read = read ?? _readAsset;
+
+  /// The one the player and the lock screen share, so the data loads once.
+  static final shared = PinyinDataLoader();
 
   final Future<List<int>> Function() _read;
   Future<PinyinData?>? _loading;
@@ -81,6 +86,14 @@ TextRomanizer _romanizerFor(
 /// so their lines are never romanized.
 Set<LyricsScript> lyricsReaderScripts(Locale locale) =>
     scriptsReadIn(locale.languageCode, scriptCode: locale.scriptCode);
+
+/// The scripts of the app's language, or of the system's when the app
+/// follows it: the user reads them, so they are never romanized.
+Set<LyricsScript> lyricsReaderScriptsFor(AppSettings settings) =>
+    lyricsReaderScripts(
+      localeFromAppSetting(settings.locale) ??
+          PlatformDispatcher.instance.locale,
+    );
 
 /// Whether [lyrics] are Chinese, so romanizing them needs [PinyinData].
 bool lyricsNeedPinyin(
@@ -237,32 +250,31 @@ LyricLine? _romanizeLine(LyricLine line, TextRomanizer romanizer) {
 }
 
 /// [lyrics] with each line's romanization as the line itself and the
-/// original under it, where the line has one. A word-timed line whose
-/// romanization is not timed keeps its original, so its words still
-/// light up as they are sung.
+/// original under it, where the line has one. A romanization without word
+/// timing takes it from the words of a word-timed line.
 ParsedLyrics lyricsWithRomanizedMainLines(ParsedLyrics lyrics) {
   var changed = false;
   final lines = <LyricLine>[];
   for (final line in lyrics.lines) {
     final romanization = line.romanization?.trim() ?? '';
-    if (romanization.isEmpty ||
-        (line.hasWordTiming && line.romanizationWords.isEmpty)) {
+    if (romanization.isEmpty) {
       lines.add(line);
       continue;
     }
+    final words = line.romanizationWords.isEmpty
+        ? _timedAsSung(romanization, line)
+        : line.romanizationWords;
     changed = true;
     lines.add(
       LyricLine(
         time: line.time,
         end: line.end,
-        text: line.romanizationWords.isEmpty
+        text: words.isEmpty
             ? romanization
-            : line.romanizationWords.map((word) => word.text).join(),
-        words: line.romanizationWords,
+            : words.map((word) => word.text).join(),
+        words: words,
         romanization: line.text,
-        romanizationWords: line.romanizationWords.isEmpty
-            ? const []
-            : line.words,
+        romanizationWords: words.isEmpty ? const [] : line.words,
         translation: line.translation,
         translationWords: line.translationWords,
         voice: line.voice,
@@ -282,6 +294,63 @@ ParsedLyrics lyricsWithRomanizedMainLines(ParsedLyrics lyrics) {
     writers: lyrics.writers,
     provider: lyrics.provider,
   );
+}
+
+/// The words of [romanization] timed from the sung words of [line]: one for
+/// one where there are as many, otherwise each starts as far into the
+/// singing as it stands in the text. Empty on a line without word timing.
+List<LyricWord> _timedAsSung(String romanization, LyricLine line) {
+  final texts = [
+    for (final match in RegExp(r'\S+\s*').allMatches(romanization)) match[0]!,
+  ];
+  final sung = [
+    for (final word in line.words)
+      if (word.text.trim().isNotEmpty) word,
+  ];
+  if (texts.isEmpty || sung.isEmpty) return const [];
+  if (texts.length == sung.length) {
+    return [
+      for (final (i, word) in sung.indexed)
+        LyricWord(time: word.time, end: word.end, text: texts[i]),
+    ];
+  }
+  int lengthOf(String text) => text.trim().runes.length;
+  final sungLength = sung.fold(0, (sum, word) => sum + lengthOf(word.text));
+  final textLength = texts.fold(0, (sum, text) => sum + lengthOf(text));
+
+  Duration endOf(int index) {
+    final word = sung[index];
+    final end =
+        word.end ??
+        (index + 1 < sung.length ? sung[index + 1].time : line.end) ??
+        word.time + const Duration(milliseconds: 650);
+    return end < word.time ? word.time : end;
+  }
+
+  // When the singing reaches [letters] of the romanization. Between two sung
+  // words that is the end of the first or the start of the second.
+  Duration timeAt(int letters, {required bool end}) {
+    var left = letters * sungLength;
+    for (var i = 0; ; i++) {
+      final size = lengthOf(sung[i].text) * textLength;
+      if (left < size || (end && left == size) || i == sung.length - 1) {
+        final start = sung[i].time;
+        return start + (endOf(i) - start) * (left / size);
+      }
+      left -= size;
+    }
+  }
+
+  final words = <LyricWord>[];
+  var letters = 0;
+  for (final text in texts) {
+    final start = timeAt(letters, end: false);
+    letters += lengthOf(text);
+    words.add(
+      LyricWord(time: start, end: timeAt(letters, end: true), text: text),
+    );
+  }
+  return words;
 }
 
 /// [plainText] with each of its rows replaced by the [lines] made of them,

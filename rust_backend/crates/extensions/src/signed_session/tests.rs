@@ -3,6 +3,7 @@ use super::{
     catalog::{Catalog, Package, Scope},
     protocol,
 };
+mod migration;
 mod pow;
 use crate::environment::PackageSource;
 use crate::{auth::AuthRegistry, manifest::SignedSession, storage::StorageMasterKey};
@@ -130,7 +131,12 @@ impl Gateway {
                 if status == 0 {
                     continue;
                 }
-                let delay = Duration::from_millis(data["delay_ms"].as_u64().unwrap_or_default());
+                let delay = Duration::from_millis(
+                    data.as_object_mut()
+                        .and_then(|fields| fields.remove("delay_ms"))
+                        .and_then(|delay| delay.as_u64())
+                        .unwrap_or_default(),
+                );
                 let started = Instant::now();
                 while started.elapsed() < delay && !done.load(Ordering::Acquire) {
                     thread::sleep(Duration::from_millis(5));
@@ -790,7 +796,8 @@ fn busy_keeps_ticket_and_only_explicit_refusal_allows_one_replacement() {
 
 #[test]
 fn server_controls_checkpoints() {
-    for count in [13, 27] {
+    // Use synthetic sequences only. The gateway decides when to challenge.
+    for count in [0, 2, 5] {
         let mut replies = vec![session("one")];
         replies.extend(vec![(200, json!({})); count]);
         replies.push((

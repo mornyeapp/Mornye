@@ -23,6 +23,21 @@ import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressable;
 import 'package:mornye/widgets/lyric_line_scroller.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
 
+/// Both lyric previews time the next line themselves. Only transport
+/// changes, seeks and clock jumps need a fresh line before then.
+bool shouldRefreshLyricPreview(PlaybackState? previous, PlaybackState? next) {
+  if (previous == null || next == null) return previous != next;
+  if (previous.playing != next.playing ||
+      previous.processingState != next.processingState ||
+      previous.speed != next.speed ||
+      previous.queueIndex != next.queueIndex) {
+    return true;
+  }
+  if (!next.playing) return previous.updatePosition != next.updatePosition;
+  return (next.position - previous.position).abs() >
+      const Duration(milliseconds: 350);
+}
+
 /// The synced line being sung, under the track title on the player. Tapping
 /// it opens the full lyrics. Off unless `playerShowLyricSnippet` is on, and
 /// then it builds nothing until the song has synced lyrics.
@@ -207,26 +222,6 @@ class _LyricPreviewLineState extends ConsumerState<_LyricPreviewLine> {
     );
   }
 
-  /// Steady position reports are already followed by [_nextLine]; only
-  /// transport changes, seeks and clock jumps rebuild the line.
-  static bool _shouldRebuildForPlayback(
-    PlaybackState? previous,
-    PlaybackState? next,
-  ) {
-    if (previous == null || next == null) return previous != next;
-    if (previous.playing != next.playing ||
-        previous.processingState != next.processingState ||
-        previous.speed != next.speed ||
-        previous.queueIndex != next.queueIndex) {
-      return true;
-    }
-    if (!next.playing) {
-      return previous.updatePosition != next.updatePosition;
-    }
-    return (next.position - previous.position).abs() >
-        const Duration(milliseconds: 350);
-  }
-
   @override
   Widget build(BuildContext context) {
     // The line reads as sung unless its own setting asks for the
@@ -260,7 +255,7 @@ class _LyricPreviewLineState extends ConsumerState<_LyricPreviewLine> {
         previous,
         next,
       ) {
-        if (_shouldRebuildForPlayback(previous?.value, next.value)) {
+        if (shouldRefreshLyricPreview(previous?.value, next.value)) {
           _refresh();
         }
       });
@@ -379,6 +374,7 @@ class _LyricPreviewLineState extends ConsumerState<_LyricPreviewLine> {
     final style = Theme.of(context).textTheme.bodyLarge!.copyWith(
       fontWeight: FontWeight.w500,
       color: textColor,
+      fontFeatures: lyricFontFeatures,
     );
     final translated = line?.translation?.trim() ?? '';
     // A shown translation is the line, with its own word timing if it has

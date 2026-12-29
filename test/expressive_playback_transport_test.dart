@@ -10,6 +10,8 @@ void main() {
     required double width,
     required bool fill,
     bool settle = true,
+    bool enabled = true,
+    VoidCallback? onPlay,
   }) async {
     final scheme = ColorScheme.fromSeed(seedColor: Colors.teal);
     await tester.pumpWidget(
@@ -27,7 +29,7 @@ void main() {
                 playTooltip: 'Play',
                 previousTooltip: 'Previous',
                 nextTooltip: 'Next',
-                onPlayPause: () {},
+                onPlayPause: enabled ? onPlay ?? () {} : null,
                 onPrevious: () {},
                 onNext: () {},
                 fill: fill,
@@ -111,6 +113,68 @@ void main() {
     },
   );
 
+  for (final hz in [60, 120]) {
+    testWidgets('a quick tap between frames still widens Play at $hz Hz', (
+      tester,
+    ) async {
+      var actions = 0;
+      await pumpTransport(
+        tester,
+        width: 432,
+        fill: true,
+        onPlay: () => actions++,
+      );
+      final play = findByTooltip('Play');
+      final resting = tester.getSize(play).width;
+      await tester.tap(play);
+      expect(actions, 1);
+      var widest = resting;
+      final frame = Duration(microseconds: (1e6 / hz).round());
+      for (var i = 0; i < hz ~/ 8; i++) {
+        await tester.pump(frame);
+        final width = tester.getSize(play).width;
+        if (width > widest) widest = width;
+        expect(rectOf(tester, 'leading').left, moreOrLessEquals(0));
+        expect(rectOf(tester, 'trailing').right, moreOrLessEquals(432));
+      }
+      expect(widest, greaterThan(resting + 1));
+      await tester.pumpAndSettle(frame);
+      expect(tester.getSize(play).width, moreOrLessEquals(resting));
+      expect(actions, 1);
+    });
+  }
+
+  testWidgets(
+    'a disabled Play button does not take space from its neighbours',
+    (tester) async {
+      await pumpTransport(tester, width: 432, fill: true, enabled: false);
+      final play = findByTooltip('Play');
+      final resting = tester.getSize(play).width;
+      final press = await tester.startGesture(tester.getCenter(play));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 64));
+      expect(tester.getSize(play).width, resting);
+      await press.cancel();
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets('a cancelled touch can outlive its playback controls', (
+    tester,
+  ) async {
+    var plays = 0;
+    await pumpTransport(tester, width: 432, fill: true, onPlay: () => plays++);
+    final hand = await tester.startGesture(
+      tester.getCenter(findByTooltip('Play')),
+    );
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await hand.cancel();
+    await tester.pumpAndSettle();
+    expect(plays, 0);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a press widens the button inside the row', (tester) async {
     await pumpTransport(tester, width: 432, fill: true);
     final play = findByTooltip('Play');
@@ -128,6 +192,32 @@ void main() {
     expect(tester.getSize(play).width, moreOrLessEquals(resting));
     expect(tester.takeException(), isNull);
   });
+
+  for (final reason in ['disabled', 'reduced motion']) {
+    testWidgets('a held button gives the row back when $reason', (
+      tester,
+    ) async {
+      await pumpTransport(tester, width: 432, fill: true);
+      final play = findByTooltip('Play');
+      final resting = tester.getSize(play).width;
+      final finger = await tester.startGesture(tester.getCenter(play));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(tester.getSize(play).width, greaterThan(resting));
+      if (reason == 'disabled') {
+        await pumpTransport(tester, width: 432, fill: true, enabled: false);
+      } else {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(reduceMotion: true);
+        addTearDown(tester.platformDispatcher.clearAllTestValues);
+        await tester.pumpAndSettle();
+      }
+      expect(tester.getSize(play).width, moreOrLessEquals(resting));
+      await finger.cancel();
+      await tester.pumpAndSettle();
+      expect(tester.getSize(play).width, moreOrLessEquals(resting));
+    });
+  }
 
   testWidgets('without fill the row keeps its resting width, centered', (
     tester,

@@ -2,6 +2,9 @@
 #import <AVFoundation/AVFoundation.h>
 #import <MediaPlayer/MediaPlayer.h>
 #import <sys/stat.h>
+#if TARGET_OS_IOS
+#import <CommonCrypto/CommonDigest.h>
+#endif
 
 // If you'd like to help, please see the TODO comments below, then open a
 // GitHub issue to announce your intention to work on a particular feature, and
@@ -34,6 +37,12 @@ static struct stat artworkFile;
 static NSMutableDictionary *nowPlayingInfo = nil;
 static BOOL nowPlayingPublishPending = NO;
 #if TARGET_OS_IOS
+static NSString *contentIdentifier = nil;
+static NSNumber *playbackQueueIndex = nil;
+static NSInteger playbackQueueCount = 0;
+static id routeObserver = nil;
+static NSUInteger routeGeneration = 0;
+
 // The moving cover the app offers, and the song and cover it belongs to.
 static NSString *movingCoverItem = nil;
 static NSString *movingCoverArtUri = nil;
@@ -113,9 +122,42 @@ static NSUInteger movingCoverGeneration = 0;
     }
 }
 
+#if TARGET_OS_IOS
+static BOOL hasCarAudio(void) {
+    for (AVAudioSessionPortDescription *port in [AVAudioSession sharedInstance].currentRoute.outputs) {
+        if ([port.portType isEqualToString:AVAudioSessionPortCarAudio]) return YES;
+    }
+    return NO;
+}
+
+- (void)scheduleRouteRefresh {
+    if (!playing || processingState != ApsReady) return;
+    // A route switch can clear the system card after the notification.
+    // Coalesce the burst and publish the latest item once the route settles.
+    NSUInteger generation = ++routeGeneration;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 200 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        if (generation != routeGeneration || !commandCenter || !mediaItem ||
+            !playing || processingState != ApsReady) return;
+        if (!hasCarAudio() && [MPNowPlayingInfoCenter defaultCenter].nowPlayingInfo.count) return;
+        [self updateControls];
+        [self updateNowPlayingInfoForce:YES];
+    });
+}
+#endif
+
 - (void)activateCommandCenter {
     //NSLog(@"### activateCommandCenter");
     commandCenter = [MPRemoteCommandCenter sharedCommandCenter];
+#if TARGET_OS_IOS
+    __weak AudioServicePlugin *weakSelf = self;
+    routeObserver = [[NSNotificationCenter defaultCenter]
+        addObserverForName:AVAudioSessionRouteChangeNotification
+                    object:nil
+                     queue:[NSOperationQueue mainQueue]
+                usingBlock:^(NSNotification *note) {
+                    [weakSelf scheduleRouteRefresh];
+                }];
+#endif
     commands = [NSMutableArray new];
     [commands addObjectsFromArray:@[
         commandCenter.stopCommand,
@@ -194,6 +236,14 @@ static NSUInteger movingCoverGeneration = 0;
             int actionCode = 1 << [actionIndex intValue];
             actionBits |= actionCode;
         }
+        BOOL indexChanged = NO;
+#if TARGET_OS_IOS
+        BOOL wasReady = playing && processingState == ApsReady;
+        NSNumber *index = stateMap[@"queueIndex"];
+        if (![index isKindOfClass:[NSNumber class]] || index.integerValue < 0) index = nil;
+        indexChanged = index != playbackQueueIndex && ![index isEqual:playbackQueueIndex];
+        playbackQueueIndex = index;
+#endif
         processingState = [stateMap[@"processingState"] intValue];
         BOOL oldPlaying = playing;
         NSNumber *oldSpeed = speed;
@@ -212,16 +262,48 @@ static NSUInteger movingCoverGeneration = 0;
             [self activateCommandCenter];
         }
         [self updateControls];
-        if (playing != oldPlaying ||
+        if (indexChanged || playing != oldPlaying ||
             speed.doubleValue != oldSpeed.doubleValue ||
             position.longLongValue != oldPosition.longLongValue) {
             [self updateNowPlayingInfo];
         }
+#if TARGET_OS_IOS
+        // CarPlay may already be connected when playback starts.
+        if (!playing || processingState != ApsReady) {
+            ++routeGeneration;
+        } else if (!wasReady) {
+            [self scheduleRouteRefresh];
+        }
+#endif
         result(@{});
     } else if ([@"setQueue" isEqualToString:call.method]) {
         result(@{});
+#if TARGET_OS_IOS
+    } else if ([@"setQueueCount" isEqualToString:call.method]) {
+        NSInteger count = [call.arguments integerValue];
+        if (count != playbackQueueCount) {
+            playbackQueueCount = count;
+            if (commandCenter && mediaItem && processingState != ApsIdle &&
+                (playing || [MPNowPlayingInfoCenter defaultCenter].nowPlayingInfo.count)) {
+                [self updateNowPlayingInfo];
+            }
+        }
+        result(nil);
+#endif
     } else if ([@"setMediaItem" isEqualToString:call.method]) {
         NSDictionary *args = (NSDictionary *)call.arguments;
+#if TARGET_OS_IOS
+        NSString *identifier = [AudioServicePlugin string:args[@"mediaItem"][@"id"]];
+        if (!identifier.length) {
+            contentIdentifier = nil;
+        } else if (![identifier isEqual:mediaItem[@"id"]]) {
+            // Local media IDs can contain private file paths or URLs.
+            NSData *data = [identifier dataUsingEncoding:NSUTF8StringEncoding];
+            unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+            CC_SHA256(data.bytes, (CC_LONG)data.length, digest);
+            contentIdentifier = [[NSData dataWithBytes:digest length:sizeof(digest)] base64EncodedStringWithOptions:0];
+        }
+#endif
         mediaItem = args[@"mediaItem"];
         NSString* artUri = mediaItem[@"artUri"];
         NSString* artCacheFilePath = (NSString *)[NSNull null];
@@ -259,6 +341,14 @@ static NSUInteger movingCoverGeneration = 0;
         result(@{});
 #endif
     } else if ([@"stopService" isEqualToString:call.method]) {
+#if TARGET_OS_IOS
+        ++routeGeneration;
+        if (routeObserver) {
+            [[NSNotificationCenter defaultCenter] removeObserver:routeObserver];
+            routeObserver = nil;
+        }
+        playbackQueueIndex = nil;
+#endif
         [commandCenter.changePlaybackRateCommand setEnabled:NO];
         [commandCenter.togglePlayPauseCommand setEnabled:NO];
         [commandCenter.togglePlayPauseCommand removeTarget:nil];
@@ -495,6 +585,22 @@ static NSUInteger movingCoverGeneration = 0;
     [self updateNowPlayingInfoForce:NO];
 }
 
++ (void)publishNowPlayingInfo {
+    NSDictionary *snapshot = nowPlayingInfo;
+#if TARGET_OS_IOS
+    // Project only the outgoing snapshot. Keep the cached position tied to
+    // updateTime so a later queue or artwork update cannot rewind the scrubber.
+    if (playing && processingState == ApsReady && updateTime.longLongValue > 0) {
+        double age = [[NSDate date] timeIntervalSince1970] - updateTime.doubleValue / 1000;
+        double elapsed = position.doubleValue / 1000 + MAX(0, age) * speed.doubleValue;
+        NSMutableDictionary *projected = [nowPlayingInfo mutableCopy];
+        projected[MPNowPlayingInfoPropertyElapsedPlaybackTime] = @(elapsed);
+        snapshot = projected;
+    }
+#endif
+    [MPNowPlayingInfoCenter defaultCenter].nowPlayingInfo = snapshot;
+}
+
 - (void) updateNowPlayingInfoForce:(BOOL)force {
     BOOL updated = NO;
     if (mediaItem) {
@@ -508,6 +614,10 @@ static NSUInteger movingCoverGeneration = 0;
             updated |= [self updateNowPlayingField:MPMediaItemPropertyArtwork value:artwork];
         }
 #if TARGET_OS_IOS
+        BOOL inQueue = playbackQueueIndex && playbackQueueIndex.integerValue < playbackQueueCount;
+        updated |= [self updateNowPlayingField:MPNowPlayingInfoPropertyExternalContentIdentifier value:contentIdentifier];
+        updated |= [self updateNowPlayingField:MPNowPlayingInfoPropertyPlaybackQueueCount value:inQueue ? @(playbackQueueCount) : nil];
+        updated |= [self updateNowPlayingField:MPNowPlayingInfoPropertyPlaybackQueueIndex value:inQueue ? playbackQueueIndex : nil];
         if (@available(iOS 26.0, *)) {
             for (NSString *key in @[
                 MPNowPlayingInfoProperty1x1AnimatedArtwork,
@@ -524,12 +634,18 @@ static NSUInteger movingCoverGeneration = 0;
         updated |= [self updateNowPlayingField:MPNowPlayingInfoPropertyMediaType value:@(MPNowPlayingInfoMediaTypeAudio)];
     }
     updated |= [self updateNowPlayingField:MPNowPlayingInfoPropertyPlaybackRate value:(playing ? speed : [NSNumber numberWithDouble: 0.0])];
+#if TARGET_OS_IOS
+    updated |= [self updateNowPlayingField:MPNowPlayingInfoPropertyDefaultPlaybackRate value:(speed.doubleValue > 0 ? speed : @1)];
+#else
     updated |= [self updateNowPlayingField:MPNowPlayingInfoPropertyDefaultPlaybackRate value:(playing ? speed : [NSNumber numberWithDouble: 0.0])];
+#endif
     double elapsed = [position doubleValue] / 1000;
+#if !TARGET_OS_IOS
     if (force && playing && processingState == ApsReady) {
         double now = [[NSDate date] timeIntervalSince1970];
         elapsed += MAX(0, now - [updateTime doubleValue] / 1000) * [speed doubleValue];
     }
+#endif
     updated |= [self updateNowPlayingField:MPNowPlayingInfoPropertyElapsedPlaybackTime value:@(elapsed)];
     MPNowPlayingInfoCenter *center = [MPNowPlayingInfoCenter defaultCenter];
 #if TARGET_OS_OSX
@@ -540,19 +656,26 @@ static NSUInteger movingCoverGeneration = 0;
     if (@available(iOS 10.0, macOS 10.12.2, *)) {
         updated |= [self updateNowPlayingField:MPNowPlayingInfoPropertyIsLiveStream value:mediaItem[@"isLive"]];
     }
+#if TARGET_OS_IOS
+    // The cache can outlive the system card, even for an identical item.
+    if (!force && !updated && !nowPlayingPublishPending && commandCenter && mediaItem &&
+        playing && processingState == ApsReady && !center.nowPlayingInfo.count) {
+        force = YES;
+    }
+#endif
     if (force) {
         nowPlayingPublishPending = NO;
-        center.nowPlayingInfo = nowPlayingInfo;
+        [AudioServicePlugin publishNowPlayingInfo];
     } else if (updated && !nowPlayingPublishPending) {
         // Coalesce paired setState + setMediaItem calls (e.g. lyric ticks)
         // into a single MediaRemote XPC write on the next main runloop turn.
         nowPlayingPublishPending = YES;
         dispatch_async(dispatch_get_main_queue(), ^{
-            // Stopping the service clears the flag, so a stopped session stays
-            // empty; an idle one that was just restored still shows its song.
+            // Stopping the service clears the flag. An idle session that
+            // was just restored can still show its song.
             if (!nowPlayingPublishPending) return;
             nowPlayingPublishPending = NO;
-            [MPNowPlayingInfoCenter defaultCenter].nowPlayingInfo = nowPlayingInfo;
+            [AudioServicePlugin publishNowPlayingInfo];
         });
     }
   
@@ -564,13 +687,9 @@ static NSUInteger movingCoverGeneration = 0;
     // * MPNowPlayingInfoPropertyChapterCount
     // * MPNowPlayingInfoPropertyChapterNumber
     // * MPNowPlayingInfoPropertyCurrentLanguageOptions
-    // * MPNowPlayingInfoPropertyDefaultPlaybackRate
     // * MPNowPlayingInfoPropertyCurrentPlaybackDate
-    // * MPNowPlayingInfoPropertyExternalContentIdentifier
     // * MPNowPlayingInfoPropertyExternalUserProfileIdentifier
     // * MPNowPlayingInfoPropertyPlaybackProgress
-    // * MPNowPlayingInfoPropertyPlaybackQueueCount
-    // * MPNowPlayingInfoPropertyPlaybackQueueIndex
     // * MPNowPlayingInfoPropertyServiceIdentifier
 }
 

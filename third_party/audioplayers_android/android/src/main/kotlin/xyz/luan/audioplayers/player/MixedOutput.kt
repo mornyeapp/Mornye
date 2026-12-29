@@ -49,6 +49,7 @@ internal class MixedOutput(private val wrappedPlayer: WrappedPlayer, private val
         effect = null
     }
 
+    @RequiresApi(28)
     private fun usbOutputAttached(): Boolean =
         wrappedPlayer.audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
             it.type == AudioDeviceInfo.TYPE_USB_DEVICE ||

@@ -1,0 +1,229 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mark while the app loads: its bars play. The same beat as
+     lib/widgets/opening/opening_beat.dart, which goes on with it. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:drawable="@drawable/opening_mark">
+    <target android:name="left">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="1800"
+                android:interpolator="@android:interpolator/linear"
+                android:repeatCount="infinite">
+                <propertyValuesHolder android:propertyName="trimPathStart">
+                    <keyframe
+                        android:fraction="0"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.33333"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="0.16667"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.08333"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="0.33333"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.43333"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="0.5"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.15"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="0.66667"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.38333"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="0.83333"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.06667"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="1"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.33333"
+                        android:valueType="floatType" />
+                </propertyValuesHolder>
+                <propertyValuesHolder android:propertyName="trimPathEnd">
+                    <keyframe
+                        android:fraction="0"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.66667"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="0.16667"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.91667"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="0.33333"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.56667"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="0.5"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.85"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="0.66667"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.61667"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="0.83333"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.93333"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="1"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.66667"
+                        android:valueType="floatType" />
+                </propertyValuesHolder>
+            </objectAnimator>
+        </aapt:attr>
+    </target>
+    <target android:name="right">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="1800"
+                android:interpolator="@android:interpolator/linear"
+                android:repeatCount="infinite">
+                <propertyValuesHolder android:propertyName="trimPathStart">
+                    <keyframe
+                        android:fraction="0"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.33333"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="0.08333"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.41667"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="0.25"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.11667"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="0.41667"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.36667"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="0.58333"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.06667"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="0.75"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.43333"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="0.91667"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.16667"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="1"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.33333"
+                        android:valueType="floatType" />
+                </propertyValuesHolder>
+                <propertyValuesHolder android:propertyName="trimPathEnd">
+                    <keyframe
+                        android:fraction="0"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.66667"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="0.08333"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.58333"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="0.25"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.88333"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="0.41667"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.63333"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="0.58333"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.93333"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="0.75"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.56667"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="0.91667"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.83333"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="1"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.66667"
+                        android:valueType="floatType" />
+                </propertyValuesHolder>
+            </objectAnimator>
+        </aapt:attr>
+    </target>
+    <target android:name="stem">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="1800"
+                android:interpolator="@android:interpolator/linear"
+                android:repeatCount="infinite">
+                <propertyValuesHolder android:propertyName="trimPathStart">
+                    <keyframe
+                        android:fraction="0"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.2"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="0.16667"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.14"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="0.33333"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.22"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="0.5"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.152"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="0.66667"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.212"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="0.83333"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.136"
+                        android:valueType="floatType" />
+                    <keyframe
+                        android:fraction="1"
+                        android:interpolator="@android:interpolator/accelerate_decelerate"
+                        android:value="0.2"
+                        android:valueType="floatType" />
+                </propertyValuesHolder>
+            </objectAnimator>
+        </aapt:attr>
+    </target>
+</animated-vector>

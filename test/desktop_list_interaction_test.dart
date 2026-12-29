@@ -26,6 +26,7 @@ import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:mornye/widgets/track_card.dart';
 
+import 'support/counting_list.dart';
 import 'support/tooltip_finder.dart';
 
 Widget _app(Widget child, {bool mornye = false}) => ProviderScope(
@@ -863,6 +864,26 @@ void main() {
       await tester.pumpAndSettle();
       expect(list.pixels, 0);
       expect(find.text('Tools'), findsOneWidget);
+    });
+
+    testWidgets('Down visits visible rows when starting a selection', (
+      tester,
+    ) async {
+      final rows = CountingList([
+        for (var i = 0; i < 4000; i++)
+          TrackTableRow(id: 'r$i', title: 'Song $i', number: i + 1),
+      ]);
+      await tester.pumpWidget(_app(_TableHost(rows: rows)));
+      FocusScope.of(tester.element(find.text('Song 0'))).requestScopeFocus();
+      await tester.pumpAndSettle();
+      final before = rows.reads;
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      final state = tester.state<_TableHostState>(find.byType(_TableHost));
+      expect(state.selectedIds, {'r0'});
+      // The regular table reads IDs and trailing columns, without scanning discs.
+      expect(before, lessThan(rows.length * 2 + 100));
+      expect(rows.reads - before, lessThan(100));
     });
 
     testWidgets('with nothing selected, Down starts at the playing row when '

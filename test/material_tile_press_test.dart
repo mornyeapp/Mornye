@@ -75,7 +75,7 @@ Finder _press(int index) => find.descendant(
 double _drawnScale(WidgetTester tester, int index) {
   final cover = find.descendant(
     of: _press(index),
-    matching: find.byType(Column),
+    matching: find.byType(ClipPath),
   );
   final box = tester.renderObject<RenderBox>(cover.first);
   final left = box.localToGlobal(Offset.zero).dx;
@@ -115,7 +115,7 @@ void main() {
     });
   }
 
-  testWidgets('a held Material phone album still starts a selection', (
+  testWidgets('the menu of a held Material phone album starts a selection', (
     tester,
   ) async {
     await _pumpArtist(tester, mornye: false);
@@ -126,6 +126,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.longPress(_card(1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Select Albums...').hitTestable());
     await tester.pumpAndSettle();
     expect(
       tester

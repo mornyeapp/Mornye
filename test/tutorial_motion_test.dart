@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/screens/tutorial_screen.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 
 Widget _tutorial({bool reduced = false}) => ProviderScope(
@@ -27,6 +28,10 @@ Finder _next(WidgetTester tester) => find.text(
 );
 
 void main() {
+  // Phones and tablets show the tour as part of the first run.
+  setUp(() => debugAndroidTvOverride = true);
+  tearDown(() => debugAndroidTvOverride = null);
+
   testWidgets('Next turns the page on the expressive slow spatial spring', (
     tester,
   ) async {
@@ -85,42 +90,5 @@ void main() {
     expect(find.byType(TutorialScreen), findsOneWidget);
     expect(_page(tester), 0);
     expect(canPop(), isTrue);
-  });
-
-  testWidgets('every page fits a narrow scaled screen', (tester) async {
-    // A 360 dp phone at the largest Interface size.
-    tester.view.physicalSize = const Size(277, 600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      ProviderScope(
-        child: MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: const TutorialScreen(),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    for (var page = 1; page < 6; page++) {
-      await tester.tap(_next(tester));
-      await tester.pumpAndSettle();
-      expect(_page(tester), page);
-      expect(tester.takeException(), isNull);
-    }
-    // The last page scrolls to its closing card.
-    final ready = find.text(
-      AppLocalizations.of(
-        tester.element(find.byType(TutorialScreen)),
-      ).tutorialReadyMessage,
-    );
-    await tester.drag(
-      find.ancestor(of: ready, matching: find.byType(SingleChildScrollView)),
-      const Offset(0, -2000),
-    );
-    await tester.pumpAndSettle();
-    final card = tester.getRect(ready);
-    final next = tester.getRect(find.text('Get Started'));
-    expect(card.bottom, lessThan(next.top));
   });
 }

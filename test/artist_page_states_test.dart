@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kSecondaryMouseButton;
@@ -12,6 +14,7 @@ import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/repo_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/track_provider.dart';
 import 'package:mornye/screens/artist_screen.dart';
@@ -20,10 +23,14 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/collection_hero/hero_buttons.dart'
+    show HeroMainButton;
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/menu_flow.dart';
+import 'support/shelf_fixture.dart';
 import 'support/tooltip_finder.dart';
 
 const _album = ArtistAlbum(
@@ -56,10 +63,13 @@ Future<void> _pumpArtist(
   List<Override> overrides = const [],
   Future<Object?> Function(MethodCall)? backend,
   Size size = const Size(430, 932),
+  double textScale = 1,
 }) async {
   SharedPreferences.setMockInitialValues({});
-  await tester.binding.setSurfaceSize(size);
-  addTearDown(() => tester.binding.setSurfaceSize(null));
+  // The view size, which the page takes its form from.
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   const channel = MethodChannel('com.zarz.mornye/backend');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -76,6 +86,10 @@ Future<void> _pumpArtist(
         theme: mornye ? MornyeTheme.build(Brightness.light) : AppTheme.light(),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
+        builder: (context, child) => MediaQuery.withClampedTextScaling(
+          minScaleFactor: textScale,
+          child: child!,
+        ),
         home: ArtistScreen(
           artistId: artistId,
           artistName: 'Example Artist',
@@ -169,14 +183,14 @@ void main() {
       },
     );
 
-    // A Material phone labels the header's one filled button.
-    await tester.tap(find.text('Download Discography'));
+    // The one large button, in the corner of the portrait.
+    await tester.tap(find.byType(HeroMainButton));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Download All'));
     await tester.pumpAndSettle();
 
     expect(
-      find.text('All 2 tracks are already downloaded or queued'),
+      find.text('All 2 songs are already downloaded or queued'),
       findsOneWidget,
     );
     expect(find.textContaining('0 added'), findsNothing);
@@ -216,14 +230,94 @@ void main() {
       },
     );
 
-    // A Material phone labels the header's one filled button.
-    await tester.tap(find.text('Download Discography'));
+    await tester.tap(find.byType(HeroMainButton));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Download All'));
     await tester.pumpAndSettle();
 
     // An empty service is refused by the queue as "not found".
     expect(queue.services, ['example-downloader']);
+    await _disposeArtist(tester);
+  });
+
+  testWidgets('Back from where to download leads to how much of the '
+      'discography', (tester) async {
+    final queue = _Queue();
+    final albums = Completer<Object?>();
+    await _pumpArtist(
+      tester,
+      mornye: false,
+      artistId: 'one-sheet',
+      albums: const [_album],
+      topTracks: _topTracks,
+      settings: const AppSettings(askQualityBeforeDownload: true),
+      overrides: [
+        repoProvider.overrideWith(
+          () => ShelfRepo(const RepoState(isInitialized: true)),
+        ),
+        extensionProvider.overrideWith(
+          () => ShelfInstalled(
+            ExtensionState(
+              isInitialized: true,
+              extensions: [
+                shelfCopy(
+                  shelfOffer('First', ['download'], installed: '1.4.0'),
+                  download: true,
+                ).copyWith(
+                  qualityOptions: const [
+                    QualityOption(id: 'full', label: 'Full'),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        downloadQueueProvider.overrideWith(() => queue),
+        downloadHistoryBatchExistsProvider.overrideWith(
+          (ref, request) async => const <String>{},
+        ),
+      ],
+      backend: (call) async {
+        if (call.method != 'getProviderMetadata') return null;
+        final args = call.arguments as Map<Object?, Object?>;
+        return args['resource_type'] == 'album' ? albums.future : null;
+      },
+    );
+    final all = find.text('Download All').hitTestable();
+    final full = find.text('Full').hitTestable();
+    await tester.tap(find.byType(HeroMainButton));
+    await tester.pumpAndSettle();
+    await tester.tap(all);
+    await tester.pumpAndSettle();
+    expect(full, findsOneWidget);
+    expect(all, findsNothing);
+    expect(openSurfaces(), 1);
+
+    await tester.tap(backButton());
+    await tester.pumpAndSettle();
+    expect(all, findsOneWidget);
+    expect(openSurfaces(), 1);
+
+    // The albums are read on a page of the same sheet, which then closes.
+    await tester.tap(all);
+    await tester.pumpAndSettle();
+    await tester.tap(full);
+    await turnPage(tester);
+    expect(find.text('Cancel').hitTestable(), findsOneWidget);
+    expect(openSurfaces(), 1);
+    expect(queue.services, isEmpty);
+    albums.complete({
+      'track_list': [
+        {
+          'id': 'example-track-1',
+          'name': 'Example Track 1',
+          'artists': 'Example Artist',
+        },
+      ],
+    });
+    await tester.pumpAndSettle();
+    expect(openSurfaces(), 0);
+    expect(queue.services, ['first']);
     await _disposeArtist(tester);
   });
 
@@ -273,7 +367,7 @@ void main() {
       },
     );
 
-    await tester.tap(find.text('Download Discography'));
+    await tester.tap(find.byType(HeroMainButton));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Select Albums...'));
     await tester.pumpAndSettle();
@@ -286,7 +380,7 @@ void main() {
     await _disposeArtist(tester);
   });
 
-  testWidgets('albums listed without a track count never read "0 tracks"', (
+  testWidgets('albums listed without a track count never read "0 songs"', (
     tester,
   ) async {
     await _pumpArtist(
@@ -306,14 +400,14 @@ void main() {
       ],
       topTracks: _topTracks,
     );
-    await tester.tap(find.text('Download Discography'));
+    await tester.tap(find.byType(HeroMainButton));
     await tester.pumpAndSettle();
     expect(find.text('Albums Only'), findsOneWidget);
-    expect(find.textContaining('0 tracks'), findsNothing);
+    expect(find.textContaining('0 songs'), findsNothing);
     await tester.tap(find.text('Select Albums...'));
     await tester.pumpAndSettle();
     expect(find.text('1 selected'), findsOneWidget);
-    expect(find.textContaining('0 tracks'), findsNothing);
+    expect(find.textContaining('0 songs'), findsNothing);
     await _disposeArtist(tester);
   });
 
@@ -334,6 +428,30 @@ void main() {
         find.text('This source has no albums or songs by this artist.'),
         findsOneWidget,
       );
+      await _disposeArtist(tester);
+    });
+
+    testWidgets('five popular songs have room for large text '
+        '(Mornye=$mornye)', (tester) async {
+      await _pumpArtist(
+        tester,
+        mornye: mornye,
+        artistId: 'large-text-$mornye',
+        textScale: 2,
+        size: const Size(430, 1600),
+        albums: const [_album],
+        topTracks: [
+          for (var i = 0; i < 5; i++)
+            Track(
+              id: 'large-$i',
+              name: 'Popular $i',
+              artistName: 'Example Artist',
+              albumName: 'Example Album',
+              duration: 180,
+            ),
+        ],
+      );
+      expect(find.text('Popular 4'), findsOneWidget);
       await _disposeArtist(tester);
     });
 
@@ -367,23 +485,25 @@ void main() {
       tester,
       mornye: false,
       artistId: 'captions',
+      size: const Size(430, 1800),
       albums: const [
         _album,
+        // Only the album in turn names itself above; this one has a shelf.
         ArtistAlbum(
           id: 'undated-album',
           name: 'Undated Album',
           releaseDate: '',
           totalTracks: 3,
-          albumType: 'album',
+          albumType: 'compilation',
           artists: 'Example Artist',
           providerId: 'example-provider',
         ),
       ],
       topTracks: _topTracks,
     );
-    expect(find.text('2024 · 2 tracks'), findsOneWidget);
+    expect(find.text('2024 · 2 songs'), findsOneWidget);
     // No leading space when the album has no date.
-    expect(find.text('3 tracks'), findsOneWidget);
+    expect(find.text('3 songs'), findsOneWidget);
     await _disposeArtist(tester);
   });
 
@@ -419,7 +539,7 @@ void main() {
       // new width lays the section out again.
       debugDesktopPlatformOverride = desktop;
       addTearDown(() => debugDesktopPlatformOverride = null);
-      await tester.binding.setSurfaceSize(const Size(1300, 900));
+      tester.view.physicalSize = Size(desktop ? 1900 : 1300, 900);
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Song 5'));
       await tester.pumpAndSettle();
@@ -480,7 +600,7 @@ void main() {
         );
         debugDesktopPlatformOverride = true;
         addTearDown(() => debugDesktopPlatformOverride = null);
-        await tester.binding.setSurfaceSize(const Size(1300, 900));
+        tester.view.physicalSize = const Size(1300, 900);
         await tester.pumpAndSettle();
         final gesture = await tester.startGesture(
           tester.getCenter(find.text('Song 1').hitTestable().first),
@@ -489,13 +609,16 @@ void main() {
         );
         await gesture.up();
         await tester.pumpAndSettle();
-        expect(find.text('Copy artist'), findsOneWidget);
+        // The Material menu keeps it on its Copy page.
+        expect(find.text(mornye ? 'Copy artist' : 'Copy'), findsOneWidget);
         expect(
           find.text('Save Cover Art'),
           mornye ? findsNothing : findsOneWidget,
         );
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pumpAndSettle();
+        // The menu waits this long for the colours of its cover.
+        await tester.pump(const Duration(seconds: 5));
         debugDesktopPlatformOverride = null;
         await _disposeArtist(tester);
       },

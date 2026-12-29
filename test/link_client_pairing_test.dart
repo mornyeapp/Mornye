@@ -3,7 +3,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/services/link/client/link_client_controller.dart';
+import 'package:mornye/services/link/client/link_client_discovery.dart';
 import 'package:mornye/services/link/client/link_client_http.dart';
 import 'package:mornye/services/link/client/link_client_pairing.dart';
 import 'package:mornye/services/link/link_protocol.dart';
@@ -134,6 +137,51 @@ void main() {
     tearDown(() => server.close(force: true));
 
     Uri info() => Uri.parse('https://127.0.0.1:${server.port}/mornye/v1/info');
+
+    test(
+      'the second local interface must prove its TLS and device identity',
+      () async {
+        final container = ProviderContainer(
+          overrides: [
+            // Use real HTTPS, without starting background discovery.
+            linkClientSupportedProvider.overrideWithValue(false),
+          ],
+        );
+        addTearDown(container.dispose);
+        final controller = container.read(
+          linkClientControllerProvider.notifier,
+        );
+        LinkDiscoveredServer service(String id, String pin) =>
+            LinkDiscoveredServer(
+              serviceName: 'Studio PC',
+              serverId: id,
+              name: 'Studio PC',
+              host: '::1',
+              alternateHosts: const ['127.0.0.1'],
+              port: server.port,
+              fingerprint: pin,
+            );
+        final target = await controller.probeDiscovered(
+          service('server-1', fingerprint),
+        );
+        expect(target.address, 'https://127.0.0.1:${server.port}');
+        for (final other in [
+          service('other', fingerprint),
+          service('server-1', '0' * 64),
+        ]) {
+          await expectLater(
+            controller.probeDiscovered(other),
+            throwsA(
+              isA<LinkPairingException>().having(
+                (error) => error.error,
+                'error',
+                LinkPairingError.certificateMismatch,
+              ),
+            ),
+          );
+        }
+      },
+    );
 
     test('accepts exactly the pinned certificate', () async {
       final client = linkPinnedHttpClient(fingerprint.toUpperCase());

@@ -11,12 +11,14 @@ import java.nio.ByteBuffer
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToLong
 import kotlin.math.sin
 import kotlin.math.sqrt
+import xyz.luan.audioplayers.player.EqualizerSettings
 
 /** One filter of the `setEqualizer` configuration's `filters`. */
 internal data class ParametricFilter(
@@ -86,11 +88,12 @@ internal data class ParametricFilter(
         const val PEAK = "peak"
         const val LOW_SHELF = "lowshelf"
         const val HIGH_SHELF = "highshelf"
-        const val MAX_FILTERS = 20
+        /** The listener's own filters and the headphones' correction. */
+        const val MAX_FILTERS = 32
 
         /**
          * The filters of a configuration, or null when it is off or plays
-         * the graphic bands.
+         * the graphic bands alone.
          */
         fun parse(data: Map<String, Any?>): List<ParametricFilter>? {
             if (data["enabled"] != true) return null
@@ -119,11 +122,10 @@ internal data class ParametricFilter(
  * filters. The platform equalizer is a bank of fixed bands and cannot hold
  * a filter with its own frequency and width.
  *
- * [configure] is called from the platform thread, everything else from the
- * playback thread.
+ * The player thread publishes a plan. The playback thread owns the filter state.
  */
 internal class ParametricEqualizerDsp {
-    private class Plan(val inputGain: Double, val filters: List<ParametricFilter>)
+    private class Plan(val inputGain: Double, val filters: List<ParametricFilter>, val peaksOnly: Boolean = false)
 
     @Volatile
     private var plan: Plan? = null
@@ -142,43 +144,80 @@ internal class ParametricEqualizerDsp {
     private var gain = 1.0
     private var targetGain = 1.0
     private var noise = 0x2545F491
+    private var peakGain = 1.0
+    private var peakRelease = 0.0
+    private var frameSamples = DoubleArray(0)
 
     val active: Boolean get() = plan != null
 
-    /** Takes the `setEqualizer` configuration; null filters turn it off. */
-    fun configure(data: Map<String, Any?>) {
+    /** Prepare decoded PCM first. Return only the work left for the session effect. */
+    fun configure(data: Map<String, Any?>): EqualizerSettings? {
+        val settings = EqualizerSettings.parse(data) ?: run {
+            disable()
+            return null
+        }
         val filters = ParametricFilter.parse(data)
+        val boost = (data["boostGain"] as? Number)?.toDouble() ?: 0.0
+        require(boost.isFinite() && boost >= 0)
+        // Even flat bands can change the output level when Android inserts
+        // DynamicsProcessing. Leave that path alone at unity, preserving the
+        // optional peak ceiling on the PCM we already have.
+        if (boost == 0.0 && settings.flat && filters.orEmpty().none { it.gain != 0.0 }) {
+            if (!settings.limiter) {
+                disable()
+            } else if (plan?.peaksOnly != true) {
+                plan = Plan(1.0, emptyList(), peaksOnly = true)
+            }
+            return null
+        }
+        // Put the filters' input gain ahead of them. A normalization boost
+        // stays at the platform limiter so integer PCM does not clip first.
         plan = filters?.let {
-            val inputGain = ((data["inputGain"] as? Number)?.toDouble() ?: 0.0)
-                .takeIf { it.isFinite() }?.coerceIn(-48.0, 12.0) ?: 0.0
+            val inputGain = (settings.inputGain - boost).coerceIn(-48.0, 12.0)
             Plan(10.0.pow(inputGain / 20), it)
         }
+        return if (filters == null) settings else settings.copy(inputGain = boost.coerceAtMost(12.0).toFloat())
     }
 
     fun disable() {
         plan = null
     }
 
+    /** Losing the session limiter must not also remove a cut from decoded PCM. */
+    fun sessionFailed() {
+        val current = plan
+        plan = if (current != null && current.inputGain < 1.0) Plan(current.inputGain, emptyList()) else null
+    }
+
     fun prepare(sampleRate: Int, channelCount: Int) {
         rate = sampleRate.toDouble()
         channels = channelCount
+        peakRelease = if (rate > 0) 1.0 - exp(-1.0 / (rate * 0.060)) else 0.0
         built = null
     }
 
-    /** Forgets the filters' memory, as after a seek. */
+    /** A seek breaks continuity. Start with the current preset, even mid-ramp. */
     fun reset() {
-        state.fill(0.0)
+        built = null
+        peakGain = 1.0
     }
 
     private fun build(next: Plan) {
-        val smooth = built != null && next.filters.size == sections
+        if (next.peaksOnly) {
+            peakGain = 1.0
+            if (frameSamples.size != channels) frameSamples = DoubleArray(channels)
+            built = next
+            return
+        }
+        val smooth = built?.peaksOnly == false && next.filters.size == sections
         if (!smooth) {
             sections = next.filters.size
-            coefficients = DoubleArray(sections * 5)
-            targets = DoubleArray(sections * 5)
-            state = DoubleArray(sections * channels * 2)
-        } else if (targets.size != sections * 5) {
-            targets = DoubleArray(sections * 5)
+            if (coefficients.size != sections * 5) {
+                coefficients = DoubleArray(sections * 5)
+                targets = DoubleArray(sections * 5)
+            }
+            val size = sections * channels * 2
+            if (state.size == size) state.fill(0.0) else state = DoubleArray(size)
         }
         for (index in next.filters.indices) {
             next.filters[index].writeCoefficients(rate, targets, index * 5)
@@ -229,6 +268,35 @@ internal class ParametricEqualizerDsp {
     }
 
     /**
+     * Flat with just the limiter: one gain for all channels, instant attack
+     * and a 60 ms release, like the Darwin player. No gain change or dither
+     * below the ceiling unless recovering from a peak.
+     */
+    private inline fun limitPeaks(frames: Int, scale: Double, read: () -> Double, write: (Double) -> Unit) {
+        val ceiling = scale * PEAK_CEILING
+        val samples = frameSamples
+        var level = peakGain
+        repeat(frames) {
+            var peak = 0.0
+            for (channel in samples.indices) {
+                val raw = read()
+                val value = if (raw.isFinite()) raw else 0.0
+                samples[channel] = value
+                peak = max(peak, abs(value))
+            }
+            val wanted = if (peak > ceiling) ceiling / peak else 1.0
+            if (wanted < level) {
+                level = wanted
+            } else if (level < 1.0) {
+                level += (wanted - level) * peakRelease
+                if (wanted == 1.0 && level > 0.9999999) level = 1.0
+            }
+            for (sample in samples) write(sample * level)
+        }
+        peakGain = level
+    }
+
+    /**
      * Writes the processed frames of [input] to [output], which has room
      * for them. Returns false, with nothing read, when the equalizer is off
      * or cannot read [encoding].
@@ -246,6 +314,29 @@ internal class ParametricEqualizerDsp {
         if (current !== built) build(current)
         val channelCount = channels
         val frames = input.remaining() / (width * channelCount)
+        if (current.peaksOnly) {
+            when (encoding) {
+                C.ENCODING_PCM_16BIT -> limitPeaks(frames, 32768.0, { input.short.toDouble() }) {
+                    output.putShort(it.roundToLong().toShort())
+                }
+                C.ENCODING_PCM_FLOAT -> limitPeaks(frames, 1.0, { input.float.toDouble() }) {
+                    output.putFloat(it.toFloat())
+                }
+                C.ENCODING_PCM_24BIT -> limitPeaks(frames, 8388608.0, {
+                    ((input.get().toInt() and 0xFF) or ((input.get().toInt() and 0xFF) shl 8) or
+                        (input.get().toInt() shl 16)).toDouble()
+                }) {
+                    val sample = it.roundToLong().toInt()
+                    output.put(sample.toByte())
+                    output.put((sample shr 8).toByte())
+                    output.put((sample shr 16).toByte())
+                }
+                else -> limitPeaks(frames, 2147483648.0, { input.int.toDouble() }) {
+                    output.putInt(it.roundToLong().toInt())
+                }
+            }
+            return true
+        }
         var position = input.position()
         when (encoding) {
             C.ENCODING_PCM_16BIT -> {
@@ -311,6 +402,10 @@ internal class ParametricEqualizerDsp {
         noise = noise xor (noise ushr 17)
         noise = noise xor (noise shl 5)
         return (noise ushr 8) / 16777216.0
+    }
+
+    private companion object {
+        val PEAK_CEILING = EqualizerSettings.PEAK_CEILING
     }
 }
 

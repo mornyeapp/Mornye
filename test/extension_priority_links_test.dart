@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/extension_provider.dart';
+import 'package:mornye/providers/explore_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/download_fallback_extensions_page.dart';
 import 'package:mornye/screens/settings/download_settings_page.dart';
@@ -14,6 +15,8 @@ import 'package:mornye/screens/settings/provider_priority_list_page.dart';
 import 'package:mornye/screens/settings/provider_priority_page.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/priority_settings_scaffold.dart';
 import 'package:mornye/widgets/settings_form.dart';
@@ -29,6 +32,24 @@ class _Extensions extends ExtensionNotifier {
   @override
   ExtensionState build() =>
       ExtensionState(isInitialized: true, extensions: [extension]);
+
+  void update([List<Extension>? extensions]) => state = state.copyWith(
+    extensions: extensions,
+    settingsRevisions: {extension.id: 1},
+  );
+}
+
+class _Feed extends ExploreNotifier {
+  final calls = <String>[];
+
+  @override
+  ExploreState build() => const ExploreState();
+
+  @override
+  void clear() => calls.add('clear');
+
+  @override
+  Future<void> refresh() async => calls.add('refresh');
 }
 
 void main() {
@@ -56,44 +77,104 @@ void main() {
       DownloadFallbackExtensionsPage,
     ),
   ];
+  Future<ProviderContainer> pumpPickers(
+    WidgetTester tester, {
+    required bool mornye,
+    required _Extensions extensions,
+    _Feed? feed,
+    AppSettings settings = const AppSettings(),
+  }) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(540, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(() => FixedSettingsNotifier(settings)),
+          extensionProvider.overrideWith(() => extensions),
+          if (feed != null) exploreProvider.overrideWith(() => feed),
+        ],
+        child: MaterialApp(
+          theme: mornye ? MornyeTheme.build(Brightness.dark) : ThemeData(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const ExtensionsPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return ProviderScope.containerOf(
+      tester.element(find.byType(ExtensionsPage)),
+    );
+  }
+
+  final searchable = extension.copyWith(
+    searchBehavior: const SearchBehavior(enabled: true, primary: true),
+  );
+
+  testWidgets('unrelated updates keep both extension picker rows', (
+    tester,
+  ) async {
+    final extensions = _Extensions(searchable);
+    final container = await pumpPickers(
+      tester,
+      mornye: false,
+      extensions: extensions,
+    );
+    SettingsItem row(String title) => tester.widget(
+      find.byWidgetPredicate(
+        (widget) => widget is SettingsItem && widget.title == title,
+      ),
+    );
+    final search = {row('Search Provider')};
+    final feed = {row('Search Feed Provider')};
+    final other = extension.copyWith(id: 'example.other', displayName: 'Other');
+    for (final update in <VoidCallback>[
+      () => container.read(settingsProvider.notifier).setAutoFallback(false),
+      () => extensions.update(),
+      () => extensions.update([searchable, other]),
+    ]) {
+      update();
+      await tester.pumpAndSettle();
+      search.add(row('Search Provider'));
+      feed.add(row('Search Feed Provider'));
+    }
+    expect((search.length, feed.length), (1, 1));
+    // A second search choice does not change Auto, but must appear on tap.
+    extensions.update([
+      searchable,
+      other.copyWith(
+        searchBehavior: const SearchBehavior(
+          enabled: true,
+          placeholder: 'Find songs',
+        ),
+      ),
+    ]);
+    await tester.pumpAndSettle();
+    expect(row('Search Provider'), same(search.single));
+    await tester.tap(find.text('Search Provider'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Find songs'));
+    await tester.pumpAndSettle();
+    expect(container.read(settingsProvider).searchProvider, other.id);
+    expect(row('Search Provider').subtitle, other.displayName);
+    expect(row('Search Feed Provider'), same(feed.single));
+    extensions.update([searchable.copyWith(enabled: false)]);
+    await tester.pumpAndSettle();
+    expect(row('Search Provider').onTap, isNull);
+    expect(row('Search Feed Provider').onTap, isNotNull);
+  });
+
   for (final mornye in [false, true]) {
     testWidgets('Search Provider keeps Auto selectable ($mornye)', (
       tester,
     ) async {
-      SharedPreferences.setMockInitialValues({});
-      tester.view.physicalSize = const Size(540, 1400);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            settingsProvider.overrideWith(
-              () => FixedSettingsNotifier(
-                const AppSettings(searchProvider: 'example.music'),
-              ),
-            ),
-            extensionProvider.overrideWith(
-              () => _Extensions(
-                extension.copyWith(
-                  searchBehavior: const SearchBehavior(
-                    enabled: true,
-                    primary: true,
-                  ),
-                ),
-              ),
-            ),
-          ],
-          child: MaterialApp(
-            theme: mornye ? MornyeTheme.build(Brightness.dark) : ThemeData(),
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: const ExtensionsPage(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      final container = ProviderScope.containerOf(
-        tester.element(find.byType(ExtensionsPage)),
+      final container = await pumpPickers(
+        tester,
+        mornye: mornye,
+        extensions: _Extensions(searchable),
+        settings: const AppSettings(searchProvider: 'example.music'),
       );
       await tester.tap(find.text('Search Provider'));
       await tester.pumpAndSettle();
@@ -103,6 +184,54 @@ void main() {
       expect(find.text('Auto (Example Music)'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      'feed choices keep Auto, Off and the disabled empty row ($mornye)',
+      (tester) async {
+        final feed = _Feed();
+        final extensions = _Extensions(extension);
+        final container = await pumpPickers(
+          tester,
+          mornye: mornye,
+          extensions: extensions,
+          feed: feed,
+        );
+        Future<List<AppSheetOption>> open() async {
+          await tester.tap(find.text('Search Feed Provider'));
+          await tester.pumpAndSettle();
+          return tester
+              .widgetList<AppSheetOption>(find.byType(AppSheetOption))
+              .toList();
+        }
+
+        final empty = await open();
+        expect(empty, hasLength(3));
+        expect(empty.last.enabled, isFalse);
+        expect((empty.first.trailing as AppIcon).icon, Icons.check_circle);
+        await tester.tap(find.byWidget(empty[1]));
+        await tester.pumpAndSettle();
+        expect(
+          container.read(settingsProvider).homeFeedProvider,
+          AppSettings.homeFeedProviderOff,
+        );
+        expect(feed.calls, ['clear']);
+        extensions.update([
+          extension.copyWith(capabilities: const {'homeFeed': true}),
+        ]);
+        await tester.pumpAndSettle();
+        final enabled = await open();
+        expect(enabled[1].selected, isTrue);
+        await tester.tap(find.byWidget(enabled.last));
+        await tester.pumpAndSettle();
+        expect(container.read(settingsProvider).homeFeedProvider, extension.id);
+        final chosen = await open();
+        expect(chosen.last.selected, isTrue);
+        await tester.tap(find.byWidget(chosen.first));
+        await tester.pumpAndSettle();
+        expect(container.read(settingsProvider).homeFeedProvider, isNull);
+        expect(feed.calls, ['clear', 'refresh', 'refresh']);
+      },
+    );
 
     for (final (enabled, download, metadata) in [
       (true, true, true),

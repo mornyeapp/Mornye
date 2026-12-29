@@ -98,8 +98,15 @@ class PodcastDownloadsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final entries = ref.watch(podcastDownloadEntriesProvider);
-    final total = ref.watch(podcastDownloadsSizeProvider).value;
     final list = entries.value;
+    // The rows know their sizes, so the total never comes after them.
+    final total =
+        ref.watch(podcastDownloadsSizeProvider).value ??
+        (list ?? const <PodcastDownloadEntry>[]).fold<int>(
+          0,
+          (sum, entry) => sum + (entry.bytes ?? 0),
+        );
+    final sized = list != null && total > 0;
     final active = [
       for (final entry in list ?? const <PodcastDownloadEntry>[])
         if (entry.downloading) entry,
@@ -120,24 +127,24 @@ class PodcastDownloadsScreen extends ConsumerWidget {
       body: CustomScrollView(
         slivers: [
           AppSliverHeader.page(title: l10n.podcastDownloads),
-          if (total != null && total > 0)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsetsDirectional.fromSTEB(inset, 0, inset, 0),
-                child: Text(
-                  l10n.podcastDownloadsTotal(formatBytes(total)),
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontSize: desktopList ? 12 : null,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ),
           ...fadeLoadedState(
             context,
             loading: list == null,
             key: const ValueKey('podcast-downloads-state'),
             [
+              if (sized)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsetsDirectional.fromSTEB(inset, 0, inset, 0),
+                    child: Text(
+                      l10n.podcastDownloadsTotal(formatBytes(total)),
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontSize: desktopList ? 12 : null,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
               if (list == null)
                 const SliverToBoxAdapter(
                   child: TrackListSkeleton(itemCount: 6, underHeader: false),

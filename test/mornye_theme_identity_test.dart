@@ -1,3 +1,4 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoButton;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -35,6 +36,32 @@ void main() {
     expect(a.copyWith(glassClarity: 0.5), isNot(a));
     expect(a.copyWith(accent: MornyeAccent.red), isNot(a));
     expect(a.lerp(b, 0.5), a);
+  });
+
+  testWidgets('text in a Cupertino button takes the app font', (tester) async {
+    Future<String?> family(ThemeData theme) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: CupertinoButton(
+            onPressed: () {},
+            child: const Text('Shuffle', style: TextStyle(fontSize: 15)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final text = tester.widget<RichText>(find.byType(RichText));
+      return text.text.style?.fontFamily;
+    }
+
+    expect(await family(MornyeTheme.build(Brightness.light)), 'Inter');
+    expect(
+      await family(MornyeTheme.build(Brightness.light, fontFamily: 'Custom')),
+      'Custom',
+    );
+    // The system's font keeps Cupertino's own styles.
+    final system = MornyeTheme.build(Brightness.light, useSystemFont: true);
+    expect(system.cupertinoOverrideTheme, isNull);
   });
 
   test('custom glass preferences reuse the same theme', () {

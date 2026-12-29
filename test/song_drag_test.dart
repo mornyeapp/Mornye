@@ -13,6 +13,8 @@ import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/song_drag.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/library_playlist_drag_source.dart';
+import 'package:mornye/widgets/playlist_pocket/library_pocket.dart';
+import 'package:mornye/widgets/playlist_pocket/playlist_pocket_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _names = ['First song', 'Second song', 'Third song'];
@@ -189,15 +191,22 @@ void main() {
     return mouse;
   }
 
-  /// Whether the row of the playlist [name] is marked.
+  /// Whether the row of the playlist [name] is marked: a Material one opens
+  /// its pocket.
   bool marked(WidgetTester tester, String name) {
+    final row = find.ancestor(
+      of: find.text(name),
+      matching: find.byType(PlaylistDropTarget),
+    );
+    final pocket = find.descendant(
+      of: row,
+      matching: find.byType(LibraryPocket),
+    );
+    if (tester.any(pocket)) return tester.widget<LibraryPocket>(pocket).over;
     final mark = tester.widget<AnimatedContainer>(
       find
           .descendant(
-            of: find.ancestor(
-              of: find.text(name),
-              matching: find.byType(PlaylistDropTarget),
-            ),
+            of: row,
             matching: find.byWidgetPredicate(
               (widget) =>
                   widget is AnimatedContainer &&
@@ -259,7 +268,7 @@ void main() {
       await mouse.moveBy(const Offset(-20, 0));
       await tester.pump();
       expect(
-        find.descendant(of: chip, matching: find.text('2 tracks')),
+        find.descendant(of: chip, matching: find.text('2 songs')),
         findsOneWidget,
       );
       await mouse.moveTo(tester.getCenter(find.text('Road trip')));
@@ -269,7 +278,7 @@ void main() {
       // In the list's order, not the order they were picked in.
       expect(collections.added.single.$2, ['First song', 'Third song']);
       expect(
-        find.text('Added 1 track to Road trip (1 already in playlist)'),
+        find.text('Added 1 song to Road trip (1 already in playlist)'),
         findsOneWidget,
       );
       expect(selected, {'First song', 'Third song'});
@@ -317,6 +326,41 @@ void main() {
       expect(selections, isEmpty);
     });
   }
+
+  testWidgets('Material: songs on their way can start a playlist', (
+    tester,
+  ) async {
+    await open(tester, mornye: false);
+    final start = find.byKey(const ValueKey('desktop-rail-new-playlist'));
+    expect(start, findsNothing);
+    final mouse = await press(tester, 'Second song');
+    await mouse.moveBy(const Offset(-20, 0));
+    await tester.pumpAndSettle();
+    expect(start, findsOneWidget);
+    final rows = tester.getTopLeft(find.text('Road trip'));
+
+    await mouse.moveTo(tester.getCenter(start));
+    await tester.pump();
+    await mouse.up();
+    await tester.pump(const Duration(milliseconds: 300));
+    // The rows keep their places while the pointer is still over them.
+    expect(tester.getTopLeft(find.text('Road trip')), rows);
+    // The list closes over the row, which does not leave a hole first.
+    var frames = 0;
+    while (tester.getTopLeft(find.text('Road trip')) == rows) {
+      expect(frames++, lessThan(80));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(start, findsOneWidget);
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(start, findsNothing);
+    final sheet = tester.widget<PlaylistPocketSheet>(
+      find.byType(PlaylistPocketSheet),
+    );
+    expect(sheet.naming, isTrue);
+    expect(sheet.tracks.single.name, 'Second song');
+    expect(collections.added, isEmpty);
+  });
 
   testWidgets('a finger does not drag', (tester) async {
     await open(tester, mornye: true);

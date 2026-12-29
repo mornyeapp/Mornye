@@ -44,6 +44,64 @@ Future<Database> openLinkListeningDatabase(
   return db;
 }
 
+/// A database that counts the statements it reads.
+class CountingSyncDatabase implements Database {
+  CountingSyncDatabase(this._db);
+
+  final Database _db;
+  int reads = 0;
+  int rowsRead = 0;
+
+  Future<List<Map<String, Object?>>> _count(
+    Future<List<Map<String, Object?>>> query,
+  ) async {
+    reads++;
+    final rows = await query;
+    rowsRead += rows.length;
+    return rows;
+  }
+
+  @override
+  Future<List<Map<String, Object?>>> rawQuery(
+    String sql, [
+    List<Object?>? arguments,
+  ]) => _count(_db.rawQuery(sql, arguments));
+
+  @override
+  Future<T> transaction<T>(
+    Future<T> Function(Transaction txn) action, {
+    bool? exclusive,
+  }) => _db.transaction(
+    (txn) => action(_CountingTransaction(txn, this)),
+    exclusive: exclusive,
+  );
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _CountingTransaction implements Transaction {
+  _CountingTransaction(this._txn, this._database);
+
+  final Transaction _txn;
+  final CountingSyncDatabase _database;
+
+  @override
+  Future<List<Map<String, Object?>>> rawQuery(
+    String sql, [
+    List<Object?>? arguments,
+  ]) {
+    expect(arguments?.length ?? 0, lessThanOrEqualTo(999));
+    return _database._count(_txn.rawQuery(sql, arguments));
+  }
+
+  @override
+  Batch batch() => _txn.batch();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 Track linkTestTrack(String id, {String? isrc, String artist = 'Artist'}) =>
     Track(
       id: id,

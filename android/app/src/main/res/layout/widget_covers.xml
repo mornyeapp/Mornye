@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A drawn picture under real words and buttons. What fills the widget follows the room it really has; the stage
+     keeps the size it was drawn for, and each box in it is padded so that its child lands where it was drawn. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/player_widget_root" android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/player_widget_background" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitXY" android:src="@drawable/widget_shape_container" android:tint="@color/widgetBackground" android:importantForAccessibility="no" />
+    <ImageView android:id="@+id/player_widget_rim" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitXY" android:src="@drawable/widget_shape_rim" android:visibility="gone" android:importantForAccessibility="no" />
+    <FrameLayout android:id="@+id/player_widget_fill_box" android:layout_width="match_parent" android:layout_height="match_parent">
+        <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent"
+            android:background="@drawable/widget_shape_cut" android:clipToOutline="true">
+            <ImageView android:id="@+id/player_widget_pour" android:layout_width="match_parent" android:layout_height="match_parent"
+                android:scaleType="fitXY" android:visibility="gone" android:importantForAccessibility="no" />
+            <ImageView android:id="@+id/player_widget_cover" style="@style/WidgetCover" android:layout_width="match_parent"
+                android:layout_height="match_parent" android:visibility="gone" android:importantForAccessibility="no" />
+        </FrameLayout>
+    </FrameLayout>
+    <LinearLayout android:id="@+id/player_widget_stage_box" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:gravity="center" android:orientation="vertical">
+        <FrameLayout android:id="@+id/player_widget_stage" android:layout_width="wrap_content" android:layout_height="wrap_content">
+            <ImageView android:id="@+id/player_widget_art" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:scaleType="fitXY" android:importantForAccessibility="no" />
+            <FrameLayout android:id="@+id/player_widget_line_box" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone">
+                <ImageView android:id="@+id/player_widget_line" android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:scaleType="fitXY" android:importantForAccessibility="no" />
+            </FrameLayout>
+            <LinearLayout android:id="@+id/player_widget_text" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+                <TextView android:id="@+id/player_widget_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:ellipsize="end" android:fontFamily="sans-serif" android:includeFontPadding="false" android:maxLines="1"
+                    android:text="@string/player_widget_name" android:textColor="@color/widgetTextPrimary" android:textSize="20sp" android:textStyle="bold" />
+                <TextView android:id="@+id/player_widget_artist" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp"
+                    android:ellipsize="end" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1"
+                    android:textColor="@color/widgetTextSecondary" android:textSize="14sp" />
+            </LinearLayout>
+            <FrameLayout android:id="@+id/player_widget_progress_row" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone">
+                <TextView android:id="@+id/player_widget_elapsed" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="start"
+                    android:fontFamily="sans-serif-medium" android:fontFeatureSettings="tnum" android:includeFontPadding="false" android:textSize="12sp" />
+                <TextView android:id="@+id/player_widget_duration" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="end"
+                    android:fontFamily="sans-serif-medium" android:fontFeatureSettings="tnum" android:includeFontPadding="false" android:textSize="12sp" />
+            </FrameLayout>
+            <LinearLayout android:id="@+id/player_widget_rows" android:layout_width="match_parent" android:layout_height="match_parent"
+                android:gravity="bottom" android:orientation="vertical" android:visibility="gone" />
+            <FrameLayout android:id="@+id/player_widget_shuffle_box" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone">
+                <FrameLayout android:id="@+id/player_widget_shuffle" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_press" />
+            </FrameLayout>
+            <FrameLayout android:id="@+id/player_widget_previous_box" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone">
+                <FrameLayout android:id="@+id/player_widget_previous" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_press"
+                    android:contentDescription="@string/player_widget_previous" />
+            </FrameLayout>
+            <FrameLayout android:id="@+id/player_widget_next_box" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone">
+                <FrameLayout android:id="@+id/player_widget_next" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_press"
+                    android:contentDescription="@string/player_widget_next" />
+            </FrameLayout>
+            <FrameLayout android:id="@+id/player_widget_favorite_box" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone">
+                <FrameLayout android:id="@+id/player_widget_favorite" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_press" />
+            </FrameLayout>
+            <FrameLayout android:id="@+id/player_widget_play_box" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone">
+                <FrameLayout android:id="@+id/player_widget_play" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_press_round" />
+            </FrameLayout>
+        </FrameLayout>
+    </LinearLayout>
+</FrameLayout>

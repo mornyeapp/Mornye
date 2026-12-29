@@ -123,14 +123,26 @@ class HomeLayout {
     return ordered;
   }
 
-  /// [sections] on a Material computer, where the [HomeSection.mixes] section
-  /// holds the Top Picks: they lead Home until the person sets an order.
-  List<HomeSection> get computerSections {
+  /// [sections] on the Material Home, where [HomeSection.mixes] is the stage
+  /// of Top Picks with Continue listening as one of them. It leads Home until
+  /// the person sets an order, then stands where they put the first of the
+  /// two. Without Top Picks, Continue listening keeps its own place.
+  List<HomeSection> get stageSections {
     final sections = this.sections;
-    if (order.isNotEmpty) return sections;
-    sections.remove(HomeSection.mixes);
+    const picks = HomeSection.mixes;
+    const resume = HomeSection.continueListening;
+    if (order.isNotEmpty && !shows(picks)) return sections;
+    final int at;
+    if (order.isEmpty) {
+      at = sections.indexOf(HomeSection.topPicks) + 1;
+    } else {
+      final places = [sections.indexOf(picks), sections.indexOf(resume)];
+      at = places.first < places.last ? places.first : places.last;
+    }
     return sections
-      ..insert(sections.indexOf(HomeSection.topPicks) + 1, HomeSection.mixes);
+      ..remove(picks)
+      ..remove(resume)
+      ..insertAll(at, const [picks, resume]);
   }
 
   bool shows(HomeSection section) => offByDefault.contains(section)
@@ -142,6 +154,19 @@ class HomeLayout {
     hidden: hidden,
     shown: shown,
   );
+
+  /// [withOrder] for [stageSections]: Continue listening moves with the Top
+  /// Picks it is one of.
+  HomeLayout withStageOrder(List<HomeSection> sections) {
+    if (!shows(HomeSection.mixes)) return withOrder(sections);
+    final moved = [...sections]..remove(HomeSection.continueListening);
+    return withOrder(
+      moved..insert(
+        moved.indexOf(HomeSection.mixes) + 1,
+        HomeSection.continueListening,
+      ),
+    );
+  }
 
   HomeLayout withVisible(HomeSection section, bool visible) {
     Set<String> having(Set<String> names, bool has) =>

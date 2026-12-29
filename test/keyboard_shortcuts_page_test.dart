@@ -247,18 +247,9 @@ void main() {
           showStore: const AppSettings().showExtensionStore,
           showRadio: const AppSettings().showsRadioTab,
         ).length;
-        // The Mornye sidebar always shows, so nothing toggles it.
-        final sidebar = desktopCommandShortcut(
-          DesktopCommand.toggleSidebar,
-          platform,
-        );
-        expect(
-          find.text('Show or hide sidebar'),
-          mornye ? findsNothing : findsOneWidget,
-        );
+        expect(find.text('Show or hide sidebar'), findsOneWidget);
         final bound = desktopShortcutBindings(platform).keys;
         for (final activator in bound.cast<SingleActivator>()) {
-          if (mornye && activator == sidebar) continue;
           // Unused destination numbers have no page to describe.
           final number = int.tryParse(activator.trigger.keyLabel);
           if (number != null && number > destinations) continue;

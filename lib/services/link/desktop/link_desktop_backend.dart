@@ -172,7 +172,10 @@ class LinkPairingWindow {
 
   /// The text of the code to scan, or null without what it needs, such as an
   /// address on the network.
-  String? get scanText {
+  String? get scanText => scanTextFor(addresses);
+
+  /// A network change updates the QR without extending the pairing window.
+  String? scanTextFor(List<String> addresses) {
     final uris = [for (final address in addresses) ?Uri.tryParse(address)];
     if (uris.isEmpty) return null;
     return LinkPairingCode(

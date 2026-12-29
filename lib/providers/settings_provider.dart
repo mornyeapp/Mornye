@@ -12,6 +12,10 @@ import 'package:mornye/models/home_layout.dart';
 import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/models/library_layout.dart';
 import 'package:mornye/models/home_shortcut.dart';
+import 'package:mornye/models/lock_player_look.dart';
+import 'package:mornye/models/output_tuning.dart';
+import 'package:mornye/models/outside_look.dart';
+import 'package:mornye/models/playback_output.dart';
 import 'package:mornye/models/selection_action_id.dart';
 import 'package:mornye/models/metadata_separators.dart';
 import 'package:mornye/models/automix_options.dart';
@@ -730,6 +734,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setPlaybackNormalizationBoost(bool enabled) =>
       _commit(state.copyWith(playbackNormalizationBoost: enabled));
 
+  void setPlaybackGain(double db) =>
+      _commit(state.copyWith(playbackGain: playbackGainFromJson(db)));
+
   void setConfirmLoudVolume(bool enabled) =>
       _commit(state.copyWith(confirmLoudVolume: enabled));
 
@@ -919,6 +926,15 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setUsbBitPerfect(bool enabled) =>
       _commit(state.copyWith(usbBitPerfect: enabled));
 
+  /// One choice over the switches Android's ways out are saved as.
+  void setPlaybackOutput(PlaybackOutput output) => _commit(
+    state.copyWith(
+      usbBitPerfect: output != PlaybackOutput.automatic,
+      usbDirect: output == PlaybackOutput.usbDirect,
+      dapExclusive: output == PlaybackOutput.hiResPlayer,
+    ),
+  );
+
   void setUsbDirect(bool enabled) => _commit(
     state.copyWith(usbDirect: enabled, dapExclusive: enabled ? false : null),
   );
@@ -931,6 +947,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
 
   void setUsbMaxSampleRate(int rate) =>
       _commit(state.copyWith(usbMaxSampleRate: rate));
+
+  void setOutputTuning(OutputTuning tuning) =>
+      _commit(state.copyWith(outputTuning: tuning));
 
   void setUsbDitherHighPass(bool enabled) =>
       _commit(state.copyWith(usbDitherHighPass: enabled));
@@ -1071,16 +1090,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
     _syncLyricsSettingsToBackend();
   }
 
-  void setLyricsIncludeTranslationNetease(bool enabled) {
-    _commit(state.copyWith(lyricsIncludeTranslationNetease: enabled));
-    _syncLyricsSettingsToBackend();
-  }
-
-  void setLyricsIncludeRomanizationNetease(bool enabled) {
-    _commit(state.copyWith(lyricsIncludeRomanizationNetease: enabled));
-    _syncLyricsSettingsToBackend();
-  }
-
   void setLyricsMultiPersonWordByWord(bool enabled) {
     _commit(state.copyWith(lyricsMultiPersonWordByWord: enabled));
     _syncLyricsSettingsToBackend();
@@ -1088,13 +1097,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
 
   void setLyricsAppleElrcWordSync(bool enabled) {
     _commit(state.copyWith(lyricsAppleElrcWordSync: enabled));
-    _syncLyricsSettingsToBackend();
-  }
-
-  void setMusixmatchLanguage(String languageCode) {
-    _commit(
-      state.copyWith(musixmatchLanguage: languageCode.trim().toLowerCase()),
-    );
     _syncLyricsSettingsToBackend();
   }
 
@@ -1192,6 +1194,15 @@ class SettingsNotifier extends Notifier<AppSettings> {
     }
   }
 
+  void setCoverSearch(bool enabled) =>
+      _commit(state.copyWith(coverSearch: enabled));
+
+  void setSearchStrokeHintSeen() {
+    if (!state.searchStrokeHintSeen) {
+      _commit(state.copyWith(searchStrokeHintSeen: true));
+    }
+  }
+
   void setFolderOrganization(String organization) =>
       _commit(state.copyWith(folderOrganization: organization));
 
@@ -1264,6 +1275,12 @@ class SettingsNotifier extends Notifier<AppSettings> {
 
   void setHomeRecommendations(bool enabled) =>
       _commit(state.copyWith(homeRecommendations: enabled));
+
+  void setOutsideLook(OutsideLook look) =>
+      _commit(state.copyWith(outsideLook: look));
+
+  void setLockPlayer(LockPlayerLook look) =>
+      _commit(state.copyWith(lockPlayer: look));
 
   void setHomeLayout(HomeLayout layout) =>
       _commit(state.copyWith(homeLayout: layout));
@@ -1373,6 +1390,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setHeroAnimationsEnabled(bool enabled) =>
       _commit(state.copyWith(heroAnimationsEnabled: enabled));
 
+  void setPerformanceMode(bool enabled) =>
+      _commit(state.copyWith(performanceMode: enabled));
+
   void setForceBackdropBlur(bool enabled) =>
       _commit(state.copyWith(forceBackdropBlur: enabled));
 
@@ -1384,6 +1404,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
 
   void setDesktopSongsTable(bool enabled) =>
       _commit(state.copyWith(desktopSongsTable: enabled));
+
+  void setDesktopPlayerExpanded(bool enabled) =>
+      _commit(state.copyWith(desktopPlayerExpanded: enabled));
 
   void setBorderlessTitleBarAutoHide(BorderlessTitleBarAutoHide value) =>
       _commit(state.copyWith(borderlessTitleBarAutoHide: value));

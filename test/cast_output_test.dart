@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/services/cast_bonjour.dart';
 import 'package:mornye/services/cast_output.dart';
+import 'package:mornye/services/link/client/link_client_discovery.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/widgets/cast_device_picker.dart';
 
@@ -28,14 +30,82 @@ class _FakeTransport implements CastTransport {
   Future<void> close() => sent.close();
 }
 
+class _BonjourBrowser implements LinkServiceBrowser {
+  final events = StreamController<LinkServiceEvent>();
+  final ready = Completer<void>();
+  @override
+  Future<Stream<LinkServiceEvent>> start() async {
+    await ready.future;
+    return events.stream;
+  }
+
+  @override
+  Future<void> stop() async {
+    unawaited(events.close());
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'iOS BluOS discovery publishes scoped Bonjour events and closes even during startup',
+    () async {
+      final sender = _FakeTransport();
+      final browsers = <String, _BonjourBrowser>{};
+      final output = CastOutput(
+        transport: sender,
+        bonjour: BluosBonjour(
+          browser: (type) => browsers[type] = _BonjourBrowser(),
+        ),
+      );
+      addTearDown(sender.close);
+      addTearDown(output.dispose);
+      await output.discover(true, kinds: {CastKind.dlna});
+      expect(browsers, isEmpty);
+      await output.discover(true);
+      expect(browsers.keys, unorderedEquals(['_musc._tcp', '_musp._tcp']));
+      final primary = browsers['_musc._tcp']!;
+      final late = browsers['_musp._tcp']!;
+      primary.ready.complete();
+      primary.events.add(
+        const LinkServiceResolved(
+          name: 'Den',
+          addresses: ['192.168.1.4'],
+          port: 11000,
+          attributes: {'ignored': 'unused'},
+        ),
+      );
+      primary.events.add(const LinkServiceLost('Den'));
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        sender.calls.where((c) => c.$1 == 'bluosBonjour').map((c) => c.$2),
+        [
+          {
+            'type': '_musc._tcp',
+            'name': 'Den',
+            'port': 11000,
+            'addresses': ['192.168.1.4'],
+          },
+          {'type': '_musc._tcp', 'name': 'Den'},
+        ],
+      );
+      await output.discover(false);
+      late.ready.complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(primary.events.isClosed, isTrue);
+      expect(late.events.isClosed, isTrue);
+      expect(sender.calls.last.$1, 'discover');
+      expect(sender.calls.last.$2, {'on': false});
+    },
+  );
 
   group('CastKind.parse', () {
     test('reads every kind the platforms send', () {
       expect(CastKind.parse('cast'), CastKind.cast);
       expect(CastKind.parse('dlna'), CastKind.dlna);
       expect(CastKind.parse('fcast'), CastKind.fcast);
+      expect(CastKind.parse('bluos'), CastKind.bluos);
       expect(CastKind.parse('roku'), CastKind.roku);
     });
 
@@ -109,7 +179,7 @@ void main() {
         await output.discover(true, kinds: CastKind.others);
         expect(lastDiscover(), {
           'on': true,
-          'kinds': ['dlna', 'fcast', 'roku'],
+          'kinds': ['dlna', 'fcast', 'bluos', 'roku'],
         });
         await output.discover(true);
         expect(lastDiscover(), {'on': true});
@@ -225,10 +295,10 @@ void main() {
     final id = lookupAppLocalizations(const Locale('id'));
 
     test('names the listed kinds in plain words', () {
-      expect(castKindNames(en), 'Google Cast, DLNA and FCast');
+      expect(castKindNames(en), 'Google Cast, DLNA, FCast and BluOS');
       expect(castKindNames(en, {CastKind.cast}), 'Google Cast');
-      expect(castKindNames(en, CastKind.others), 'DLNA and FCast');
-      expect(castKindNames(id, CastKind.others), 'DLNA dan FCast');
+      expect(castKindNames(en, CastKind.others), 'DLNA, FCast and BluOS');
+      expect(castKindNames(id, CastKind.others), 'DLNA, FCast dan BluOS');
     });
 
     test('a kind left out of the named list still has its name', () {
@@ -239,11 +309,11 @@ void main() {
     test('description and searching line take the names', () {
       expect(
         en.audioOutputCastDescription(castKindNames(en)),
-        'Google Cast, DLNA and FCast devices on the same Wi-Fi network',
+        'Google Cast, DLNA, FCast and BluOS devices on the same Wi-Fi network',
       );
       expect(
         id.audioOutputCastSearching(castKindNames(id, CastKind.others)),
-        'Mencari perangkat DLNA dan FCast…',
+        'Mencari perangkat DLNA, FCast dan BluOS…',
       );
     });
   });

@@ -27,8 +27,17 @@ final userProfileNameProvider = Provider<String>((ref) {
   return name ?? ref.read(userProfileProvider.notifier)._storedName;
 });
 
+/// The photo's shape, known as early as the name.
+final userProfileShapeProvider = Provider<String?>((ref) {
+  final profile = ref.watch(userProfileProvider).value;
+  return profile == null
+      ? ref.read(userProfileProvider.notifier)._storedShape
+      : profile.shape;
+});
+
 class UserProfileNotifier extends AsyncNotifier<UserProfile> {
   String _storedName = '';
+  String? _storedShape;
 
   @override
   FutureOr<UserProfile> build() {
@@ -37,6 +46,7 @@ class UserProfileNotifier extends AsyncNotifier<UserProfile> {
     if (preferences == null) return store.read();
     final stored = store.readStored(preferences);
     _storedName = stored.name;
+    _storedShape = stored.shape;
     return stored.profile;
   }
 
@@ -45,15 +55,22 @@ class UserProfileNotifier extends AsyncNotifier<UserProfile> {
     final photo = path == null
         ? null
         : await prepareProfilePhoto(await File(path).readAsBytes());
-    await save(name: profile.name, photo: photo, removePhoto: photo == null);
+    await save(
+      name: profile.name,
+      photo: photo,
+      removePhoto: photo == null,
+      shape: profile.shape,
+    );
   }
 
   Future<void> save({
     required String name,
     Uint8List? photo,
     bool removePhoto = false,
+    String? shape,
     int? nameEditedMs,
     int? photoEditedMs,
+    int? shapeEditedMs,
   }) async {
     await future;
     final profile = await ref
@@ -62,8 +79,10 @@ class UserProfileNotifier extends AsyncNotifier<UserProfile> {
           name: name,
           photo: photo,
           removePhoto: removePhoto,
+          shape: shape,
           nameEditedMs: nameEditedMs,
           photoEditedMs: photoEditedMs,
+          shapeEditedMs: shapeEditedMs,
         );
     state = AsyncData(profile);
   }

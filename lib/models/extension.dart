@@ -713,19 +713,33 @@ class ExtensionState {
     ]);
   }
 
-  /// A queued selection may only move to a provider allowed by Auto Fallback.
-  String? queuedDownloadService(
+  String? activeDownloadService(String requested) =>
+      _matchingProvider(requested, downloadProviders())?.id;
+
+  /// A saved quality can belong to a previous provider. Use the selected
+  /// provider's sole option for an implicit pick, but never let an automatic
+  /// fallback change the requested quality before the backend checks it.
+  ({String service, String quality})? queuedDownloadSelection(
     String requested, {
     required bool autoFallback,
     required List<String>? fallbackIds,
+    required String savedQuality,
+    String? qualityOverride,
   }) {
     final providers = downloadProviders();
     final active = _matchingProvider(requested, providers);
-    if (active != null || !autoFallback) return active?.id;
-    return providers
-        .where((ext) => fallbackIds == null || fallbackIds.contains(ext.id))
-        .firstOrNull
-        ?.id;
+    if (active == null && !autoFallback) return null;
+    final provider =
+        active ??
+        providers
+            .where((ext) => fallbackIds == null || fallbackIds.contains(ext.id))
+            .firstOrNull;
+    if (provider == null) return null;
+    final quality = [
+      qualityOverride?.trim(),
+      active?.qualityOptions.singleOrNull?.id.trim(),
+    ].nonNulls.where((id) => id.isNotEmpty && id != 'DEFAULT').firstOrNull;
+    return (service: provider.id, quality: quality ?? savedQuality);
   }
 
   List<Extension> lyricsExtensions(List<String> configured) {

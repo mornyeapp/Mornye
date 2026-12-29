@@ -900,6 +900,34 @@
     }
   },
   {
+    "name": "credits source from a cached answer",
+    "request": {
+      "operation": "parse_lyrics",
+      "raw": "[by:Example app (source: Example (cached))]\n[00:01]Lyric"
+    },
+    "expected": {
+      "synced": true,
+      "wordSynced": false,
+      "plainText": "Lyric",
+      "writers": null,
+      "provider": "Example",
+      "lines": [
+        {
+          "timeMs": 1000,
+          "endMs": null,
+          "text": "Lyric",
+          "words": [],
+          "romanization": null,
+          "romanizationWords": [],
+          "translation": null,
+          "isBackground": false,
+          "vocalGroup": 0,
+          "voice": null
+        }
+      ]
+    }
+  },
+  {
     "name": "TTML namespaced agent inheritance",
     "request": {
       "operation": "parse_lyrics",

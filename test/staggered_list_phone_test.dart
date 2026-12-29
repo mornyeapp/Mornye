@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/routes/card_entrance.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
 
@@ -13,6 +14,7 @@ void main() {
     Size view = const Size(400, 900),
     Duration? staggerDelay,
     int count = 14,
+    MaterialMotionTier tier = MaterialMotionTier.flagship,
   }) async {
     tester.view.physicalSize = view;
     tester.view.devicePixelRatio = 1;
@@ -20,6 +22,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light(),
+        builder: (_, child) => MaterialMotionScope(tier: tier, child: child!),
         home: Scaffold(
           body: ListView(
             children: [
@@ -227,6 +230,33 @@ void main() {
       expect(opacity(tester, 11), 1);
     });
   }
+
+  testWidgets('a low tier needs no per-row animation on first opening', (
+    tester,
+  ) async {
+    await pumpRows(tester, tier: MaterialMotionTier.low);
+    expect(opacity(tester, 0), isNull);
+    expect(opacity(tester, 11), isNull);
+    expect(rise(tester, 11), 0);
+    expect(find.text('row 0').hitTestable(), findsOneWidget);
+    await tester.pump();
+    expect(tester.binding.transientCallbackCount, 0);
+  });
+
+  testWidgets('a mid tier keeps a short stagger with half the travel', (
+    tester,
+  ) async {
+    await pumpRows(tester, tier: MaterialMotionTier.mid);
+    expect(opacity(tester, 0), greaterThan(0));
+    expect(opacity(tester, 11), 0);
+    expect(rise(tester, 11), closeTo(8, .01));
+    await advance(tester, 130);
+    expect(opacity(tester, 11), opacity(tester, 3));
+    expect(opacity(tester, 11), inExclusiveRange(0, 1));
+    await advance(tester, 195);
+    expect(rise(tester, 11), 0);
+    expect(tester.binding.transientCallbackCount, 0);
+  });
 
   testWidgets('a phone reveals a screenful within half a second', (
     tester,

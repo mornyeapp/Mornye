@@ -4,6 +4,7 @@ import 'dart:ui' show AppExitResponse;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/models/equalizer_settings.dart';
+import 'package:mornye/models/output_tuning.dart';
 import 'package:mornye/services/alsa_output_devices.dart';
 import 'package:mornye/services/media_kit_playback_deck.dart';
 import 'package:mornye/services/music_playback_deck.dart';
@@ -58,7 +59,100 @@ void main() {
     );
     expect(await deck.getDuration(), const Duration(seconds: 90));
     expect(durations, [const Duration(seconds: 90)]);
-    expect(engine.calls, isNot(contains(['play'])));
+    expect(engine.calls.where((c) => c.first == 'play'), isEmpty);
+  });
+
+  group('Windows file preparation', () {
+    setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.windows);
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    test('a duration without audio at EOF is not a playable file', () async {
+      engine.properties['eof-reached'] = 'yes';
+      await expectLater(
+        deck.setFileSource(r'\\?\C:\Music\Song #1.m4a'),
+        throwsA(isA<MediaKitFileException>()),
+      );
+      expect(engine.calls.where((c) => c.first == 'play'), isEmpty);
+      expect(deck.state, PlaybackDeckState.stopped);
+    }, timeout: const Timeout(Duration(seconds: 3)));
+
+    test('the new file needs its own audio even at the same rate', () async {
+      engine.openSampleRate = 48000;
+      await deck.setFileSource('/first.flac');
+      engine.openSampleRate = null;
+      var ready = false;
+      final load = deck.setFileSource('/second.flac').then((_) => ready = true);
+      await Future<void>.delayed(Duration.zero);
+      expect(ready, isFalse);
+      engine.sampleRateEvents.add(48000);
+      await load;
+      expect(ready, isTrue);
+    });
+
+    test('audio can start before its duration is known', () async {
+      engine.openDuration = null;
+      engine.openSampleRate = 44100;
+      await deck.setFileSource('/copied.aac');
+      expect(await deck.getDuration(), isNull);
+      await deck.resume();
+      expect(deck.state, PlaybackDeckState.playing);
+    }, timeout: const Timeout(Duration(seconds: 3)));
+
+    test(
+      'a missing sample-rate event falls back to the active decoder',
+      () async {
+        engine.properties['audio-params/samplerate'] = '48000';
+        await deck.setFileSource('/copied.flac');
+        await deck.resume();
+        expect(deck.state, PlaybackDeckState.playing);
+      },
+      timeout: const Timeout(Duration(seconds: 3)),
+    );
+
+    test('cancelling a file check leaves streams on their own path', () async {
+      final load = deck.setFileSource('/slow.flac');
+      await Future<void>.delayed(Duration.zero);
+      await deck.cancelPreparation();
+      await load;
+      await deck.setNetworkSource('https://example.org/song');
+      await deck.resume();
+      expect(deck.state, PlaybackDeckState.playing);
+    });
+
+    test('output failures do not request a file conversion', () async {
+      engine.openError = (
+        prefix: 'cplayer',
+        text: 'Could not open/initialize audio device -> no sound.',
+      );
+      await expectLater(
+        deck.setFileSource('/song.flac'),
+        throwsA(
+          allOf(
+            isA<MediaKitSourceException>(),
+            isNot(isA<MediaKitFileException>()),
+          ),
+        ),
+      );
+    });
+
+    test(
+      'a gapless file ending before any audio reports a file error',
+      () async {
+        final errors = <Object>[];
+        final completed = <bool>[];
+        deck.onPlayerStateChanged.listen((_) {}, onError: errors.add);
+        deck.onPlayerComplete.listen((_) => completed.add(true));
+        engine.openSampleRate = 48000;
+        await deck.setFileSource('/first.flac');
+        await deck.resume();
+        await deck.queueNextSource('/second.flac', volume: 1, onStarted: () {});
+        await engine.advance(started: false);
+        engine.completedEvents.add(true);
+        await Future<void>.delayed(Duration.zero);
+        expect(errors.single, isA<MediaKitFileException>());
+        expect(completed, isEmpty);
+      },
+    );
   });
 
   test('transport changes the reported state', () async {
@@ -346,6 +440,12 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       // 0.8 * 0.5 = 0.4 linear gain; mpv's volume is cubic.
       expect(engine.volume, closeTo(100 * 0.7368, 0.01));
+      // The sleep timer's last minute comes on top: 0.4 * 0.5.
+      addTearDown(() => playbackSleepGain.value = 1);
+      playbackSleepGain.value = 0.5;
+      await Future<void>.delayed(Duration.zero);
+      expect(engine.volume, closeTo(100 * 0.5848, 0.01));
+      playbackSleepGain.value = 1;
       await deck.setVolume(0);
       expect(engine.volume, 0);
     },
@@ -675,6 +775,7 @@ void main() {
     tearDown(() {
       playbackExclusiveOutput.value = false;
       playbackExclusiveStatus.value = ExclusiveOutputStatus.pending;
+      playbackOutputTuning.value = const OutputTuning();
     });
 
     int reloads() => engine.calls
@@ -706,6 +807,69 @@ void main() {
       expect(engine.properties['audio-exclusive'], 'no');
       expect(reloads(), 2);
       expect(playbackExclusiveStatus.value, ExclusiveOutputStatus.pending);
+    });
+
+    test(
+      'values set by hand hold only while the output is exclusive',
+      () async {
+        playbackOutputTuning.value = const OutputTuning(
+          computerRate: 96000,
+          computerFormat: OutputSampleFormat.pcm32,
+          computerBufferMs: 400,
+        );
+        await deck.configureOutput();
+        await deck.setFileSource('/song.flac');
+        await deck.resume();
+        // The system's mixer has a format of its own.
+        expect(engine.properties.containsKey('audio-samplerate'), isFalse);
+
+        playbackExclusiveOutput.value = true;
+        await _settle();
+        expect(engine.properties['audio-samplerate'], '96000');
+        expect(engine.properties['audio-format'], 's32');
+        expect(engine.properties['audio-buffer'], '0.4');
+        expect(engine.properties.containsKey('alsa-buffer-time'), isFalse);
+        expect(reloads(), 1);
+
+        playbackExclusiveOutput.value = false;
+        await _settle();
+        expect(engine.properties['audio-samplerate'], '0');
+        expect(engine.properties['audio-format'], 'no');
+        expect(engine.properties['audio-buffer'], '0.2');
+      },
+    );
+
+    test('a value changed during playback reopens the output once', () async {
+      playbackExclusiveOutput.value = true;
+      await deck.configureOutput();
+      await deck.setFileSource('/song.flac');
+      await deck.resume();
+      final writes = engine.calls.where((call) => call[0] == 'set').length;
+      playbackOutputTuning.value = const OutputTuning(computerRate: 48000);
+      await _settle();
+      expect(engine.properties['audio-samplerate'], '48000');
+      expect(reloads(), 1);
+      expect(engine.calls.where((call) => call[0] == 'set').skip(writes), [
+        ['set', 'audio-samplerate', '48000'],
+      ]);
+      // A value of another output changes nothing here.
+      playbackOutputTuning.value = const OutputTuning(
+        computerRate: 48000,
+        aaudioBursts: 4,
+      );
+      await _settle();
+      expect(reloads(), 1);
+    });
+
+    test('a refused device plays with the mixer\'s own values', () async {
+      playbackOutputTuning.value = const OutputTuning(computerRate: 96000);
+      engine.refuseExclusive = true;
+      playbackExclusiveOutput.value = true;
+      await deck.configureOutput();
+      await deck.setFileSource('/song.flac');
+      await deck.resume();
+      await _settleOnce(_refused);
+      expect(engine.properties['audio-samplerate'], '0');
     });
 
     test('a refused device plays the source through the mixer', () async {
@@ -952,6 +1116,7 @@ void main() {
     group('on Windows', () {
       setUp(() {
         debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+        engine.openSampleRate = 48000;
         MediaKitPlaybackDeck.debugResetRefusedOutput();
         playbackOutputDevice.value = 'bluetooth';
       });

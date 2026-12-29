@@ -24,6 +24,7 @@ import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/batch_progress_dialog.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
+import 'package:mornye/widgets/sheet_pages.dart';
 import 'package:mornye/widgets/track_card.dart';
 
 bool get deviceTransferSupported =>
@@ -44,14 +45,14 @@ ContextMenuAction? deviceTransferAction(
   return ContextMenuAction(
     icon: Icons.usb_rounded,
     label: context.l10n.deviceTransfer,
-    onSelected: () {
+    kind: MenuKind.send,
+    hosted: true,
+    onSelected: () async {
       onDone?.call();
-      unawaited(
-        showDeviceTransfer(
-          root,
-          items.map(playableFromLibrary).toList(),
-          playlist: album == null ? null : (title: album, id: 'album:$album'),
-        ),
+      await showDeviceTransfer(
+        root,
+        items.map(playableFromLibrary).toList(),
+        playlist: album == null ? null : (title: album, id: 'album:$album'),
       );
     },
   );
@@ -67,6 +68,8 @@ ContextMenuAction? collectionDeviceTransferAction(
   return ContextMenuAction(
     icon: Icons.usb_rounded,
     label: context.l10n.deviceTransfer,
+    kind: MenuKind.send,
+    hosted: true,
     onSelected: () async {
       if (!context.mounted) return;
       try {
@@ -155,29 +158,57 @@ Future<void> showDeviceTransfer(
     root,
     listen: false,
   ).read(settingsProvider).artistTagMode;
-  final request = await showAppScrollableBottomSheet<DeviceTransfer>(
-    context: root,
-    title: l10n.deviceTransfer,
-    subtitle: [
-      l10n.tracksCount(songs.length),
-      if (unavailable > 0) l10n.deviceTransferUnavailable(unavailable),
-    ].join(' • '),
-    builder: (context, controller) => _TransferOptions(
-      controller: controller,
-      pickFolder: pickFolder,
-      artistTagMode: artistTagMode,
-      playlist: unavailable == 0 ? playlist : null,
-    ),
-  );
-  if (request == null || !root.mounted) return;
+  final message = await SheetFlow.run<String?>(root, (flow) async {
+    final request = await flow
+        .step<DeviceTransfer>(
+          (_) => AppScrollableSheet(
+            keyboardInside: true,
+            builder: (_, controller) => AppBottomSheet(
+              title: l10n.deviceTransfer,
+              subtitle: [
+                l10n.tracksCount(songs.length),
+                if (unavailable > 0)
+                  l10n.deviceTransferUnavailable(unavailable),
+              ].join(' • '),
+              child: _TransferOptions(
+                controller: controller,
+                pickFolder: pickFolder,
+                artistTagMode: artistTagMode,
+                playlist: unavailable == 0 ? playlist : null,
+              ),
+            ),
+          ),
+        )
+        .ask();
+    if (request == null || !root.mounted) return null;
+    return _transfer(flow, root, request, songs, unavailable);
+  });
+  if (message != null && root.mounted) {
+    showAppSnackBar(root, content: Text(message));
+  }
+}
+
+/// Copies the songs and returns what to say once the sheet is gone, null when
+/// the sheet itself has said it.
+Future<String?> _transfer(
+  SheetFlow flow,
+  BuildContext root,
+  DeviceTransfer request,
+  List<PlayableMedia> songs,
+  int unavailable,
+) async {
+  final l10n = root.l10n;
+  var told = false;
   try {
     final message = await BatchProgressDialog.run<String>(
       context: root,
+      flow: flow,
       title: l10n.deviceTransfer,
       total: songs.length,
       icon: Icons.usb_rounded,
       canMinimize: true,
       single: songs.length == 1,
+      onTold: () => told = true,
       action: (work) async {
         final result = await request.run(
           songs,
@@ -187,6 +218,10 @@ Future<void> showDeviceTransfer(
         );
         work.failed =
             result.failed > 0 && result.copied == 0 && result.skipped == 0;
+        work.incomplete =
+            result.failed > 0 ||
+            result.playlistFailed ||
+            result.artworkFailed > 0;
         return work.summary = [
           if (result.cancelled) l10n.deviceTransferStopped,
           l10n.deviceTransferResult(
@@ -201,11 +236,9 @@ Future<void> showDeviceTransfer(
         ].join('\n');
       },
     );
-    if (root.mounted) showAppSnackBar(root, content: Text(message));
+    return told ? null : message;
   } on Object {
-    if (root.mounted) {
-      showAppSnackBar(root, content: Text(l10n.deviceTransferError));
-    }
+    return l10n.deviceTransferError;
   }
 }
 
@@ -405,7 +438,7 @@ class _TransferOptionsState extends State<_TransferOptions> {
               onPressed: folder == null || _picking || _error != null
                   ? null
                   : () {
-                      Navigator.pop(
+                      SheetFlow.answer(
                         context,
                         DeviceTransfer(
                           folder: folder,

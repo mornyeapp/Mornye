@@ -76,6 +76,9 @@ internal fun MainActivity.safProgressToJson(): String {
         obj.put("error_count", snapshot.errorCount)
         obj.put("progress_pct", snapshot.progressPct)
         obj.put("is_complete", snapshot.isComplete)
+        if (!snapshot.isComplete && snapshot.partialOutput.isNotEmpty()) {
+            obj.put("partial_output", snapshot.partialOutput)
+        }
         // Sent once complete, as the Rust scanner does, so updates stay small.
         if (snapshot.isComplete && snapshot.failures.isNotEmpty()) {
             obj.put("failures", JSONArray(snapshot.failures.map { (path, message) ->
@@ -317,6 +320,8 @@ internal fun MainActivity.scanSafTree(
         val ndjsonWriter = outputPath?.let {
             FileOutputStream(File(it), true).writer(Charsets.UTF_8).buffered(16 * 1024)
         }
+        // Named only now: the repair above may have cut a torn last row.
+        updateSafScanProgress { it.partialOutput = outputPath.orEmpty() }
         var resultCount = outputPath?.let(::countSafScanRows) ?: 0
         var pendingCheckpointFlush = 0
         var pendingCheckpointBytes = 0

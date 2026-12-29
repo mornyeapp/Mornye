@@ -1161,11 +1161,13 @@ void main() {
         r'(?:const\s+)?BorderRadius\.vertical\(',
       );
       final offenders = _libSources()
-          .where(
-            (file) =>
-                shapeOverride.hasMatch(file.readAsStringSync()) &&
-                _basename(file) != 'app_theme.dart',
-          )
+          .where((file) {
+            final source = file.readAsStringSync();
+            // The ends of a list may have such corners, a sheet may not.
+            return source.contains('BottomSheet') &&
+                shapeOverride.hasMatch(source) &&
+                _basename(file) != 'app_theme.dart';
+          })
           .map(_basename)
           .toList();
 
@@ -1585,14 +1587,20 @@ void main() {
     test(
       'selection bars and menu popups use their dedicated overlay hosts',
       () {
-        // Menus, the mini player drag preview and the cover that flies to the
-        // mini player own their overlay lifecycle; they are not selection bars.
+        // Menus, covers in flight, the mini player's drag preview and the
+        // like own their overlay lifecycle; they are not selection bars.
         const overlayHosts = {
           'selection_bottom_bar.dart',
           'app_menu_button.dart',
           'context_menu.dart',
+          'desk_pair_request.dart',
           'mini_player.dart',
           'mini_player_handoff.dart',
+          'lifted_cover.dart',
+          'row_player.dart',
+          'onboarding_opening.dart',
+          'sleep_timer_pill.dart',
+          'update_sheet.dart',
         };
         final offenders = _libSources()
             .where(

@@ -18,7 +18,14 @@ import 'package:mornye/widgets/expressive_navigation_bar.dart';
 /// buttons. It comes in as the page arrives under the bar, tied to the
 /// scroll. Paint only; at rest nothing is painted and no filter runs.
 class TopBarFrost extends StatelessWidget {
-  const TopBarFrost({super.key, this.lead = 0, this.color});
+  const TopBarFrost({
+    super.key,
+    this.lead = 0,
+    this.color,
+    this.sigma = blurSigma,
+    this.feather = featherBelow,
+    this.page = kAlwaysCompleteAnimation,
+  });
 
   /// How long before the header's end of collapse the page reaches the bar:
   /// a large title that leaves with the page reaches it that much earlier.
@@ -26,6 +33,15 @@ class TopBarFrost extends StatelessWidget {
 
   /// The page's colour; the colour scheme's surface by default.
   final Color? color;
+
+  /// The blur when the frost is whole.
+  final double sigma;
+
+  /// How far below the bar the frost thins out.
+  final double feather;
+
+  /// How visible the page under the bar is: at 0 there is nothing to frost.
+  final Animation<double> page;
 
   /// How far the page passes under the bar before the frost is whole.
   static const double ramp = 32;
@@ -50,6 +66,9 @@ class TopBarFrost extends StatelessWidget {
       color: color ?? Theme.of(context).colorScheme.surface,
       blur: blur,
       lead: lead,
+      sigma: sigma,
+      feather: feather,
+      page: page,
       position: Scrollable.maybeOf(context)?.position,
     );
     // A header pumped on its own, outside the app's scope, stays clear.
@@ -75,12 +94,14 @@ class FrostedBarSpace extends StatelessWidget {
     this.lead = 0,
     this.color,
     this.behind = false,
+    this.page = kAlwaysCompleteAnimation,
   });
 
   final Widget child;
   final double lead;
   final Color? color;
   final bool behind;
+  final Animation<double> page;
 
   @override
   Widget build(BuildContext context) {
@@ -89,7 +110,7 @@ class FrostedBarSpace extends StatelessWidget {
       left: 0,
       right: 0,
       height: MediaQuery.paddingOf(context).top + kToolbarHeight,
-      child: TopBarFrost(lead: lead, color: color),
+      child: TopBarFrost(lead: lead, color: color, page: page),
     );
     return Stack(
       // Without blur the page's fade reaches a little under the bar.
@@ -124,17 +145,30 @@ class _TopBarFrostPaint extends LeafRenderObjectWidget {
     required this.color,
     required this.blur,
     required this.lead,
+    required this.sigma,
+    required this.feather,
+    required this.page,
     required this.position,
   });
 
   final Color color;
   final bool blur;
   final double lead;
+  final double sigma;
+  final double feather;
+  final Animation<double> page;
   final ScrollPosition? position;
 
   @override
   RenderTopBarFrost createRenderObject(BuildContext context) =>
-      RenderTopBarFrost(color: color, blur: blur, lead: lead)
+      RenderTopBarFrost(
+          color: color,
+          blur: blur,
+          lead: lead,
+          sigma: sigma,
+          feather: feather,
+        )
+        ..page = page
         ..position = position;
 
   @override
@@ -145,6 +179,9 @@ class _TopBarFrostPaint extends LeafRenderObjectWidget {
     ..color = color
     ..blur = blur
     ..lead = lead
+    ..sigma = sigma
+    ..feather = feather
+    ..page = page
     ..position = position;
 }
 
@@ -154,9 +191,13 @@ class RenderTopBarFrost extends RenderBox {
     required Color color,
     required bool blur,
     required double lead,
+    double sigma = TopBarFrost.blurSigma,
+    double feather = TopBarFrost.featherBelow,
   }) : _color = color,
        _blur = blur,
-       _lead = lead;
+       _lead = lead,
+       _sigma = sigma,
+       _feather = feather;
 
   Color _color;
   set color(Color value) {
@@ -177,6 +218,39 @@ class RenderTopBarFrost extends RenderBox {
   set lead(double value) {
     if (value == _lead) return;
     _lead = value;
+    markNeedsPaint();
+  }
+
+  double _sigma;
+  set sigma(double value) {
+    if (value == _sigma) return;
+    _sigma = value;
+    markNeedsPaint();
+  }
+
+  double _feather;
+  set feather(double value) {
+    if (value == _feather) return;
+    _feather = value;
+    markNeedsPaint();
+  }
+
+  Animation<double> _page = kAlwaysCompleteAnimation;
+  bool _gone = false;
+  set page(Animation<double> value) {
+    if (value == _page) return;
+    if (attached) {
+      _page.removeListener(_follow);
+      value.addListener(_follow);
+    }
+    _page = value;
+    _follow();
+  }
+
+  void _follow() {
+    final gone = _page.value == 0;
+    if (gone == _gone) return;
+    _gone = gone;
     markNeedsPaint();
   }
 
@@ -212,11 +286,14 @@ class RenderTopBarFrost extends RenderBox {
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
+    _page.addListener(_follow);
+    _follow();
     _position?.addListener(markNeedsPaint);
   }
 
   @override
   void detach() {
+    _page.removeListener(_follow);
     _position?.removeListener(markNeedsPaint);
     super.detach();
   }
@@ -242,7 +319,7 @@ class RenderTopBarFrost extends RenderBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    final t = size.isEmpty ? 0.0 : progress;
+    final t = size.isEmpty || _gone ? 0.0 : progress;
     if (t <= 0 || !_blur) {
       _clip.layer = null;
       _backdrop.layer = null;
@@ -268,12 +345,12 @@ class RenderTopBarFrost extends RenderBox {
       return;
     }
     // Blur and fill grow together, so the frost never pops in.
-    final sigma = TopBarFrost.blurSigma * t;
+    final sigma = _sigma * t;
     final fill = _color.withValues(
       alpha: _color.a * TopBarFrost.frostedOpacity * t,
     );
-    final feathered = Size(size.width, size.height + TopBarFrost.featherBelow);
-    final thinning = _fade(size.height, TopBarFrost.featherBelow, 1);
+    final feathered = Size(size.width, size.height + _feather);
+    final thinning = _fade(size.height, _feather, 1);
     _clip.layer = context.pushClipRect(
       needsCompositing,
       offset,

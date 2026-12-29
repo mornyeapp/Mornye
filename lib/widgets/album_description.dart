@@ -19,7 +19,66 @@ import 'package:mornye/widgets/tv_navigation.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show connectedRowRadius, materialRefreshedLayout, settingsGroupColor;
 import 'package:mornye/utils/adaptive_layout.dart'
-    show desktopReadingMaxWidth, wideListInset;
+    show PageColumn, desktopReadingMaxWidth, wideListInset;
+
+/// Opens [text] in the Material reading sheet, for a page that shows its
+/// first lines itself.
+Future<void> showFullDescription(
+  BuildContext context, {
+  required String title,
+  required String text,
+}) => showAppModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  useRootNavigator: true,
+  builder: (_) => _DescriptionSheet(
+    title: title,
+    text: _AlbumDescriptionState._parse(text),
+  ),
+);
+
+/// The Material reading sheet, or dialog on a computer: the app's sheet
+/// title, with its close button, over the text.
+class _DescriptionSheet extends StatelessWidget {
+  const _DescriptionSheet({required this.title, required this.text});
+
+  final String title;
+  final TextSpan text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = context.tokens;
+    return AppBottomSheet(
+      key: const ValueKey('album-description-sheet'),
+      title: title,
+      titleTrailing: AppIconButton(
+        icon: const AppIcon(Icons.close_rounded),
+        tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+        onPressed: () => Navigator.of(context).pop(),
+      ),
+      maxHeightFactor: 0.9,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          tokens.gapXl,
+          tokens.gapSm,
+          tokens.gapXl,
+          tokens.gapXl,
+        ),
+        child: SelectionArea(
+          child: Text.rich(
+            text,
+            style: theme.textTheme.bodyLarge?.copyWith(
+              height: 1.45,
+              color: theme.colorScheme.onSurface,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// A short editorial preview below the album controls, with a full reading sheet.
 class AlbumDescription extends StatefulWidget {
@@ -60,7 +119,12 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
     if (_parsedSource == widget.description) return;
     _parsedSource = widget.description;
     _measureKey = null;
-    final fragment = parseEditorialNotes(widget.description);
+    _parsedSpan = _parse(widget.description);
+    _isEmpty = _parsedSpan.toPlainText().trim().isEmpty;
+  }
+
+  static TextSpan _parse(String description) {
+    final fragment = parseEditorialNotes(description);
     final formatted = fragment.children.isNotEmpty;
     List<InlineSpan> spans(List<dom.Node> nodes) => [
       for (final node in nodes)
@@ -106,8 +170,7 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
     }
 
     // Paragraph separators at the end are not hidden editorial content.
-    _parsedSpan = trimEnd(TextSpan(children: spans(fragment.nodes)));
-    _isEmpty = _parsedSpan.toPlainText().trim().isEmpty;
+    return trimEnd(TextSpan(children: spans(fragment.nodes)));
   }
 
   void _showFullDescription(BuildContext context, TextSpan text) {
@@ -121,7 +184,9 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
         if (context.isMornye && isDesktopPlatform) {
           return _desktopPanel(context, text);
         }
-        if (materialRefreshedLayout(context)) return _boxSheet(context, text);
+        if (materialRefreshedLayout(context)) {
+          return _DescriptionSheet(title: widget.title, text: text);
+        }
         // As tall as the text, up to most of the screen.
         return ConstrainedBox(
           constraints: BoxConstraints(
@@ -224,40 +289,6 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  /// The Material reading sheet, or dialog on a computer: the app's sheet
-  /// title, with its close button, over the text.
-  Widget _boxSheet(BuildContext context, TextSpan text) {
-    final theme = Theme.of(context);
-    final tokens = context.tokens;
-    return AppBottomSheet(
-      key: const ValueKey('album-description-sheet'),
-      title: widget.title,
-      titleTrailing: AppIconButton(
-        icon: const AppIcon(Icons.close_rounded),
-        tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-        onPressed: () => Navigator.of(context).pop(),
-      ),
-      maxHeightFactor: 0.9,
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          tokens.gapXl,
-          tokens.gapSm,
-          tokens.gapXl,
-          tokens.gapXl,
-        ),
-        child: SelectionArea(
-          child: Text.rich(
-            text,
-            style: theme.textTheme.bodyLarge?.copyWith(
-              height: 1.45,
-              color: theme.colorScheme.onSurface,
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -426,7 +457,7 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
     final style = theme.textTheme.bodyMedium?.copyWith(
       color: colors.onSurfaceVariant,
     );
-    final edge = tokens.gapLg + wideListInset(context);
+    final edge = PageColumn.marginOf(context) + wideListInset(context);
     final box = LayoutBuilder(
       builder: (context, constraints) {
         final hasMore = _measureHasMore(

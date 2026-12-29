@@ -163,7 +163,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Song 0'), findsOneWidget);
 
-      await openMore();
+      // A Material phone asked inside the menu, which is there again.
+      if (mornye) await openMore();
       await tester.tap(remove);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Remove'));
@@ -171,7 +172,7 @@ void main() {
       expect(find.text('Song 0'), findsNothing);
       expect(find.text('Song 1'), findsOneWidget);
       expect(find.text('Song 2'), findsNothing);
-      expect(find.text('Removed 2 tracks'), findsOneWidget);
+      expect(find.text('Removed 2 songs'), findsOneWidget);
 
       // Nothing on the list is in the Library now, so More says nothing.
       await openMore();

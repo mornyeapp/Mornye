@@ -104,6 +104,41 @@ void main() {
     expect(searched, ['Blue moon']);
   });
 
+  test('answers an assistant before and after the pages are up', () async {
+    final asked = <(String, Map<String, dynamic>)>[];
+    final service = AppActionService();
+    await service.answerAssistant((query, extras) async {
+      asked.add((query, extras));
+      if (query == 'Broken') throw StateError('no player');
+      return query == 'Unknown' ? null : (title: query, artist: 'Artist');
+    });
+    expect(sent.single.method, 'playerReady');
+
+    const blue = {
+      'query': 'Blue',
+      'extras': {'kind': 'album'},
+    };
+    const playing = {'title': 'Blue', 'artist': 'Artist'};
+    expect(await ask('ask', blue), playing);
+    expect(asked.single.$1, 'Blue');
+    expect(asked.single.$2, {'kind': 'album'});
+    expect(await ask('ask', {'query': 'Unknown'}), isNull);
+    expect(await ask('ask', {'query': 'Broken'}), isNull);
+    expect(await ask('run', 'shuffle'), isFalse, reason: 'no pages yet');
+
+    await service.initialize(
+      onAction: (_) async => true,
+      onPlay: (_, _) async => true,
+    );
+    expect(await ask('ask', blue), playing);
+    expect(await ask('run', 'shuffle'), isTrue);
+
+    // A player that got ready late leaves the pages' requests alone.
+    await service.answerAssistant((_, _) async => null);
+    expect(await ask('run', 'shuffle'), isTrue);
+    expect(await ask('ask', blue), isNull);
+  });
+
   test('controls downloads, stops work and goes on with a song', () async {
     final controls = <DownloadControl>[];
     final songs = <(String, String, Duration)>[];

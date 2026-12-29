@@ -9,13 +9,17 @@ import 'package:path/path.dart' as p;
 import 'package:mornye/services/cover_cache_manager.dart';
 import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
+import 'package:mornye/services/song_file_ahead.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/cover_palette.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/cover_art_utils.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/image_cache_utils.dart';
 import 'package:mornye/utils/string_utils.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 
 class CachedCoverImage extends StatelessWidget {
   static const int _defaultMinCacheExtent = 64;
@@ -68,6 +72,13 @@ class CachedCoverImage extends StatelessWidget {
     }
     final explicit = fadeInDuration;
     if (explicit != null) return AppMotionSpec(explicit, Curves.easeIn);
+    return _softFade(context);
+  }
+
+  static AppMotionSpec _softFade(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return const AppMotionSpec(Duration.zero, Curves.linear);
+    }
     // A fast fling builds many cells at once; their covers cut in rather
     // than stacking opacity layers into the scroll frames. A shelf scrolls
     // across while the page flings down, so ask the vertical list too.
@@ -168,6 +179,50 @@ class CachedCoverImage extends StatelessWidget {
   }
 }
 
+/// Like the album page, prefer the song's own picture over the one saved
+/// at download time. Keep the latter available while reading the file.
+class DownloadedAlbumCover extends StatelessWidget {
+  const DownloadedAlbumCover({
+    super.key,
+    required this.songFile,
+    required this.storedCover,
+    required this.placeholder,
+    this.cacheWidth,
+    this.localCacheExtent,
+  });
+
+  final String? songFile;
+  final String? storedCover;
+  final WidgetBuilder placeholder;
+  final int? cacheWidth;
+  final int? localCacheExtent;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget image(String url, {WidgetBuilder? unavailable}) =>
+        LocalOrNetworkCoverImage(
+          url: url,
+          placeholder: placeholder,
+          unavailable: unavailable,
+          localCacheWidth: localCacheExtent ?? cacheWidth,
+          localCacheHeight: localCacheExtent,
+          networkCacheWidth: cacheWidth,
+        );
+
+    final stored = storedCover?.trim() ?? '';
+    final fallback = stored.isEmpty ? placeholder(context) : image(stored);
+    if (!DownloadedEmbeddedCoverResolver.isLocalSource(songFile)) {
+      return fallback;
+    }
+    return EmbeddedCoverFallback(
+      songFile: songFile,
+      cacheWidth: listCoverSize,
+      placeholder: fallback,
+      builder: (_, preview) => image(preview, unavailable: (_) => fallback),
+    );
+  }
+}
+
 /// Renders a stored cover string in any form: an http(s) URL as a cached
 /// network image, an absolute path or `file://` URI from disk, and other
 /// forms as the shared [placeholder], which also serves the local error
@@ -190,6 +245,9 @@ class LocalOrNetworkCoverImage extends StatelessWidget {
   final String Function(String)? urlTransform;
   final Widget Function(BuildContext) placeholder;
 
+  /// Shows when the cover cannot load, instead of [placeholder].
+  final WidgetBuilder? unavailable;
+
   /// A song file on this device whose own artwork shows when [url] cannot
   /// load, as a web cover that is not cached while offline.
   final String? songFile;
@@ -211,19 +269,22 @@ class LocalOrNetworkCoverImage extends StatelessWidget {
     this.fadeOutDuration = Duration.zero,
     this.urlTransform,
     required this.placeholder,
+    this.unavailable,
     this.songFile,
     this.findSongFile,
   });
 
   /// What shows when the cover cannot load: the song file's artwork when
-  /// there is a song file, otherwise [placeholder].
+  /// there is a song file, otherwise [unavailable] or [placeholder].
   Widget _unavailable(BuildContext context) {
-    if (songFile == null && findSongFile == null) return placeholder(context);
+    final none = unavailable ?? placeholder;
+    if (songFile == null && findSongFile == null) return none(context);
     return EmbeddedCoverFallback(
       key: ValueKey(url),
       songFile: songFile,
       findSongFile: findSongFile,
-      placeholder: placeholder(context),
+      placeholder: none(context),
+      cacheWidth: localCacheWidth ?? networkCacheWidth,
       builder: (_, preview) => LocalOrNetworkCoverImage(
         url: preview,
         width: width,
@@ -259,7 +320,11 @@ class LocalOrNetworkCoverImage extends StatelessWidget {
     if (path == null) {
       return pendingCover(
         url,
-        placeholder: _clip(placeholder(context)),
+        placeholder: _clip(
+          CoverStore.fetches(url)
+              ? placeholder(context)
+              : (unavailable ?? placeholder)(context),
+        ),
         builder: build,
       );
     }
@@ -306,31 +371,33 @@ class LocalOrNetworkCoverImage extends StatelessWidget {
               fit: fit,
             );
     }
-    final image = Image(
-      image: provider,
-      width: width,
-      height: height,
-      fit: fit,
-      gaplessPlayback: true,
-      filterQuality: FilterQuality.low,
-      frameBuilder: fadeInDuration == null
-          ? null
-          : (context, child, frame, wasSynchronouslyLoaded) {
-              if (wasSynchronouslyLoaded) return child;
-              final ready = frame != null;
-              if (fadeInDuration == Duration.zero) {
-                return ready ? child : placeholder(context);
-              }
-              return _LocalImageFade(
-                loaded: ready,
-                duration: fadeInDuration!,
-                placeholder: placeholder(context),
-                child: child,
-              );
-            },
-      errorBuilder: (_, _, _) => _unavailable(context),
+    final opening = OpeningCovers._of(context);
+    // Without a fade of its own it gets a web cover's.
+    final fade = fadeInDuration ?? CachedCoverImage._softFade(context).duration;
+    return _clip(
+      Image(
+        // Keep a smaller decode of this file in view while the next one
+        // loads. A row recycled for another song starts on its own ground.
+        key: ValueKey(file.path),
+        image: provider,
+        width: width,
+        height: height,
+        fit: fit,
+        gaplessPlayback: true,
+        filterQuality: FilterQuality.low,
+        frameBuilder: (context, child, frame, synchronous) => _LocalImageFade(
+          opening: opening,
+          image: provider,
+          loaded: frame != null,
+          duration: synchronous ? Duration.zero : fade,
+          placeholder: opening != null && fadeInDuration == null
+              ? OpeningCovers._ground
+              : placeholder,
+          child: child,
+        ),
+        errorBuilder: (context, _, _) => _unavailable(context),
+      ),
     );
-    return _clip(image);
   }
 
   static int? _localDecodeExtent(BuildContext context, double? size) {
@@ -339,20 +406,146 @@ class LocalOrNetworkCoverImage extends StatelessWidget {
   }
 }
 
+/// A page that opens with covers. Its entrance waits up to
+/// [detailCoverHeadStart] for the first of them, and those that decode later
+/// fade in over their ground instead of popping up.
+class OpeningCovers extends StatefulWidget {
+  const OpeningCovers({super.key, this.loading = false, required this.child});
+
+  /// Whether the songs that name the covers are still being read.
+  final bool loading;
+  final Widget child;
+
+  static _OpeningCoversState? _of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_OpeningCoversScope>()?.state;
+
+  /// Completes when the first covers of the page around [context] have
+  /// decoded; null outside such a page.
+  static Future<void>? decoded(BuildContext context) =>
+      _of(context)?._decoded.future;
+
+  static Widget _ground(BuildContext context) =>
+      ColoredBox(color: Theme.of(context).colorScheme.surfaceContainerHighest);
+
+  @override
+  State<OpeningCovers> createState() => _OpeningCoversState();
+}
+
+class _OpeningCoversState extends State<OpeningCovers> {
+  final _decoded = Completer<void>();
+  bool _started = false;
+  bool _laidOut = false;
+  final _pending = <ImageProvider, _OpeningDecode>{};
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    _afterLayout();
+    final Object? route = ModalRoute.of(context);
+    if (route is! SteadyStartRoute || context.isMornye || isAndroidTv) return;
+    route.holdStart(
+      _decoded.future.timeout(detailCoverHeadStart(context), onTimeout: () {}),
+    );
+  }
+
+  @override
+  void didUpdateWidget(OpeningCovers oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.loading != widget.loading) _afterLayout();
+  }
+
+  /// The covers register as they are laid out.
+  void _afterLayout() {
+    _laidOut = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _laidOut = true;
+      _check();
+    });
+  }
+
+  // A whole album can share one file. Observe its first frame only once,
+  // and release the wait if the last row goes away before it arrives.
+  _OpeningDecode? _wait(ImageProvider image) {
+    if (_decoded.isCompleted) return null;
+    final shared = _pending[image];
+    if (shared != null) {
+      shared.users++;
+      return shared;
+    }
+    final waiting = _pending[image] = _OpeningDecode();
+    // Local file keys depend on the path and decode dimensions alone.
+    final stream = image.resolve(ImageConfiguration.empty);
+    final listener = ImageStreamListener(
+      (info, _) {
+        info.dispose();
+        waiting.finish();
+      },
+      onError: (_, _) => waiting.finish(),
+      reportErrors: false,
+    );
+    waiting.onFinished = () {
+      stream.removeListener(listener);
+      _pending.remove(image);
+      _check();
+    };
+    stream.addListener(listener);
+    return waiting;
+  }
+
+  void _check() {
+    if (_decoded.isCompleted || !mounted) return;
+    if (_laidOut && _pending.isEmpty && !widget.loading) _decoded.complete();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _OpeningCoversScope(state: this, child: widget.child);
+}
+
+class _OpeningCoversScope extends InheritedWidget {
+  const _OpeningCoversScope({required this.state, required super.child});
+
+  final _OpeningCoversState state;
+
+  @override
+  bool updateShouldNotify(_OpeningCoversScope oldWidget) => false;
+}
+
+class _OpeningDecode {
+  int users = 1;
+  VoidCallback? onFinished;
+
+  void release() {
+    if (--users == 0) finish();
+  }
+
+  void finish() {
+    final callback = onFinished;
+    onFinished = null;
+    callback?.call();
+  }
+}
+
 /// Fades a decoded local cover in over [placeholder], then drops both the
 /// placeholder and [AnimatedOpacity] once settled so finished rows paint the
 /// cover alone.
 class _LocalImageFade extends StatefulWidget {
   const _LocalImageFade({
+    required this.opening,
+    required this.image,
     required this.loaded,
     required this.duration,
     required this.placeholder,
     required this.child,
   });
 
+  final _OpeningCoversState? opening;
+  final ImageProvider image;
   final bool loaded;
   final Duration duration;
-  final Widget placeholder;
+  final WidgetBuilder placeholder;
   final Widget child;
 
   @override
@@ -360,22 +553,45 @@ class _LocalImageFade extends StatefulWidget {
 }
 
 class _LocalImageFadeState extends State<_LocalImageFade> {
-  final GlobalKey _childKey = GlobalKey();
-  late bool _settled = widget.loaded;
+  GlobalKey? _childKey;
+  _OpeningDecode? _waiting;
+  late bool _ready;
+  late bool _settled;
+
+  @override
+  void initState() {
+    super.initState();
+    _ready = _settled = widget.loaded;
+    if (!_ready) _waiting = widget.opening?._wait(widget.image);
+  }
 
   @override
   void didUpdateWidget(_LocalImageFade oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.loaded) {
-      _settled = false;
+    if (widget.image != oldWidget.image ||
+        widget.opening != oldWidget.opening) {
+      final before = _waiting;
+      _waiting = widget.loaded ? null : widget.opening?._wait(widget.image);
+      before?.release();
     }
+    // Image retains the last frame of the same file on a resize.
+    _ready = _ready || widget.loaded;
+    // If fades resume on the first frame, there was no AnimatedOpacity to
+    // animate from zero. A new one at full opacity would never call onEnd.
+    if (_ready && oldWidget.duration == Duration.zero) _settled = true;
+  }
+
+  @override
+  void dispose() {
+    _waiting?.release();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final keyedChild = KeyedSubtree(key: _childKey, child: widget.child);
-    if (widget.loaded &&
+    if (_ready &&
         (_settled ||
+            widget.duration == Duration.zero ||
             MediaQuery.disableAnimationsOf(context) ||
             Scrollable.recommendDeferredLoadingForContext(context) ||
             Scrollable.recommendDeferredLoadingForContext(
@@ -383,24 +599,31 @@ class _LocalImageFadeState extends State<_LocalImageFade> {
               axis: Axis.vertical,
             ))) {
       _settled = true;
-      return keyedChild;
+      return _childKey == null
+          ? widget.child
+          : KeyedSubtree(key: _childKey, child: widget.child);
     }
+    final ground = widget.placeholder(context);
+    if (widget.duration == Duration.zero) return ground;
     // The image defines the cover's size even when a track row gives its
     // leading widget unbounded constraints.
     return Stack(
       fit: StackFit.passthrough,
       children: [
-        Positioned.fill(child: widget.placeholder),
+        Positioned.fill(child: ground),
         AnimatedOpacity(
-          opacity: widget.loaded ? 1.0 : 0.0,
+          opacity: _ready ? 1.0 : 0.0,
           duration: widget.duration,
           curve: Curves.easeOutCubic,
           onEnd: () {
-            if (mounted && widget.loaded && !_settled) {
+            if (mounted && _ready && !_settled) {
               setState(() => _settled = true);
             }
           },
-          child: keyedChild,
+          child: KeyedSubtree(
+            key: _childKey ??= GlobalKey(),
+            child: widget.child,
+          ),
         ),
       ],
     );
@@ -481,12 +704,16 @@ class EmbeddedCoverFallback extends StatefulWidget {
     this.findSongFile,
     required this.placeholder,
     required this.builder,
+    this.cacheWidth,
   });
 
   /// The song file; [findSongFile] looks it up once when this is null.
   final String? songFile;
   final Future<String?> Function()? findSongFile;
   final Widget placeholder;
+
+  /// The width in pixels [builder] decodes the artwork at, when it is known.
+  final int? cacheWidth;
 
   /// Shows the artwork read from the song, a file at [preview].
   final Widget Function(BuildContext context, String preview) builder;
@@ -529,7 +756,11 @@ class _EmbeddedCoverFallbackState extends State<EmbeddedCoverFallback> {
   Widget build(BuildContext context) {
     final file = widget.songFile ?? _found;
     final preview = DownloadedEmbeddedCoverResolver.isLocalSource(file)
-        ? DownloadedEmbeddedCoverResolver.resolve(file, onChanged: _changed)
+        ? DownloadedEmbeddedCoverResolver.resolve(
+            file,
+            onChanged: _changed,
+            width: widget.cacheWidth,
+          )
         : null;
     return preview == null
         ? widget.placeholder
@@ -753,9 +984,9 @@ String? resolveMetadataArtworkSource({
   return null;
 }
 
-/// Decode size shared by Track Metadata's blurred backdrop and its prewarm.
-/// The backdrop is heavily blurred, so a modest square bitmap is sufficient
-/// and avoids allocating a second full-viewport image beside the Hero cover.
+/// Decode size of a collection header's blurred backdrop and its prewarm.
+/// The backdrop is heavily blurred, so a modest bitmap is sufficient and
+/// avoids allocating a second full-viewport image beside the Hero cover.
 int metadataBackdropCacheExtent(BuildContext context) {
   final dpr = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 3.0);
   final logicalWidth = MediaQuery.sizeOf(context).width;
@@ -767,7 +998,7 @@ int metadataBackdropCacheExtent(BuildContext context) {
 String? metadataRemoteCoverUrl(String? url) =>
     highResCoverUrl(normalizeRemoteHttpUrl(url));
 
-/// Warms the cover and backdrop of a downloaded song after the embedded
+/// Warms the cover of a downloaded song after the embedded
 /// artwork lookup, while the opener checks the file's modification time.
 Future<void> precacheDownloadedTrackDetailsCover(
   BuildContext context, {
@@ -775,49 +1006,47 @@ Future<void> precacheDownloadedTrackDetailsCover(
   required String? coverUrl,
 }) {
   if (context.isMornye) return Future<void>.value();
-  final source =
-      embeddedCoverPath ?? metadataRemoteCoverUrl(coverUrl) ?? coverUrl;
-  if (isHttpCoverUrl(source)) precacheCoverImage(context, source);
-  return precacheMetadataBackdrop(context, source);
+  return precacheMetadataCover(
+    context,
+    embeddedCoverPath ?? metadataRemoteCoverUrl(coverUrl) ?? coverUrl,
+  );
 }
 
-/// Warms the exact resized image used by Track Metadata's blurred backdrop.
+/// Warms the one decode Track Metadata shows as its cover and, where it has
+/// one, its blurred backdrop, and the colours taken from the cover.
 /// Navigation waits for the common memory/disk-cache path, but a bounded budget
 /// prevents a cold network request from delaying the route for too long.
-Future<void> precacheMetadataBackdrop(
+Future<void> precacheMetadataCover(
   BuildContext context,
-  String? source,
-) async {
+  String? source, {
+  bool waitForLocalCover = false,
+}) async {
   final normalized = source?.trim();
   if (normalized == null || normalized.isEmpty) return;
 
-  // A cover in a file starts decoding at the header's size now instead of
-  // when the page is built. Not waited for: the row's picture flies in until
-  // it is there. Openers warm a web cover themselves.
-  if (!isHttpCoverUrl(normalized)) precacheCoverImage(context, normalized);
-  final extent = metadataBackdropCacheExtent(context);
+  final network = isHttpCoverUrl(normalized);
   final provider = coverImageProvider(
     normalized,
-    cacheWidth: extent,
-    cacheHeight: isHttpCoverUrl(normalized) ? null : extent,
+    cacheWidth: detailHeaderCoverCacheWidth(context),
   );
   if (provider == null) return;
+  final ready = precacheImage(provider, context, onError: (_, _) {});
   // The header takes its colours from the cover as well. Worked out before
   // the page shows, it opens in them; left to the page, it opens in the
   // app's colours and changes to the cover's a moment later, the first time
   // a cover is seen.
-  final paletteSource = isHttpCoverUrl(normalized)
-      ? normalized
-      : coverFilePath(normalized);
+  final paletteSource = network ? normalized : coverFilePath(normalized);
   final brightness = Theme.of(context).brightness;
   final neutral = !context.isMornye;
   try {
     await Future.wait([
-      precacheImage(
-        provider,
-        context,
-        onError: (_, _) {},
-      ).timeout(const Duration(milliseconds: 200), onTimeout: () {}),
+      // The row flies in while a file decodes. Only an already visible
+      // header waits for the new picture before replacing its old one.
+      if (network || waitForLocalCover)
+        ready.timeout(
+          Duration(milliseconds: network ? 200 : 400),
+          onTimeout: () {},
+        ),
       if (paletteSource != null)
         CoverPalette.resolve(
           paletteSource,
@@ -828,38 +1057,218 @@ Future<void> precacheMetadataBackdrop(
   } catch (_) {}
 }
 
-/// Readies the cover Track details shows for a song in a file, before the
-/// page is pushed. The page prefers the file's own picture over [fallback]
-/// (the Library's cover) as soon as it knows it; read here first, the page
-/// opens on that picture instead of changing to it a moment later, the
-/// first time a song is opened. A slow read gives up after a short wait and
-/// the page changes cover once it has it.
+/// Two frames for a cached cover. A slower decode can finish while the
+/// Material page opens. Keep the existing allowance for other layouts.
+Duration detailCoverHeadStart(BuildContext context) =>
+    context.isMornye || isAndroidTv
+    ? const Duration(milliseconds: 80)
+    : SteadyStartTicks.frameFor(context) * 2;
+
+/// Give the file, the backdrop, its colours and the file's tags a single short
+/// head start.
+/// On a slow read the page uses the row's cover and joins the extraction
+/// already in progress. Never start another warmup after the deadline.
 Future<void> prepareTrackDetailsCover(
   BuildContext context,
   String filePath, {
   String? fallback,
+  bool downloaded = false,
 }) async {
-  final embedded = await trackDetailsEmbeddedCover(filePath);
-  if (!context.mounted) return;
-  // Only Material's header has the blurred backdrop.
-  if (context.isMornye) {
-    precacheCoverImage(context, embedded ?? fallback);
-    return;
+  var expired = false;
+  Future<void> warm() async {
+    final said = SongFileAhead.read(filePath);
+    String? embedded;
+    if (!filePath.startsWith('network://')) {
+      try {
+        embedded = await DownloadedEmbeddedCoverResolver.resolveOrExtract(
+          filePath,
+        );
+      } catch (_) {
+        // A failed read still leaves the row's picture available.
+      }
+    }
+    if (expired || !context.mounted) return;
+    if (downloaded) {
+      await precacheDownloadedTrackDetailsCover(
+        context,
+        embeddedCoverPath: embedded,
+        coverUrl: fallback,
+      );
+    } else if (context.isMornye) {
+      precacheCoverImage(
+        context,
+        embedded ?? fallback,
+        cacheWidth: detailHeaderCoverCacheWidth(context),
+      );
+    } else {
+      await precacheMetadataCover(context, embedded ?? fallback);
+    }
+    await said;
   }
-  await precacheMetadataBackdrop(context, embedded ?? fallback);
+
+  final budget = detailCoverHeadStart(context);
+  await warm().timeout(budget, onTimeout: () => expired = true);
 }
 
-/// The picture inside the song's file, waiting a short while for a first
-/// read. Null when the file has none, or the read is not done in time.
-Future<String?> trackDetailsEmbeddedCover(String filePath) async {
-  if (filePath.startsWith('network://')) return null;
-  try {
-    return await DownloadedEmbeddedCoverResolver.resolveOrExtract(
-      filePath,
-    ).timeout(const Duration(milliseconds: 300));
-  } catch (_) {
-    return null;
+/// One touch that rested on a [RestedPress], and what it holds for the page
+/// it may open.
+class RestedTouch {
+  final _held = <VoidCallback>[];
+  bool _over = false;
+
+  /// Whether the touch was taken back, or its page has long taken over.
+  bool get isOver => _over;
+
+  /// Calls [release] once the touch is over.
+  void hold(VoidCallback release) => _over ? release() : _held.add(release);
+
+  void _end() {
+    if (_over) return;
+    _over = true;
+    for (final release in _held) {
+      release();
+    }
+    _held.clear();
   }
+}
+
+/// Lets the page behind [child] start early, once the finger has rested on it
+/// briefly. A fling, a cancelled touch or a recycled cell should never queue
+/// more artwork. A quick tap still opens through the page's ordinary path, as
+/// everything does in Mornye and on a television.
+class RestedPress extends StatefulWidget {
+  const RestedPress({
+    super.key,
+    required this.subject,
+    required this.onRest,
+    this.enabled = true,
+    required this.child,
+  });
+
+  /// What [child] opens: another one takes the touch back.
+  final Object subject;
+  final void Function(BuildContext context, RestedTouch touch) onRest;
+  final bool enabled;
+  final Widget child;
+
+  @override
+  State<RestedPress> createState() => _RestedPressState();
+}
+
+class _RestedPressState extends State<RestedPress> {
+  /// How long the page has to take over what the touch holds.
+  static const _handOver = Duration(seconds: 2);
+
+  Timer? _timer;
+  RestedTouch? _touch;
+
+  void _pressed(bool down) {
+    _timer?.cancel();
+    if (!down) {
+      if (_touch case final touch?) _timer = Timer(_handOver, touch._end);
+      return;
+    }
+    _touch?._end();
+    _touch = null;
+    if (context.isMornye || isAndroidTv) return;
+    _timer = Timer(const Duration(milliseconds: 36), () {
+      if (context.isMornye || !TickerMode.valuesOf(context).enabled) return;
+      widget.onRest(context, _touch = RestedTouch());
+    });
+  }
+
+  void _takeBack() {
+    _timer?.cancel();
+    _touch?._end();
+    _touch = null;
+  }
+
+  @override
+  void didUpdateWidget(RestedPress oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.subject != widget.subject) _takeBack();
+  }
+
+  @override
+  void dispose() {
+    _takeBack();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PressTracker(
+    enabled: widget.enabled,
+    onHighlightChanged: _pressed,
+    onTakenBack: _takeBack,
+    child: widget.child,
+  );
+}
+
+/// Decodes the [covers] a page opens with and works out its [colours]. On
+/// devices with less headroom the pictures come first.
+void decodeCoversAhead(
+  BuildContext context,
+  List<ImageProvider> covers,
+  VoidCallback colours,
+) {
+  final decoded = Future.wait([
+    for (final cover in covers)
+      precacheImage(cover, context, onError: (_, _) {}),
+  ]);
+  if (MaterialMotionScope.of(context).atLeast(MaterialMotionTier.high)) {
+    colours();
+  } else {
+    decoded.whenComplete(colours);
+  }
+}
+
+/// Starts the large local cover of an album's page and then its colours.
+class AlbumCoverPress extends StatelessWidget {
+  const AlbumCoverPress({
+    super.key,
+    required this.source,
+    this.embeddedFile,
+    required this.child,
+  });
+
+  final String? source;
+  final String? embeddedFile;
+  final Widget child;
+
+  void _start(BuildContext context, RestedTouch touch) {
+    final path =
+        DownloadedEmbeddedCoverResolver.peekOriginal(embeddedFile) ??
+        coverFilePath(source);
+    if (path == null) return;
+    final brightness = Theme.of(context).brightness;
+    decodeCoversAhead(
+      context,
+      [
+        coverImageProvider(
+          path,
+          cacheWidth: detailHeaderCoverCacheWidth(context),
+        )!,
+      ],
+      () {
+        if (touch.isOver) return;
+        if (CoverPalette.peek(path, brightness, neutralGrayscale: true) !=
+            null) {
+          return;
+        }
+        CoverPalette.resolve(path, brightness, neutralGrayscale: true).ignore();
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => RestedPress(
+    subject: (source, embeddedFile),
+    enabled:
+        (source != null && !isHttpCoverUrl(source)) ||
+        embeddedFile?.isNotEmpty == true,
+    onRest: _start,
+    child: child,
+  );
 }
 
 /// Pre-warms the cover cache at the metadata-screen display size so the hero

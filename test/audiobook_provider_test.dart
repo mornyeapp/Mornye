@@ -178,6 +178,17 @@ void main() {
     expect(stored, hasLength(2));
   });
 
+  test('the books to go on with are kept while the page is away', () async {
+    await addBooks('/a', ['Alpha']);
+    final page = container.listen(audiobooksInProgressProvider, (_, _) {});
+    await container.read(audiobooksInProgressProvider.future);
+    expect(page.read().hasValue, isTrue);
+    page.close();
+    await container.pump();
+    final back = container.listen(audiobooksInProgressProvider, (_, _) {});
+    expect(back.read().hasValue, isTrue);
+  });
+
   test('an unreachable folder keeps its books and reports why', () async {
     final folder = await addBooks('/a', ['Alpha']);
     listing.unavailable.add('/a');

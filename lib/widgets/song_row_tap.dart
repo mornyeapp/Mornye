@@ -95,6 +95,8 @@ class SongRowButton extends ConsumerWidget {
         minimumSize: Size.square(dense ? 32 : context.tokens.minTouchTarget),
         padding: dense ? EdgeInsets.zero : null,
         tapTargetSize: dense ? MaterialTapTargetSize.shrinkWrap : null,
+        // As in AlbumTrackPlayButton: nothing of the theme's fade shows here.
+        animationDuration: Duration.zero,
       ),
     );
   }

@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:mornye/services/cast_bonjour.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/logger.dart';
@@ -13,6 +15,7 @@ enum CastKind {
   cast('cast', 'Google Cast'),
   dlna('dlna', 'DLNA'),
   fcast('fcast', 'FCast'),
+  bluos('bluos', 'BluOS'),
   roku('roku', 'Roku'),
 
   /// A kind this build does not know; listed without a protocol name.
@@ -27,7 +30,7 @@ enum CastKind {
 
   /// The kinds the app's text names, in this order. The only list to edit
   /// when the sender gains or drops a protocol.
-  static const named = [cast, dlna, fcast];
+  static const named = [cast, dlna, fcast, bluos];
 
   /// Every kind but Google Cast, which Android reaches through Google's SDK.
   static final Set<CastKind> others = Set.unmodifiable(
@@ -131,13 +134,16 @@ class CastOutput extends ChangeNotifier {
     Stream<Object?>? events,
     CastTransport? transport,
     bool? nativePicker,
+    BluosBonjour? bonjour,
   }) : _transport =
            transport ??
            MethodChannelCastTransport(channel: channel, eventStream: events),
-       _nativePicker = nativePicker;
+       _nativePicker = nativePicker,
+       _bonjour = bonjour;
 
   static final instance = CastOutput(
     transport: isDesktopPlatform ? const DesktopCastTransport() : null,
+    bonjour: Platform.isIOS ? BluosBonjour() : null,
   );
 
   /// Android shows Google's own device dialog ([showPicker]) for Google
@@ -147,6 +153,8 @@ class CastOutput extends ChangeNotifier {
       _nativePicker ?? defaultTargetPlatform == TargetPlatform.android;
   final bool? _nativePicker;
   final CastTransport _transport;
+  final BluosBonjour? _bonjour;
+  int _discoveryGeneration = 0;
   final _updates = StreamController<Map<Object?, Object?>>.broadcast(
     sync: true,
   );
@@ -242,7 +250,10 @@ class CastOutput extends ChangeNotifier {
   /// Looks for receivers of [kinds] (every kind when null) while [on]; the
   /// list arrives in [devices].
   Future<void> discover(bool on, {Set<CastKind>? kinds}) async {
+    final generation = ++_discoveryGeneration;
+    _bonjour?.stop();
     await initialize();
+    if (_disposed || generation != _discoveryGeneration) return;
     await _transport.invoke('discover', {
       'on': on,
       if (on && kinds != null)
@@ -251,6 +262,10 @@ class CastOutput extends ChangeNotifier {
             if (kinds.contains(kind) && kind.wireName != null) kind.wireName,
         ],
     });
+    if (_disposed || generation != _discoveryGeneration) return;
+    if (on && (kinds == null || kinds.contains(CastKind.bluos))) {
+      _bonjour?.start((event) => command('bluosBonjour', event));
+    }
     if (!on && _devices.isNotEmpty) {
       _devices = const [];
       notifyListeners();
@@ -288,6 +303,7 @@ class CastOutput extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _bonjour?.stop();
     unawaited(_subscription?.cancel());
     unawaited(_updates.close());
     super.dispose();

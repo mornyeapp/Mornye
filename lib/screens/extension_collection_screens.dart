@@ -27,16 +27,18 @@ import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialPhoneLayout, materialRefreshedLayout;
 import 'package:mornye/widgets/bar_back_button.dart';
+import 'package:mornye/widgets/collection_hero/collection_hero.dart';
+import 'package:mornye/widgets/collection_scaffold.dart' show CollectionTint;
 import 'package:mornye/widgets/top_bar_frost.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopTextAction;
 import 'package:mornye/widgets/desktop/desktop_top_row.dart';
-import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/utils/editorial_notes.dart';
 import 'package:mornye/screens/playlist_screen.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/cover_stand_in.dart';
 
 /// Legacy `duration_ms` parsing used by extension album/playlist/artist track
 /// parsing, kept separate from [extractDurationMs] which also falls back to
@@ -59,6 +61,27 @@ String? _resolveTrackCoverUrl(String? trackCover, String? fallbackCover) {
 // intact, but still accept data under a dialog or a cancellable back swipe.
 bool _popped(BuildContext context) => ModalRoute.isActiveOf(context) == false;
 
+/// The cover a page opens with, decoded at the [width] the card before it
+/// shows it at, so it is there from the page's first frame.
+LocalOrNetworkCoverImage? _openingCover(
+  BuildContext context,
+  String? cover,
+  int? width, {
+  required IconData icon,
+}) {
+  if (cover == null || cover.isEmpty) return null;
+  final decoded = width ?? detailHeaderCoverCacheWidth(context);
+  return LocalOrNetworkCoverImage(
+    url: cover,
+    networkCacheWidth: decoded,
+    localCacheWidth: decoded,
+    placeholder: (context) => ColoredBox(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      child: Center(child: Icon(icon, size: 48)),
+    ),
+  );
+}
+
 /// Shared loading/error+retry scaffold for extension album/playlist/artist
 /// detail screens.
 class _LoadingOrErrorScaffold extends StatelessWidget {
@@ -69,12 +92,18 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
   final VoidCallback onRetry;
   final bool collectionHeader;
   final String? coverUrl;
-  final Widget? albumPreview;
+
+  /// The cover as the card the page was opened from has it.
+  final Widget? preview;
+
+  /// A playlist's header has no artist line, and in the Mornye style its
+  /// cover spans the top.
+  final bool playlist;
 
   /// What could not open, in plain words, shown on a phone before any detail.
   final String? failedMessage;
 
-  const _LoadingOrErrorScaffold({
+  _LoadingOrErrorScaffold({
     required this.title,
     required this.isLoading,
     required this.error,
@@ -82,9 +111,11 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
     required this.onRetry,
     this.collectionHeader = false,
     this.coverUrl,
-    this.albumPreview,
+    this.preview,
+    this.playlist = false,
     this.failedMessage,
-  });
+    // The error dissolves over the loading page, as the loaded page does.
+  }) : super(key: ValueKey(isLoading));
 
   @override
   Widget build(BuildContext context) {
@@ -92,7 +123,7 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
       if (context.isMornye &&
           collectionHeader &&
           !isDesktopPlatform &&
-          albumPreview == null) {
+          preview == null) {
         return MornyeArtistSurface(
           imageSource: coverUrl,
           neutralActions: true,
@@ -116,13 +147,18 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
         );
       }
       if (collectionHeader) {
-        // Keep any known title and cover while the rest of the album loads.
+        // Keep any known title and cover while the rest of the page loads.
         final cover = coverUrl;
         final hasCover = cover != null && cover.isNotEmpty;
         final colors = Theme.of(context).colorScheme;
-        Widget subtitle = CollectionHeaderSkeletonRows.subtitle(context);
+        Widget? subtitle = playlist
+            ? null
+            : CollectionHeaderSkeletonRows.subtitle(context);
         Widget meta = CollectionHeaderSkeletonRows.meta();
-        if (albumPreview != null && !isDesktopPlatform) {
+        // Material opens with the large cover of the loaded page.
+        final tinted = materialRefreshedLayout(context);
+        final wide = collectionHeroLayout(context);
+        if (preview != null && !isDesktopPlatform && !wide) {
           // The Material cover sits above a bottom-aligned column. Reserve
           // the artist line and the same minimum height as the album meta
           // so replacing the two shorter bars does not lift the cover.
@@ -134,13 +170,16 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
           ).scale(line?.fontSize ?? context.tokens.headerSubtitleSize);
           final lineHeight =
               line?.height ?? textTheme.bodyMedium?.height ?? 1.4;
-          subtitle = SizedBox(
-            height: (fontSize * lineHeight).roundToDouble(),
-            child: Center(child: subtitle),
-          );
+          if (subtitle != null) {
+            subtitle = SizedBox(
+              height: (fontSize * lineHeight).roundToDouble(),
+              child: Center(child: subtitle),
+            );
+          }
           meta = SizedBox(height: 20, child: Center(child: meta));
         }
         final page = Scaffold(
+          backgroundColor: tinted ? Colors.transparent : null,
           body: CustomScrollView(
             physics: const NeverScrollableScrollPhysics(),
             slivers: [
@@ -151,46 +190,38 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
                     : null,
                 expandedHeight: collectionHeaderExpandedHeight(context),
                 showTitleInAppBar: false,
+                immersive: playlist && context.isMornye,
                 paletteSource: hasCover ? cover : null,
                 blurAndScrimBackground: hasCover,
                 background:
-                    albumPreview ??
-                    (hasCover
-                        ? CachedCoverImage(imageUrl: cover, fit: BoxFit.cover)
-                        : ColoredBox(color: colors.surfaceContainerHighest)),
+                    preview ??
+                    ColoredBox(color: colors.surfaceContainerHighest),
                 // The cover's shadow comes with the loaded page.
                 coverShadow: false,
-                coverBuilder: (context, size) {
-                  if (albumPreview != null) {
-                    return SizedBox.square(
-                      dimension: size,
-                      child: albumPreview,
-                    );
-                  }
-                  final bone = SkeletonBox(
-                    width: size,
-                    height: size,
-                    borderRadius: 0,
-                  );
-                  final skeleton = ShimmerLoading(child: bone);
-                  if (!hasCover) return skeleton;
-                  return CachedCoverImage(
-                    imageUrl: cover,
-                    width: size,
-                    height: size,
-                    fit: BoxFit.cover,
-                    placeholder: (_, _) => skeleton,
-                    errorWidget: (_, _, _) => bone,
-                  );
-                },
+                columnNames: isDesktopPlatform,
+                hero: HeroPictureKind.cover,
+                coverBuilder: (context, size) => preview == null
+                    ? ShimmerLoading(
+                        child: SkeletonBox(
+                          width: size,
+                          height: size,
+                          borderRadius: 0,
+                        ),
+                      )
+                    : SizedBox.square(dimension: size, child: preview),
                 subtitle: subtitle,
                 meta: meta,
-                actions: CollectionHeaderSkeletonRows.actions(context),
+                actions: const Builder(
+                  builder: CollectionHeaderSkeletonRows.actions,
+                ),
               ),
-              SliverToBoxAdapter(child: loadingBody),
+              CollectionSliver(sliver: SliverToBoxAdapter(child: loadingBody)),
             ],
           ),
         );
+        if (tinted) {
+          return CollectionTint(source: hasCover ? cover : null, child: page);
+        }
         if (context.isMornye && !isDesktopPlatform) {
           return MornyeArtistSurface(
             imageSource: cover,
@@ -390,36 +421,6 @@ class _ArtistLoadingScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Mornye keeps its full-pane hero on desktop too.
-    if (isDesktopPlatform && !context.isMornye) {
-      final url = coverUrl;
-      return Scaffold(
-        body: CustomScrollView(
-          physics: const NeverScrollableScrollPhysics(),
-          slivers: [
-            ...desktopDetailHeaderSlivers(
-              context,
-              title: artistName,
-              circularArtwork: true,
-              artwork: (context, size) => url != null && url.isNotEmpty
-                  ? CachedCoverImage(imageUrl: url, fit: BoxFit.cover)
-                  : ShimmerLoading(
-                      child: SkeletonBox(
-                        width: size,
-                        height: size,
-                        borderRadius: 0,
-                      ),
-                    ),
-            ),
-            SliverPadding(
-              padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
-              sliver: const SliverToBoxAdapter(
-                child: ArtistScreenSkeleton(showCoverHeader: false),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
     if (context.isMornye) {
       return MornyeArtistSurface(
         imageSource: coverUrl,
@@ -430,12 +431,21 @@ class _ArtistLoadingScaffold extends StatelessWidget {
                 ...MornyeArtistHeader(
                   name: artistName,
                   showTitle: false,
+                  // Keeps the line, so its arrival does not lift the name.
+                  listeners: ' ',
                   artwork: coverUrl != null && coverUrl!.isNotEmpty
                       ? CachedCoverImage(
                           imageUrl: coverUrl!,
                           fit: BoxFit.cover,
                           alignment: Alignment.topCenter,
                           memCacheWidth: isDesktopPlatform ? 1600 : 800,
+                          placeholder: (context, url) => CoverStandIn(
+                            [url],
+                            alignment: Alignment.topCenter,
+                            orElse: ColoredBox(
+                              color: Theme.of(context).colorScheme.surface,
+                            ),
+                          ),
                         )
                       : const ShimmerLoading(
                           child: SkeletonBox(
@@ -457,24 +467,89 @@ class _ArtistLoadingScaffold extends StatelessWidget {
         ),
       );
     }
-    final colorScheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final edgeInset = detailHeaderEdgeInset(context);
     final url = coverUrl;
     final hasImage =
         url != null &&
         url.isNotEmpty &&
         Uri.tryParse(url)?.hasAuthority == true;
+    if (!materialRefreshedLayout(context)) return _buildPage(context, hasImage);
+    return CollectionTint(
+      source: hasImage ? url : null,
+      child: Builder(
+        builder: (context) => collectionHeroLayout(context)
+            ? _buildPortraitPage(context, hasImage)
+            : _buildPage(context, hasImage),
+      ),
+    );
+  }
+
+  /// The large portrait of the page it stands in for.
+  Widget _buildPortraitPage(BuildContext context, bool hasImage) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: CustomScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        slivers: [
+          CollectionHero(
+            kind: HeroPictureKind.portrait,
+            title: artistName,
+            picture: (context, side) => hasImage
+                ? CachedCoverImage(
+                    imageUrl: coverUrl!,
+                    fit: BoxFit.cover,
+                    alignment: Alignment.topCenter,
+                    memCacheWidth: detailHeaderCoverCacheWidth(context),
+                    placeholder: (_, url) => CoverStandIn(
+                      [url],
+                      alignment: Alignment.topCenter,
+                      orElse: ColoredBox(
+                        color: colorScheme.surfaceContainerHighest,
+                      ),
+                    ),
+                  )
+                : ColoredBox(
+                    color: colorScheme.surfaceContainerHighest,
+                    child: Icon(
+                      Icons.person,
+                      size: 80,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+            meta: CollectionHeaderSkeletonRows.meta(),
+            actions: const Builder(
+              builder: CollectionHeaderSkeletonRows.artistActions,
+            ),
+          ),
+          const CollectionSliver(
+            sliver: SliverToBoxAdapter(
+              child: ArtistScreenSkeleton(showCoverHeader: false),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPage(BuildContext context, bool hasImage) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final edgeInset = detailHeaderEdgeInset(context);
     final refreshed = materialRefreshedLayout(context);
     Widget frosted(Widget space) =>
         refreshed ? FrostedBarSpace(child: space) : space;
 
     final Widget image = hasImage
         ? CachedCoverImage(
-            imageUrl: url,
+            imageUrl: coverUrl!,
             fit: BoxFit.cover,
             alignment: Alignment.topCenter,
             memCacheWidth: 800,
+            placeholder: (_, url) => CoverStandIn(
+              [url],
+              alignment: Alignment.topCenter,
+              orElse: ColoredBox(color: colorScheme.surfaceContainerHighest),
+            ),
           )
         : Container(
             color: colorScheme.surfaceContainerHighest,
@@ -486,6 +561,7 @@ class _ArtistLoadingScaffold extends StatelessWidget {
           );
 
     return Scaffold(
+      backgroundColor: materialPhoneLayout(context) ? Colors.transparent : null,
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
@@ -621,9 +697,15 @@ class _ExtensionAlbumScreenState extends ConsumerState<ExtensionAlbumScreen> {
   String? _headerImageUrl;
   List<String> _audioTraits = const [];
 
+  /// The width of the cover in memory that stands in for the large one.
+  late final int? _shownWidth;
+
   @override
   void initState() {
     super.initState();
+    _shownWidth =
+        widget.previewCacheWidth ??
+        shownCoverWidth(normalizeStoredCoverReference(widget.coverUrl));
     _albumType = normalizeOptionalString(widget.initialAlbumType);
     _albumTotalTracks = widget.initialTotalTracks;
     _fetchTracks();
@@ -765,34 +847,21 @@ class _ExtensionAlbumScreenState extends ConsumerState<ExtensionAlbumScreen> {
     // Keep the same artwork while waiting for metadata and then for
     // the full-size image, which can have a different URL and cache key.
     final cover = normalizeStoredCoverReference(widget.coverUrl);
-    final width = cover == null
-        ? null
-        : widget.previewCacheWidth ?? detailHeaderCoverCacheWidth(context);
-    final preview = cover == null
-        ? null
-        : LocalOrNetworkCoverImage(
-            url: cover,
-            networkCacheWidth: width,
-            localCacheWidth: width,
-            placeholder: (context) => ColoredBox(
-              color: Theme.of(context).colorScheme.surfaceContainerHighest,
-              child: const Center(child: Icon(Icons.album, size: 48)),
-            ),
-          );
-    // The Material style dissolves the album over its loading page, as
-    // playlists and artists do; Mornye and a television keep the switch.
-    Widget reveal(Widget page) => materialRefreshedLayout(context)
-        ? SkeletonCrossfade(child: page)
-        : page;
+    final preview = _openingCover(
+      context,
+      cover,
+      _shownWidth,
+      icon: Icons.album,
+    );
     if (_isLoading || _error != null) {
-      return reveal(
-        _LoadingOrErrorScaffold(
+      return SkeletonCrossfade(
+        child: _LoadingOrErrorScaffold(
           title:
               normalizeOptionalString(widget.albumName) ??
               (_isLoading ? '' : context.l10n.trackAlbum),
           collectionHeader: true,
           coverUrl: cover,
-          albumPreview: preview,
+          preview: preview,
           isLoading: _isLoading,
           error: _error,
           failedMessage: context.l10n.extensionAlbumOpenFailed,
@@ -805,8 +874,8 @@ class _ExtensionAlbumScreenState extends ConsumerState<ExtensionAlbumScreen> {
       );
     }
 
-    return reveal(
-      AlbumScreen(
+    return SkeletonCrossfade(
+      child: AlbumScreen(
         albumId: widget.albumId,
         albumName: _albumName ?? widget.albumName,
         description: _description,
@@ -850,9 +919,13 @@ class _ExtensionPlaylistScreenState
   String? _error;
   String? _headerVideoUrl;
 
+  /// The width of the cover in memory that stands in for the large one.
+  late final int? _shownWidth;
+
   @override
   void initState() {
     super.initState();
+    _shownWidth = shownCoverWidth(widget.coverUrl);
     _fetchTracks();
   }
 
@@ -929,17 +1002,25 @@ class _ExtensionPlaylistScreenState
   @override
   Widget build(BuildContext context) {
     if (_isLoading || _error != null) {
+      final preview = _openingCover(
+        context,
+        widget.coverUrl,
+        _shownWidth,
+        icon: Icons.playlist_play,
+      );
       return SkeletonCrossfade(
         child: _LoadingOrErrorScaffold(
           title: widget.playlistName,
           collectionHeader: true,
+          playlist: true,
           coverUrl: widget.coverUrl,
+          preview: preview,
           isLoading: _isLoading,
           error: _error,
           failedMessage: context.l10n.extensionPlaylistOpenFailed,
-          loadingBody: const TrackListSkeleton(
+          loadingBody: TrackListSkeleton(
             itemCount: 8,
-            showCoverHeader: true,
+            showCoverHeader: preview == null,
           ),
           onRetry: _fetchTracks,
         ),

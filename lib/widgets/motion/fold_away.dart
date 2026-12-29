@@ -1,6 +1,7 @@
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:mornye/widgets/motion/arriving_row.dart' show rowRoomMotion;
+import 'package:mornye/widgets/motion/arriving_row.dart'
+    show moveListRows, rowRoomMotion;
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
 
@@ -39,7 +40,7 @@ class _FoldAwayState extends State<FoldAway>
     vsync: this,
     value: widget.shown ? 1 : 0,
   );
-  late Animation<double> _room = _controller;
+  CurvedAnimation? _room;
   // Gone in the first half of a close, back in the second half of an open.
   late final _fade = CurvedAnimation(
     parent: _controller,
@@ -49,16 +50,25 @@ class _FoldAwayState extends State<FoldAway>
   late Widget _shown = widget.child;
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_controller.isAnimating && !moveListRows(context)) {
+      _controller.value = widget.shown ? 1 : 0;
+    }
+  }
+
+  @override
   void didUpdateWidget(FoldAway oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.shown) _shown = widget.child;
     if (oldWidget.shown == widget.shown) return;
     final room = rowRoomMotion(context);
-    if (room.duration == Duration.zero || !materialRefreshedLayout(context)) {
+    if (room.duration == Duration.zero) {
       _controller.value = widget.shown ? 1 : 0;
       return;
     }
-    _room = CurvedAnimation(
+    // Keep a single status listener and the active curve across a reversal.
+    _room ??= CurvedAnimation(
       parent: _controller,
       curve: room.curve,
       reverseCurve: room.curve.flipped,
@@ -73,6 +83,7 @@ class _FoldAwayState extends State<FoldAway>
 
   @override
   void dispose() {
+    _room?.dispose();
     _fade.dispose();
     _controller.dispose();
     super.dispose();
@@ -81,25 +92,46 @@ class _FoldAwayState extends State<FoldAway>
   @override
   Widget build(BuildContext context) {
     if (!materialRefreshedLayout(context)) return widget.child;
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) => IgnorePointer(
-        ignoring: !widget.shown,
-        child: ExcludeSemantics(
+    final room = widget.keepRoom
+        ? kAlwaysCompleteAnimation
+        : _room ?? _controller;
+    return IgnorePointer(
+      ignoring: !widget.shown,
+      child: ExcludeSemantics(
+        excluding: !widget.shown,
+        child: ExcludeFocus(
           excluding: !widget.shown,
-          child: _Room(
-            open: widget.keepRoom ? 1 : _room.value.clamp(0.0, 1.0),
-            child: Opacity(opacity: _fade.value, child: child),
+          child: AnimatedBuilder(
+            animation: room,
+            builder: (context, child) =>
+                _Room(open: room.value.clamp(0.0, 1.0), child: child),
+            child: FadeTransition(
+              opacity: _fade,
+              child: TickerMode(enabled: widget.shown, child: _shown),
+            ),
           ),
         ),
       ),
-      child: widget.keepRoom
-          // What stays in place unseen is not a Tab stop either.
-          ? ExcludeFocus(excluding: !widget.shown, child: _shown)
-          : _shown,
     );
   }
 }
+
+/// A part of a column that a state brings and takes: folded in and out in
+/// the Material style, there or not elsewhere.
+List<Widget> foldedPart(
+  BuildContext context, {
+  required bool shown,
+  required Widget Function() part,
+}) => [
+  if (materialRefreshedLayout(context))
+    FoldAway(
+      shown: shown,
+      // Put away it keeps what it last showed.
+      child: shown ? part() : const SizedBox.shrink(),
+    )
+  else if (shown)
+    part(),
+];
 
 /// Shows the top [open] part of its child's height, clipped while partly
 /// open. Fully open, it lays the child out as if it were not there.
@@ -167,6 +199,10 @@ class _RenderRoom extends RenderProxyBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
+    if (_open <= 0) {
+      _clip.layer = null;
+      return;
+    }
     if (_open >= 1) {
       _clip.layer = null;
       super.paint(context, offset);

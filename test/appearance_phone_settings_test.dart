@@ -2,50 +2,49 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
-import 'package:mornye/models/home_layout.dart';
 import 'package:mornye/models/theme_settings.dart';
-import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/screens/settings/appearance_settings_page.dart';
+import 'package:mornye/screens/settings/places/settings_place.dart';
 import 'package:mornye/screens/settings/selection_buttons_page.dart';
+import 'package:mornye/services/frame_boost.dart';
 import 'package:mornye/theme/dynamic_color_wrapper.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/widgets/desktop/desktop_window_controls.dart';
-import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_previews.dart';
-import 'package:mornye/widgets/settings_previews_appearance.dart';
 import 'package:mornye/widgets/settings_reveal_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'support/app_icon_finder.dart';
-import 'support/page_back.dart';
-import 'support/tooltip_finder.dart';
+import 'support/settings_part_page.dart';
 
+/// [part] of Settings, or the whole Appearance page in the Mornye style.
 Future<ProviderContainer> _open(
   WidgetTester tester, {
+  SettingsPart part = SettingsPart.theme,
   Map<String, Object> prefs = const {},
   String? search,
+  bool boost = false,
   Size size = const Size(390, 1000),
+  double textScale = 1,
 }) async {
   SharedPreferences.setMockInitialValues(prefs);
   final stored = await SharedPreferences.getInstance();
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.view.reset);
-  Widget page = const MornyeSettingsTheme(child: AppearanceSettingsPage());
-  if (search != null) {
-    page = SettingsSearchHighlightScope(targetLabel: search, child: page);
-  }
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         initialThemeSettingsProvider.overrideWithValue(
           loadBootstrapThemeSettings(stored),
         ),
+        frameBoostSupportedProvider.overrideWithValue(boost),
       ],
       child: DynamicColorWrapper(
         builder: (light, dark, mode) => MaterialApp(
@@ -54,7 +53,9 @@ Future<ProviderContainer> _open(
           themeMode: mode,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: page,
+          home: prefs[kThemeStyleKey] == 'mornye'
+              ? const MornyeSettingsTheme(child: AppearanceSettingsPage())
+              : SettingsPartPage(part, target: search),
         ),
       ),
     ),
@@ -80,9 +81,6 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
-T _widget<T extends Widget>(WidgetTester tester) =>
-    tester.widget<T>(find.byType(T));
-
 /// A segment of a segmented control, not a word drawn elsewhere.
 Finder _segment(String label) => find
     .descendant(
@@ -97,34 +95,19 @@ final _palette = find.byWidgetPredicate(
   skipOffstage: false,
 );
 
-/// Anything on the page, on screen or not.
-Finder _any(Type type) => find.byType(type, skipOffstage: false);
 Finder _row(String title) => find.text(title, skipOffstage: false);
 
 final _l10n = lookupAppLocalizations(const Locale('en'));
 
-/// Opens the part of Appearance named [title] from its row.
-Future<void> _openPart(WidgetTester tester, String title) async {
-  await _tap(
-    tester,
-    find.ancestor(
-      of: find.text(title),
-      matching: find.byType(SettingsCategoryRow),
-    ),
-  );
-  expect(find.text(title), findsWidgets);
-  expect(find.byType(SettingsCategoryRow), findsNothing);
-}
-
-/// Every option of each place, as a Material phone in the dark shows it.
-final _pageRows = [
+/// Every option of each part, as a Material phone in the dark shows it.
+const _themeRows = [
   'Material',
   'Mornye',
   'AMOLED Dark',
   'Dynamic Color',
   'App Language',
 ];
-final _layoutRows = [
+const _layoutRows = [
   'Interface size',
   'Hide status bar',
   'Library view',
@@ -132,32 +115,23 @@ final _layoutRows = [
   'Continue listening',
   'Recommended for you',
   'Edit Home',
-  // Android only, and tests run as Android.
-  'Customize player widget',
 ];
-final _textMotionRows = [
+const _textMotionRows = [
   'Use system font',
   'Custom font',
   'Hero animations',
   'Animation speed',
   'Always use blur effects',
 ];
+const _rows = {
+  SettingsPart.theme: _themeRows,
+  SettingsPart.layout: _layoutRows,
+  SettingsPart.text: _textMotionRows,
+};
 
 void main() {
-  testWidgets('style and theme restyle the page itself, without drawings', (
-    tester,
-  ) async {
+  testWidgets('theme choices restyle the page itself', (tester) async {
     final container = await _open(tester);
-    for (final row in ['Material', 'Light']) {
-      final group = find.ancestor(
-        of: row == 'Light' ? _segment(row) : find.text(row),
-        matching: find.byType(SettingsGroup),
-      );
-      expect(
-        find.descendant(of: group, matching: _any(SettingsPreviewRow)),
-        findsNothing,
-      );
-    }
     // Pure black only matters in the dark.
     expect(_row('AMOLED Dark'), findsNothing);
 
@@ -215,8 +189,6 @@ void main() {
     tester,
   ) async {
     await _open(tester);
-    // The theme card leads the Color group.
-    expect(findAppIcon(Icons.play_circle_fill), findsOneWidget);
     expect(_palette, findsNothing);
     await _tap(tester, find.text('Dynamic Color'));
     expect(_palette, findsOneWidget);
@@ -229,18 +201,62 @@ void main() {
     expect(_palette, findsNothing);
   });
 
-  testWidgets('the theme card fits a small phone at a large Interface size', (
+  for (final MapEntry(key: part, value: rows) in _rows.entries) {
+    testWidgets('${part.name} shows every option without an expander', (
+      tester,
+    ) async {
+      await _open(tester, part: part, prefs: {kThemeModeKey: 'dark'});
+      expect(find.byKey(_advancedKey, skipOffstage: false), findsNothing);
+      for (final title in rows) {
+        await _show(tester, find.text(title));
+      }
+      for (final other in _rows.keys) {
+        if (other == part) continue;
+        for (final title in _rows[other]!) {
+          expect(_row(title), findsNothing, reason: title);
+        }
+      }
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('${part.name} fits a small phone with large text', (
+      tester,
+    ) async {
+      // A 360 dp phone at 130% lays the page out in about 277 dp.
+      await _open(
+        tester,
+        part: part,
+        prefs: {kThemeModeKey: 'dark', kUseDynamicColorKey: false},
+        size: const Size(277, 800),
+        textScale: 1.3,
+      );
+      for (final title in rows) {
+        await _show(tester, find.text(title));
+      }
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('${part.name} shows the same options on a tablet', (
+      tester,
+    ) async {
+      await _open(
+        tester,
+        part: part,
+        prefs: {kThemeModeKey: 'dark'},
+        size: const Size(800, 1200),
+      );
+      expect(find.byKey(_advancedKey, skipOffstage: false), findsNothing);
+      for (final title in rows) {
+        await _show(tester, find.text(title));
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('interface size, the status bar and Library view are kept', (
     tester,
   ) async {
-    // A 360 dp phone at 130% lays the page out in about 277 dp.
-    await _open(tester, size: const Size(277, 800));
-    await _show(tester, findAppIcon(Icons.play_circle_fill));
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('the Library drawing follows Library view alone', (tester) async {
-    final container = await _open(tester);
-    await _openPart(tester, _l10n.appearancePartLayout);
+    final container = await _open(tester, part: SettingsPart.layout);
     // The app takes the size when the slider is let go.
     final slider = find.byKey(const ValueKey('interface-size-slider'));
     await _show(tester, slider);
@@ -254,30 +270,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(container.read(settingsProvider).interfaceScale, greaterThan(1));
 
-    // Size and the status bar change this page, so their group has no
-    // drawing.
-    final layout = find.ancestor(
-      of: find.text('Interface size'),
-      matching: find.byType(SettingsGroup),
-    );
-    expect(
-      find.descendant(of: layout, matching: _any(SettingsPreviewRow)),
-      findsNothing,
-    );
     await _tap(tester, find.text('Hide status bar'));
     expect(container.read(settingsProvider).hideStatusBar, isTrue);
 
-    await _show(tester, find.byType(LibraryViewPreview));
-    expect(_widget<LibraryViewPreview>(tester).grid, isTrue);
+    expect(container.read(settingsProvider).historyViewMode, 'grid');
     await _tap(tester, _segment('List'));
-    expect(_widget<LibraryViewPreview>(tester).grid, isFalse);
+    expect(container.read(settingsProvider).historyViewMode, 'list');
   });
 
   testWidgets('the Library group opens the selection bar buttons', (
     tester,
   ) async {
-    await _open(tester);
-    await _openPart(tester, _l10n.appearancePartLayout);
+    await _open(tester, part: SettingsPart.layout);
     final row = find.byKey(const ValueKey('selection-buttons'));
     // It joins the Library's group, under the view choice.
     final library = find.ancestor(
@@ -299,72 +303,25 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the Home drawing follows the Home switches', (tester) async {
-    await _open(tester);
-    await _openPart(tester, _l10n.appearancePartLayout);
-    await _show(tester, find.byType(HomePreview));
-    expect(_widget<HomePreview>(tester).shows(HomeSection.recommended), isTrue);
+  testWidgets('the Home switches are kept', (tester) async {
+    final container = await _open(tester, part: SettingsPart.layout);
+    expect(container.read(settingsProvider).homeRecommendations, isTrue);
     await _tap(tester, find.text('Recommended for you'));
-    expect(
-      _widget<HomePreview>(tester).shows(HomeSection.recommended),
-      isFalse,
-    );
+    expect(container.read(settingsProvider).homeRecommendations, isFalse);
+    final listening = container.read(settingsProvider).homeContinueListening;
+    await _tap(tester, find.text('Continue listening'));
+    expect(container.read(settingsProvider).homeContinueListening, !listening);
   });
 
-  testWidgets('every option shows without an expander, on the page or a part', (
-    tester,
-  ) async {
-    await _open(tester, prefs: {kThemeModeKey: 'dark'});
-    expect(find.byKey(_advancedKey, skipOffstage: false), findsNothing);
-    for (final title in _pageRows) {
-      await _show(tester, find.text(title));
-    }
-    for (final title in [..._layoutRows, ..._textMotionRows]) {
-      expect(_row(title), findsNothing, reason: title);
-    }
-    // Each part row says what is inside, with the value it holds now.
-    expect(find.text(_l10n.appearancePartLayoutHint('100%')), findsOneWidget);
-    expect(
-      find.text(_l10n.appearancePartTextMotionHint('100%')),
-      findsOneWidget,
-    );
-    for (final (part, rows) in [
-      (_l10n.appearancePartLayout, _layoutRows),
-      (_l10n.appearancePartTextMotion, _textMotionRows),
-    ]) {
-      await _openPart(tester, part);
-      expect(find.byKey(_advancedKey, skipOffstage: false), findsNothing);
-      for (final title in rows) {
-        await _show(tester, find.text(title));
-      }
-      await tester.scrollUntilVisible(
-        findByTooltip('Back'),
-        -200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await pageBack(tester);
-      await tester.pumpAndSettle();
-      expect(find.text(_l10n.appearanceTitle), findsWidgets);
-      await _show(tester, find.text(part));
-    }
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('type and motion open as a part with their drawings', (
-    tester,
-  ) async {
-    final container = await _open(tester);
-    await _openPart(tester, _l10n.appearancePartTextMotion);
-    for (final title in _textMotionRows) {
-      await _show(tester, find.text(title));
-    }
-
-    // The page's own text shows the font, so the row has no drawing.
+  testWidgets('type, motion and blur are kept', (tester) async {
+    final container = await _open(tester, part: SettingsPart.text);
     final font = container.read(themeProvider).useSystemFont;
     await _tap(tester, find.text('Use system font'));
     expect(container.read(themeProvider).useSystemFont, !font);
 
-    expect(_widget<AnimationSpeedPreview>(tester).speed, 1);
+    final hero = container.read(settingsProvider).heroAnimationsEnabled;
+    await _tap(tester, find.text('Hero animations'));
+    expect(container.read(settingsProvider).heroAnimationsEnabled, !hero);
     expect(
       find.byKey(const ValueKey('animation-speed-slider')),
       findsOneWidget,
@@ -373,33 +330,70 @@ void main() {
     final blur = container.read(settingsProvider).forceBackdropBlur;
     await _tap(tester, find.text('Always use blur effects'));
     expect(container.read(settingsProvider).forceBackdropBlur, !blur);
-    expect(
-      _widget<BlurPreview>(tester).frosted,
-      container.read(backdropBlurEnabledProvider),
-    );
     expect(tester.takeException(), isNull);
   });
 
-  for (final (label, place) in [
-    ('App Style', _l10n.appearanceTitle),
-    ('AMOLED Dark', _l10n.appearanceTitle),
-    (_l10n.appearanceSoftLightBackground, _l10n.appearanceTitle),
-    ('App Language', _l10n.appearanceTitle),
-    for (final row in _layoutRows) (row, _l10n.appearancePartLayout),
-    for (final row in _textMotionRows) (row, _l10n.appearancePartTextMotion),
+  for (final style in ['material', 'mornye']) {
+    testWidgets('performance mode is on until it is turned off, in $style', (
+      tester,
+    ) async {
+      final container = await _open(
+        tester,
+        part: SettingsPart.text,
+        prefs: {kThemeStyleKey: style},
+        boost: true,
+      );
+      final row = find.text(_l10n.appearancePerformanceMode);
+      expect(container.read(settingsProvider).performanceMode, isTrue);
+      await _tap(tester, row);
+      expect(container.read(settingsProvider).performanceMode, isFalse);
+      await _tap(tester, row);
+      expect(container.read(settingsProvider).performanceMode, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('performance mode is only offered where it works', (
+    tester,
+  ) async {
+    await _open(tester, part: SettingsPart.text);
+    expect(_row(_l10n.appearancePerformanceMode), findsNothing);
+    bool listed(SettingsSearchCatalog catalog) => catalog.appearance.any(
+      (entry) => entry.title == _l10n.appearancePerformanceMode,
+    );
+    expect(listed(SettingsSearchCatalog(_l10n)), isFalse);
+    expect(listed(SettingsSearchCatalog(_l10n, performanceMode: true)), isTrue);
+  });
+
+  testWidgets('search lands on performance mode', (tester) async {
+    final label = _l10n.appearancePerformanceMode;
+    expect(
+      appearanceSectionFor(_l10n, label),
+      AppearanceSettingsSection.textAndMotion,
+    );
+    await _open(tester, part: SettingsPart.text, search: label, boost: true);
+    expect(find.byKey(ValueKey('settings-highlight:$label')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (label, part) in [
+    ('App Style', SettingsPart.theme),
+    ('AMOLED Dark', SettingsPart.theme),
+    (_l10n.appearanceSoftLightBackground, SettingsPart.theme),
+    ('App Language', SettingsPart.theme),
+    for (final row in _layoutRows) (row, SettingsPart.layout),
+    for (final row in _textMotionRows) (row, SettingsPart.text),
   ]) {
-    testWidgets('search lands on $label in $place', (tester) async {
+    testWidgets('search lands on $label in ${part.name}', (tester) async {
       // Open a theme-specific option while it would normally be hidden.
       final mode = label == _l10n.appearanceSoftLightBackground
           ? 'dark'
           : 'light';
-      await _open(tester, prefs: {kThemeModeKey: mode}, search: label);
-      // A row of a part opens that part in place of the page, whose own
-      // rows list the parts.
-      expect(find.text(place), findsWidgets);
-      expect(
-        find.byType(SettingsCategoryRow, skipOffstage: false),
-        place == _l10n.appearanceTitle ? findsNWidgets(2) : findsNothing,
+      await _open(
+        tester,
+        part: part,
+        prefs: {kThemeModeKey: mode},
+        search: label,
       );
       final row = find.byKey(ValueKey('settings-highlight:$label'));
       expect(row, findsOneWidget);
@@ -411,8 +405,8 @@ void main() {
     });
   }
 
-  testWidgets('every search entry opens a place that shows it', (tester) async {
-    final all = {..._pageRows, ..._layoutRows, ..._textMotionRows};
+  test('every search entry leads to the part that shows it', () {
+    final all = {for (final rows in _rows.values) ...rows};
     for (final entry in SettingsSearchCatalog(
       _l10n,
       mornye: false,
@@ -431,23 +425,17 @@ void main() {
     }
   });
 
-  testWidgets('search has an entry for every Appearance row on a phone', (
-    tester,
-  ) async {
-    await _open(tester);
-    final l10n = AppLocalizations.of(
-      tester.element(find.byType(AppearanceSettingsPage)),
-    );
+  test('search has an entry for every Appearance row on a phone', () {
     final titles = {
-      for (final entry in SettingsSearchCatalog(l10n).appearance) entry.title,
+      for (final entry in SettingsSearchCatalog(_l10n).appearance) entry.title,
     };
     expect(
       titles,
       containsAll([
-        l10n.appearanceStyle,
-        l10n.appearanceAnimationSpeed,
-        l10n.appearanceCustomFont,
-        l10n.appearanceHideStatusBar,
+        _l10n.appearanceStyle,
+        _l10n.appearanceAnimationSpeed,
+        _l10n.appearanceCustomFont,
+        _l10n.appearanceHideStatusBar,
       ]),
     );
   });
@@ -456,64 +444,9 @@ void main() {
     tester,
   ) async {
     await _open(tester, prefs: {kThemeStyleKey: 'mornye'});
-    expect(_any(SettingsPreviewRow), findsNothing);
-    expect(_any(LibraryViewPreview), findsNothing);
-    expect(_any(HomePreview), findsNothing);
+    expect(find.byType(SettingsPreviewRow, skipOffstage: false), findsNothing);
     expect(find.byKey(_advancedKey, skipOffstage: false), findsNothing);
     await _show(tester, find.text('Use system font'));
-  });
-
-  testWidgets('a Material tablet leads the rows with their drawings', (
-    tester,
-  ) async {
-    await _open(tester, size: const Size(800, 1200));
-    expect(find.byKey(_advancedKey, skipOffstage: false), findsNothing);
-    expect(find.text('Use system font'), findsNothing);
-    // The theme card heads the color rows in their group.
-    final colors = find
-        .ancestor(
-          of: find.text('Dynamic Color'),
-          matching: find.byType(SettingsGroup),
-        )
-        .first;
-    final card = find.descendant(
-      of: colors,
-      matching: findAppIcon(Icons.play_circle_fill),
-    );
-    expect(card, findsOneWidget);
-    final row = tester.getRect(
-      find
-          .ancestor(
-            of: find.text('Dynamic Color'),
-            matching: find.byType(SettingsSwitchItem),
-          )
-          .first,
-    );
-    final cardRect = tester.getRect(card);
-    expect(cardRect.bottom, lessThan(row.top));
-    expect(cardRect.left, greaterThan(row.left));
-    expect(cardRect.right, lessThan(row.right));
-    // A part opens on its own page, as on a phone.
-    await _openPart(tester, _l10n.appearancePartLayout);
-    await _show(tester, find.byKey(const ValueKey('hide-status-bar')));
-    // A drawing is held to its cap, centred over the row it explains.
-    final view = find.text(_l10n.appearanceHistoryView, skipOffstage: false);
-    await _show(tester, view);
-    final drawing = tester.getRect(
-      find.ancestor(
-        of: find.byType(LibraryViewPreview),
-        matching: find.byType(SettingsPreviewRow),
-      ),
-    );
-    final group = tester.getRect(
-      find.ancestor(of: view, matching: find.byType(SettingsGroup)).first,
-    );
-    final window = tester.getRect(find.byType(LibraryViewPreview));
-    expect(drawing.bottom, lessThan(tester.getRect(view).top));
-    expect(drawing.width, greaterThan(group.width - 64));
-    expect(window.width, lessThanOrEqualTo(settingsDrawingMaxWidth));
-    expect(window.center.dx, moreOrLessEquals(group.center.dx, epsilon: 1));
-    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a Material computer has its window mode, not a status bar', (
@@ -521,14 +454,76 @@ void main() {
   ) async {
     debugDesktopPlatformOverride = true;
     addTearDown(() => debugDesktopPlatformOverride = null);
-    await _open(tester, size: const Size(1280, 800));
+    await _open(tester, part: SettingsPart.layout, size: const Size(1280, 800));
     expect(find.byKey(_advancedKey, skipOffstage: false), findsNothing);
-    await _openPart(tester, _l10n.appearancePartLayout);
     await _show(tester, find.byType(DesktopWindowModeSetting));
     expect(
       find.byKey(const ValueKey('hide-status-bar'), skipOffstage: false),
       findsNothing,
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Search can show its results as covers', (tester) async {
+    final container = await _open(tester, part: SettingsPart.layout);
+    final row = find.byKey(const ValueKey('cover-search'));
+    await _show(tester, row);
+    expect(container.read(settingsProvider).coverSearch, isFalse);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(container.read(settingsProvider).coverSearch, isTrue);
+    final prefs = await SharedPreferences.getInstance();
+    expect(loadBootstrapSettings(prefs).coverSearch, isTrue);
+
+    // Search in Settings leads to it, but not where the sleeves never show.
+    bool listed({bool mornye = false}) => SettingsSearchCatalog(
+      _l10n,
+      mornye: mornye,
+    ).appearance.any((e) => e.title == _l10n.appearanceCoverSearch);
+    expect(listed(), isTrue);
+    expect(listed(mornye: true), isFalse);
+    expect(
+      appearanceSectionFor(_l10n, _l10n.appearanceCoverSearch),
+      AppearanceSettingsSection.layout,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a Material computer can keep its player expanded', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    final container = await _open(
+      tester,
+      part: SettingsPart.layout,
+      size: const Size(1280, 800),
+    );
+    final row = find.byKey(const ValueKey('desktop-player-expanded'));
+    await _show(tester, row);
+    expect(container.read(settingsProvider).desktopPlayerExpanded, isFalse);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(container.read(settingsProvider).desktopPlayerExpanded, isTrue);
+    final prefs = await SharedPreferences.getInstance();
+    expect(loadBootstrapSettings(prefs).desktopPlayerExpanded, isTrue);
+
+    // Search leads to it, and leaves it out where no such player shows.
+    bool listed({bool mornye = false, bool builtInPlayer = true}) =>
+        SettingsSearchCatalog(
+          _l10n,
+          mornye: mornye,
+          builtInPlayer: builtInPlayer,
+        ).appearance.any((e) => e.title == _l10n.desktopPlayerExpanded);
+    expect(listed(), isTrue);
+    expect(listed(mornye: true), isFalse);
+    expect(listed(builtInPlayer: false), isFalse);
+    expect(
+      appearanceSectionFor(_l10n, _l10n.desktopPlayerExpanded),
+      AppearanceSettingsSection.layout,
+    );
+    debugDesktopPlatformOverride = false;
+    expect(listed(), isFalse);
     expect(tester.takeException(), isNull);
   });
 }

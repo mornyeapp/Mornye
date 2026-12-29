@@ -610,7 +610,6 @@ public class AudioServicePlugin implements FlutterPlugin, ActivityAware {
     }
 
     private static class AudioHandlerInterface implements MethodCallHandler, AudioService.ServiceListener {
-        private static final int SILENCE_SAMPLE_RATE = 44100;
         public BinaryMessenger messenger;
         public MethodChannel channel;
         private AudioTrack silenceAudioTrack;
@@ -1000,7 +999,16 @@ public class AudioServicePlugin implements FlutterPlugin, ActivityAware {
 
         @Override
         public void onDestroy() {
+            releaseMediaButtonTrack();
             disposeFlutterEngine();
+        }
+
+        // A static track stays "started" in Android's playback monitor after
+        // its last frame. While paused it can steal Play from the last player.
+        private void releaseMediaButtonTrack() {
+            if (silenceAudioTrack == null) return;
+            silenceAudioTrack.release();
+            silenceAudioTrack = null;
         }
 
         @Override
@@ -1051,6 +1059,9 @@ public class AudioServicePlugin implements FlutterPlugin, ActivityAware {
                     Map<?, ?> stateMap = (Map<?, ?>)args.get("state");
                     AudioProcessingState processingState = AudioProcessingState.values()[(Integer)stateMap.get("processingState")];
                     boolean playing = (Boolean)stateMap.get("playing");
+                    if (!playing || processingState == AudioProcessingState.idle) {
+                        releaseMediaButtonTrack();
+                    }
                     @SuppressWarnings("unchecked") List<Map<?, ?>> rawControls = (List<Map<?, ?>>)stateMap.get("controls");
                     @SuppressWarnings("unchecked") List<Object> compactActionIndexList = (List<Object>)stateMap.get("androidCompactActionIndices");
                     @SuppressWarnings("unchecked") List<Integer> rawSystemActions = (List<Integer>)stateMap.get("systemActions");
@@ -1137,40 +1148,29 @@ public class AudioServicePlugin implements FlutterPlugin, ActivityAware {
                     // media buttons to us.
                     // See: https://issuetracker.google.com/issues/65344811
                     if (silenceAudioTrack == null) {
-                        byte[] silence = new byte[2048];
-                        // TODO: Uncomment this after moving to a minSdkVersion of 21.
-                        /* AudioAttributes audioAttributes = new AudioAttributes.Builder() */
-                        /*     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC) */
-                        /*     .setUsage(AudioAttributes.USAGE_MEDIA) */
-                        /*     .build(); */
-                        /* AudioFormat audioFormat = new AudioFormat.Builder() */
-                        /*     .setChannelMask(AudioFormat.CHANNEL_CONFIGURATION_MONO) */
-                        /*     .setEncoding(AudioFormat.ENCODING_PCM_8BIT) */
-                        /*     .setSampleRate(SILENCE_SAMPLE_RATE) */
-                        /*     .build(); */
-                        /* silenceAudioTrack = new AudioTrack.Builder() */
-                        /*     .setAudioAttributes(audioAttributes) */
-                        /*     .setAudioFormat(audioFormat) */
-                        /*     .setBufferSizeInBytes(silence.length) */
-                        /*     .setTransferMode(AudioTrack.MODE_STATIC) */
-                        /*     .build(); */
+                        byte[] silence = MediaButtonSilence.samples();
                         @SuppressWarnings("deprecation")
                         final AudioTrack audioTrack = new AudioTrack(
                                 AudioManager.STREAM_MUSIC,
-                                SILENCE_SAMPLE_RATE,
+                                MediaButtonSilence.SAMPLE_RATE,
                                 AudioFormat.CHANNEL_CONFIGURATION_MONO,
-                                AudioFormat.ENCODING_PCM_8BIT,
+                                MediaButtonSilence.ENCODING,
                                 silence.length,
                                 AudioTrack.MODE_STATIC);
-                        silenceAudioTrack = audioTrack;
-                        silenceAudioTrack.write(silence, 0, silence.length);
+                        try {
+                            audioTrack.write(silence, 0, silence.length);
+                            audioTrack.play();
+                            silenceAudioTrack = audioTrack;
+                        } catch (RuntimeException e) {
+                            audioTrack.release();
+                            throw e;
+                        }
                     }
-                    silenceAudioTrack.reloadStaticData();
-                    silenceAudioTrack.play();
                     result.success(null);
                     break;
                 }
                 case "stopService": {
+                    releaseMediaButtonTrack();
                     if (AudioService.instance != null) {
                         AudioService.instance.stop();
                     }
@@ -1203,8 +1203,7 @@ public class AudioServicePlugin implements FlutterPlugin, ActivityAware {
             failPendingBrowses();
             channel.setMethodCallHandler(null);
             mediaWorker.shutdown();
-            if (silenceAudioTrack != null)
-                silenceAudioTrack.release();
+            releaseMediaButtonTrack();
         }
     }
 

@@ -503,6 +503,9 @@ class NetworkStorageService {
     return result;
   }
 
+  /// The saved connections once read, so a page can open with them.
+  List<NetworkConnection>? get knownConnections => _connections;
+
   Future<List<NetworkConnection>> connections() async {
     if (_connections != null) return _connections!;
     return _loading ??= () async {

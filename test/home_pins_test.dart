@@ -111,6 +111,7 @@ Widget _home({
     homeRecentlyPlayedProvider.overrideWith((ref) async => const []),
     homeOnRepeatProvider.overrideWith((ref) async => const []),
     homeQuickSongsProvider.overrideWith((ref) async => const []),
+    homeLibraryAlbumsProvider.overrideWith((ref) async => const []),
     playerUiEnabledProvider.overrideWithValue(true),
     playbackResumeProvider.overrideWith((ref) async => null),
     ...noSpokenShelves,
@@ -302,38 +303,22 @@ void main() {
     });
   });
 
-  testWidgets('a portrait Material tablet sets its pins among the shortcut '
-      'pills', (tester) async {
-    _savePins([_folderPin('First Album'), HomePin.loved]);
-    await _open(tester, _home(mornye: false), size: const Size(800, 1280));
-    expect(tester.takeException(), isNull);
-    final row = find.byKey(const ValueKey('home-shortcut-pills'));
-    expect(find.text('Pinned'), findsNothing);
-    for (final label in ['Equalizer', 'First Album', 'Loved']) {
-      expect(
-        find.descendant(of: row, matching: find.text(label)),
-        findsOneWidget,
-      );
-    }
-  });
-
-  testWidgets('a landscape Material tablet sets its pins under Pinned', (
-    tester,
-  ) async {
-    _savePins([_folderPin('First Album'), HomePin.loved]);
-    await _open(tester, _home(mornye: false), size: const Size(1280, 800));
-    expect(tester.takeException(), isNull);
-    final row = find.byKey(const ValueKey('home-shortcut-pills'));
-    expect(
-      find.descendant(of: row, matching: find.text('First Album')),
-      findsNothing,
-    );
-    expect(find.text('Pinned'), findsOneWidget);
-    expect(
-      tester.getRect(find.text('First Album')).top,
-      greaterThan(tester.getRect(find.text('Pinned')).bottom),
-    );
-  });
+  for (final size in const [Size(800, 1280), Size(1280, 800)]) {
+    testWidgets('a Material tablet ${size.width.round()} wide sets its pins '
+        'among the shortcut pills', (tester) async {
+      _savePins([_folderPin('First Album'), HomePin.loved]);
+      await _open(tester, _home(mornye: false), size: size);
+      expect(tester.takeException(), isNull);
+      final row = find.byKey(const ValueKey('home-shortcut-pills'));
+      expect(find.text('Pinned'), findsNothing);
+      for (final label in ['Equalizer', 'First Album', 'Loved']) {
+        expect(
+          find.descendant(of: row, matching: find.text(label)),
+          findsOneWidget,
+        );
+      }
+    });
+  }
 
   testWidgets('a Material computer shows its pins as covers under Pinned', (
     tester,

@@ -69,6 +69,67 @@ void main() {
     });
   }
 
+  testWidgets(
+    'rapid skips sample only the last cover and discard a late read',
+    (tester) async {
+      final capture = GlobalKey();
+      final target = GlobalKey();
+      final reports = <double>[];
+      final started = Completer<void>();
+      final release = Completer<void>();
+      MornyeArtworkContrast.debugReadback = (boundary, scale) async {
+        final image = await boundary.toImage(pixelRatio: scale);
+        if (!started.isCompleted) {
+          started.complete();
+          await release.future;
+        }
+        return image;
+      };
+      addTearDown(() {
+        MornyeArtworkContrast.debugReadback = null;
+        if (!release.isCompleted) release.complete();
+      });
+      Widget app(int index) => MaterialApp(
+        home: Stack(
+          fit: StackFit.expand,
+          children: [
+            MornyeArtworkContrast(
+              key: capture,
+              enabled: true,
+              artUri: Uri.file('/cover-$index.png'),
+              targets: {'header': target},
+              onDim: reports.add,
+              child: ColoredBox(
+                color: index.isEven ? Colors.white : Colors.black,
+              ),
+            ),
+            SizedBox(key: target),
+          ],
+        ),
+      );
+      await tester.pumpWidget(app(0));
+      await tester.runAsync(() => started.future);
+      await tester.pumpWidget(app(1));
+      release.complete();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 30)),
+      );
+      expect(reports, isEmpty);
+      for (var index = 2; index <= 9; index++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pumpWidget(app(index));
+      }
+      expect(MornyeArtworkContrast.debugReadbackCount(capture), 1);
+      await tester.pump(const Duration(milliseconds: 334));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 30)),
+      );
+      expect(MornyeArtworkContrast.debugReadbackCount(capture), 2);
+      expect(reports, [0.0]);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   for (final interruption in ['none', 'disabled', 'background', 'hidden']) {
     testWidgets(
       'static invalidation survives overlapping readback ($interruption)',

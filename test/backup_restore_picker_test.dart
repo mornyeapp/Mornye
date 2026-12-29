@@ -20,6 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/backup_file_picker.dart';
 import 'support/fixed_settings.dart';
+import 'support/menu_flow.dart';
 
 class _BackupFilePicker extends FilePickerPlatform {
   bool opened = false;
@@ -129,8 +130,7 @@ void main() {
       final switches = tester
           .widgetList<SettingsSwitchItem>(find.byType(SettingsSwitchItem))
           .toList();
-      // Settings, history, collections, listening, learning, extensions,
-      // secrets.
+      // Settings, history, collections, listening, learning, extensions.
       expect(switches.map((item) => item.value), [
         true,
         false,
@@ -138,14 +138,9 @@ void main() {
         false,
         false,
         false,
-        false,
       ]);
-      expect(switches.last.onChanged, isNull);
-      // The greyed credentials switch names the switch it depends on.
-      expect(
-        switches.last.subtitle,
-        endsWith('\n\nUsed only while Extensions and their settings is on.'),
-      );
+      // Credentials come only with the extensions they belong to.
+      expect(find.text('Include extension credentials'), findsNothing);
       switches.first.onChanged!(false);
       await tester.pumpAndSettle();
       final export = tester
@@ -223,6 +218,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Restore'));
     await tester.pumpAndSettle();
+    // Back from the second question leads to the first, in one sheet.
+    expect(openSurfaces(), 1);
+    await tester.tap(backButton());
+    await tester.pumpAndSettle();
+    expect(find.text('Merge with current history').hitTestable(), findsNothing);
+    await tester.tap(find.text('Restore').hitTestable());
+    await tester.pumpAndSettle();
+    expect(openSurfaces(), 1);
     await tester.tap(find.text('Merge with current history'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Restore stopped part way.'), findsOneWidget);

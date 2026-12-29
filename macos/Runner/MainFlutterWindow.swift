@@ -35,7 +35,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
   private static let windowControlsInset: CGFloat = 20
 
   private var windowChannel: FlutterMethodChannel?
-  private var statusItem: NSStatusItem?
+  private var tray: TrayMenu?
   private var hideOnClose = false
   private(set) var hiddenInMenuBar = false
   private var hotKeys: [UInt32: EventHotKeyRef] = [:]
@@ -50,7 +50,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
   // borderless Flutter button) both consult the window delegate.
   func windowShouldClose(_ sender: NSWindow) -> Bool {
     saveWindowFrame()
-    guard hideOnClose, statusItem != nil, attachedSheet == nil else { return true }
+    guard hideOnClose, tray != nil, attachedSheet == nil else { return true }
     stopWindowResize()
     hiddenInMenuBar = true
     orderOut(nil)
@@ -66,35 +66,68 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
 
   private func setTrayMenu(_ args: [String: Any]) {
     hideOnClose = args["hide"] as? Bool == true
-    guard let show = args["show"] as? String else {
+    guard args["show"] is String else {
       if hiddenInMenuBar { restoreFromMenuBar() }
-      if let statusItem { NSStatusBar.system.removeStatusItem(statusItem) }
-      statusItem = nil
+      tray?.remove()
+      tray = nil
       if delegate === self { delegate = nil }
       return
     }
-    if statusItem == nil {
-      delegate = self
-      let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-      item.button?.image = NSImage(systemSymbolName: "music.note", accessibilityDescription: show)
-      item.button?.toolTip = "Mornye"
-      statusItem = item
+    if let tray {
+      tray.labels = args
+      return
     }
-    let menu = NSMenu()
-    for key in ["show", "title", "previous", "playPause", "next", "stop", "downloads", "quit"] {
-      guard let label = args[key] as? String else { continue }
-      if key == "title" || key == "downloads" || key == "quit" {
-        menu.addItem(.separator())
-      }
-      let item = NSMenuItem(title: label, action: nil, keyEquivalent: "")
-      if key != "title" {
-        item.target = self
-        item.action = #selector(handleTrayAction(_:))
-        item.representedObject = key
-      }
-      menu.addItem(item)
+    delegate = self
+    tray = TrayMenu(
+      labels: args,
+      ask: { [weak self] scale, reply in
+        guard let channel = self?.windowChannel else { return reply(nil) }
+        channel.invokeMethod("trayCard", arguments: scale, result: reply)
+      },
+      run: { [weak self] in self?.runTrayAction($0, then: $1) })
+  }
+
+  /// Renders `logo.svg` as a monochrome macOS template image so the menu bar
+  /// automatically adapts it to Light and Dark Mode.
+  static func makeMenuBarIcon(accessibilityDescription: String) -> NSImage {
+    let size = NSSize(width: 18, height: 18)
+    let image = NSImage(size: size, flipped: true) { rect in
+      // logo.svg scales the paths by four, then translates by (-124, -92).
+      let srcW: CGFloat = 152
+      let srcH: CGFloat = 200
+      let scale = min(rect.width / srcW, rect.height / srcH) * 0.8
+      let offsetX = rect.midX - srcW * scale / 2
+      let offsetY = rect.midY - srcH * scale / 2
+
+      let transform = NSAffineTransform()
+      transform.translateX(by: offsetX - 124 * scale, yBy: offsetY - 92 * scale)
+      transform.scale(by: scale * 4)
+
+      let path = NSBezierPath()
+      path.move(to: NSPoint(x: 50, y: 27))
+      path.line(to: NSPoint(x: 50, y: 68))
+
+      path.move(to: NSPoint(x: 38, y: 57))
+      path.line(to: NSPoint(x: 50, y: 69))
+      path.line(to: NSPoint(x: 62, y: 57))
+
+      path.move(to: NSPoint(x: 35, y: 36))
+      path.line(to: NSPoint(x: 35, y: 46))
+
+      path.move(to: NSPoint(x: 65, y: 36))
+      path.line(to: NSPoint(x: 65, y: 46))
+
+      path.transform(using: transform as AffineTransform)
+      path.lineWidth = 8.2 * scale * 4
+      path.lineCapStyle = .round
+      path.lineJoinStyle = .round
+      NSColor.black.setStroke()
+      path.stroke()
+      return true
     }
-    statusItem?.menu = menu
+    image.isTemplate = true
+    image.accessibilityDescription = accessibilityDescription
+    return image
   }
 
   private var dockProgress: DockProgressView?
@@ -141,14 +174,17 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
   }
 
   @objc private func handleTrayAction(_ item: NSMenuItem) {
-    guard let action = item.representedObject as? String else { return }
+    if let action = item.representedObject as? String { runTrayAction(action) {} }
+  }
+
+  private func runTrayAction(_ action: String, then done: @escaping () -> Void) {
     if action == "quit" {
       NSApp.terminate(nil)
       return
     }
-    if action == "show" || action == "downloads" { restoreFromMenuBar() }
+    if ["show", "downloads", "recognize"].contains(action) { restoreFromMenuBar() }
     if action != "show" {
-      windowChannel?.invokeMethod("trayAction", arguments: action)
+      windowChannel?.invokeMethod("trayAction", arguments: action) { _ in done() }
     }
   }
 
@@ -254,7 +290,8 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     let flutterViewController = MornyeFlutterViewController()
     self.contentViewController = flutterViewController
     self.setContentSize(NSSize(width: 1280, height: 800))
-    self.contentMinSize = NSSize(width: 800, height: 600)
+    // A phone's width, and the height of the player alone.
+    self.contentMinSize = NSSize(width: 360, height: 180)
     self.center()
 
     // Extend the sidebar under the traffic lights and align content controls
@@ -497,6 +534,13 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
           call.arguments as? Bool == true ? NSImage(named: "HolidayIcon") : nil
         if self.dockProgress != nil { NSApp.dockTile.display() }
         result(nil)
+      case "setDark":
+        // The window buttons are drawn for the page they stand on. AppKit
+        // puts them back in its own row here too.
+        self.appearance = NSAppearance(
+          named: call.arguments as? Bool == true ? .darkAqua : .aqua)
+        self.layoutWindowControls()
+        result(nil)
       case "setDownloadProgress":
         self.setDownloadProgress(call.arguments as? [String: Any] ?? [:])
         result(nil)
@@ -515,6 +559,9 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
         result(nil)
       case "isFullScreen":
         result(self.styleMask.contains(.fullScreen))
+      case "conservePower":
+        let info = ProcessInfo.processInfo
+        result(info.isLowPowerModeEnabled || info.thermalState == .serious || info.thermalState == .critical)
       case "getWindowMode":
         result(self.windowMode)
       case "setWindowMode":

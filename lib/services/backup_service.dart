@@ -321,6 +321,7 @@ class BackupService {
             'profile': {
               'name': profile.name,
               if (photoPath != null) 'photo': _profilePhotoEntry,
+              'shape': ?profile.shape,
             },
           if (collectionsJson != null || collections.isNotEmpty)
             'collections': collections,
@@ -762,6 +763,7 @@ class BackupService {
               : UserProfile(
                   name: rawProfile['name'] as String,
                   photoPath: result['profile_photo_path'] as String?,
+                  shape: rawProfile['shape'] as String?,
                 ),
           history: const [],
           hasHistory: historyPath != null,
@@ -912,6 +914,10 @@ class BackupService {
         profile = UserProfile(
           name: rawProfile['name'] as String,
           photoPath: photoPath,
+          shape: switch (rawProfile['shape']) {
+            final String shape => shape,
+            _ => null,
+          },
         );
       }
 

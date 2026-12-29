@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' show ImageByteFormat, PictureRecorder;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart'
-    show debugDefaultTargetPlatformOverride;
+    show debugDefaultTargetPlatformOverride, defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -21,6 +24,8 @@ import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/playing_playlist_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/services/backend/native_backend_transport.dart';
+import 'package:mornye/services/backend/rust_ffi_backend.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/remote_playback.dart';
@@ -28,6 +33,7 @@ import 'package:mornye/services/music_player_service.dart' show SleepTimerMode;
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/services/user_profile_store.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -38,7 +44,9 @@ import 'package:mornye/widgets/app_icon_mark.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
+import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenu;
+import 'package:mornye/widgets/desktop/desktop_airplay_button.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_downloads_button.dart';
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
@@ -58,7 +66,10 @@ import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/expressive_playback_transport.dart';
 import 'package:mornye/widgets/mornye_bottom_bar.dart';
 import 'package:mornye/widgets/mornye_chrome.dart' show MornyeGlassPanel;
+import 'package:mornye/widgets/overflow_marquee.dart';
 import 'package:mornye/widgets/playback_seek_slider.dart';
+import 'package:mornye/widgets/player_artwork.dart';
+import 'package:mornye/widgets/player_next_artwork_prewarmer.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
 import 'package:mornye/widgets/playlist_cover.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
@@ -71,10 +82,14 @@ class _FakeController implements MusicPlayerController {
   final calls = <String>[];
   VoidCallback? onDismiss;
 
+  /// What [dismiss] still waits for once the song is gone.
+  Future<void>? dismissed;
+
   @override
   Future<void> dismiss() async {
     calls.add('dismiss');
     onDismiss?.call();
+    await dismissed;
   }
 
   @override
@@ -202,6 +217,9 @@ void main() {
     debugDesktopPlatformOverride = true;
     debugDesktopTitleBarInContentOverride = false;
     desktopSidebarCollapsed.value = false;
+    desktopSidebarIcons.value = false;
+    desktopSidebarWidthChoice.value = null;
+    desktopSidebarDrawerOpen.value = false;
     desktopSidebarLink.value = null;
     desktopPlayerDismissed.value = false;
     desktopPlayerTucked.value = false;
@@ -214,11 +232,15 @@ void main() {
     debugDesktopPlatformOverride = null;
     debugDesktopTitleBarInContentOverride = null;
     desktopSidebarCollapsed.value = false;
+    desktopSidebarIcons.value = false;
+    desktopSidebarWidthChoice.value = null;
+    desktopSidebarDrawerOpen.value = false;
     desktopSidebarLink.value = null;
     desktopPlayerDismissed.value = false;
   });
 
   List<Override> overrides({
+    Stream<PlaybackState>? playback,
     List<UserPlaylistCollection>? playlists,
     MediaItem? item = _track,
     Stream<MediaItem?>? mediaItems,
@@ -227,23 +249,31 @@ void main() {
     bool linkAvailable = false,
     RemotePlayback? remote,
     String playerMode = 'internal',
+    bool playerExpanded = false,
     UserProfile profile = const UserProfile(name: 'Ada Lovelace'),
   }) => [
     settingsProvider.overrideWith(
-      () => FixedSettingsNotifier(AppSettings(playerMode: playerMode)),
+      () => FixedSettingsNotifier(
+        AppSettings(
+          playerMode: playerMode,
+          desktopPlayerExpanded: playerExpanded,
+        ),
+      ),
     ),
     currentMediaItemProvider.overrideWithBuild(
       (ref, notifier) => mediaItems ?? Stream.value(item),
     ),
     playbackStateProvider.overrideWith(
-      (ref) => Stream.value(
-        PlaybackState(
-          playing: playing,
-          processingState: loading
-              ? AudioProcessingState.buffering
-              : AudioProcessingState.ready,
-        ),
-      ),
+      (ref) =>
+          playback ??
+          Stream.value(
+            PlaybackState(
+              playing: playing,
+              processingState: loading
+                  ? AudioProcessingState.buffering
+                  : AudioProcessingState.ready,
+            ),
+          ),
     ),
     activeRemotePlaybackProvider.overrideWithValue(remote),
     linkDevicesAvailableProvider.overrideWithValue(linkAvailable),
@@ -290,6 +320,7 @@ void main() {
     WidgetTester tester, {
     required bool mornye,
     required double width,
+    Stream<PlaybackState>? playback,
     ShellTab selected = ShellTab.home,
     MediaItem? item = _track,
     Stream<MediaItem?>? mediaItems,
@@ -298,6 +329,7 @@ void main() {
     bool linkAvailable = false,
     RemotePlayback? remote,
     String playerMode = 'internal',
+    bool playerExpanded = false,
     List<DesktopSidebarLink> libraryLinks = const [],
     List<UserPlaylistCollection>? playlists,
     ValueChanged<String>? onOpenLibraryLink,
@@ -306,7 +338,10 @@ void main() {
     Widget? nowPlaying,
     bool? reducedMotion,
     double? interfaceSize,
-    int downloads = 0,
+    String? nextCover,
+    int? downloads,
+    bool settle = true,
+    String? airPlayPlayerId,
     TextDirection? direction,
     Widget body = const Center(child: Text('content')),
   }) async {
@@ -318,6 +353,7 @@ void main() {
       ProviderScope(
         overrides: [
           ...overrides(
+            playback: playback,
             playlists: playlists,
             item: item,
             mediaItems: mediaItems,
@@ -327,8 +363,13 @@ void main() {
             remote: remote,
             profile: profile,
             playerMode: playerMode,
+            playerExpanded: playerExpanded,
           ),
-          if (downloads > 0)
+          if (airPlayPlayerId != null)
+            desktopAirPlayPlayerProvider.overrideWithValue(airPlayPlayerId),
+          if (nextCover != null)
+            nextQueueArtUriProvider.overrideWithValue(nextCover),
+          if (downloads != null)
             downloadQueueLookupProvider.overrideWithValue(
               DownloadQueueLookup.fromItems([
                 for (var i = 0; i < downloads; i++)
@@ -389,13 +430,55 @@ void main() {
     if (loading) {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-    } else {
+    } else if (settle) {
       await tester.pumpAndSettle();
     }
   }
 
   /// The card of the Material player.
   final island = find.byKey(const ValueKey('desktop-player-island'));
+
+  /// The system's AirPlay views: how many were made, what each was asked,
+  /// and a way to have the newest one show or close its list.
+  ({
+    List<int> made,
+    List<MethodCall> calls,
+    Future<void> Function(bool) present,
+  })
+  mockAirPlay(WidgetTester tester) {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final made = <int>[];
+    final calls = <MethodCall>[];
+    late MethodChannel picker;
+    messenger.setMockMethodCallHandler(SystemChannels.platform_views, (
+      call,
+    ) async {
+      if (call.method == 'create') {
+        final args = call.arguments as Map;
+        final channel = MethodChannel('${args['viewType']}/${args['id']}');
+        made.add(args['id'] as int);
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          return null;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        picker = channel;
+      }
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
+    });
+    return (
+      made: made,
+      calls: calls,
+      present: (open) => messenger.handlePlatformMessage(
+        picker.name,
+        picker.codec.encodeMethodCall(MethodCall('presenting', open)),
+        (_) {},
+      ),
+    );
+  }
 
   /// Rests a mouse on the Material player's title, which opens it.
   Future<TestGesture> openIsland(
@@ -447,10 +530,154 @@ void main() {
 
   void expectNoTouchNavigation() {
     expect(find.byType(NavigationBar), findsNothing);
-    expect(find.byType(ExpressiveNavigationBar), findsNothing);
+    expect(find.byType(FloatingNavigationBar), findsNothing);
     expect(find.byType(MornyeBottomBar), findsNothing);
     expect(find.byType(MiniPlayer), findsNothing);
   }
+
+  testWidgets(
+    'AirPlay keeps the Material player open while the pointer visits the native menu',
+    (tester) async {
+      final airPlay = mockAirPlay(tester);
+      await pumpShell(
+        tester,
+        mornye: false,
+        width: 1500,
+        airPlayPlayerId: 'music-player',
+      );
+      final picker = find.byType(AppKitView);
+      final rest = tester.getSize(island);
+      expect(picker, findsNothing);
+      final mouse = await openIsland(tester);
+      final open = tester.getSize(island);
+      expect(open.width, greaterThan(rest.width));
+      expect(picker, findsOneWidget);
+      await airPlay.present(true);
+      await mouse.moveTo(Offset.zero);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(island), open);
+      await airPlay.present(false);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(island), rest);
+      // It fades with the controls beside it, so it cannot leave before them.
+      expect(picker, findsOneWidget);
+      expect(airPlay.made, hasLength(1));
+    },
+  );
+
+  testWidgets('AirPlay is a button of the Material player in its colours', (
+    tester,
+  ) async {
+    final airPlay = mockAirPlay(tester);
+    Future<void> pump(String player) => pumpShell(
+      tester,
+      mornye: false,
+      width: 1500,
+      playerExpanded: true,
+      airPlayPlayerId: player,
+    );
+    await pump('current-deck');
+    final button = find.byKey(const ValueKey('desktop-player-airplay'));
+    expect(findByTooltip('AirPlay'), findsOneWidget);
+    expect(
+      tester.getSize(button),
+      tester.getSize(find.byKey(const ValueKey('desktop-player-more'))),
+    );
+    final scheme = Theme.of(tester.element(button)).colorScheme;
+    expect(tester.widget<AppKitView>(find.byType(AppKitView)).creationParams, {
+      'playerId': 'current-deck',
+      'dark': false,
+      'color': scheme.onSurfaceVariant.toARGB32(),
+      'active': scheme.primary.toARGB32(),
+    });
+
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(airPlay.calls.map((call) => call.method), ['open']);
+    // The press that closes the list lands on the button too.
+    await airPlay.present(true);
+    final press = await tester.startGesture(tester.getCenter(button));
+    await airPlay.present(false);
+    await press.up();
+    await tester.pumpAndSettle();
+    expect(airPlay.calls, hasLength(1));
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(airPlay.calls, hasLength(2));
+
+    // The next song's player moves into the same view, which never blinks.
+    airPlay.calls.clear();
+    await pump('next-deck');
+    expect(airPlay.made, hasLength(1));
+    expect(airPlay.calls.single.method, 'update');
+    expect(
+      airPlay.calls.single.arguments,
+      containsPair('playerId', 'next-deck'),
+    );
+  });
+
+  testWidgets(
+    'AirPlay leaves the Material player its volume and moves to More',
+    (tester) async {
+      final airPlay = mockAirPlay(tester);
+      final button = find.byKey(const ValueKey('desktop-player-airplay'));
+      Future<void> resize(double width) async {
+        tester.view.physicalSize = Size(width, 800);
+        await tester.pumpAndSettle();
+      }
+
+      // The volume shows at the same widths as on a computer without AirPlay.
+      const widths = [1500.0, 1280.0, 1150.0, 1000.0, 850.0, 700.0, 620.0];
+      Future<List<bool>> volumes({String? player}) async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await pumpShell(
+          tester,
+          mornye: false,
+          width: widths.first,
+          playerExpanded: true,
+          airPlayPlayerId: player,
+        );
+        final shown = <bool>[];
+        for (final width in widths) {
+          await resize(width);
+          shown.add(find.byType(PlayerVolumeControl).evaluate().isNotEmpty);
+        }
+        return shown;
+      }
+
+      final before = await volumes();
+      expect(before, containsAll([true, false]));
+      expect(await volumes(player: 'current-deck'), before);
+
+      for (final width in widths) {
+        await resize(width);
+        final more = find.byKey(const ValueKey('desktop-player-more'));
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+        final row = find.text('AirPlay');
+        final onIsland = button.evaluate().isNotEmpty;
+        expect(row, onIsland ? findsNothing : findsOneWidget, reason: '$width');
+        expect(find.byType(AppKitView), findsOneWidget);
+        if (onIsland) {
+          expect(find.byType(PlayerVolumeControl), findsOneWidget);
+          await tester.tapAt(Offset.zero);
+        } else {
+          airPlay.calls.clear();
+          await tester.tap(row);
+          await tester.pumpAndSettle();
+          expect(airPlay.calls.last.method, 'open');
+          expect(
+            tester.getRect(find.byType(AppKitView)).center,
+            tester.getRect(more).center,
+          );
+        }
+        await tester.pumpAndSettle();
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   for (final mornye in [false, true]) {
     testWidgets('paused desktop player dismisses and returns for a new song '
@@ -610,6 +837,36 @@ void main() {
       expect(find.byKey(const ValueKey('desktop-now-playing')), findsNothing);
       expect(tester.takeException(), isNull);
     });
+
+    if (!mornye) {
+      testWidgets('Now Playing opened again while it leaves goes on from '
+          'what shows', (tester) async {
+        addTearDown(() => desktopNowPlayingOpen.value = false);
+        await pumpShell(
+          tester,
+          mornye: mornye,
+          width: 1400,
+          nowPlaying: const ColoredBox(color: Colors.black),
+        );
+        desktopNowPlayingOpen.value = true;
+        await tester.pumpAndSettle();
+        desktopNowPlayingOpen.value = false;
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 150));
+        final opacity = nowPlayingOpacity(tester);
+        final rise = nowPlayingRise(tester);
+        expect(opacity, inExclusiveRange(0, 0.9));
+        desktopNowPlayingOpen.value = true;
+        await tester.pump();
+        expect(nowPlayingOpacity(tester), closeTo(opacity, 0.001));
+        expect(nowPlayingRise(tester), closeTo(rise, 0.01));
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(nowPlayingOpacity(tester), greaterThan(opacity));
+        await tester.pumpAndSettle();
+        expect(nowPlayingOpacity(tester), 1);
+        expect(nowPlayingRise(tester), 0);
+      });
+    }
 
     testWidgets(
       'Now Playing keeps focus and visibility stable while moving ($mornye)',
@@ -860,6 +1117,35 @@ void main() {
       expect(player, findsNothing);
       expect(find.text('content'), findsOneWidget);
       expect(shellFocus.hasPrimaryFocus, isTrue);
+    });
+
+    testWidgets('AirPlay sits beside the volume control and follows the '
+        'player bar on resize ($mornye)', (tester) async {
+      mockAirPlay(tester);
+      await pumpShell(
+        tester,
+        mornye: mornye,
+        width: 1500,
+        playerExpanded: true,
+        airPlayPlayerId: 'current-deck',
+      );
+      await tester.pumpAndSettle();
+      final picker = find.byType(AppKitView);
+      final view = tester.widget<AppKitView>(picker);
+      expect(view.viewType, 'com.zarz.mornye/airplay');
+      expect(view.creationParams, containsPair('playerId', 'current-deck'));
+      final volume = mornye
+          ? find.byKey(const ValueKey('desktop-player-volume'))
+          : find.byType(PlayerVolumeControl);
+      final position = tester.getRect(picker);
+      final speaker = tester.getRect(volume);
+      expect(position.overlaps(speaker), isFalse);
+      expect(position.center.dy, closeTo(speaker.center.dy, 3));
+      for (final width in [1000.0, 800.0, 680.0, 615.0, 1500.0]) {
+        tester.view.physicalSize = Size(width, 800);
+        await tester.pumpAndSettle();
+        if (mornye || width == 1500) expect(picker, findsOneWidget);
+      }
     });
 
     testWidgets('a resize keeps the sidebar, inspector and player controls '
@@ -1264,10 +1550,7 @@ void main() {
       expect(find.byType(DesktopSidebar), findsNothing);
       expectNoTouchNavigation();
       expect(find.byType(DesktopPlayerBar), findsOneWidget);
-      expect(
-        tester.getSize(find.byType(DesktopPlayerBar)).height,
-        DesktopPlayerBar.islandHeight,
-      );
+      expect(tester.getSize(island).height, DesktopPlayerBar.islandHeight);
       expect(find.text('A song'), findsOneWidget);
       expect(find.text('content'), findsOneWidget);
     });
@@ -1588,6 +1871,71 @@ void main() {
       }
     });
 
+    testWidgets('a held island slider cannot seek the next song', (
+      tester,
+    ) async {
+      final items = StreamController<MediaItem?>();
+      addTearDown(items.close);
+      await pumpShell(
+        tester,
+        mornye: false,
+        width: 1280,
+        mediaItems: items.stream,
+      );
+      items.add(_track);
+      await tester.pumpAndSettle();
+      final mouse = await openIsland(tester);
+      final card = tester.getRect(island);
+      final at = Offset(card.center.dx, card.bottom - 3);
+      await mouse.down(at);
+      await mouse.moveTo(at + const Offset(100, 0));
+      await tester.pump();
+      items.add(_track.copyWith(id: 'next', title: 'Next song'));
+      await tester.idle();
+      await mouse.up();
+      expect(controller.calls, isEmpty);
+      await tester.pumpAndSettle();
+      await mouse.down(at);
+      await mouse.up();
+      expect(controller.calls, ['seek']);
+    });
+
+    testWidgets('the island advances the slider without rebuilding the clock', (
+      tester,
+    ) async {
+      final playback = StreamController<PlaybackState>();
+      addTearDown(playback.close);
+      await pumpShell(
+        tester,
+        mornye: false,
+        width: 1400,
+        playback: playback.stream,
+      );
+      await openIsland(tester);
+      final seek = find.byType(PlaybackSeekSlider);
+      final theme = find
+          .ancestor(of: seek, matching: find.byType(SliderTheme))
+          .first;
+      final clocks = <Widget>{};
+      final themes = <Widget>{};
+      for (final ms in [10100, 10300, 10500, 10700, 11000]) {
+        final position = Duration(milliseconds: ms);
+        playback.add(
+          PlaybackState(
+            processingState: AudioProcessingState.ready,
+            updatePosition: position,
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        expect(tester.widget<PlaybackSeekSlider>(seek).position, position);
+        clocks.add(tester.widget(find.text('0:${position.inSeconds} / 3:00')));
+        themes.add(tester.widget(theme));
+      }
+      expect(clocks, hasLength(2));
+      expect(themes, hasLength(1));
+    });
+
     testWidgets('a passing pointer leaves the player closed', (tester) async {
       await pumpShell(tester, mornye: false, width: 1280);
       final rest = tester.getRect(island);
@@ -1759,6 +2107,110 @@ void main() {
       expect(tester.getSize(island), rest);
     });
 
+    testWidgets('the player stays open by the choice in Appearance', (
+      tester,
+    ) async {
+      await pumpShell(tester, mornye: false, width: 1280);
+      final rest = tester.getSize(island);
+      void keepOpen(bool value) => ProviderScope.containerOf(
+        tester.element(island),
+      ).read(settingsProvider.notifier).setDesktopPlayerExpanded(value);
+
+      // Turned on while the page has it tucked in.
+      desktopPlayerTucked.value = true;
+      await tester.pumpAndSettle();
+      expect(tester.getSize(island).width, lessThan(rest.width));
+      keepOpen(true);
+      await tester.pumpAndSettle();
+      final open = tester.getSize(island);
+      expect(open.width, greaterThan(rest.width));
+
+      // Neither the pointer leaving nor the page scrolling closes it.
+      final mouse = await openIsland(tester);
+      final next = tester.getCenter(findByTooltip('Next track (Ctrl+Right)'));
+      await mouse.moveTo(next);
+      await mouse.down(next);
+      await mouse.up();
+      expect(controller.calls, ['next']);
+      await mouse.moveTo(const Offset(700, 200));
+      await tester.pumpAndSettle(const Duration(milliseconds: 400));
+      desktopPlayerTucked.value = false;
+      await tester.pumpAndSettle();
+      desktopPlayerTucked.value = true;
+      await tester.pumpAndSettle();
+      expect(tester.getSize(island), open);
+
+      desktopPlayerTucked.value = false;
+      keepOpen(false);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(island), rest);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the downloads button makes its room in an open island', (
+      tester,
+    ) async {
+      Future<void> pump(int downloads) => pumpShell(
+        tester,
+        mornye: false,
+        width: 1400,
+        playerExpanded: true,
+        downloads: downloads,
+        settle: false,
+      );
+      final button = find.byKey(const ValueKey('desktop-downloads-button'));
+      double volume() => tester.getSize(find.byType(PlayerVolumeControl)).width;
+      await pump(0);
+      await tester.pumpAndSettle();
+      expect(button, findsNothing);
+      final whole = volume();
+      for (final (count, from, to) in [
+        (1, whole, whole - 40),
+        (0, whole - 40, whole),
+      ]) {
+        await pump(count);
+        expect(volume(), closeTo(from, 2));
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(volume(), inExclusiveRange(whole - 39, whole - 1));
+        await tester.pumpAndSettle();
+        expect(volume(), closeTo(to, 0.1));
+      }
+      expect(button, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a player kept open starts open, with or without a song', (
+      tester,
+    ) async {
+      await pumpShell(
+        tester,
+        mornye: false,
+        width: 900,
+        item: null,
+        playerExpanded: true,
+      );
+      expect(tester.getSize(island).width, greaterThan(460));
+      expect(find.text('Not playing'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await pumpShell(tester, mornye: false, width: 1400, playerExpanded: true);
+      final card = tester.getRect(island);
+      expect(card.width, 1080);
+      expect(find.text('0:00 / 3:00').hitTestable(), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('desktop-player-more')).hitTestable(),
+        findsOneWidget,
+      );
+      // A click on the times counts down, and opens nothing.
+      await tester.tap(find.text('0:00 / 3:00'));
+      await tester.pumpAndSettle();
+      expect(find.text('0:00 / \u22123:00').hitTestable(), findsOneWidget);
+      expect(tester.getRect(island), card);
+      await tester.tap(find.text('0:00 / \u22123:00'));
+      await tester.pumpAndSettle();
+      expect(find.text('0:00 / 3:00').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('a station shows that it is live, with nothing to seek', (
       tester,
     ) async {
@@ -1834,6 +2286,91 @@ void main() {
       );
     });
 
+    testWidgets('messages keep off the player after a narrow window', (
+      tester,
+    ) async {
+      late BuildContext page;
+      await pumpShell(
+        tester,
+        mornye: false,
+        width: 1280,
+        item: null,
+        body: Builder(
+          builder: (context) {
+            page = context;
+            return const Center(child: Text('content'));
+          },
+        ),
+      );
+      for (final width in [420.0, 1280.0]) {
+        tester.view.physicalSize = Size(width, 800);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+      }
+      showAppSnackBar(page, content: const Text('a message'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+        tester.getRect(find.text('a message')).bottom,
+        lessThan(tester.getRect(island).top),
+      );
+      expect(messagePane.value.start, greaterThan(0));
+    });
+
+    testWidgets('a Mornye message floats above the capsule', (tester) async {
+      late BuildContext page;
+      await pumpShell(
+        tester,
+        mornye: true,
+        width: 1280,
+        body: Builder(
+          builder: (context) {
+            page = context;
+            return const Center(child: Text('content'));
+          },
+        ),
+      );
+      showAppSnackBar(page, content: const Text('a message'));
+      await tester.pumpAndSettle();
+      final message = tester.getRect(
+        find
+            .ancestor(
+              of: find.text('a message'),
+              matching: find.byType(MornyeGlassPanel),
+            )
+            .first,
+      );
+      final capsule = tester.getRect(find.byType(DesktopPlayerBar));
+      expect(message.bottom, lessThan(capsule.top));
+      expect(message.bottom, greaterThan(capsule.top - 40));
+    });
+
+    for (final mornye in [false, true]) {
+      testWidgets(
+        'the pane tells messages how far it is from the window ($mornye)',
+        (tester) async {
+          addTearDown(() => desktopInspectorPanel.value = null);
+          await pumpShell(tester, mornye: mornye, width: 1400);
+          // The player keeps to the middle of the room messages get.
+          void matches() {
+            final player = mornye
+                ? tester.getRect(find.byType(DesktopPlayerBar))
+                : tester.getRect(contentPage());
+            final (:start, :end) = messagePane.value;
+            expect((start + 1400 - end) / 2, closeTo(player.center.dx, 1));
+          }
+
+          matches();
+          expect(messagePane.value.start, greaterThan(0));
+          expect(messagePane.value.end, lessThan(1));
+          desktopInspectorPanel.value = DesktopInspectorPanel.upNext;
+          await tester.pumpAndSettle();
+          matches();
+          expect(messagePane.value.end, greaterThan(200));
+        },
+      );
+    }
+
     testWidgets('idle player bar stays in place with disabled controls', (
       tester,
     ) async {
@@ -1855,7 +2392,7 @@ void main() {
           item: null,
           reducedMotion: reducedMotion,
         );
-        final bar = find.byType(DesktopPlayerBar);
+        final bar = island;
         final rail = find.byType(DesktopNavigationRail);
         double top() => tester.getTopLeft(bar).dy;
         final restTop = top();
@@ -2204,14 +2741,14 @@ void main() {
         playlist.top,
         greaterThan(tester.getRect(find.text('search')).bottom),
       );
-      expect(find.text('0 tracks'), findsOneWidget);
+      expect(find.text('0 songs'), findsOneWidget);
       expect(allPlaylists.top, greaterThan(playlist.bottom));
       // The Store waits at the bottom, over Settings.
       expect(store.top, greaterThan(allPlaylists.bottom));
       expect(settings.top, greaterThan(store.bottom));
       // Covers sit under the destination icons.
       final cover = find.byType(PlaylistCover);
-      expect(tester.getSize(cover), const Size.square(44));
+      expect(tester.getSize(cover), const Size.square(40));
       double iconCenter(Finder row) => tester
           .getCenter(
             find.descendant(of: row, matching: find.byType(AppIcon)).first,
@@ -2261,7 +2798,7 @@ void main() {
       expect(find.text('Road trip'), findsNothing);
       expect(tester.getRect(cover), wide);
       opened.clear();
-      await tester.tap(cover);
+      await tester.tapAt(wide.center);
       expect(opened, ['playlist:mix']);
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       addTearDown(mouse.removePointer);
@@ -2270,12 +2807,10 @@ void main() {
       await tester.pumpAndSettle();
       final name = tester.getRect(find.text('Road trip'));
       expect(name.left, greaterThan(tester.getRect(railPanel).right));
-      expect(name.center.dy, closeTo(wide.center.dy, 1));
+      expect(name.center.dy, closeTo(tester.getCenter(mix).dy, 1));
     });
 
-    testWidgets('the rail puts a ring around the playlist that plays', (
-      tester,
-    ) async {
+    testWidgets('the rail marks the playlist that plays', (tester) async {
       final playing = ValueNotifier<String?>(null);
       addTearDown(playing.dispose);
       await tester.pumpWidget(
@@ -2303,34 +2838,19 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final ring = find.byKey(const ValueKey('desktop-rail-playing'));
-      double corner() =>
-          (tester
-                      .widget<ClipRRect>(
-                        find
-                            .ancestor(
-                              of: find.byType(PlaylistCover),
-                              matching: find.byType(ClipRRect),
-                            )
-                            .first,
-                      )
-                      .borderRadius
-                  as BorderRadius)
-              .topLeft
-              .x;
-      expect(tester.widget<AnimatedOpacity>(ring).opacity, 0);
-      expect(corner(), 14);
+      final mark = find.byKey(const ValueKey('navigation-pocket-playing'));
+      expect(tester.widget<AnimatedOpacity>(mark).opacity, 0);
 
       playing.value = 'mix';
       await tester.pumpAndSettle();
-      expect(tester.widget<AnimatedOpacity>(ring).opacity, 1);
-      expect(corner(), 22);
-      expect(tester.getSize(ring), const Size.square(52));
+      expect(tester.widget<AnimatedOpacity>(mark).opacity, 1);
+      // On the corner of its pocket, inside the collapsed rail.
+      final cover = tester.getRect(find.byType(PlaylistCover));
+      expect(cover.contains(tester.getCenter(mark)), isTrue);
 
       playing.value = 'another';
       await tester.pumpAndSettle();
-      expect(tester.widget<AnimatedOpacity>(ring).opacity, 0);
-      expect(corner(), 14);
+      expect(tester.widget<AnimatedOpacity>(mark).opacity, 0);
     });
 
     testWidgets('a short window scrolls the destinations with the playlists', (
@@ -2595,7 +3115,6 @@ void main() {
 
         await rightClick('Road trip');
         for (final row in [
-          'Play',
           'Shuffle',
           'Open',
           'Rename playlist',
@@ -2604,6 +3123,11 @@ void main() {
         ]) {
           expect(find.text(row), findsOneWidget);
         }
+        // Material plays from the corner of the menu's cover.
+        expect(
+          mornye ? find.text('Play') : findByTooltip('Play'),
+          findsOneWidget,
+        );
         await tester.tap(find.text('Open'));
         await tester.pumpAndSettle();
         expect(opened, ['playlist:mix']);
@@ -2831,6 +3355,52 @@ void main() {
         expect(find.byKey(const ValueKey('desktop-sidebar-search')), findsOne);
       });
     }
+
+    testWidgets(
+      'Linux CPU playback keeps long capsule lines readable and still',
+      (tester) async {
+        const item = MediaItem(
+          id: 'long-track',
+          title: 'A long track name that cannot fit inside the player capsule',
+          artist: 'A long artist name with a second artist and an ensemble',
+          album: 'Live',
+        );
+        const channel = MethodChannel('com.zarz.mornye/window');
+        final messenger = tester.binding.defaultBinaryMessenger;
+        var software = true;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'getWindowFrame') {
+            return {'softwareRendering': software};
+          }
+          return null;
+        });
+        Future<void> showTrack() => pumpShell(
+          tester,
+          mornye: true,
+          width: 1100,
+          item: item,
+          playing: true,
+        );
+        try {
+          await loadDesktopWindowFrame();
+          await showTrack();
+          await tester.pump(const Duration(seconds: 4));
+          expect(find.byType(OverflowMarquee), findsNothing);
+          expect(findByTooltip(item.title), findsOneWidget);
+          expect(findByTooltip('${item.artist} · Live'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        } finally {
+          software = false;
+          await loadDesktopWindowFrame();
+          messenger.setMockMethodCallHandler(channel, null);
+        }
+        // A second launch with GPU rendering gets a fresh player capsule.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await showTrack();
+        expect(find.byType(OverflowMarquee), findsNWidgets(2));
+      },
+      variant: const TargetPlatformVariant({TargetPlatform.linux}),
+    );
 
     testWidgets('player capsule floats centered over the content pane', (
       tester,
@@ -3433,19 +4003,12 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('sidebar stays in narrow windows and ignores the shortcut', (
-      tester,
-    ) async {
+    testWidgets('the sidebar stays whole at 820 px, whatever the Material '
+        'rail does', (tester) async {
       await pumpShell(tester, mornye: true, width: 820);
       desktopSidebarCollapsed.value = true;
       await tester.pumpAndSettle();
 
-      expect(
-        find.byWidgetPredicate(
-          (w) => w is AppIcon && w.icon == CupertinoIcons.sidebar_left,
-        ),
-        findsNothing,
-      );
       expect(
         tester.getSize(find.byType(DesktopSidebar)).width,
         DesktopSidebar.width,
@@ -3456,6 +4019,228 @@ void main() {
       );
     });
 
+    testWidgets('its button folds the sidebar to icons and back', (
+      tester,
+    ) async {
+      await pumpShell(
+        tester,
+        mornye: true,
+        width: 1200,
+        libraryLinks: _libraryLinks,
+      );
+      final toggle = find.byKey(const ValueKey('desktop-sidebar-toggle'));
+      final content = find.byKey(const ValueKey('desktop-content'));
+      final home = find.descendant(
+        of: find.byType(DesktopSidebar),
+        matching: find.text('home'),
+      );
+      expect(home, findsOneWidget);
+
+      await tester.tap(toggle);
+      // No row may be squeezed on the way.
+      for (var frame = 0; frame < 20; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(tester.takeException(), isNull);
+      }
+      await tester.pumpAndSettle();
+      final icons = DesktopSidebar.iconsWidth(tester.element(toggle));
+      expect(desktopSidebarIcons.value, isTrue);
+      expect(tester.getRect(content).left, icons);
+      expect(home, findsNothing);
+      expect(findByTooltip('Ada Lovelace'), findsOneWidget);
+
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(content).left, DesktopSidebar.width);
+      expect(home, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('its names fade as it folds, and every icon stays', (
+      tester,
+    ) async {
+      await pumpShell(
+        tester,
+        mornye: true,
+        width: 1200,
+        libraryLinks: _libraryLinks,
+      );
+      final sidebar = find.byType(DesktopSidebar);
+      final home = find.descendant(of: sidebar, matching: find.text('home'));
+      double seen(Finder finder) => tester
+          .widgetList<FadeTransition>(
+            find.ancestor(of: finder, matching: find.byType(FadeTransition)),
+          )
+          .fold(1, (value, fade) => value * fade.opacity.value);
+
+      final icon = find.descendant(of: sidebar, matching: find.byType(AppIcon));
+      final left = tester.getCenter(icon.at(1)).dx;
+      await tester.tap(find.byKey(const ValueKey('desktop-sidebar-toggle')));
+      await tester.pump();
+      expect(home, findsOneWidget);
+      final steps = <double>[];
+      for (var frame = 0; frame < 40; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        if (home.evaluate().isEmpty) break;
+        steps.add(seen(home));
+      }
+      expect(steps, isNotEmpty);
+      expect(steps.any((value) => value > 0.2 && value < 0.8), isTrue);
+      expect(steps.last, lessThan(0.2));
+      await tester.pumpAndSettle();
+      expect(home, findsNothing);
+      expect(tester.getCenter(icon.at(1)).dx, closeTo(left, 1));
+    });
+
+    for (final direction in TextDirection.values) {
+      testWidgets('its edge drags it wider and down to icons '
+          '(${direction.name})', (tester) async {
+        await pumpShell(
+          tester,
+          mornye: true,
+          width: 1200,
+          direction: direction,
+        );
+        final edge = find.byKey(const ValueKey('desktop-sidebar-edge'));
+        final forward = direction == TextDirection.ltr ? 1.0 : -1.0;
+        double width() => tester
+            .getSize(
+              find.ancestor(of: edge, matching: find.byType(SizedBox)).first,
+            )
+            .width;
+        Future<void> drag(double by) async {
+          final pointer = await tester.startGesture(
+            tester.getCenter(edge),
+            kind: PointerDeviceKind.mouse,
+          );
+          for (var step = 0; step < 10; step++) {
+            await pointer.moveBy(Offset(by * forward / 10, 0));
+            await tester.pump();
+            expect(tester.takeException(), isNull);
+          }
+          await pointer.up();
+          await tester.pumpAndSettle();
+        }
+
+        await drag(60);
+        expect(width(), greaterThan(DesktopSidebar.width + 30));
+        await drag(400);
+        expect(width(), DesktopSidebar.widestWidth);
+        final chosen = await SharedPreferences.getInstance();
+        expect(
+          chosen.getDouble('desktop_sidebar_width'),
+          DesktopSidebar.widestWidth,
+        );
+        await drag(-400);
+        expect(desktopSidebarIcons.value, isTrue);
+        expect(width(), DesktopSidebar.iconsWidth(tester.element(edge)));
+      });
+    }
+
+    testWidgets('a narrow window opens the sidebar over the page, and a '
+        'choice closes it', (tester) async {
+      final opened = <String>[];
+      await pumpShell(
+        tester,
+        mornye: true,
+        width: 420,
+        libraryLinks: _libraryLinks,
+        onOpenLibraryLink: opened.add,
+      );
+      final content = find.byKey(const ValueKey('desktop-content'));
+      final open = find.byKey(const ValueKey('desktop-sidebar-open'));
+      final scrim = find.byKey(const ValueKey('desktop-sidebar-scrim'));
+      expect(tester.getRect(content).left, 0);
+      expect(tester.getRect(content).width, 420);
+
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+      expect(find.byType(DesktopSidebar), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(DesktopSidebar),
+          matching: find.text(_libraryLinks.first.label),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(opened, [_libraryLinks.first.id]);
+      expect(desktopSidebarDrawerOpen.value, isFalse);
+      expect(scrim.hitTestable(), findsNothing);
+
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(410, 300));
+      await tester.pumpAndSettle();
+      expect(desktopSidebarDrawerOpen.value, isFalse);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('small windows', () {
+    for (final mornye in [false, true]) {
+      final style = mornye ? 'Mornye' : 'Material';
+
+      testWidgets('$style keeps the pages of a narrow window in reach', (
+        tester,
+      ) async {
+        await pumpShell(tester, mornye: mornye, width: 420);
+        final bar = find.byKey(const ValueKey('desktop-narrow-navigation'));
+        expect(bar, findsOneWidget);
+        expect(find.byType(DesktopNavigationRail), findsNothing);
+        // The page fades out from the player's top to the window's edge.
+        final fade = tester.getRect(
+          find.byKey(const ValueKey('desktop-narrow-fade')),
+        );
+        final player = tester.getRect(
+          mornye ? find.byType(DesktopPlayerBar) : island,
+        );
+        expect((fade.left, fade.right, fade.bottom), (0, 420, 800));
+        expect(fade.top, lessThanOrEqualTo(player.top));
+        await tester.tap(
+          mornye
+              ? find.descendant(of: bar, matching: find.text('library'))
+              : findByTooltip('library'),
+        );
+        await tester.pump();
+        expect(selections, [ShellTab.library]);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('$style shows the player alone in a low window', (
+        tester,
+      ) async {
+        await pumpShell(tester, mornye: mornye, width: 1000);
+        final low = find.byKey(const ValueKey('desktop-low-window-player'));
+        final page = tester.state(find.byType(Navigator).first);
+        expect(low, findsNothing);
+
+        tester.view.physicalSize = const Size(1000, 330);
+        await tester.pumpAndSettle();
+        expect(low, findsOneWidget);
+        expect(find.text('content').hitTestable(), findsNothing);
+        expect(find.text(_track.title).hitTestable(), findsOneWidget);
+
+        tester.view.physicalSize = const Size(1000, 640);
+        await tester.pumpAndSettle();
+        expect(low, findsNothing);
+        expect(find.text('content').hitTestable(), findsOneWidget);
+        expect(tester.state(find.byType(Navigator).first), same(page));
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('$style keeps the page in a low window with no song', (
+        tester,
+      ) async {
+        await pumpShell(tester, mornye: mornye, width: 1000, item: null);
+        tester.view.physicalSize = const Size(1000, 330);
+        await tester.pumpAndSettle();
+        expect(find.text('content').hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
+
+  group('Mornye shell at the smallest window of before', () {
     // The smallest window, 800 px wide, at three Interface sizes: 800,
     // 667 and 615 dp.
     for (final (size, sidebar) in [(1.0, 208.0), (1.2, 174.67), (1.3, 160.0)]) {
@@ -3618,8 +4403,8 @@ void main() {
 
     for (final mornye in [false, true]) {
       testWidgets(
-        'the sidebar command ${mornye ? 'rests in Mornye' : 'folds '
-                  'the Material rail'}',
+        'the sidebar command folds the ${mornye ? 'Mornye sidebar' : 'rail'} '
+        'alone',
         (tester) async {
           SharedPreferences.setMockInitialValues({});
           desktopSidebarCollapsed.value = false;
@@ -3630,12 +4415,74 @@ void main() {
             const DesktopCommandIntent(DesktopCommand.toggleSidebar),
           );
           await tester.pump();
-          // Mornye's sidebar always shows; the rail's own choice stays.
+          // Each style remembers its own choice.
           expect(desktopSidebarCollapsed.value, !mornye);
+          expect(desktopSidebarIcons.value, mornye);
           await tester.pumpWidget(const SizedBox());
         },
       );
     }
+
+    testWidgets('shuffle and repeat follow the desktop modifier', (
+      tester,
+    ) async {
+      await pumpApp(tester);
+      final modifier = defaultTargetPlatform == TargetPlatform.macOS
+          ? LogicalKeyboardKey.metaLeft
+          : LogicalKeyboardKey.controlLeft;
+      await tester.sendKeyDownEvent(modifier);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyUpEvent(modifier);
+      await tester.pump();
+      expect(controller.calls, ['shuffle true', 'repeat all']);
+    }, variant: TargetPlatformVariant.desktop());
+
+    testWidgets('saved search and global shortcuts take priority on upgrade', (
+      tester,
+    ) async {
+      final prefs = await SharedPreferences.getInstance();
+      addTearDown(() async {
+        await prefs.remove(DesktopBindings.prefsKey);
+        desktopBindings.restore(prefs);
+      });
+      await prefs.setString(
+        DesktopBindings.prefsKey,
+        jsonEncode({
+          'platform': 'windows',
+          'search': [LogicalKeyboardKey.keyS.keyId, 2, 0],
+          'global.next': [
+            LogicalKeyboardKey.keyR.keyId,
+            6,
+            PhysicalKeyboardKey.keyR.usbHidUsage,
+          ],
+        }),
+      );
+      desktopBindings.restore(prefs);
+      await pumpApp(tester);
+      expect(desktopCommandShortcut(DesktopCommand.shuffle), isNull);
+      expect(desktopCommandShortcuts(DesktopCommand.repeat), isEmpty);
+      expect(
+        desktopBindings.globalKey(DesktopCommand.next)?.trigger,
+        LogicalKeyboardKey.keyR,
+      );
+      await press(tester, LogicalKeyboardKey.keyS, control: true);
+      expect(requested, [ShellTab.search]);
+      expect(controller.calls, isEmpty);
+      expect(
+        await desktopBindings.assign(DesktopCommand.shuffle, null, reset: true),
+        ShortcutProblem.duplicate,
+      );
+      expect(
+        await desktopBindings.assign(DesktopCommand.search, null, reset: true),
+        isNull,
+      );
+      await tester.pump();
+      await press(tester, LogicalKeyboardKey.keyS, control: true);
+      expect(controller.calls, ['shuffle true']);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
     testWidgets('control playback and volume', (tester) async {
       await pumpApp(tester, playing: true);
@@ -3655,6 +4502,7 @@ void main() {
       (tester) async {
         await pumpApp(tester, playerMode: 'external');
         await press(tester, LogicalKeyboardKey.space);
+        await press(tester, LogicalKeyboardKey.keyS, control: true);
         await press(tester, LogicalKeyboardKey.arrowRight, control: true);
         await press(tester, LogicalKeyboardKey.arrowUp, control: true);
         final context = tester.element(find.text('home'));
@@ -3676,7 +4524,7 @@ void main() {
       },
     );
 
-    testWidgets('leave Space and arrows to a focused text field', (
+    testWidgets('leave player shortcuts to a focused text field', (
       tester,
     ) async {
       await pumpApp(tester);
@@ -3685,6 +4533,7 @@ void main() {
 
       await press(tester, LogicalKeyboardKey.space);
       await press(tester, LogicalKeyboardKey.arrowRight, control: true);
+      await press(tester, LogicalKeyboardKey.keyS, control: true);
       expect(controller.calls, isEmpty);
 
       // Escape first leaves the field, then Space plays again.
@@ -3773,7 +4622,7 @@ void main() {
   testWidgets('desktop mini player drops the touch gestures', (tester) async {
     Future<void> pump() => tester.pumpWidget(
       ProviderScope(
-        overrides: overrides(),
+        overrides: overrides(playing: true),
         child: MaterialApp(
           theme: AppTheme.light(),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -3783,24 +4632,25 @@ void main() {
       ),
     );
 
-    await pump();
-    await tester.pumpAndSettle();
+    Future<void> swipeTitle() async {
+      await pump();
+      await tester.pumpAndSettle();
+      await tester.timedDrag(
+        find.text(_track.title).hitTestable(),
+        const Offset(-100, 0),
+        const Duration(milliseconds: 600),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await swipeTitle();
     expect(find.byType(Dismissible), findsNothing);
-    Finder touchGestures() => find.descendant(
-      of: find.byType(MiniPlayer),
-      matching: find.byWidgetPredicate(
-        (widget) =>
-            widget is GestureDetector && widget.onHorizontalDragEnd != null,
-      ),
-    );
-    expect(touchGestures(), findsNothing);
+    expect(controller.calls, isEmpty);
 
     debugDesktopPlatformOverride = false;
     await tester.pumpWidget(const SizedBox());
-    await pump();
-    await tester.pumpAndSettle();
-    // The surface and its title lines share one sideways swipe.
-    expect(touchGestures(), findsWidgets);
+    await swipeTitle();
+    expect(controller.calls, ['next']);
   });
 
   testWidgets('the Mornye capsule marks an explicit song with the library '
@@ -3932,4 +4782,265 @@ void main() {
       semantics.dispose();
     });
   }
+
+  for (final (mornye, beside, over) in [
+    (false, 1240.0, 700.0),
+    (true, 1210.0, 1190.0),
+  ]) {
+    testWidgets('the inspector is never in two places as the window crosses '
+        'its limit (Mornye $mornye)', (tester) async {
+      addTearDown(() => desktopInspectorPanel.value = null);
+      await pumpShell(tester, mornye: mornye, width: beside);
+      desktopInspectorPanel.value = DesktopInspectorPanel.lyrics;
+      await tester.pumpAndSettle();
+      final inspector = find.byType(DesktopInspector);
+      final capsule = find.byType(DesktopPlayerBar);
+      for (final width in [over, beside]) {
+        tester.view.physicalSize = Size(width, 800);
+        await tester.pump();
+        final player = tester.getRect(capsule);
+        for (var frame = 0; frame < 30; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(tester.getRect(inspector).right, closeTo(width, 0.01));
+          expect(
+            tester.getRect(inspector).left,
+            closeTo(width - tester.getSize(inspector).width, 0.01),
+          );
+          if (mornye) expect(tester.getRect(capsule), player);
+        }
+      }
+      // Closing and opening it still moves it.
+      desktopInspectorPanel.value = null;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 48));
+      expect(inspector, findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(inspector, findsNothing);
+    });
+  }
+
+  testWidgets('the rail rows move up as its header leaves a narrower window', (
+    tester,
+  ) async {
+    await pumpShell(tester, mornye: false, width: 1240);
+    final menu = find.byKey(const ValueKey('desktop-rail-menu'));
+    final home = find.byKey(const ValueKey('desktop-rail:home'));
+    for (final width in [1190.0, 1240.0]) {
+      final from = tester.getTopLeft(home).dy;
+      tester.view.physicalSize = Size(width, 800);
+      await tester.pump();
+      expect(tester.getTopLeft(home).dy, closeTo(from, 1));
+      final places = <double>{};
+      for (var frame = 0; frame < 60; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        places.add(tester.getTopLeft(home).dy);
+      }
+      await tester.pumpAndSettle();
+      expect(places.length, greaterThan(4));
+      expect((tester.getTopLeft(home).dy - from).abs(), greaterThan(40));
+      expect(menu, width < 1200 ? findsNothing : findsOneWidget);
+    }
+  });
+
+  for (final mornye in [false, true]) {
+    testWidgets('a dismissed player leaves with its song (Mornye $mornye)', (
+      tester,
+    ) async {
+      final items = StreamController<MediaItem?>()..add(_track);
+      addTearDown(items.close);
+      final ended = Completer<void>();
+      controller
+        ..onDismiss = (() => items.add(null))
+        ..dismissed = ended.future;
+      await pumpShell(
+        tester,
+        mornye: mornye,
+        width: 1400,
+        mediaItems: items.stream,
+        playerExpanded: true,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('desktop-player-more')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dismiss'));
+      final bar = find.byType(DesktopPlayerBar);
+      final song = find.descendant(of: bar, matching: find.text('A song'));
+      // The song ends at once, the call that ends it only later.
+      for (var frame = 0; frame < 40; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(find.text('Not playing'), findsNothing);
+        if (bar.evaluate().isNotEmpty) expect(song, findsOneWidget);
+      }
+      expect(bar, findsNothing);
+      ended.complete();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('the first song fades in over the idle player '
+        '(Mornye $mornye)', (tester) async {
+      final items = StreamController<MediaItem?>()..add(null);
+      addTearDown(items.close);
+      await pumpShell(
+        tester,
+        mornye: mornye,
+        width: 1400,
+        mediaItems: items.stream,
+      );
+      await tester.pumpAndSettle();
+      items.add(_track);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      final title = find.descendant(
+        of: find.byType(DesktopPlayerBar),
+        matching: find.text('A song'),
+      );
+      double opacity() => tester
+          .widgetList<FadeTransition>(
+            find.ancestor(of: title, matching: find.byType(FadeTransition)),
+          )
+          .fold(1, (shown, fade) => shown * fade.opacity.value);
+      expect(opacity(), lessThan(0.5));
+      await tester.pumpAndSettle();
+      expect(opacity(), 1);
+    });
+  }
+
+  testWidgets('the player bar readies the colour Now Playing opens on', (
+    tester,
+  ) async {
+    final cover = await tester.runAsync(() async {
+      final directory = await Directory.systemTemp.createTemp('bar-cover-');
+      final recorder = PictureRecorder();
+      Canvas(recorder).drawColor(Colors.green, BlendMode.src);
+      final image = await recorder.endRecording().toImage(16, 16);
+      final bytes = await image.toByteData(format: ImageByteFormat.png);
+      final file = File('${directory.path}/cover.png');
+      return file.writeAsBytes(bytes!.buffer.asUint8List());
+    });
+    addTearDown(() => cover!.parent.deleteSync(recursive: true));
+    await tester.runAsync(() async {
+      await pumpShell(
+        tester,
+        mornye: true,
+        width: 1400,
+        item: _track.copyWith(artUri: cover!.uri),
+      );
+      await tester.pump();
+      for (var i = 0; i < 100; i++) {
+        if (CoverPalette.peekSourceColor('${cover.uri}') != null) return;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    });
+    expect(
+      CoverPalette.peekSourceColor(cover!.uri.toString())?.toARGB32(),
+      Colors.green.toARGB32(),
+    );
+    // Its cover is the decode the large one shows until its own is there.
+    final artwork = tester.widget<PlayerArtwork>(
+      find.descendant(
+        of: find.byType(DesktopPlayerBar),
+        matching: find.byType(PlayerArtwork),
+      ),
+    );
+    expect(artwork.cacheWidth, PlayerArtwork.miniCacheWidth);
+  });
+
+  testWidgets('the player bar readies the cover of the next song', (
+    tester,
+  ) async {
+    const cover = 'file:///covers/next.png';
+    await pumpShell(tester, mornye: false, width: 1400, nextCover: cover);
+    final key = await coverImageProvider(
+      cover,
+      cacheWidth: PlayerArtwork.miniCacheWidth,
+    )!.obtainKey(ImageConfiguration.empty);
+    bool asked() => imageCache.statusForKey(key).tracked;
+    expect(asked(), isFalse);
+    await tester.pump(PlayerNextArtworkPrewarmer.settle);
+    expect(asked(), isTrue);
+  });
+
+  testWidgets('the lossless mark stays while the next song is read', (
+    tester,
+  ) async {
+    RustFfiBackend.debugShared = RustFfiBackend(
+      openTransport: _SlowReads.new,
+      loadConfig: () async => const DesktopBackendConfig(
+        appSupportDir: '/support',
+        documentsDir: '/documents',
+        tempDir: '/tmp',
+      ),
+    );
+    addTearDown(() => RustFfiBackend.debugShared = null);
+    MediaItem song(String name, String type) => MediaItem(
+      id: name,
+      title: name,
+      artist: 'An artist',
+      duration: const Duration(minutes: 3),
+      extras: {'source': '/music/$name.$type'},
+    );
+    final items = StreamController<MediaItem?>()..add(song('one', 'flac'));
+    addTearDown(items.close);
+    await pumpShell(
+      tester,
+      mornye: true,
+      width: 1400,
+      mediaItems: items.stream,
+    );
+    final mark = find.byKey(const ValueKey('desktop-player-lossless'));
+    Future<void> wait() async {
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    }
+
+    await wait();
+    expect(mark, findsOneWidget);
+    final place = tester.getRect(mark);
+    items.add(song('two', 'flac'));
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(tester.getRect(mark), place);
+    }
+    items.add(song('three', 'mp3'));
+    await wait();
+    expect(mark, findsNothing);
+  });
+}
+
+/// Reads a file's tags after 100 ms.
+class _SlowReads implements NativeBackendTransport {
+  late NativeMessageListener _listener;
+
+  @override
+  void init(Uint8List configJson, NativeMessageListener listener) =>
+      _listener = listener;
+
+  @override
+  void call(int id, String method, Uint8List argsJson, Uint8List? bytes) {
+    final lossless = utf8.decode(argsJson).contains('.flac');
+    final answer = method == 'readFileMetadata'
+        ? {
+            'format': lossless ? 'flac' : 'mp3',
+            if (lossless) 'bit_depth': 16,
+            'sample_rate': 44100,
+            // Its own lyrics, so no file beside it is looked for.
+            'lyrics': '[00:01.00]A line',
+          }
+        : null;
+    Timer(
+      const Duration(milliseconds: 100),
+      () => _listener(
+        id,
+        NativeMessageKind.result,
+        utf8.encode(jsonEncode(answer)),
+      ),
+    );
+  }
+
+  @override
+  void subscribe(int kind) {}
+
+  @override
+  void unsubscribe(int kind) {}
 }

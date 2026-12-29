@@ -1,4 +1,5 @@
 #include "flac_pcm_source.h"
+#include "song_file.h"
 
 #include <algorithm>
 #include <limits>
@@ -18,7 +19,10 @@ void FlacPcmSource::DeleteDecoder::operator()(FLAC__StreamDecoder *value) const 
 bool FlacPcmSource::open(const char *path, std::string *errorOut) {
     decoder.reset(FLAC__stream_decoder_new());
     if (!decoder) return fail(errorOut, "Cannot allocate FLAC decoder");
-    if (FLAC__stream_decoder_init_file(decoder.get(), path, write, metadata, error, this) !=
+    FILE *file = openSongFile(path);
+    if (!file) return fail(errorOut, "Cannot open FLAC file");
+    // The decoder closes the file.
+    if (FLAC__stream_decoder_init_FILE(decoder.get(), file, write, metadata, error, this) !=
         FLAC__STREAM_DECODER_INIT_STATUS_OK) {
         return fail(errorOut, "Cannot open FLAC file");
     }

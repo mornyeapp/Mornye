@@ -12,6 +12,7 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/explore_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/repo/shelf/shelf_parts.dart' show ShelfIconBox;
 import 'package:mornye/screens/settings/download_fallback_extensions_page.dart';
 import 'package:mornye/screens/settings/extension_detail_page.dart';
 import 'package:mornye/screens/settings/metadata_provider_priority_page.dart';
@@ -19,7 +20,6 @@ import 'package:mornye/screens/settings/provider_priority_page.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
-import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
@@ -28,9 +28,9 @@ import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_page_frame.dart';
 import 'package:mornye/widgets/home_feed_region_setting.dart';
 import 'package:mornye/widgets/extension_storage_setting.dart';
-import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/extension_health.dart';
 
 part 'extensions_page_widgets.dart';
@@ -76,24 +76,24 @@ class _ExtensionsPageState extends ConsumerState<ExtensionsPage> {
         padding: const EdgeInsets.symmetric(vertical: 16),
       ),
     );
-    // A Material phone lists the installed extensions first, then the one
-    // filled Install with its warning as a quiet line, then the priorities.
-    final phone = materialPhoneLayout(context);
+    // Material lists the installed extensions first, then the one filled
+    // Install with its warning as a quiet line, then the priorities.
+    final phone = materialRefreshedLayout(context);
     final prioritySlivers = [
       SliverToBoxAdapter(
         child: SettingsSectionHeader(
           title: context.l10n.extensionsProviderPrioritySection,
         ),
       ),
-      SliverToBoxAdapter(
+      const SliverToBoxAdapter(
         child: SettingsGroup(
           connected: true,
           children: [
             _ExtensionPriorityLink(_PriorityLink.download),
             _ExtensionPriorityLink(_PriorityLink.fallback),
             _ExtensionPriorityLink(_PriorityLink.metadata),
-            _SearchProviderSelector(),
-            _HomeFeedProviderSelector(),
+            _ExtensionSelector.search(),
+            _ExtensionSelector.feed(),
             HomeFeedRegionSetting(),
           ],
         ),
@@ -103,202 +103,198 @@ class _ExtensionsPageState extends ConsumerState<ExtensionsPage> {
     return MornyeSettingsTheme(
       child: PopScope(
         canPop: true,
-        child: Scaffold(
-          body: CustomScrollView(
-            slivers: [
-              AppSliverHeader.page(title: context.l10n.extensionsTitle),
+        child: SettingsPageFrame(
+          title: context.l10n.extensionsTitle,
+          slivers: [
+            const SliverToBoxAdapter(child: ExtensionStorageRecoveryNotice()),
+            const SliverToBoxAdapter(child: ExtensionStorageSetting()),
 
-              const SliverToBoxAdapter(child: ExtensionStorageRecoveryNotice()),
-              const SliverToBoxAdapter(child: ExtensionStorageSetting()),
-
-              if (extState.isLoading)
-                const SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.all(32),
-                    child: Center(child: AppLoadingIndicator()),
-                  ),
-                ),
-
-              // The form shows the failure as an error note on its column.
-              if (extState.error != null && MornyeSettingsForm.of(context))
-                SliverToBoxAdapter(
-                  child: SettingsInfoCard(
-                    message: context.friendlyError(extState.error),
-                    icon: Icons.error_outline,
-                    tone: SettingsInfoTone.error,
-                  ),
-                )
-              else if (extState.error != null)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: colorScheme.errorContainer,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        children: [
-                          AppIcon(
-                            Icons.error_outline,
-                            color: colorScheme.onErrorContainer,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              context.friendlyError(extState.error),
-                              style: TextStyle(
-                                color: colorScheme.onErrorContainer,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-
-              if (!phone) ...prioritySlivers,
-
-              SliverToBoxAdapter(
-                child: SettingsSectionHeader(
-                  title: context.l10n.extensionsInstalledSection,
+            if (extState.isLoading)
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.all(32),
+                  child: Center(child: AppLoadingIndicator()),
                 ),
               ),
 
-              if (extState.extensions.isEmpty && !extState.isLoading)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: 16 + wideListInset(context),
-                    ),
-                    // The Install button follows, so the row offers none.
-                    child: EmptyState(
-                      inline: true,
-                      icon: Icons.extension_outlined,
-                      title: context.l10n.extensionsNoExtensions,
-                      message: context.l10n.extensionsNoExtensionsSubtitle,
-                    ),
-                  ),
+            // The form shows the failure as an error note on its column.
+            if (extState.error != null && MornyeSettingsForm.of(context))
+              SliverToBoxAdapter(
+                child: SettingsInfoCard(
+                  message: context.friendlyError(extState.error),
+                  icon: Icons.error_outline,
+                  tone: SettingsInfoTone.error,
                 ),
-
-              if (extState.extensions.isNotEmpty)
-                SliverToBoxAdapter(
-                  child: SettingsGroup(
-                    connected: true,
-                    children: extState.extensions.asMap().entries.map((entry) {
-                      final index = entry.key;
-                      final ext = entry.value;
-                      return _ExtensionItem(
-                        extension: ext,
-                        healthStatus: extState.healthStatuses[ext.id],
-                        showDivider: index < extState.extensions.length - 1,
-                        onTap: () => pushPage<void>(
-                          context,
-                          (_) => ExtensionDetailPage(extensionId: ext.id),
-                        ),
-                        onToggle: (enabled) => ref
-                            .read(extensionProvider.notifier)
-                            .setExtensionEnabled(ext.id, enabled),
-                      );
-                    }).toList(),
-                  ),
-                ),
-
-              // The form's push button carries the warning as its note.
-              if (MornyeSettingsForm.of(context))
-                SliverToBoxAdapter(
-                  child: SettingsSearchTarget(
-                    label: context.l10n.extensionsInstallButton,
-                    child: SettingsFormGroup(
-                      closed: false,
+              )
+            else if (extState.error != null)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: colorScheme.errorContainer,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
                       children: [
-                        SettingsFormButtonRow(
-                          title: context.l10n.extensionsInstallButton,
-                          note: context.l10n.extensionsInfoTip,
-                          onPressed: _installExtension,
+                        AppIcon(
+                          Icons.error_outline,
+                          color: colorScheme.onErrorContainer,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            context.friendlyError(extState.error),
+                            style: TextStyle(
+                              color: colorScheme.onErrorContainer,
+                            ),
+                          ),
                         ),
                       ],
                     ),
                   ),
-                )
-              else ...[
-                SliverToBoxAdapter(
-                  child: SettingsSearchTarget(
-                    label: context.l10n.extensionsInstallButton,
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        // Same edges as the extension group above.
-                        final inset = settingsHorizontalInset(
-                          context,
-                          constraints.maxWidth,
-                        );
-                        if (MornyeSettingsTheme.desktopList(context)) {
-                          final edge = inset + context.tokens.rowPaddingH;
-                          return Padding(
-                            padding: EdgeInsets.fromLTRB(edge, 12, edge, 4),
-                            child: Align(
-                              alignment: AlignmentDirectional.centerStart,
-                              child: installButton,
-                            ),
-                          );
-                        }
+                ),
+              ),
+
+            if (!phone) ...prioritySlivers,
+
+            SliverToBoxAdapter(
+              child: SettingsSectionHeader(
+                title: context.l10n.extensionsInstalledSection,
+              ),
+            ),
+
+            if (extState.extensions.isEmpty && !extState.isLoading)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 16 + wideListInset(context),
+                  ),
+                  // The Install button follows, so the row offers none.
+                  child: EmptyState(
+                    inline: true,
+                    icon: Icons.extension_outlined,
+                    title: context.l10n.extensionsNoExtensions,
+                    message: context.l10n.extensionsNoExtensionsSubtitle,
+                  ),
+                ),
+              ),
+
+            if (extState.extensions.isNotEmpty)
+              SliverToBoxAdapter(
+                child: SettingsGroup(
+                  connected: true,
+                  children: extState.extensions.asMap().entries.map((entry) {
+                    final index = entry.key;
+                    final ext = entry.value;
+                    return _ExtensionItem(
+                      extension: ext,
+                      healthStatus: extState.healthStatuses[ext.id],
+                      showDivider: index < extState.extensions.length - 1,
+                      onTap: () => pushPage<void>(
+                        context,
+                        (_) => ExtensionDetailPage(extensionId: ext.id),
+                      ),
+                      onToggle: (enabled) => ref
+                          .read(extensionProvider.notifier)
+                          .setExtensionEnabled(ext.id, enabled),
+                    );
+                  }).toList(),
+                ),
+              ),
+
+            // The form's push button carries the warning as its note.
+            if (MornyeSettingsForm.of(context))
+              SliverToBoxAdapter(
+                child: SettingsSearchTarget(
+                  label: context.l10n.extensionsInstallButton,
+                  child: SettingsFormGroup(
+                    closed: false,
+                    children: [
+                      SettingsFormButtonRow(
+                        title: context.l10n.extensionsInstallButton,
+                        note: context.l10n.extensionsInfoTip,
+                        onPressed: _installExtension,
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else ...[
+              SliverToBoxAdapter(
+                child: SettingsSearchTarget(
+                  label: context.l10n.extensionsInstallButton,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      // Same edges as the extension group above.
+                      final inset = settingsHorizontalInset(
+                        context,
+                        constraints.maxWidth,
+                      );
+                      if (MornyeSettingsTheme.desktopList(context)) {
+                        final edge = inset + context.tokens.rowPaddingH;
                         return Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            inset,
-                            16,
-                            inset,
-                            phone ? 8 : 16,
+                          padding: EdgeInsets.fromLTRB(edge, 12, edge, 4),
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: installButton,
                           ),
-                          child: context.isMornye
-                              ? MornyeGlassPanel.overlay(
-                                  radius: 28,
-                                  samplesBackdrop: false,
-                                  child: SizedBox(
-                                    width: double.infinity,
-                                    child: installButton,
-                                  ),
-                                )
-                              : SizedBox(
+                        );
+                      }
+                      return Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          inset,
+                          16,
+                          inset,
+                          phone ? 8 : 16,
+                        ),
+                        child: context.isMornye
+                            ? MornyeGlassPanel.overlay(
+                                radius: 28,
+                                samplesBackdrop: false,
+                                child: SizedBox(
                                   width: double.infinity,
                                   child: installButton,
                                 ),
-                        );
-                      },
-                    ),
+                              )
+                            : SizedBox(
+                                width: double.infinity,
+                                child: installButton,
+                              ),
+                      );
+                    },
                   ),
                 ),
+              ),
 
-                // A phone says the warning as one quiet line under the
-                // button, not a second card.
-                if (phone)
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 32),
-                      child: Text(
-                        context.l10n.extensionsInfoTip,
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
+              // A phone says the warning as one quiet line under the
+              // button, not a second card.
+              if (phone)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 32),
+                    child: Text(
+                      context.l10n.extensionsInfoTip,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
                       ),
                     ),
-                  )
-                else
-                  SliverToBoxAdapter(
-                    child: SettingsInfoCard(
-                      icon: Icons.info_outline,
-                      tone: SettingsInfoTone.warning,
-                      message: context.l10n.extensionsInfoTip,
-                      margin: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                    ),
                   ),
-              ],
-              if (phone) ...prioritySlivers,
-              const NavBarSliverSpacer(),
+                )
+              else
+                SliverToBoxAdapter(
+                  child: SettingsInfoCard(
+                    icon: Icons.info_outline,
+                    tone: SettingsInfoTone.warning,
+                    message: context.l10n.extensionsInfoTip,
+                    margin: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  ),
+                ),
             ],
-          ),
+            if (phone) ...prioritySlivers,
+          ],
         ),
       ),
     );

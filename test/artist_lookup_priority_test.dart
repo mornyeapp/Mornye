@@ -9,6 +9,7 @@ import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
+import 'package:mornye/providers/library_artist_songs_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/artist_screen.dart';
 import 'package:mornye/screens/extension_collection_screens.dart';
@@ -90,6 +91,7 @@ Future<List<String>> _open(
         ),
         extensionProvider.overrideWith(() => _Extensions(artistFilter)),
         downloadHistoryProvider.overrideWith(_History.new),
+        libraryArtistSongsProvider.overrideWith((ref, _) => const []),
       ],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,

@@ -9,11 +9,14 @@ import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.hardware.display.DisplayManager
 import android.media.AudioManager
 import android.media.session.MediaController
 import android.os.Build
 import android.os.Bundle
+import android.view.Display
 import android.view.KeyEvent
+import android.view.View
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
@@ -24,12 +27,14 @@ import io.flutter.embedding.android.FlutterFragment
 import io.flutter.embedding.android.RenderMode
 import io.flutter.embedding.android.TransparencyMode
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.embedding.engine.FlutterShellArgs
 import io.flutter.embedding.engine.renderer.FlutterRenderer
 import io.flutter.embedding.engine.renderer.FlutterUiDisplayListener
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import com.ryanheise.audioservice.AudioServicePlugin
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -40,10 +45,25 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 import java.io.File
+import java.lang.ref.WeakReference
 import java.util.LinkedHashMap
 import java.util.concurrent.atomic.AtomicReference
 
-// Android runs it as MornyeActivity; ".MainActivity" is now a launcher alias.
+// The first lease can load the native library. Keep acquisition, cancellation
+// and release in channel order off Main. Each job's body switches to the
+// regular IO pool, so a busy worker never holds up its own cancellation.
+private val dataJobDispatcher by lazy { Dispatchers.IO.limitedParallelism(1) }
+
+internal fun backendMethodDispatcher(method: String): CoroutineDispatcher = when (method) {
+    // Start the two checks that gate the first frame without posting them
+    // behind the first layout.
+    "ensureInstallMarker" -> Dispatchers.IO
+    "isAndroidTv" -> Dispatchers.Main.immediate
+    "runNativeDataJob", "cancelNativeDataJob" -> dataJobDispatcher
+    else -> Dispatchers.Main
+}
+
+// Android runs it as MornyeActivity. ".MainActivity" is now a launcher alias.
 open class MainActivity: DiscordRpcActivity() {
     // Mirrors audio_service's AudioServiceFragmentActivity: the shared engine
     // is owned by AudioServicePlugin's FlutterEngineCache. Without the
@@ -93,6 +113,17 @@ open class MainActivity: DiscordRpcActivity() {
     private val LARGE_JSON_RESULT_FILE_THRESHOLD_BYTES = 256 * 1024
     private var keyboardDismissalPending = false
     private val displayRefresh = FlutterDisplayRefresh(this)
+    private val frameBoost = FrameBoostSignal(this)
+    private val displayModeListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) {}
+        override fun onDisplayRemoved(displayId: Int) {}
+
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId == windowDisplay()?.displayId) requestHighestRefreshRate()
+        }
+    }
+    // Removes the listener that waits for the first frame; null once it came.
+    private var stopWaitingForFirstFrame: (() -> Unit)? = null
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     internal var backendChannel: MethodChannel? = null
     internal var audioOutputChannel: MethodChannel? = null
@@ -226,6 +257,8 @@ open class MainActivity: DiscordRpcActivity() {
         var errorCount: Int = 0,
         var progressPct: Double = 0.0,
         var isComplete: Boolean = false,
+        /** Where a running scan writes its rows, for readers that follow it. */
+        var partialOutput: String = "",
         /** Failed documents and why, up to [REPORTED_SCAN_FAILURES]. The list
          * is replaced, never changed, so a snapshot can be read unlocked. */
         var failures: List<Pair<String, String>> = emptyList(),
@@ -245,6 +278,15 @@ open class MainActivity: DiscordRpcActivity() {
                 args.add(argument)
             }
             return args
+        }
+
+        // The app marks its own focused control; Android would frame the
+        // whole app once a key of a keyboard or remote is pressed.
+        override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+            super.onViewCreated(view, savedInstanceState)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                view.defaultFocusHighlightEnabled = false
+            }
         }
     }
 
@@ -424,12 +466,14 @@ open class MainActivity: DiscordRpcActivity() {
                 ActivityInfo.SCREEN_ORIENTATION_FULL_USER
             else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
+        val runs = FlutterEngineCache.getInstance()
+            .contains(AudioServicePlugin.getFlutterEngineId())
         // Ensure the shared audio_service engine exists before the activity
         // delegate looks it up by cached id (see getCachedEngineId above).
-        AudioServicePlugin.getFlutterEngine(this)
+        val engine = AudioServicePlugin.getFlutterEngine(this)
         super.onCreate(savedInstanceState)
-        requestHighestRefreshRate()
-        repairAppIcon()
+        handOverOpening(runs)
+        repairAppIconAfterFirstFrame(engine.renderer)
         handleVerificationNotificationIntent(intent)
         handleExtensionOAuthIntent(intent)
         PlayerWidgetBridge.handleIntent(intent)
@@ -443,43 +487,93 @@ open class MainActivity: DiscordRpcActivity() {
         Handoff.data(this)
 
     /**
+     * Checks the launcher entries once the app shows. Flutter draws on the
+     * main thread, so the package queries run on a worker; only a needed
+     * repair, which is rare, runs here.
+     */
+    private fun repairAppIconAfterFirstFrame(renderer: FlutterRenderer) {
+        val listener = object : FlutterUiDisplayListener {
+            override fun onFlutterUiDisplayed() {
+                stopWaitingForFirstFrame?.invoke()
+                scope.launch {
+                    val switcher = AppIconSwitcher(applicationContext)
+                    val inOrder = withContext(Dispatchers.IO) {
+                        try {
+                            !switcher.pending()
+                        } catch (_: Exception) {
+                            false
+                        }
+                    }
+                    if (isDestroyed) return@launch
+                    if (inOrder) keepOpeningTheme(switcher) else repairAppIcon()
+                }
+            }
+
+            override fun onFlutterUiNoLongerDisplayed() {}
+        }
+        stopWaitingForFirstFrame = {
+            stopWaitingForFirstFrame = null
+            renderer.removeIsDisplayingFlutterUiListener(listener)
+        }
+        renderer.addIsDisplayingFlutterUiListener(listener)
+    }
+
+    private fun keepOpeningTheme(switcher: AppIconSwitcher) {
+        try {
+            setOpeningTheme(switcher.desired())
+        } catch (e: Exception) {
+            android.util.Log.w("Mornye", "Could not set the opening theme: ${e.message}")
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        requestHighestRefreshRate()
+    }
+
+    private fun windowDisplay(): Display? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay
+        }
+
+    /**
      * Asks Android for the display's highest refresh rate at the resolution
      * in use. Flutter never asks, and several phone makers hold an app that
      * has not asked at 60 Hz, whatever the panel can do. Stock Android
      * still puts the person's own limits first (a 60 Hz display setting,
      * battery saver). A television is left alone: a mode change there can
      * blank the picture.
+     *
+     * Runs again when the display changes: another screen of a foldable has
+     * mode ids of its own, and an id it does not know counts as no request.
      */
     private fun requestHighestRefreshRate() {
         if (isTelevisionDevice()) return
         try {
-            val display =
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    display
-                } else {
-                    @Suppress("DEPRECATION")
-                    windowManager.defaultDisplay
-                } ?: return
-            val current = display.mode
-            val modes = display.supportedModes.filter {
-                it.physicalWidth == current.physicalWidth &&
-                    it.physicalHeight == current.physicalHeight
-            }
-            val best = modes.maxByOrNull { it.refreshRate } ?: return
+            val display = windowDisplay() ?: return
+            val current = display.mode.toOption()
+            val modes = display.supportedModes.map { it.toOption() }
+            val best = fastestMode(current, modes) ?: return
+            val attributes = window.attributes
+            if (attributes.preferredDisplayModeId == best.id) return
             android.util.Log.i(
                 "Mornye",
                 "Display at ${current.refreshRate} Hz of " +
-                    "${modes.map { it.refreshRate.toInt() }.sorted()}, " +
+                    "${modesAtResolutionOf(current, modes).map { it.refreshRate.toInt() }.sorted()}, " +
                     "asking for ${best.refreshRate} Hz",
             )
-            val attributes = window.attributes
-            if (attributes.preferredDisplayModeId == best.modeId) return
-            attributes.preferredDisplayModeId = best.modeId
+            attributes.preferredDisplayModeId = best.id
             window.attributes = attributes
         } catch (e: Exception) {
             android.util.Log.w("Mornye", "Refresh rate request failed: ${e.message}")
         }
     }
+
+    private fun Display.Mode.toOption() =
+        DisplayModeOption(modeId, physicalWidth, physicalHeight, refreshRate)
 
     private fun isTelevisionDevice(): Boolean =
         resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION ||
@@ -488,11 +582,21 @@ open class MainActivity: DiscordRpcActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (!isTelevisionDevice()) flutterEngine?.let(displayRefresh::start)
+        if (!isTelevisionDevice()) {
+            flutterEngine?.let(displayRefresh::start)
+            flutterEngine?.let(frameBoost::start)
+            // Before the window shows, and again after a change made while the
+            // app was hidden, such as another resolution in the settings.
+            requestHighestRefreshRate()
+            getSystemService(DisplayManager::class.java)
+                ?.registerDisplayListener(displayModeListener, null)
+        }
     }
 
     override fun onStop() {
+        getSystemService(DisplayManager::class.java)?.unregisterDisplayListener(displayModeListener)
         displayRefresh.stop()
+        frameBoost.stop()
         keyboardDismissalPending = !isTelevisionDevice()
         super.onStop()
         applyAppIconAfterLeaving()
@@ -556,6 +660,7 @@ open class MainActivity: DiscordRpcActivity() {
         systemBarsChannel = null
         appIconChannel?.setMethodCallHandler(null)
         appIconChannel = null
+        stopWaitingForFirstFrame?.invoke()
         unregisterSurfaceChannel()
         libraryStorageReceiver?.let {
             try {
@@ -595,6 +700,7 @@ open class MainActivity: DiscordRpcActivity() {
         registerSystemBarsChannel(messenger)
         registerAppIconChannel(messenger)
         registerSurfaceChannel(flutterEngine)
+        LockPlayer.window = WeakReference(this)
 
         attachProgressStreams(messenger)
 
@@ -612,14 +718,7 @@ open class MainActivity: DiscordRpcActivity() {
         }
 
         channel.setMethodCallHandler { call, result ->
-            // Flutter already calls on Main. Start the two checks that gate
-            // the first frame without posting them behind the first layout.
-            val dispatcher = when {
-                call.method == "ensureInstallMarker" -> Dispatchers.IO
-                call.method == "isAndroidTv" -> Dispatchers.Main.immediate
-                else -> Dispatchers.Main
-            }
-            scope.launch(dispatcher) {
+            scope.launch(backendMethodDispatcher(call.method)) {
                 try {
                     if (call.method !in nativeBackendMethods && dispatchBackendApplication(call, result)) {
                         return@launch
@@ -628,7 +727,9 @@ open class MainActivity: DiscordRpcActivity() {
                         "isAndroidTv" -> result.success(isTelevisionDevice())
                         "getAndroidSdkVersion" -> result.success(Build.VERSION.SDK_INT)
                         "openPlayerWidgetSettings" -> {
-                            PlayerWidgetConfigurationActivity.openFromSettings(this@MainActivity)
+                            PlayerWidgetConfigurationActivity.openFromSettings(
+                                this@MainActivity, downloads = call.argument<Boolean>("downloads") == true,
+                            )
                             result.success(true)
                         }
                         "processPendingExtensionCallbacks" -> {

@@ -3,8 +3,6 @@ import 'package:flutter/services.dart'
     show FontLoader, LogicalKeyboardKey, rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_3_expressive/material_3_expressive.dart'
-    show M3EMenuPopup;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/settings.dart';
@@ -28,6 +26,7 @@ import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
+import 'package:mornye/widgets/settings_group.dart' show SettingsDimmed;
 
 import 'support/tooltip_finder.dart';
 
@@ -213,13 +212,16 @@ void main() {
       expect(find.text(label), findsNothing);
     }
     // No hint line and no caption: the bar is two rows.
-    expect(find.text('Tap tracks to select'), findsNothing);
+    expect(find.text('Tap songs to select'), findsNothing);
     expect(find.text('Edit Metadata'), findsNothing);
 
     await tester.tap(findByTooltip('More'));
     await tester.pumpAndSettle();
-    // The sheet's title carries the count; its rows do not repeat it.
-    expect(find.text('3 selected'), findsOneWidget);
+    // The sheet's title carries the count; its rows do not repeat it. The bar
+    // stays where it is under the sheet, out of reach.
+    expect(find.text('3 selected'), findsNWidgets(2));
+    expect(_inBar('3 selected'), findsOneWidget);
+    expect(_inBar('Play next').hitTestable(), findsNothing);
     final order = [
       'Re-enrich',
       'Convert Format',
@@ -243,6 +245,9 @@ void main() {
     await tester.tap(find.text('Convert Format'));
     await tester.pumpAndSettle();
     expect(converted, 1);
+    // It opened nothing of its own, so the menu leaves by itself.
+    await tester.pump(const Duration(milliseconds: 1200));
+    await tester.pumpAndSettle();
     expect(find.text('Convert Format'), findsNothing);
     expect(_inBar('3 selected'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -264,8 +269,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    // Play is not offered here; Delete ends the bar in its own colour.
-    final labels = ['Convert Format', 'Re-enrich', 'Delete', 'More'];
+    // Play is not offered here, so Delete leads, in its own colour.
+    final labels = ['Delete', 'Convert Format', 'Re-enrich', 'More'];
     final lefts = [
       for (final label in labels) tester.getCenter(findByTooltip(label)).dx,
     ];
@@ -280,8 +285,9 @@ void main() {
     await tester.pumpAndSettle();
     final order = [
       'Play next',
-      'Add to queue',
-      'Add to playlist',
+      // The menu's buttons say it in one word.
+      'Queue',
+      'Playlist',
       'Rescan ReplayGain',
       'Remove ReplayGain',
     ];
@@ -298,12 +304,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(findByTooltip('More'));
     await tester.pumpAndSettle();
-    final customize = find.byKey(const ValueKey('selection-buttons-customize'));
-    expect(find.text('Customize buttons'), findsOneWidget);
-    // Its own group, after the actions and Delete.
+    final customize = find.text('Customize buttons');
+    expect(customize, findsOneWidget);
+    // After the actions; only Delete comes later.
     expect(
       tester.getTopLeft(customize).dy,
-      greaterThan(tester.getTopLeft(find.text('Delete')).dy),
+      lessThan(tester.getTopLeft(find.text('Delete')).dy),
     );
     await tester.tap(customize);
     await tester.pumpAndSettle();
@@ -337,9 +343,9 @@ void main() {
     await tester.pumpAndSettle();
     final row = find.ancestor(
       of: find.text('Delete'),
-      matching: find.byType(ListTile),
+      matching: find.byType(SettingsDimmed),
     );
-    expect(tester.widget<ListTile>(row).enabled, isFalse);
+    expect(tester.widget<SettingsDimmed>(row).enabled, isFalse);
     await tester.tap(find.text('Delete'), warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(deleted, 0);
@@ -436,7 +442,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(_inBar('Custom'), findsOneWidget);
-    expect(_inBar('Tap tracks to select'), findsOneWidget);
+    expect(_inBar('Tap songs to select'), findsOneWidget);
     expect(findByTooltip('More'), findsNothing);
   });
 
@@ -496,7 +502,7 @@ void main() {
       tester,
     ) async {
       computer(tester);
-      final width = ValueNotifier(1600.0);
+      final width = ValueNotifier(1700.0);
       addTearDown(width.dispose);
       await tester.pumpWidget(
         _app(
@@ -512,7 +518,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       final label = tester.widget<Text>(_inBar('Play next'));
-      width.value = 1570;
+      width.value = 1640;
       await tester.pump();
       expect(tester.widget<Text>(_inBar('Play next')), same(label));
       expect(_inBar('More'), findsOneWidget);
@@ -521,7 +527,7 @@ void main() {
       await tester.pump();
       expect(_inBar('More'), findsNothing);
       expect(findByTooltip('More'), findsOneWidget);
-      width.value = 1600;
+      width.value = 1700;
       await tester.pump();
       expect(_inBar('More'), findsOneWidget);
     });
@@ -540,21 +546,23 @@ void main() {
         'Convert Format',
         'Rescan ReplayGain',
         'Remove ReplayGain',
-        'Delete',
         'Customize buttons',
+        'Delete',
       ];
       final tops = [
         for (final label in order) tester.getTopLeft(find.text(label)).dy,
       ];
       expect(tops, orderedEquals([...tops]..sort()));
       expect(
-        tester.getBottomLeft(find.text('Customize buttons')).dy,
+        tester.getBottomLeft(find.text('Delete')).dy,
         lessThan(tester.getTopLeft(_inBar('More')).dy),
       );
       await tester.tap(
         find.text('Convert Format'),
         kind: PointerDeviceKind.mouse,
       );
+      // This one opens no page, so the menu stops waiting for it.
+      await tester.pump(const Duration(milliseconds: 1200));
       await tester.pumpAndSettle();
       expect(converted, 1);
       expect(find.text('Rescan ReplayGain'), findsNothing);
@@ -626,13 +634,15 @@ void main() {
       // The menu takes focus on its first row, Transfer to device.
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump(const Duration(milliseconds: 1200));
       await tester.pumpAndSettle();
       expect(converted, 1);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('the order the person chose leads the line, Delete at its '
-        'end', (tester) async {
+    testWidgets('the order the person chose leads the line, Delete too', (
+      tester,
+    ) async {
       computer(tester);
       await tester.pumpWidget(
         _app(
@@ -648,10 +658,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       final labels = [
+        'Delete',
         'Convert Format',
         'Re-enrich',
         'Play next',
-        'Delete',
         'More',
       ];
       final xs = centresX(tester, labels);
@@ -705,12 +715,7 @@ void main() {
 
         expect(find.text('Five'), findsOneWidget);
         expect(find.text('Customize buttons'), findsOneWidget);
-        final menu = tester.getRect(
-          find.descendant(
-            of: find.byType(M3EMenuPopup<int>),
-            matching: find.byType(Scrollable),
-          ),
-        );
+        final menu = tester.getRect(find.byKey(const ValueKey('song-menu')));
         // It would fit below too: above is the rule, not the room.
         expect(button.top + menu.height, lessThan(800 - 20));
         expect(menu.bottom, lessThanOrEqualTo(button.top));
@@ -828,7 +833,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(DesktopSelectionLine), findsNothing);
         if (mornye) {
-          expect(find.text('Delete 3 tracks'), findsOneWidget);
+          expect(find.text('Delete 3 songs'), findsOneWidget);
         } else {
           expect(find.byType(FloatingChromeSurface), findsOneWidget);
           expect(_inBar('Re-enrich'), findsNothing);
@@ -843,8 +848,8 @@ void main() {
     await tester.pumpWidget(_app(_libraryBar(), mornye: true));
     await tester.pumpAndSettle();
     expect(find.text('Edit Metadata'), findsOneWidget);
-    expect(find.text('Delete 3 tracks'), findsOneWidget);
-    expect(find.text('Convert 3 tracks'), findsOneWidget);
+    expect(find.text('Delete 3 songs'), findsOneWidget);
+    expect(find.text('Convert 3 songs'), findsOneWidget);
     expect(findByTooltip('More'), findsNothing);
     expect(tester.takeException(), isNull);
   });

@@ -18,19 +18,17 @@ import 'package:mornye/screens/lyrics_share_screen.dart'
         ShareCardBackdrop,
         ShareCardBackgroundPicker,
         ShareCardBrand,
+        buildShareCardEditor,
+        buildShareCardPreview,
         saveShareCardWithSystemDialog;
 import 'package:mornye/services/user_profile_store.dart';
 import 'package:mornye/theme/app_tokens.dart';
-import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/widget_capture.dart';
-import 'package:mornye/widgets/app_icon.dart';
-import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_shape.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_top_row.dart';
-import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/hires_report_view.dart' show HiResSongColors;
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
@@ -425,117 +423,30 @@ class _ProfileShareScreenState extends State<ProfileShareScreen> {
   @override
   Widget build(BuildContext context) => DesktopTopRowPage(
     color: Theme.of(context).scaffoldBackgroundColor,
-    child: _page(context),
+    child: buildShareCardEditor(
+      context,
+      title: context.l10n.profileShare,
+      shareButtonKey: _shareButtonKey,
+      canShare: widget.canShare,
+      onSave: _sharing ? null : _save,
+      onShare: _sharing ? null : _share,
+      controls: [Expanded(flex: 5, child: _stylePane(context))],
+      preview: buildShareCardPreview(
+        context,
+        cardKey: _cardKey,
+        shape: _style.shape,
+        artwork: _artwork,
+        builder: (context, coverColor) => ProfileShareCard(
+          profile: widget.profile,
+          overview: widget.overview,
+          traits: widget.traits,
+          style: _style,
+          artwork: _artwork,
+          coverColor: coverColor,
+        ),
+      ),
+    ),
   );
-
-  Widget _page(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final tokens = context.tokens;
-    final l10n = context.l10n;
-    final buttonStyle = ButtonStyle(
-      minimumSize: const WidgetStatePropertyAll(Size(64, 56)),
-      textStyle: WidgetStatePropertyAll(theme.textTheme.titleMedium),
-    );
-    return Scaffold(
-      appBar: DesktopTopRowBar(
-        bar: AppBar(
-          leading: AppIconButton(
-            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-            icon: const AppIcon(Icons.close),
-            onPressed: () => Navigator.of(context).maybePop(),
-          ),
-          title: Text(l10n.profileShare),
-        ),
-      ),
-      body: SafeArea(
-        top: false,
-        child: Column(
-          children: [
-            Expanded(
-              flex: 6,
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  vertical: tokens.gapSm,
-                  horizontal: tokens.gapMd,
-                ),
-                child: Center(
-                  child: AspectRatio(
-                    aspectRatio: _style.shape.size.aspectRatio,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(28),
-                        boxShadow: [
-                          BoxShadow(
-                            color: colors.shadow.withValues(alpha: 0.22),
-                            blurRadius: 24,
-                            offset: const Offset(0, 10),
-                          ),
-                        ],
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(28),
-                        child: FittedBox(
-                          child: CoverSourceColorBuilder(
-                            imageSource: _artwork,
-                            builder: (context, coverColor) => RepaintBoundary(
-                              key: _cardKey,
-                              child: ProfileShareCard(
-                                profile: widget.profile,
-                                overview: widget.overview,
-                                traits: widget.traits,
-                                style: _style,
-                                artwork: _artwork,
-                                coverColor: coverColor,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Expanded(flex: 5, child: _stylePane(context)),
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                tokens.gapMd,
-                tokens.gapSm,
-                tokens.gapMd,
-                tokens.gapMd,
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: ExpressiveButton(
-                      tonal: true,
-                      icon: const AppIcon(Icons.download_outlined),
-                      style: buttonStyle,
-                      onPressed: _sharing ? null : _save,
-                      child: Text(l10n.lyricsShareSave),
-                    ),
-                  ),
-                  if (widget.canShare) ...[
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: ExpressiveButton(
-                        key: _shareButtonKey,
-                        icon: const AppIcon(Icons.ios_share),
-                        style: buttonStyle,
-                        onPressed: _sharing ? null : _share,
-                        child: Text(l10n.lyricsShareAction),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 
   /// What the card shows, its background and its shape.
   Widget _stylePane(BuildContext context) {

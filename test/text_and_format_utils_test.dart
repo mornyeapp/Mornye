@@ -345,18 +345,6 @@ void main() {
         contains('/storage/emulated/0/Music/Song'),
       );
       expect(physicalFilePathsMatch(flac, opus), isFalse);
-      expect(isPhysicalFileRetained(opus, [flac]), isFalse);
-    });
-
-    test('retains a shared SAF file during duplicate cleanup', () {
-      const safUri =
-          'content://com.android.externalstorage.documents/'
-          'document/primary%3AMusic%2FSong.flac';
-
-      expect(
-        isPhysicalFileRetained('/storage/emulated/0/Music/Song.flac', [safUri]),
-        isTrue,
-      );
     });
   });
 }

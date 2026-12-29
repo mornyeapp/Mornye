@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -14,8 +15,10 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/mornye_library_screen.dart';
 import 'package:mornye/services/artwork_repair.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
+import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/genre_card.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 
 import 'support/fixed_settings.dart';
@@ -86,8 +89,8 @@ void main() {
             provider.file.path.startsWith('${directory.path}/previews/');
       });
 
-  // The player has read the song's art already, as when it played. File
-  // work started under the fake clock never ends, so it is read here.
+  // The player has read the song's art and a list has asked for a copy. File
+  // work started under the fake clock never ends, so both are made here.
   Future<void> readSongArt(WidgetTester tester) async {
     final preview = await tester.runAsync(() async {
       final preview = await DownloadedEmbeddedCoverResolver.resolveOrExtract(
@@ -95,24 +98,140 @@ void main() {
       );
       await DownloadedEmbeddedCoverResolver.resolveOrExtract(audio.path);
       await DownloadedEmbeddedCoverResolver.waitForPreviewValidationForTesting();
+      await DownloadedEmbeddedCoverResolver.listCoverForTesting(audio.path);
       return preview;
     });
     expect(preview, isNotNull);
   }
 
-  // Network work completes outside the fake clock.
+  // Network work and the thumbnail copy started by a rebuild need real I/O.
   Future<void> pumpUntilPreview(WidgetTester tester) async {
-    for (var i = 0; i < 300 && !showsPreview(tester); i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 5)),
-      );
-      await tester.pump();
-    }
+    await tester.runAsync(() async {
+      for (var i = 0; i < 300 && !showsPreview(tester); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+        await tester.pump();
+      }
+    });
     expect(showsPreview(tester), isTrue);
   }
 
   Widget placeholder(BuildContext context) =>
       const ColoredBox(key: ValueKey('placeholder'), color: Colors.grey);
+
+  testWidgets('a song without a stored cover shows its file art', (
+    tester,
+  ) async {
+    await readSongArt(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox.square(
+            dimension: 56,
+            child: PlayerArtwork(
+              artUri: null,
+              colorScheme: const ColorScheme.dark(),
+              cacheWidth: 112,
+              songFile: audio.path,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(showsPreview(tester), isTrue);
+    expect(extractions, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a genre without stored covers reads them from its songs', (
+    tester,
+  ) async {
+    await readSongArt(tester);
+    var shown = const <String>[];
+    var builds = 0;
+    Future<void> pump(List<String> stored) => tester.pumpWidget(
+      GenreCovers(
+        entry: LibraryBrowseEntry(
+          source: '',
+          key: 'folk',
+          name: 'Folk',
+          artist: '',
+          covers: stored,
+          coverFiles: [audio.path, 'network://example/song.flac'],
+          samplePath: audio.path,
+          trackCount: 2,
+        ),
+        builder: (_, covers) {
+          builds++;
+          shown = covers;
+          return const SizedBox();
+        },
+      ),
+    );
+
+    await pump(const []);
+    expect(shown.single, startsWith('${directory.path}/previews/'));
+    final before = builds;
+    DownloadedEmbeddedCoverResolver.announcePreviewsCleared();
+    await tester.pump();
+    expect(builds, before + 1);
+    await pump(const [url]);
+    expect(shown, [url]);
+    final stored = builds;
+    DownloadedEmbeddedCoverResolver.announcePreviewsCleared();
+    await tester.pump();
+    expect(builds, stored);
+    await pump(const []);
+    expect(shown.single, startsWith('${directory.path}/previews/'));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a genre reuses its cover tones for the same brightness', (
+    tester,
+  ) async {
+    final path = '${directory.path}/cover.png';
+    await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(Colors.green, BlendMode.src);
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(16, 16);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      picture.dispose();
+      await File(path).writeAsBytes(bytes!.buffer.asUint8List());
+      await CoverPalette.resolveSourceColor(path);
+    });
+    expect(CoverPalette.peekSourceColor(path), isNotNull);
+    Future<Color> fill(Brightness brightness) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(brightness: brightness),
+          themeAnimationDuration: Duration.zero,
+          home: GenreCard(
+            name: 'Folk',
+            songs: '2 songs',
+            colorSource: path,
+            covers: const [],
+            onTap: () {},
+          ),
+        ),
+      );
+      // The colours ease over to the new brightness.
+      await tester.pumpAndSettle();
+      final card = find.descendant(
+        of: find.byType(GenreCard),
+        matching: find.byWidgetPredicate(
+          (w) => w is Material && w.color != null,
+        ),
+      );
+      return tester.widget<Material>(card).color!;
+    }
+
+    final light = await fill(Brightness.light);
+    final dark = await fill(Brightness.dark);
+    expect(dark, isNot(light));
+    expect(await fill(Brightness.light), same(light));
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('a web cover that cannot load shows the song file art', (
     tester,
@@ -270,6 +389,49 @@ void main() {
     await pumpUntilPreview(tester);
     expect(extractions, 1);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('album grid prefers file art even when the stored cover loads', (
+    tester,
+  ) async {
+    final stored = File('${directory.path}/old.png');
+    Widget tile(String path) => MaterialApp(
+      home: LibraryBrowseArtwork(
+        entry: LibraryBrowseEntry(
+          source: 'downloaded',
+          key: 'album',
+          name: 'Album',
+          artist: 'Artist',
+          cover: stored.path,
+          samplePath: path,
+          trackCount: 24,
+        ),
+      ),
+    );
+
+    await tester.runAsync(() async {
+      await stored.writeAsBytes(png);
+      await tester.pumpWidget(tile(audio.path));
+    });
+    expect(showsPreview(tester), isFalse);
+    await pumpUntilPreview(tester);
+    expect(extractions, 1);
+
+    // Reusing the tile for a remote file must not show the previous song.
+    await tester.pumpWidget(tile('network://example/song.flac'));
+    expect(showsPreview(tester), isFalse);
+    expect(
+      tester
+          .widget<LocalOrNetworkCoverImage>(
+            find.byType(LocalOrNetworkCoverImage),
+          )
+          .url,
+      stored.path,
+    );
+    await tester.pumpWidget(tile(audio.path));
+    expect(showsPreview(tester), isTrue);
+    expect(extractions, 1);
     await tester.pumpWidget(const SizedBox());
   });
 

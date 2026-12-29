@@ -82,8 +82,22 @@ class _Database implements LibraryDatabase {
   Future<LocalLibraryLookupIndex> getLookupIndex() async =>
       const LocalLibraryLookupIndex();
 
+  final songCounts = <String, int>{};
+
   @override
-  Future<int> getSourceCount(String sourceId) async => 1;
+  Future<int> getSourceCount(String sourceId) async =>
+      songCounts[sourceId] ?? 1;
+
+  final stored = <String>[];
+
+  @override
+  Future<({int upserted, int skipped})> upsertBatchExcludingHistory(
+    List<Map<String, dynamic>> items, {
+    required String sourceId,
+  }) async {
+    stored.addAll([for (final item in items) item['id'] as String]);
+    return (upserted: items.length, skipped: 0);
+  }
 
   @override
   Future<Map<String, int>> getFileModTimes({String? sourceId}) async => {
@@ -497,6 +511,32 @@ void main() {
       }
     });
   }
+
+  test('a check for new songs says how many it added', () async {
+    Future<int?> check(String result, {int? songs}) async {
+      final asked = scans.length;
+      final checking = library.checkForNewSongs();
+      await _waitFor(() => scans.length == asked + 1);
+      if (songs != null) database.countOverride = songs;
+      scans.last.$2.complete(result);
+      return checking;
+    }
+
+    const unchanged = '{"files":[],"totalFiles":1,"skippedCount":1}';
+    expect(await check(unchanged), 0);
+    expect(await check(unchanged, songs: 4), 3);
+    // Songs that went away are not "no new songs".
+    expect(await check(unchanged, songs: 2), isNull);
+    expect(await check('{"cancelled":true}'), isNull);
+    expect(notificationCalls.where((call) => call.method == 'show'), isEmpty);
+  });
+
+  test('a check that fails claims nothing', () async {
+    final checking = library.checkForNewSongs();
+    await _waitFor(() => scans.length == 1);
+    scans.single.$2.completeError(StateError('Card removed'));
+    expect(await checking, isNull);
+  });
 
   for (final desktop in [false, true]) {
     test(
@@ -938,6 +978,59 @@ void main() {
       expect(state.isScanning, isFalse);
     },
   );
+
+  test('a first scan stores its songs while it still runs', () async {
+    database.songCounts['active'] = 0;
+    database.fullReplacement = () async {
+      database.songCounts['active'] = 3;
+      return (inserted: 3, skipped: 0);
+    };
+    final partial = File('${directory.path}/running.partial');
+    await partial.writeAsString(
+      [
+        for (final id in ['a', 'b']) '{"id":"$id","filePath":"/music/$id"}\n',
+      ].join(),
+    );
+    final finish = Completer<void>();
+    var full = 0;
+    messenger.setMockMethodCallHandler(backend, (call) async {
+      if (call.method == 'getLibraryScanProgress') {
+        return {
+          'scanned_files': 40,
+          'total_files': 90,
+          'partial_output': partial.path,
+        };
+      }
+      if (call.method == 'scanLibraryFolderToNDJSONFile') {
+        full++;
+        await finish.future;
+        final path = (call.arguments as Map)['output_path'] as String;
+        await File(path).writeAsString('');
+        return {'path': path, 'count': 3, 'error_count': 0};
+      }
+      return null;
+    });
+
+    final active = library.startSourceScan('active');
+    for (var i = 0; i < 100 && database.stored.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    expect(database.stored, ['a', 'b']);
+    expect(container.read(localLibraryProvider).isScanning, isTrue);
+    final prefs = await SharedPreferences.getInstance();
+    expect(isLocalLibrarySourcePartial(prefs, 'active'), isTrue);
+
+    // Cut short here, the folder is read in full again and not only checked
+    // for changes.
+    await library.cancelScan();
+    finish.complete();
+    await active;
+    expect(isLocalLibrarySourcePartial(prefs, 'active'), isTrue);
+    database.songCounts['active'] = 2;
+    await library.startSourceScan('active');
+    expect(full, 2);
+    expect(isLocalLibrarySourcePartial(prefs, 'active'), isFalse);
+  });
 
   test('cancel after full replacement publishes the committed index', () async {
     final entered = Completer<void>();

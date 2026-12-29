@@ -1,8 +1,4 @@
 <resources>
-    <plurals name="download_notification_songs">
-        <item quantity="one">Downloading %1$d song</item>
-        <item quantity="other">Downloading %1$d songs</item>
-    </plurals>
     <plurals name="download_notification_waiting">
         <item quantity="one">%1$d song waiting</item>
         <item quantity="other">%1$d songs waiting</item>
@@ -11,18 +7,45 @@
         <item quantity="one">%1$d song downloaded</item>
         <item quantity="other">%1$d songs downloaded</item>
     </plurals>
-    <string name="download_notification_finished">Downloads finished</string>
-    <string name="download_notification_failed">%1$d downloaded, %2$d failed</string>
+    <plurals name="download_notification_partly">
+        <item quantity="one">%1$d song downloaded, %2$d failed</item>
+        <item quantity="other">%1$d songs downloaded, %2$d failed</item>
+    </plurals>
+    <plurals name="download_notification_none">
+        <item quantity="one">%1$d song could not be downloaded</item>
+        <item quantity="other">%1$d songs could not be downloaded</item>
+    </plurals>
+    <plurals name="download_notification_album">
+        <item quantity="one">%1$d song by %2$s</item>
+        <item quantity="other">%1$d songs by %2$s</item>
+    </plurals>
+    <plurals name="download_notification_more">
+        <item quantity="one">%1$s, %2$s and %3$d more</item>
+        <item quantity="other">%1$s, %2$s and %3$d more</item>
+    </plurals>
+    <plurals name="download_notification_verify_hint">
+        <item quantity="one">Do a quick check in Mornye and %1$d song goes on</item>
+        <item quantity="other">Do a quick check in Mornye and %1$d songs go on</item>
+    </plurals>
+    <string name="download_notification_two">%1$s and %2$s</string>
+    <string name="download_notification_at">%1$d of %2$d</string>
+    <string name="download_notification_left">%1$s left</string>
+    <string name="download_notification_ready">%1$s is downloaded</string>
+    <string name="download_notification_lost">Did not come through: %1$s</string>
     <string name="download_notification_paused">Downloads paused</string>
     <string name="download_notification_open">Open Mornye to go on</string>
     <string name="download_notification_pause">Pause</string>
     <string name="download_notification_resume">Resume</string>
     <string name="download_notification_cancel">Cancel</string>
+    <string name="download_notification_retry">Try again</string>
+    <string name="download_notification_play">Play</string>
+    <string name="download_notification_show">Open</string>
+    <string name="download_notification_check">Check now</string>
     <string name="download_notification_preparing">Preparing…</string>
     <string name="download_notification_finalizing">Writing tags…</string>
     <string name="download_notification_wifi">Waiting for Wi-Fi…</string>
     <string name="download_notification_rate_limited">The service asked to slow down, trying again soon…</string>
     <string name="download_notification_verify">Verification required</string>
-    <string name="download_notification_verify_hint">Open Mornye to verify and go on downloading</string>
+    <string name="download_notification_verify_title">Downloads are waiting for you</string>
     <string name="tile_recognize">Identify a song</string>
 </resources>

@@ -11,11 +11,11 @@ void main() {
     final l10n = lookupAppLocalizations(const Locale('en'));
     expect(
       l10n.dialogImportPlaylistMessage(1),
-      'Found 1 track in the playlist file. Add it to the download queue?',
+      'Found 1 song in the playlist file. Add it to the download queue?',
     );
     expect(
       l10n.dialogImportPlaylistMessage(3),
-      'Found 3 tracks in the playlist file. Add them to download queue?',
+      'Found 3 songs in the playlist file. Add them to download queue?',
     );
     // The reading step names no file type, since M3U files import too.
     expect(l10n.playlistImportReading, 'Reading the playlist file...');
@@ -49,7 +49,7 @@ void main() {
       showQueuedSnackbar(messageContext, 0, 4);
       await tester.pumpAndSettle();
       expect(
-        find.text('All 4 tracks are already downloaded or queued'),
+        find.text('All 4 songs are already downloaded or queued'),
         findsOneWidget,
       );
       expect(find.textContaining('0 added'), findsNothing);

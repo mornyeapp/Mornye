@@ -15,6 +15,7 @@ import 'package:mornye/widgets/player_artwork.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/empty_lyrics_sidecar.dart';
+import 'support/painted_objects.dart';
 
 // A phone on its side: held upright, the cover grows in place instead
 // (player_parts_morph_test.dart).
@@ -40,6 +41,7 @@ void main() {
   Future<(GlobalKey<NavigatorState>, NowPlayingRoute)> pumpPlayer(
     WidgetTester tester, {
     required bool playing,
+    double dragged = 0,
   }) async {
     tester.view.physicalSize = const Size(800, 400);
     tester.view.devicePixelRatio = 1;
@@ -95,7 +97,8 @@ void main() {
     final player = NowPlayingRoute(
       miniPlayerGeometry: () => (surface: _card, artwork: _slot),
       morph: _morph,
-      miniPlayerCard: (radius: 20, fill: Colors.grey, coverRadius: 10),
+      initialOpenProgress: dragged,
+      miniPlayerCard: () => (radius: 20, fill: Colors.grey, coverRadius: 10),
       child: Builder(
         builder: (context) => Scaffold(
           body: MaterialPlayerLayout(
@@ -117,6 +120,12 @@ void main() {
   double? flyingFill(WidgetTester tester) {
     final flight = find.byKey(_flight);
     if (flight.evaluate().isEmpty) return null;
+    // Nothing is under a square cover: it flies whole to the end.
+    for (final fade in tester.widgetList<FadeTransition>(
+      find.ancestor(of: flight, matching: find.byType(FadeTransition)),
+    )) {
+      expect(fade.opacity.value, 1);
+    }
     final cover = find.descendant(
       of: flight,
       matching: find.byType(PlayerArtwork),
@@ -182,6 +191,30 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('after a drag up the cover fades in where the bar\'s has left', (
+    tester,
+  ) async {
+    final (navigator, player) = await pumpPlayer(
+      tester,
+      playing: false,
+      dragged: 0.6,
+    );
+    navigator.currentState!.push(player);
+    await tester.pump();
+    await tester.pump();
+    final fade = find
+        .ancestor(
+          of: find.byKey(_flight),
+          matching: find.byType(FadeTransition),
+        )
+        .first;
+    double opacity() => tester.widget<FadeTransition>(fade).opacity.value;
+    expect(opacity(), lessThan(0.2));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a paused cover dragged down lands at the slot\'s size', (
     tester,
   ) async {
@@ -214,6 +247,46 @@ void main() {
     expect(navigator.currentState!.canPop(), isFalse);
     expect(tester.takeException(), isNull);
   });
+
+  for (final playing in [true, false]) {
+    testWidgets('a moving square cover keeps its artwork and corners '
+        '(playing: $playing)', (tester) async {
+      final (navigator, player) = await pumpPlayer(tester, playing: playing);
+      Future<void> checkFlight() async {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        await tester.pump(const Duration(milliseconds: 16));
+        final slot = find.byKey(_flight);
+        final image = find.descendant(
+          of: slot,
+          matching: find.byType(PlayerArtwork),
+        );
+        final artwork = tester.renderObject(image);
+        final corners = find
+            .descendant(of: slot, matching: find.byType(ClipRRect))
+            .first;
+        final clip = tester.widget(corners);
+        final frame = tester.widget(slot);
+        final before = tester.getRect(image);
+        final painted = await paintedObjects(() async {
+          for (var i = 0; i < 5; i++) {
+            await tester.pump(const Duration(milliseconds: 16));
+            expect(tester.widget(corners), same(clip));
+            expect(tester.widget(slot), same(frame));
+          }
+        });
+        expect(tester.getRect(image), isNot(before));
+        expect(painted, isNotEmpty);
+        expect(painted, isNot(contains(artwork)));
+        await tester.pumpAndSettle();
+      }
+
+      navigator.currentState!.push(player);
+      await checkFlight();
+      navigator.currentState!.pop();
+      await checkFlight();
+    });
+  }
 
   testWidgets('a playing cover fills its box all the way', (tester) async {
     final (navigator, player) = await pumpPlayer(tester, playing: true);

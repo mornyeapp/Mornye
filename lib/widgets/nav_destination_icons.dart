@@ -4,8 +4,9 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
 
-/// A count update leaves the destination icon and the rest of the bar intact.
-class NavigationBadge extends ConsumerWidget {
+/// A count update leaves the destination icon and the rest of the bar intact,
+/// and the first count and the last fade the badge in and out.
+class NavigationBadge extends ConsumerStatefulWidget {
   const NavigationBadge({
     super.key,
     required this.watchCount,
@@ -18,14 +19,45 @@ class NavigationBadge extends ConsumerWidget {
   final bool animate;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final count = watchCount(ref);
-    final badge = Badge(
-      isLabelVisible: count > 0,
-      label: RollingCountText('$count'),
-      child: child,
+  ConsumerState<NavigationBadge> createState() => _NavigationBadgeState();
+}
+
+class _NavigationBadgeState extends ConsumerState<NavigationBadge> {
+  static const _fade = AppMotionSpec(
+    Duration(milliseconds: 150),
+    Curves.easeOut,
+  );
+
+  /// The last count there was, for a badge on its way out.
+  int _last = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final count = widget.watchCount(ref);
+    if (count > 0) _last = count;
+    final theme = Theme.of(context);
+    final fill = theme.badgeTheme.backgroundColor ?? theme.colorScheme.error;
+    final ink = theme.badgeTheme.textColor ?? theme.colorScheme.onError;
+    final motion = AppMotion.effectsFast(context, _fade);
+    final badge = TweenAnimationBuilder(
+      tween: Tween<double>(end: count > 0 ? 1 : 0),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : motion.duration,
+      curve: motion.curve,
+      child: widget.child,
+      builder: (context, value, child) {
+        final shown = value.clamp(0.0, 1.0);
+        return Badge(
+          isLabelVisible: shown > 0,
+          backgroundColor: fill.withValues(alpha: fill.a * shown),
+          textColor: ink.withValues(alpha: ink.a * shown),
+          label: RollingCountText('$_last'),
+          child: child,
+        );
+      },
     );
-    return animate ? AnimatedBadge(count: count, child: badge) : badge;
+    return widget.animate ? AnimatedBadge(count: count, child: badge) : badge;
   }
 }
 
@@ -39,7 +71,7 @@ abstract class _SelectedIconState<T extends StatefulWidget> extends State<T>
 
   // A late frame should move the glyph and its selection pill together.
   late final AnimationController _controller = AnimationController(
-    vsync: SteadyStartTicks(this),
+    vsync: SteadyStartTicks(this, smoothGaps: true),
   );
   late final CurvedAnimation spatial = CurvedAnimation(
     parent: _controller,

@@ -11,9 +11,9 @@ import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_tokens.dart';
-import 'package:mornye/theme/cover_palette.dart' show HeaderPalette;
-import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
+import 'package:mornye/widgets/collection_hero/hero_flight.dart';
+import 'package:mornye/widgets/collection_hero/hero_sliver.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_metadata_row.dart';
@@ -163,11 +163,12 @@ void main() {
     );
   }
 
-  testWidgets('metadata hero keeps technical text legible in light theme', (
+  testWidgets('a song page keeps its words legible in light theme', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(430, 900));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
 
     final item = DownloadHistoryItem(
       id: 'history-track',
@@ -196,50 +197,20 @@ void main() {
     );
     await tester.pump();
 
-    final headerMeta = find.byType(HeaderMetaRow);
-    expect(headerMeta, findsOneWidget);
-    expect(
-      find.descendant(of: headerMeta, matching: find.byType(ExplicitBadge)),
-      findsOneWidget,
-    );
+    expect(find.byType(ExplicitBadge), findsOneWidget);
     expect(find.text('Explicit'), findsNothing);
-    // The header takes its colors from the artwork over the theme's surface,
-    // so the details are dark on light here instead of white on a scrim.
-    final scheme = HeaderPalette.of(tester.element(headerMeta));
+    // The page takes its colors from the artwork over the theme's surface.
+    final quality = find.text('16-bit, 44.1 kHz');
+    final scheme = Theme.of(tester.element(quality)).colorScheme;
     expect(
       scheme.surface.computeLuminance() - scheme.onSurface.computeLuminance(),
       greaterThan(0.5),
     );
-    // A Material phone sets the details as quiet supporting text.
-    for (final label in const ['16-bit/44.1kHz', '4:10', 'Provider-a']) {
-      final text = tester.widget<Text>(
-        find.descendant(of: headerMeta, matching: find.text(label)),
-      );
-      expect(text.style?.color, scheme.onSurfaceVariant);
-    }
-
-    final separators = tester.widgetList<Text>(
-      find.descendant(of: headerMeta, matching: find.text('·')),
-    );
-    expect(separators, isNotEmpty);
+    expect(tester.widget<Text>(quality).style?.color, scheme.onSurface);
     expect(
-      separators.every((text) => text.style?.color == scheme.onSurfaceVariant),
-      isTrue,
+      tester.widget<Text>(find.text('FLAC, 4:10')).style?.color,
+      scheme.onSurfaceVariant,
     );
-
-    await tester.scrollUntilVisible(
-      find.text('Duration'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    final durationLabel = find.text('Duration');
-    final metadataRow = find
-        .ancestor(of: durationLabel, matching: find.byType(Row))
-        .first;
-    final row = tester.widget<Row>(metadataRow);
-
-    expect(row.crossAxisAlignment, CrossAxisAlignment.baseline);
-    expect(row.textBaseline, TextBaseline.alphabetic);
   });
 
   for (final mornye in [false, true]) {
@@ -294,9 +265,13 @@ void main() {
           .radiusThumb;
       late double headerCorner;
       Set<double> corners() => {
-        for (final clip in tester.widgetList<ClipRRect>(find.byType(ClipRRect)))
-          if (clip.borderRadius case final BorderRadius radius)
-            radius.topLeft.x,
+        for (final element in find.byType(ClipRRect).evaluate())
+          if ((element.widget as ClipRRect).clipper case final clipper?)
+            clipper.getClip(element.size!).tlRadiusX,
+        for (final flight in tester.widgetList<HeroCoverFlight>(
+          find.byType(HeroCoverFlight),
+        ))
+          flight.corners.value!.bottomLeft.x,
       };
       // Corners that changed between two moments of a flight: the cover's.
       Future<Set<double>> movingCorners() async {
@@ -312,20 +287,21 @@ void main() {
       final arriving = await movingCorners();
       await tester.pump(const Duration(seconds: 1));
       await tester.pump(const Duration(seconds: 1));
-      headerCorner =
-          (tester
-                      .widget<ClipRRect>(
-                        find
-                            .ancestor(
-                              of: find.byType(Hero),
-                              matching: find.byType(ClipRRect),
-                            )
-                            .first,
-                      )
-                      .borderRadius
-                  as BorderRadius)
-              .topLeft
-              .x;
+      headerCorner = !mornye
+          ? HeroMetrics.corner
+          : (tester
+                        .widget<ClipRRect>(
+                          find
+                              .ancestor(
+                                of: find.byType(Hero),
+                                matching: find.byType(ClipRRect),
+                              )
+                              .first,
+                        )
+                        .borderRadius
+                    as BorderRadius)
+                .topLeft
+                .x;
       expect(headerCorner, greaterThan(thumbCorner));
       expect(arriving, hasLength(1));
       expect(arriving.single, inExclusiveRange(thumbCorner, headerCorner));

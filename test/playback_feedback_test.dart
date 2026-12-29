@@ -10,11 +10,19 @@ import 'package:mornye/services/music_playback_deck.dart'
     show UsbDsdUnavailable;
 import 'package:mornye/services/music_player_runtime.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/user_facing_error.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/playback_feedback.dart';
 
 void main() {
+  test('an incomplete file gives localized advice to copy it again', () async {
+    final id = await AppLocalizations.delegate.load(const Locale('id'));
+    final en = await AppLocalizations.delegate.load(const Locale('en'));
+    expect(id.errorMessage(noPlayableAudioMessage), contains('salin ulang'));
+    expect(en.errorMessage(noPlayableAudioMessage), en.errorNoPlayableAudio);
+  });
+
   for (final mornye in [false, true]) {
     testWidgets('playback errors show themed feedback (Mornye: $mornye)', (
       tester,

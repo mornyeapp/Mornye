@@ -2,85 +2,14 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/services/download_file_recovery.dart';
-import 'package:mornye/services/history_database.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// History rows in memory. Any method not listed here, such as deleting
-/// entries, fails the test.
-class _History extends Fake implements HistoryDatabase {
-  _History(Iterable<DownloadHistoryItem> items)
-    : rows = {for (final item in items) item.id: item};
-
-  final Map<String, DownloadHistoryItem> rows;
-
-  @override
-  Future<List<Map<String, dynamic>>> getEntriesWithPathsPage({
-    required int limit,
-    int offset = 0,
-  }) async => [
-    for (final item in rows.values.skip(offset).take(limit))
-      {
-        'id': item.id,
-        'file_path': item.filePath,
-        'storage_mode': item.storageMode,
-        'download_tree_uri': item.downloadTreeUri,
-        'saf_relative_dir': item.safRelativeDir,
-        'saf_file_name': item.safFileName,
-        'downloaded_at': item.downloadedAt.toUtc().toIso8601String(),
-      },
-  ];
-
-  @override
-  Future<Map<String, dynamic>?> getById(String id) async => rows[id]?.toJson();
-
-  @override
-  Future<Map<String, dynamic>?> findByFilePath(String path) async =>
-      rows.values.where((item) => item.filePath == path).firstOrNull?.toJson();
-
-  @override
-  Future<bool> updateFilePath(
-    String id,
-    String newFilePath, {
-    String? newStorageMode,
-    String? newDownloadTreeUri,
-    String? newSafFileName,
-    String? newSafRelativeDir,
-    String? newQuality,
-    int? newBitDepth,
-    int? newSampleRate,
-    int? newBitrate,
-    String? newFormat,
-    bool clearAudioSpecs = false,
-    String? expectedFilePath,
-    String? expectedDownloadedAt,
-  }) async {
-    final item = rows[id];
-    if (item == null ||
-        (expectedFilePath != null && item.filePath != expectedFilePath)) {
-      return false;
-    }
-    rows[id] = item.copyWith(filePath: newFilePath);
-    return true;
-  }
-}
-
-class _Notifier extends DownloadHistoryNotifier {
-  _Notifier(this.history) : super(database: history, safFolders: true);
-
-  final _History history;
-
-  @override
-  DownloadHistoryState build() => DownloadHistoryState(
-    items: history.rows.values.toList(),
-    totalCount: history.rows.length,
-  );
-}
+import 'support/inspection_history.dart';
 
 /// [DownloadFileRecovery] follows only `/` paths and Android SAF folders, so
 /// a file moved between drive-letter folders is not recovered on Windows.
@@ -125,17 +54,11 @@ void main() {
     return created.writeAsString('audio');
   }
 
-  Future<({int relinked, int missing})> run(_History history) async {
-    final container = ProviderContainer(
-      overrides: [
-        downloadHistoryProvider.overrideWith(() => _Notifier(history)),
-      ],
-    );
-    addTearDown(container.dispose);
-    return container
-        .read(downloadHistoryProvider.notifier)
-        .findMovedDownloads();
-  }
+  Future<({int relinked, int missing})> run(InspectionHistory history) =>
+      history
+          .open(safFolders: true)
+          .read(downloadHistoryProvider.notifier)
+          .findMovedDownloads();
 
   test('relinks moved downloads and only counts the missing ones', () async {
     final movedOld = p.join(oldFolder, 'Artist', 'Album', '01 - Song.flac');
@@ -149,7 +72,7 @@ void main() {
     // match, as the subfolders differ.
     await file(p.join(newFolder, 'Somewhere', '04 - Elsewhere.flac'));
 
-    final history = _History([
+    final history = InspectionHistory([
       _download('moved', movedOld),
       _download('present', present),
       _download('gone', gone),
@@ -159,6 +82,8 @@ void main() {
 
     expect(result.relinked, 1);
     expect(result.missing, 2);
+    expect(history.readSizes, isEmpty);
+    expect(history.writes, 1);
     expect(history.rows['moved']!.filePath, movedNew);
     expect(history.rows['present']!.filePath, present);
     // Nothing is removed from History.
@@ -172,7 +97,7 @@ void main() {
     final converted = p.join(newFolder, 'Artist', 'Album', '01 - Song.opus');
     await file(converted);
 
-    final history = _History([_download('converted', original)]);
+    final history = InspectionHistory([_download('converted', original)]);
     final result = await run(history);
 
     expect(result, (relinked: 1, missing: 0));
@@ -201,7 +126,15 @@ void main() {
     );
 
     /// The old folder answers as [oldFolder] says; the new one holds [copied].
-    void storage({required String oldFolder, required Set<String> copied}) {
+    void storage({
+      required String oldFolder,
+      required Set<String> copied,
+      List<int>? lookups,
+      List<int>? checks,
+      Set<String> unknown = const {},
+      Set<String> returned = const {},
+      Set<String> incomplete = const {},
+    }) {
       SharedPreferences.setMockInitialValues({
         'app_settings': jsonEncode(
           const AppSettings(
@@ -217,10 +150,27 @@ void main() {
         if (call.method == 'safExists') {
           return copied.map(newUri).contains(arguments!['uri']);
         }
+        if (call.method == 'safExistsBatch') {
+          final paths = (jsonDecode(arguments!['uris_json'] as String) as List)
+              .cast<String>();
+          checks?.add(paths.length);
+          return jsonEncode({
+            for (final path in paths)
+              path: unknown.map(newUri).contains(path)
+                  ? 'unknown'
+                  : returned.map(oldUri).contains(path) ||
+                        copied.map(newUri).contains(path)
+                  ? 'found'
+                  : oldFolder,
+          });
+        }
         if (call.method != 'inspectSafFiles') return null;
         final requests =
             (jsonDecode(arguments!['requests_json'] as String) as List)
                 .cast<Map<String, dynamic>>();
+        if (requests.first['tree_uri'] == newTree) {
+          lookups?.add(requests.length);
+        }
         String name(Map<String, dynamic> request) =>
             (request['file_names'] as List).first as String;
         return jsonEncode({
@@ -232,7 +182,8 @@ void main() {
                 {
                   'key': request['key'],
                   'status': 'found',
-                  'uri': newUri(name(request)),
+                  if (!incomplete.contains(name(request)))
+                    'uri': newUri(name(request)),
                   'file_name': name(request),
                   'relative_dir': request['relative_dir'],
                 }
@@ -244,9 +195,85 @@ void main() {
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     }
 
+    test('preview leaves a moved download unchanged until cleanup', () async {
+      storage(oldFolder: 'missing', copied: {'Copied.opus'});
+      final song = picked('copied', 'Copied.opus');
+      final history = InspectionHistory([song]);
+      final container = history.open(safFolders: true);
+      final downloads = container.read(downloadHistoryProvider.notifier);
+      expect(await downloads.findOrphanedDownloads(), isEmpty);
+      expect(history.rows['copied'], same(song));
+      expect(history.writes, 0);
+      expect(await downloads.cleanupOrphanedDownloads(), 0);
+      final current = container.read(downloadHistoryProvider).items.single;
+      expect(current.filePath, newUri('Copied.opus'));
+      expect(current.downloadTreeUri, newTree);
+      expect(history.rows['copied']!.downloadTreeUri, newTree);
+      expect(history.writes, 1);
+    });
+
+    test(
+      'moved files share folder lookups without full history reads',
+      () async {
+        final names = {for (var i = 0; i < 35; i++) 'Song$i.opus'};
+        final lookups = <int>[];
+        final checks = <int>[];
+        storage(
+          oldFolder: 'missing',
+          copied: names,
+          lookups: lookups,
+          checks: checks,
+        );
+        final history = InspectionHistory([
+          for (final name in names) picked(name, name),
+        ]);
+        expect(await run(history), (relinked: 35, missing: 0));
+        expect(lookups, [16, 16, 3]);
+        expect(checks, [32, 32, 6]);
+        expect(history.readSizes, isEmpty);
+        expect(history.writes, 1);
+        for (final name in names) {
+          expect(history.rows[name]!.filePath, newUri(name));
+        }
+      },
+    );
+
+    test(
+      'uncertain copies and originals that reappear stay in history',
+      () async {
+        final names = {
+          'Unreadable.opus',
+          'Returned.opus',
+          'MissingUri.opus',
+          'Moved.opus',
+        };
+        storage(
+          oldFolder: 'missing',
+          copied: names,
+          unknown: {'Unreadable.opus'},
+          returned: {'Returned.opus'},
+          incomplete: {'MissingUri.opus'},
+        );
+        final history = InspectionHistory([
+          for (final name in names) picked(name, name),
+        ]);
+        final downloads = history
+            .open(safFolders: true)
+            .read(downloadHistoryProvider.notifier);
+        expect(await downloads.findOrphanedDownloads(), isEmpty);
+        expect(await downloads.cleanupOrphanedDownloads(), 0);
+        for (final name in names) {
+          expect(
+            history.rows[name]!.filePath,
+            name == 'Moved.opus' ? newUri(name) : oldUri(name),
+          );
+        }
+      },
+    );
+
     test('are relinked when their old storage is gone', () async {
       storage(oldFolder: 'unknown', copied: {'Copied.opus'});
-      final history = _History([
+      final history = InspectionHistory([
         picked('copied', 'Copied.opus'),
         picked('left', 'Left Behind.opus'),
       ]);
@@ -261,7 +288,7 @@ void main() {
 
     test('are relinked when their old folder no longer has them', () async {
       storage(oldFolder: 'missing', copied: {'Copied.opus'});
-      final history = _History([picked('copied', 'Copied.opus')]);
+      final history = InspectionHistory([picked('copied', 'Copied.opus')]);
 
       expect(await run(history), (relinked: 1, missing: 0));
       expect(history.rows['copied']!.filePath, newUri('Copied.opus'));
@@ -274,7 +301,7 @@ void main() {
     ]) {
       test('are found by the name in their address ($name)', () async {
         storage(oldFolder: 'missing', copied: {name, '100% Song.opus'});
-        final history = _History([
+        final history = InspectionHistory([
           DownloadHistoryItem(
             id: 'unnamed',
             trackName: 'Song',
@@ -299,7 +326,7 @@ void main() {
     final present = p.join(newFolder, 'Song.flac');
     await file(present);
 
-    final history = _History([_download('present', present)]);
+    final history = InspectionHistory([_download('present', present)]);
     expect(await run(history), (relinked: 0, missing: 0));
     expect(history.rows['present']!.filePath, present);
   });

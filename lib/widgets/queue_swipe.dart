@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart' show MediaItem;
@@ -122,6 +123,29 @@ QueueSwipeActions? mediaQueueSwipe(
   });
 }
 
+/// A pager whose pages list song rows that swipe to the queue.
+///
+/// A row keeps the first half of a pull. Where a page lies that way, a pull
+/// past [QueueSwipe.pageDistance] lets the row go and carries the page along,
+/// and a flick turns the page at once.
+class QueueSwipePager extends InheritedWidget {
+  const QueueSwipePager({
+    super.key,
+    required this.controller,
+    required super.child,
+  });
+
+  /// The controller of the pager in [child].
+  final PageController controller;
+
+  static PageController? _of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<QueueSwipePager>()?.controller;
+
+  // Rows read it when a finger moves; none is built from it.
+  @override
+  bool updateShouldNotify(QueueSwipePager oldWidget) => false;
+}
+
 /// A partial sideways swipe on a song row that plays the song next or adds
 /// it to the queue, then springs back; the row is never removed.
 ///
@@ -133,10 +157,9 @@ QueueSwipeActions? mediaQueueSwipe(
 /// scrolling keeps every diagonal drag, and touches that start at a screen
 /// edge stay with the system and the iOS back swipe. Rows inside a sideways
 /// scroller the user can drag (a carousel, a pager) skip the swipe so it
-/// never fights the page swipe; the Library pager stops dragging while
-/// rows swipe to queue. A [QueueSwipeSemantics] inside the row offers both
-/// actions to screen readers; the row's menus keep them reachable without
-/// a swipe.
+/// never fights the page swipe; in a [QueueSwipePager] the two share the
+/// finger. A [QueueSwipeSemantics] inside the row offers both actions to
+/// screen readers; the row's menus keep them reachable without a swipe.
 class QueueSwipe extends StatefulWidget {
   const QueueSwipe({
     super.key,
@@ -171,6 +194,13 @@ class QueueSwipe extends StatefulWidget {
   /// Release speed that commits a swipe past half of [commitDistance].
   static const flingVelocity = 700.0;
 
+  /// Travel after which a pull belongs to the pager around the row: half a
+  /// phone's width, where a page let go of would turn too.
+  static double pageDistance(double width) => commitDistance(width) * 2;
+
+  /// Release speed of a flick, which turns the page however short it was.
+  static const pageVelocity = 900.0;
+
   @override
   State<QueueSwipe> createState() => _QueueSwipeState();
 }
@@ -194,6 +224,26 @@ class _QueueSwipeState extends State<QueueSwipe>
   double _width = 0;
   bool? _insidePager;
 
+  /// Whether the pull went on to the next page. [_page] is the pager's own
+  /// drag meanwhile, null once something else moved the pager.
+  bool _turning = false;
+  Drag? _page;
+
+  /// Where the row was when the pager took over, and how far the pager has
+  /// come since.
+  double _leftAt = 0;
+  double _turned = 0;
+
+  /// The finger's speed over its last few moves.
+  double _speed = 0;
+  Duration? _movedAt;
+
+  /// Runs out once a fast finger holds still, which sends no more moves.
+  Timer? _stopping;
+
+  /// Least speed that sends a page on or back, whatever its position.
+  static const _turnVelocity = 60.0;
+
   bool get _active =>
       widget.enabled && widget.actions != null && !(_insidePager ?? false);
 
@@ -213,20 +263,27 @@ class _QueueSwipeState extends State<QueueSwipe>
 
   @override
   void dispose() {
+    _stopping?.cancel();
+    // A row gone from under the finger must not leave the page half turned.
+    if (_page != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _page?.cancel());
+    }
     _offset?.dispose();
     super.dispose();
   }
 
   /// A row inside a horizontal scroller that the user can drag: its page
-  /// swipe wins. Ancestors do not change while the row is mounted.
+  /// swipe wins, unless it is the [QueueSwipePager]'s. Ancestors do not
+  /// change while the row is mounted.
   static bool _insideSidewaysScroller(BuildContext context) {
+    final pager = QueueSwipePager._of(context);
     var found = false;
     context.visitAncestorElements((element) {
       final widget = element.widget;
       if (widget is Scrollable &&
           axisDirectionToAxis(widget.axisDirection) == Axis.horizontal &&
           _userScrollable(widget.physics)) {
-        found = true;
+        found = pager == null || widget.controller != pager;
         return false;
       }
       return true;
@@ -280,27 +337,160 @@ class _QueueSwipeState extends State<QueueSwipe>
     return drag.sign * math.min(travel, _width / 2);
   }
 
+  /// The pager around the row, when it has another page the way a pull of
+  /// [drag] goes.
+  ScrollPosition? _pageBeyond(double drag) {
+    final controller = QueueSwipePager._of(context);
+    if (drag == 0 || controller == null || controller.positions.length != 1) {
+      return null;
+    }
+    final position = controller.position;
+    if (!position.hasContentDimensions) return null;
+    final back = (drag > 0) == (position.axisDirection == AxisDirection.right);
+    return (back ? position.extentBefore : position.extentAfter) > 1
+        ? position
+        : null;
+  }
+
+  /// Whether letting go now would turn the page rather than run the action.
+  bool get _flicking =>
+      _speed >= QueueSwipe.pageVelocity && _pageBeyond(_drag) != null;
+
+  void _measureSpeed(DragUpdateDetails details) {
+    final now = details.sourceTimeStamp;
+    final before = _movedAt;
+    _movedAt = now;
+    if (now == null || before == null || now <= before) return;
+    final seconds =
+        (now - before).inMicroseconds / Duration.microsecondsPerSecond;
+    final speed = (details.primaryDelta ?? 0).abs() / seconds;
+    _speed += (speed - _speed) * 0.4;
+  }
+
   void _onStart(DragStartDetails details) {
     if (_offset == null) {
-      setState(() => _offset = AnimationController.unbounded(vsync: this));
+      setState(
+        () =>
+            _offset = AnimationController.unbounded(vsync: this)
+              ..addListener(_turnPage),
+      );
     }
     final controller = _offset!..stop();
     _width = context.size?.width ?? 0;
     _drag = controller.value;
+    _speed = 0;
+    _movedAt = details.sourceTimeStamp;
   }
 
   void _onUpdate(DragUpdateDetails details) {
     _drag += details.primaryDelta ?? 0;
+    if (_turning) {
+      // The page stays on the side it was pulled to.
+      if (_drag.sign == -_leftAt.sign) _drag = 0;
+      _turnPage();
+      return;
+    }
     // Dragging back past the start stops there rather than turning into
     // a swipe the row does not offer.
     if (_drag != 0 && !_offers(_drag)) _drag = 0;
+    _measureSpeed(details);
     _offset!.value = _visualOffset(_drag);
-    _haptic.update(_drag / _threshold);
+    if (_drag.abs() >= QueueSwipe.pageDistance(_width)) {
+      if (_pageBeyond(_drag) case final position?) {
+        _haptic.letGo();
+        _handOver(position);
+        return;
+      }
+    }
+    _stopping?.cancel();
+    if (!_flicking) {
+      _haptic.update(_drag / _threshold);
+      return;
+    }
+    // A flick runs no action, so it announces none until the finger stops.
+    _stopping = Timer(const Duration(milliseconds: 50), () {
+      setState(() => _speed = 0);
+      _haptic.update(_drag / _threshold);
+    });
+  }
+
+  /// Lets the row go and gives the pull to the pager at [position].
+  void _handOver(ScrollPosition position) {
+    _stopping?.cancel();
+    _turning = true;
+    _leftAt = _offset!.value;
+    _turned = 0;
+    _page = position.drag(DragStartDetails(), () => _page = null);
+    _springBack();
+  }
+
+  /// Brings the page to the finger as the row goes back, so the row held
+  /// moves on without a jump while its neighbours join it.
+  void _turnPage() {
+    final page = _page;
+    if (page == null) return;
+    final free = _leftAt == 0
+        ? 1.0
+        : (1 - _offset!.value / _leftAt).clamp(0.0, 1.0);
+    _movePage(page, _drag * free - _turned);
+  }
+
+  void _movePage(Drag page, double step) {
+    if (step == 0) return;
+    _turned += step;
+    page.update(
+      DragUpdateDetails(
+        globalPosition: Offset.zero,
+        delta: Offset(step, 0),
+        primaryDelta: step,
+      ),
+    );
+  }
+
+  /// Lets the page go at [velocity]: on to the next one, or back when the
+  /// finger returned.
+  void _letPageGo(double velocity) {
+    final page = _page;
+    final side = _leftAt.sign;
+    final toward = velocity * side;
+    final far = _drag.abs() >= QueueSwipe.pageDistance(_width) * 0.8;
+    final onward = toward >= _turnVelocity || (far && toward > -_turnVelocity);
+    _turning = false;
+    _drag = 0;
+    if (page == null) return;
+    // From exactly on a page, the pager would round a turn back to it.
+    if (onward && _turned.abs() < 1) _movePage(page, side - _turned);
+    final speed =
+        side *
+        (onward ? math.max(toward, _turnVelocity) : math.min(toward, 0.0));
+    page.end(
+      DragEndDetails(
+        velocity: Velocity(pixelsPerSecond: Offset(speed, 0)),
+        primaryVelocity: speed,
+      ),
+    );
+    _page = null;
   }
 
   void _onEnd(DragEndDetails details) {
     final drag = _drag;
     final velocity = details.primaryVelocity ?? 0;
+    if (_turning) {
+      _letPageGo(velocity);
+      return;
+    }
+    // A flick too short for the row's action turns the page as well.
+    final flick = drag.abs() < _threshold / 2
+        ? QueueSwipe.flingVelocity
+        : QueueSwipe.pageVelocity;
+    if (velocity.abs() >= flick && velocity.sign == drag.sign) {
+      if (_pageBeyond(drag) case final position?) {
+        _haptic.reset();
+        _handOver(position);
+        _letPageGo(velocity);
+        return;
+      }
+    }
     final commit =
         drag.abs() >= _threshold ||
         (velocity.abs() >= QueueSwipe.flingVelocity &&
@@ -323,12 +513,18 @@ class _QueueSwipeState extends State<QueueSwipe>
   /// go, in pixels a second. A flick back toward rest is capped where the
   /// critically damped spring would carry the row past it.
   void _settle([double velocity = 0]) {
+    _stopping?.cancel();
     // Losing the gesture arena to the list also calls onCancel. Leave a
     // previous swipe's return spring alone when that happens.
     final controller = _offset;
     if (controller == null || controller.isAnimating || !mounted) return;
     _haptic.reset();
     _drag = 0;
+    _springBack(velocity);
+  }
+
+  void _springBack([double velocity = 0]) {
+    final controller = _offset!;
     final offset = controller.value;
     if (offset == 0 && velocity == 0) return;
     if (MediaQuery.disableAnimationsOf(context)) {
@@ -355,12 +551,14 @@ class _QueueSwipeState extends State<QueueSwipe>
           ),
         )
         .then((_) {
-          if (mounted && _drag == 0) controller.value = 0;
+          if (mounted && (_drag == 0 || _turning)) controller.value = 0;
         });
   }
 
   void _reset() {
+    _stopping?.cancel();
     _haptic.reset();
+    if (_turning) _letPageGo(0);
     _drag = 0;
     _offset?.value = 0;
   }
@@ -387,16 +585,26 @@ class _QueueSwipeState extends State<QueueSwipe>
   @override
   Widget build(BuildContext context) {
     final active = _active;
+    final paged = active && QueueSwipePager._of(context) != null;
     return _QueueSwipeScope(
       run: active ? _run : null,
       addToQueue: widget.actions?.addToQueue ?? true,
       child: RawGestureDetector(
         gestures: active
             ? {
-                _QueueSwipeRecognizer:
-                    GestureRecognizerFactoryWithHandlers<_QueueSwipeRecognizer>(
-                      () => _QueueSwipeRecognizer(debugOwner: this),
+                SidewaysDragRecognizer:
+                    GestureRecognizerFactoryWithHandlers<
+                      SidewaysDragRecognizer
+                    >(
+                      () => SidewaysDragRecognizer(debugOwner: this),
                       (recognizer) => recognizer
+                        // The pager takes any drag wider than tall after the
+                        // device's own slop (8 on Android). On a row those
+                        // begin as the row's swipe, never as a page.
+                        ..slope = paged ? 1 : 2
+                        ..gestureSettings = paged
+                            ? MediaQuery.maybeGestureSettingsOf(context)
+                            : null
                         ..allowStart = _allowStart
                         ..allowTravel = _offers
                         ..onStart = _onStart
@@ -430,7 +638,7 @@ class _QueueSwipeState extends State<QueueSwipe>
   /// and where the row now starts, and names the action.
   Widget _strip(BuildContext context, double offset) {
     final playNext = _playsNext(offset);
-    final reached = _drag.abs() >= _threshold;
+    final reached = _drag.abs() >= _threshold && !_flicking;
     final progress = (_drag.abs() / _threshold).clamp(0.0, 1.0);
     final fromLeft = offset > 0;
     final label = playNext
@@ -593,10 +801,10 @@ class QueueSwipeSemantics extends StatelessWidget {
 }
 
 /// A horizontal drag that only wins a clearly sideways movement (at least
-/// twice as wide as it is tall) and ignores touches that start where
+/// [slope] times as wide as it is tall) and ignores touches that start where
 /// [allowStart] says no. Mice and trackpads never start it.
-class _QueueSwipeRecognizer extends HorizontalDragGestureRecognizer {
-  _QueueSwipeRecognizer({super.debugOwner})
+class SidewaysDragRecognizer extends HorizontalDragGestureRecognizer {
+  SidewaysDragRecognizer({super.debugOwner})
     : super(
         supportedDevices: const {
           PointerDeviceKind.touch,
@@ -604,6 +812,8 @@ class _QueueSwipeRecognizer extends HorizontalDragGestureRecognizer {
           PointerDeviceKind.invertedStylus,
         },
       );
+
+  double slope = 2;
 
   bool Function(Offset position)? allowStart;
 
@@ -653,6 +863,6 @@ class _QueueSwipeRecognizer extends HorizontalDragGestureRecognizer {
         pointerDeviceKind,
         deviceTouchSlop,
       ) &&
-      _travel.dx.abs() >= _travel.dy.abs() * 2 &&
+      _travel.dx.abs() >= _travel.dy.abs() * slope &&
       (allowTravel?.call(_travel.dx) ?? true);
 }

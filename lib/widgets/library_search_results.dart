@@ -1,8 +1,9 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
-import 'package:mornye/controllers/local_track_batch_actions.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
@@ -14,10 +15,8 @@ import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/library_hit_page.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
-import 'package:mornye/services/batch_track_actions.dart';
-import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_search.dart';
-import 'package:mornye/services/local_track_redownload_service.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -28,20 +27,19 @@ import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/collection_hero/collection_press.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
 import 'package:mornye/widgets/desktop/desktop_media_row.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
-import 'package:mornye/widgets/desktop/library_track_menu.dart';
 import 'package:mornye/widgets/desktop/song_drag.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/library_source_note.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
-import 'package:mornye/widgets/library_selection_playback_actions.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
-import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
@@ -83,38 +81,69 @@ class LibrarySearchResults extends ConsumerStatefulWidget {
       _LibrarySearchResultsState();
 }
 
-class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
+class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults>
+    with LibraryTrackSelectionMixin<LibrarySearchResults> {
   /// The largest overview page: a shelf in the cover layout.
   static const _overviewPageLimit = 20;
 
   LibrarySearchKind? _kind;
+  late LibrarySearchQuery _query = LibrarySearchQuery(widget.query);
   int _pages = 1;
   int _playRequest = 0;
+  int _detailsRequest = 0;
 
   // Long-pressed songs, keyed by UnifiedLibraryItem.id in selection order.
   // Only resolved records are kept, so every bar action sees real files.
   final Map<String, UnifiedLibraryItem> _selected = {};
-  final SelectionOverlayController _selectionOverlay =
-      SelectionOverlayController();
-  // Hidden while a sheet or dialog opened from the bar is on screen.
-  bool _suppressSelectionBar = false;
+  // Row lookups can outlive the query or the selection that requested them.
+  int _selectionGeneration = 0;
   // Hidden while a right-click selection exists only for its open menu.
   bool _menuSelection = false;
-  List<LibrarySearchHit> _visibleSongs = const [];
+  Iterable<LibrarySearchHit> _visibleSongs = const [];
   Widget? _chips;
   LibrarySearchKind? _chipsFor;
 
+  /// What the last finished search shows. It stays while the next one is
+  /// quick, so typing does not blink; a slower one shows a loading mark.
+  List<Widget>? _kept;
+  Timer? _keeping;
+  bool _leadUp = false;
+  bool _found = false;
+
   bool get _selecting => _selected.isNotEmpty;
+
+  void _keepResults() {
+    _keeping?.cancel();
+    _keeping = Timer(loadingMarkDelay, () {
+      if (!mounted) return;
+      setState(() {
+        _kept = null;
+        _leadUp = true;
+      });
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _keepResults();
+  }
+
+  @override
+  void dispose() {
+    _keeping?.cancel();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(covariant LibrarySearchResults oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.query != widget.query || oldWidget.source != widget.source) {
+      _query = LibrarySearchQuery(widget.query);
+      _detailsRequest++;
       _pages = 1;
-      // A selection belongs to the results it was made in.
-      _selected.clear();
-      _suppressSelectionBar = false;
-      _selectionOverlay.hide();
+      _clearSelection();
+      _keepResults();
     }
   }
 
@@ -122,12 +151,6 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
   void reassemble() {
     super.reassemble();
     _chips = null;
-  }
-
-  @override
-  void dispose() {
-    _selectionOverlay.dispose();
-    super.dispose();
   }
 
   static String _itemId(LibrarySearchHit hit) =>
@@ -158,11 +181,16 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
   Future<void> _toggleSelection(LibrarySearchHit hit) async {
     final id = _itemId(hit);
     if (_selected.containsKey(id)) {
-      setState(() => _selected.remove(id));
+      if (_selected.length == 1) {
+        exitSelectionMode();
+      } else {
+        setState(() => _selected.remove(id));
+      }
       return;
     }
+    final generation = _selectionGeneration;
     final item = await _resolve(hit);
-    if (!mounted || item == null) return;
+    if (!mounted || generation != _selectionGeneration || item == null) return;
     if (_selected.isEmpty) {
       FocusScope.of(context).unfocus();
       HapticFeedback.mediumImpact();
@@ -170,13 +198,27 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     setState(() => _selected[item.id] = item);
   }
 
-  Future<void> _selectAllVisible() async {
+  @override
+  bool get showsSelectionBar => _selecting && !_menuSelection;
+
+  @override
+  List<UnifiedLibraryItem> get selectedTracks =>
+      _selected.values.toList(growable: false);
+
+  @override
+  bool allVisibleTracksSelected(int count) =>
+      _visibleSongs.isNotEmpty &&
+      _visibleSongs.every((hit) => _selected.containsKey(_itemId(hit)));
+
+  @override
+  Future<void> selectVisibleTracks() async {
+    final generation = _selectionGeneration;
     final items = await Future.wait(
       _visibleSongs
           .where((hit) => !_selected.containsKey(_itemId(hit)))
           .map(_resolve),
     );
-    if (!mounted) return;
+    if (!mounted || generation != _selectionGeneration) return;
     setState(() {
       for (final item in items.whereType<UnifiedLibraryItem>()) {
         _selected[item.id] = item;
@@ -184,109 +226,23 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     });
   }
 
-  void _exitSelection() {
-    if (!mounted) return;
-    setState(() {
-      _selected.clear();
-      _suppressSelectionBar = false;
-    });
-    _selectionOverlay.hide();
+  void _clearSelection() {
+    _selectionGeneration++;
+    _menuSelection = false;
+    _selected.clear();
+    resetTrackSelectionBar();
   }
 
-  void _finishSelectionAction() {
-    _exitSelection();
+  @override
+  void exitSelectionMode() {
+    if (mounted) setState(_clearSelection);
+  }
+
+  @override
+  void refreshAfterTrackChanges() {
     ref.invalidate(librarySearchProvider);
     ref.invalidate(libraryTypoSearchProvider);
     ref.invalidate(libraryLyricsSearchProvider);
-  }
-
-  void _hideSelectionBar() {
-    _suppressSelectionBar = true;
-    _selectionOverlay.hide();
-  }
-
-  Future<void> _restoreSelectionBar({Duration delay = Duration.zero}) async {
-    // Wait out the sheet/dialog exit so the bar does not cover it.
-    if (delay > Duration.zero) await Future<void>.delayed(delay);
-    _suppressSelectionBar = false;
-    if (mounted) setState(() {});
-  }
-
-  void _syncSelectionBar() {
-    if (!mounted) return;
-    if (!_selecting || _suppressSelectionBar || _menuSelection) {
-      _selectionOverlay.hide();
-      return;
-    }
-    _selectionOverlay.show(context, _buildSelectionBar);
-  }
-
-  Widget _buildSelectionBar(BuildContext _) {
-    final items = _selected.values.toList(growable: false);
-    final visibleIds = _visibleSongs.map(_itemId).toSet();
-    final allSelected =
-        visibleIds.isNotEmpty && visibleIds.every(_selected.containsKey);
-    final flacEligible = items.every((item) => item.localItem != null)
-        ? items
-              .map((item) => item.localItem!)
-              .where(LocalTrackRedownloadService.isFlacUpgradeEligible)
-              .toList(growable: false)
-        : const <LocalLibraryItem>[];
-    return LibraryTrackSelectionBar(
-      playbackActions: LibrarySelectionPlaybackActions(
-        items: items,
-        onClose: _exitSelection,
-      ),
-      selectedCount: items.length,
-      allSelected: allSelected,
-      onClose: _exitSelection,
-      onToggleSelectAll: allSelected ? _exitSelection : _selectAllVisible,
-      bottomPadding: MediaQuery.paddingOf(context).bottom,
-      flacEligibleCount: flacEligible.length,
-      onQueueFlac: () => queueLocalTracksAsFlac(
-        context,
-        ref,
-        flacEligible,
-        isActive: () => mounted,
-        onComplete: _exitSelection,
-      ),
-      onReEnrich: (task) => reEnrichLibraryTracks(
-        context,
-        ref,
-        items,
-        task: task,
-        isActive: () => mounted,
-        onSelectionHide: () async => _hideSelectionBar(),
-        onSelectionRestore: _restoreSelectionBar,
-        onComplete: _finishSelectionAction,
-      ),
-      onConvert: () => showBatchConvertSheet(
-        context,
-        ref,
-        items,
-        onExitSelectionMode: _finishSelectionAction,
-        onSheetOpen: _hideSelectionBar,
-        onSheetClosed: (_) =>
-            _restoreSelectionBar(delay: const Duration(milliseconds: 260)),
-      ),
-      onReplayGain: ({required remove}) => runBatchReplayGain(
-        context,
-        items,
-        remove: remove,
-        onExitSelectionMode: _exitSelection,
-        onConfirmOpen: _hideSelectionBar,
-        onConfirmClosed: (confirmed) => _restoreSelectionBar(
-          delay: confirmed ? Duration.zero : const Duration(milliseconds: 220),
-        ),
-      ),
-      onDelete: () => deleteLibraryTracks(
-        context,
-        ref,
-        items,
-        isActive: () => mounted,
-        onComplete: _finishSelectionAction,
-      ),
-    );
   }
 
   /// The desktop menu of a result. A song outside the selection becomes the
@@ -299,6 +255,13 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
       await showContextMenu(
         context,
         position: position,
+        subject: MenuSubject(
+          title: hit.title,
+          subtitle: hit.artist,
+          art: hit.cover,
+          round: hit.kind == LibrarySearchKind.artists,
+          icon: Icons.album_outlined,
+        ),
         groups: [
           [
             ContextMenuAction(
@@ -312,9 +275,12 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
       return;
     }
     final forMenu = !_selected.containsKey(_itemId(hit));
+    final generation = forMenu ? ++_selectionGeneration : _selectionGeneration;
     if (forMenu) {
       final item = await _resolve(hit);
-      if (!mounted || item == null) return;
+      if (!mounted || generation != _selectionGeneration || item == null) {
+        return;
+      }
       setState(() {
         _menuSelection = true;
         _selected
@@ -323,46 +289,15 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
       });
     }
     if (!mounted) return;
-    final items = _selected.values.toList(growable: false);
-    final chosen = await showContextMenu(
-      context,
-      position: position,
-      groups: libraryTrackMenuGroups(
-        context,
-        ref,
-        items: items,
-        onPlay: () => _open(hit, play: true),
-        onOpenDetails: () => _open(hit),
-        onDone: _exitSelection,
-        onReEnrich: (task) => reEnrichLibraryTracks(
-          context,
-          ref,
-          items,
-          task: task,
-          isActive: () => mounted,
-          onSelectionHide: () async => _hideSelectionBar(),
-          onSelectionRestore: _restoreSelectionBar,
-          onComplete: _finishSelectionAction,
-        ),
-        onConvert: () => showBatchConvertSheet(
-          context,
-          ref,
-          items,
-          onExitSelectionMode: _finishSelectionAction,
-        ),
-        onDelete: () => deleteLibraryTracks(
-          context,
-          ref,
-          items,
-          isActive: () => mounted,
-          onComplete: _finishSelectionAction,
-        ),
-      ),
+    final chosen = await showTrackSelectionMenu(
+      position,
+      onPlay: () => _open(hit, play: true),
+      onOpenDetails: () => _open(hit),
     );
-    if (!forMenu || !mounted) return;
+    if (!forMenu || !mounted || generation != _selectionGeneration) return;
     // An action that kept the selection shows the bar again.
     setState(() => _menuSelection = false);
-    if (!chosen) _exitSelection();
+    if (!chosen) exitSelectionMode();
   }
 
   String _label(LibrarySearchKind kind) => _kindLabel(context, kind);
@@ -378,28 +313,35 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
   }
 
   void _select(LibrarySearchKind? kind) => setState(() {
+    _detailsRequest++;
     _kind = kind;
     _pages = 1;
+    _keepResults();
   });
 
   Future<void> _open(LibrarySearchHit hit, {bool play = false}) async {
-    FocusScope.of(context).unfocus();
+    FocusScope.of(context, createDependency: false).unfocus();
+    // A later action or a new query supersedes the pending page, even
+    // if the first file or cover is still loading. Playback is independent.
+    final details = ++_detailsRequest;
+    bool stillRequested() =>
+        details == _detailsRequest &&
+        TickerMode.getValuesNotifier(context).value.enabled;
     try {
       switch (hit.kind) {
         case LibrarySearchKind.songs:
           final request = play ? ++_playRequest : null;
-          final item = await ref.read(
-            librarySearchTrackProvider((source: hit.source, id: hit.id)).future,
-          );
+          final item = await _resolve(hit);
           if (!mounted || item == null) return;
           if (play && request != _playRequest) return;
           if (!play) {
+            if (!stillRequested()) return;
             await prepareTrackDetailsCover(
               context,
               item.filePath,
               fallback: item.localCoverPath ?? item.coverUrl,
             );
-            if (!mounted) return;
+            if (!mounted || !stillRequested()) return;
             await pushPage<void>(
               context,
               (_) => TrackMetadataScreen(
@@ -418,7 +360,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
           await pushPage<void>(context, (_) => libraryHitPage(hit));
       }
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || (!play && !stillRequested())) return;
       showCannotOpenFileSnackBar(context, error);
     }
   }
@@ -426,6 +368,13 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
   /// The picture of [hit]. A playlist shows the cover its Library tile has,
   /// also when its first song stores none.
   Widget _cover(LibrarySearchHit hit, WidgetBuilder placeholder) {
+    if (hit.kind == LibrarySearchKind.albums && hit.source == 'downloaded') {
+      return DownloadedAlbumCover(
+        songFile: hit.samplePath,
+        storedCover: hit.cover,
+        placeholder: placeholder,
+      );
+    }
     Widget image(String? cover) => LocalOrNetworkCoverImage(
       url: cover ?? '',
       placeholder: placeholder,
@@ -444,13 +393,15 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     );
   }
 
+  IconData _icon(LibrarySearchKind kind) => switch (kind) {
+    LibrarySearchKind.songs => Icons.music_note_outlined,
+    LibrarySearchKind.albums => Icons.album_outlined,
+    LibrarySearchKind.artists => Icons.person_outline,
+    LibrarySearchKind.playlists => Icons.queue_music,
+  };
+
   Widget _row(LibrarySearchHit hit) {
-    final icon = switch (hit.kind) {
-      LibrarySearchKind.songs => Icons.music_note_outlined,
-      LibrarySearchKind.albums => Icons.album_outlined,
-      LibrarySearchKind.artists => Icons.person_outline,
-      LibrarySearchKind.playlists => Icons.queue_music,
-    };
+    final icon = _icon(hit.kind);
     final subtitle = hit.kind == LibrarySearchKind.songs
         ? hit.artist
         : [
@@ -469,6 +420,17 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
               .read(musicPlayerControllerProvider)
               .togglePlayPause(playback!.isPlaying)
         : () => _open(hit, play: true);
+    final VoidCallback? toggle = song ? () => _toggleSelection(hit) : null;
+    VoidCallback? tap(MediaPlaybackUi? playback) {
+      if (_selecting) return toggle;
+      if (!song) return () => _open(hit);
+      return songRowTap(
+        ref,
+        openDetails: () => _open(hit),
+        play: play(playback),
+      );
+    }
+
     if (context.isMornye && isDesktopPlatform) {
       // A computer's list row: a 34 pt cover, 13 pt title, 11 pt gray line.
       final gray = Theme.of(context).colorScheme.onSurfaceVariant;
@@ -505,18 +467,8 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
                       color: gray,
                     ),
                   ],
-            onTap: !_selecting
-                ? song
-                      ? songRowTap(
-                          ref,
-                          openDetails: () => _open(hit),
-                          play: play(playback),
-                        )
-                      : () => _open(hit)
-                : song
-                ? () => _toggleSelection(hit)
-                : null,
-            onLongPress: song ? () => _toggleSelection(hit) : null,
+            onTap: tap(playback),
+            onLongPress: toggle,
             onMenu: (position) => _showHitMenu(hit, position),
           ),
         ),
@@ -537,6 +489,17 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     // A phone's boxes match the Library's: one line under the title, the
     // tonal play circle, and the page arrow on rows that open a page.
     final plain = materialPhoneLayout(context);
+    // Keep artwork outside the playback listener.
+    final cover = ClipRRect(
+      borderRadius: BorderRadius.circular(
+        hit.kind == LibrarySearchKind.artists
+            ? 28
+            : plain
+            ? materialRowCoverRadius
+            : 8,
+      ),
+      child: SizedBox.square(dimension: 52, child: _cover(hit, fallback)),
+    );
     Widget card({MediaPlaybackUi? playback, QueueSwipeActions? swipe}) =>
         TrackCard(
           key: playback == null ? key : null,
@@ -545,16 +508,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
           leadingRadius: plain && hit.kind != LibrarySearchKind.artists
               ? BorderRadius.circular(materialRowCoverRadius)
               : null,
-          leading: ClipRRect(
-            borderRadius: BorderRadius.circular(
-              hit.kind == LibrarySearchKind.artists
-                  ? 28
-                  : plain
-                  ? materialRowCoverRadius
-                  : 8,
-            ),
-            child: SizedBox.square(dimension: 52, child: _cover(hit, fallback)),
-          ),
+          leading: cover,
           title: hit.title,
           subtitle: Text(
             subtitle,
@@ -592,22 +546,12 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
           // selecting, song taps toggle and other results stay inert.
           isSelectionMode: song && _selecting,
           isSelected: song && _selected.containsKey(_itemId(hit)),
-          onTap: !_selecting
-              ? song
-                    ? songRowTap(
-                        ref,
-                        openDetails: () => _open(hit),
-                        play: play(playback),
-                      )
-                    : () => _open(hit)
-              : song
-              ? () => _toggleSelection(hit)
-              : null,
-          onLongPress: song ? () => _toggleSelection(hit) : null,
+          onTap: tap(playback),
+          onLongPress: toggle,
           onContextMenu: (position) => _showHitMenu(hit, position),
           queueSwipe: swipe,
         );
-    if (!song) return card();
+    if (!song) return _press(hit, card());
     // Song rows follow the file they play, so a track change rebuilds only
     // the rows involved.
     return _dragSource(
@@ -797,12 +741,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     final selected = song && _selected.containsKey(_itemId(hit));
     final textTheme = Theme.of(context).textTheme;
     final colorScheme = Theme.of(context).colorScheme;
-    final icon = switch (hit.kind) {
-      LibrarySearchKind.songs => Icons.music_note_outlined,
-      LibrarySearchKind.artists => Icons.person_outline,
-      LibrarySearchKind.playlists => Icons.queue_music,
-      LibrarySearchKind.albums => Icons.album_outlined,
-    };
+    final icon = _icon(hit.kind);
     Widget fallback(BuildContext context) => ColoredBox(
       color: colorScheme.surfaceContainerHighest,
       child: Center(
@@ -919,8 +858,22 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
         ),
       ),
     );
-    return song ? _dragSource(hit, tile, key: key) : tile;
+    return song ? _dragSource(hit, tile, key: key) : _press(hit, tile);
   }
+
+  /// Starts the page of [hit] early under a resting finger.
+  static Widget _press(LibrarySearchHit hit, Widget child) =>
+      switch (hit.kind) {
+        LibrarySearchKind.artists => CollectionPress.artist(
+          hit.title,
+          child: child,
+        ),
+        LibrarySearchKind.playlists => CollectionPress.playlist(
+          hit.id,
+          child: child,
+        ),
+        LibrarySearchKind.songs || LibrarySearchKind.albums => child,
+      };
 
   Widget _shelf(LibrarySearchKind kind, List<LibrarySearchHit> hits) {
     final artist = kind == LibrarySearchKind.artists;
@@ -988,18 +941,22 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     return PopScope(
       canPop: !_selecting,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _selecting) _exitSelection();
+        if (!didPop && _selecting) exitSelectionMode();
       },
-      // Rebuilds only when the pane crosses the breakpoint, not on every
-      // scroll frame.
-      child: SliverLayoutInfoBuilder<bool>(
-        select: (constraints) =>
-            coverAllowed &&
-            constraints.crossAxisExtent - 2 * inset >=
-                searchCoverLayoutMinWidth,
-        builder: (context, wide) => Consumer(
-          builder: (context, ref, _) =>
-              SliverMainAxisGroup(slivers: _buildSlivers(ref, wide: wide)),
+      // Search hits open without flying covers. Skip the whole result list
+      // when the route looks for Heroes on push and pop.
+      child: HeroMode(
+        enabled: false,
+        // Rebuild only when the pane crosses the breakpoint.
+        child: SliverLayoutInfoBuilder<bool>(
+          select: (constraints) =>
+              coverAllowed &&
+              constraints.crossAxisExtent - 2 * inset >=
+                  searchCoverLayoutMinWidth,
+          builder: (context, wide) => Consumer(
+            builder: (context, ref, _) =>
+                SliverMainAxisGroup(slivers: _buildSlivers(ref, wide: wide)),
+          ),
         ),
       ),
     );
@@ -1021,7 +978,10 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
       return taken;
     }
 
-    final slivers = <Widget>[
+    final slivers = <Widget>[];
+    // Loading marks under results that are already there.
+    final marks = <Widget>[];
+    final lead = <Widget>[
       if (!widget.shelves || _kind != null)
         SliverToBoxAdapter(child: _kindChips()),
       // A search inside one source says so; playlists are searched whole.
@@ -1036,7 +996,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     var loading = false;
     var failed = false;
     var searchedLyrics = false;
-    final visibleSongs = <LibrarySearchHit>[];
+    _visibleSongs = const [];
     final kinds = _kind != null
         ? [_kind!]
         : shelves
@@ -1051,7 +1011,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     // decision stable when the user asks for more songs or artists.
     final useTypos =
         kinds.any((kind) => kind.supportsTypos) &&
-        LibrarySearchQuery(widget.query).allowsTypos &&
+        _query.allowsTypos &&
         kinds.every((kind) {
           final first = ref.watch(
             librarySearchProvider((
@@ -1084,14 +1044,18 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
         failed |= combinedSongs.failed;
         searchedLyrics = combinedSongs.searchedLyrics;
       }
-      for (var page = 0; page < (_kind == null ? 1 : _pages); page++) {
-        final pageSize = _kind != null
-            ? 40
-            : !shelves
-            ? 5
-            : shelf
-            ? 20
-            : 8;
+      // Title and lyric matches already form one ordered list. Keep them
+      // in one sliver so later pages need no offscreen rows for layout.
+      final pages = combinedSongs == null ? _pages : 1;
+      final pageSize = _kind != null
+          ? 40
+          : !shelves
+          ? 5
+          : shelf
+          ? _overviewPageLimit
+          : 8;
+      final limit = combinedSongs == null ? pageSize : pageSize * _pages;
+      for (var page = 0; page < pages; page++) {
         // The overview asks for its largest page in every layout, so a pane
         // crossing the cover breakpoint (a resize, the lyrics panel) shows
         // the hits it has instead of searching again behind a spinner.
@@ -1107,16 +1071,11 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
             : null;
         loading |= result?.isLoading ?? false;
         failed |= result?.hasError ?? false;
-        final hits = combinedSongs == null
-            ? result?.value ?? const <LibrarySearchHit>[]
-            : combinedSongs.hits
-                  .skip(page * pageSize)
-                  .take(pageSize + 1)
-                  .toList();
-        if (kind == LibrarySearchKind.songs) {
-          visibleSongs.addAll(hits.take(pageSize));
-        }
+        final hits =
+            combinedSongs?.hits ?? result?.value ?? const <LibrarySearchHit>[];
         if (hits.isNotEmpty) {
+          final count = hits.length.clamp(0, limit);
+          if (combinedSongs != null) _visibleSongs = hits.take(count);
           hasResults = true;
           if (page == 0 && shelves) {
             slivers.add(
@@ -1158,34 +1117,31 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
             );
           }
           if (grid) {
-            gridHits.addAll(hits.take(pageSize));
+            gridHits.addAll(hits.take(count));
           } else {
             slivers.add(
               shelf
                   ? SliverToBoxAdapter(
-                      child: _shelf(kind, hits.take(pageSize).toList()),
+                      child: _shelf(kind, hits.take(count).toList()),
                     )
                   : SliverList.builder(
-                      itemCount: hits.length.clamp(0, pageSize),
+                      itemCount: count,
                       // Material joins a kind's filled rows into one
                       // connected list, which runs on across pages and ends
                       // at the last row shown.
                       itemBuilder: (context, index) => TrackCardSegment(
                         first: page == 0 && index == 0,
                         last:
-                            index == hits.length.clamp(0, pageSize) - 1 &&
-                            (_kind == null ||
-                                page == _pages - 1 ||
-                                hits.length <= pageSize),
+                            index == count - 1 &&
+                            (page == pages - 1 || hits.length <= limit),
                         child: _row(hits[index]),
                       ),
                     ),
             );
           }
-          more = _kind != null && page == _pages - 1 && hits.length > pageSize;
+          more = _kind != null && page == pages - 1 && hits.length > limit;
         }
-        if ((result?.hasError ?? false) ||
-            (page == 0 && (combinedSongs?.failed ?? false))) {
+        if ((result?.hasError ?? false) || (combinedSongs?.failed ?? false)) {
           slivers.add(
             SliverToBoxAdapter(
               child: Center(
@@ -1238,7 +1194,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
         ),
       );
       if (indexing) {
-        slivers.add(
+        marks.add(
           SliverToBoxAdapter(
             child: Center(
               child: Consumer(
@@ -1288,7 +1244,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
       loading |= indexing && !hasResults;
     }
     if (loading) {
-      slivers.add(
+      marks.add(
         const SliverToBoxAdapter(
           child: Padding(
             padding: EdgeInsets.all(24),
@@ -1308,16 +1264,53 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
         ),
       );
     }
-    if (_selecting) {
-      // Same reserve as the Library list, so the last rows can scroll clear
-      // of the selection bar.
-      slivers.add(const SliverToBoxAdapter(child: SizedBox(height: 100)));
+    final reading = loading && !hasResults && !failed;
+    if (!reading) {
+      _leadUp = true;
+      _found = hasResults;
+      _keeping?.cancel();
+      _kept = slivers;
     }
-    _visibleSongs = visibleSongs;
-    if (_selecting || _selectionOverlay.isVisible) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _syncSelectionBar());
-    }
-    return slivers;
+    final kept = _kept;
+    final fade = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 150), Curves.easeOut),
+    );
+    syncTrackSelectionBar();
+    return [
+      // The chips come up with the first results or the loading mark.
+      SliverAnimatedOpacity(
+        opacity: _leadUp || !materialRefreshedLayout(context) ? 1 : 0,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : fade.duration,
+        curve: fade.curve,
+        sliver: SliverMainAxisGroup(slivers: lead),
+      ),
+      LoadedSliverFadeIn(
+        key: const ValueKey('library-search-hits'),
+        loading: kept == null,
+        loadingDelay: loadingMarkDelay,
+        // Results and the empty state take turns.
+        form: _found,
+        sliver: SliverIgnorePointer(
+          // What an earlier search found is only to look at.
+          ignoring: reading,
+          sliver: SliverMainAxisGroup(slivers: kept ?? marks),
+        ),
+      ),
+      if (!reading && marks.isNotEmpty)
+        LoadedSliverFadeIn(
+          key: const ValueKey('library-search-marks'),
+          loading: true,
+          loadingDelay: loadingMarkDelay,
+          sliver: SliverMainAxisGroup(slivers: marks),
+        ),
+      if (_selecting)
+        // Same reserve as the Library list, so the last rows can scroll clear
+        // of the selection bar.
+        const SliverToBoxAdapter(child: SizedBox(height: 100)),
+    ];
   }
 
   /// Fill the visible song pages in order, reading another page only when
@@ -1336,7 +1329,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     var searchedLyrics = false;
     Iterable<LibrarySearchHit> pages({required bool lyrics}) sync* {
       if (lyrics) {
-        if (LibrarySearchQuery(widget.query).terms.isEmpty) return;
+        if (_query.terms.isEmpty) return;
         searchedLyrics = true;
       }
       for (var offset = 0; ; offset += pageSize + 1) {

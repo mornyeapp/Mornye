@@ -2,11 +2,14 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/rendering.dart';
 import 'package:material_3_expressive/components/sliders/components/m3e_slider_track_painter.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
+import 'package:mornye/widgets/desktop/desktop_window.dart'
+    show desktopSoftwareRenderingFor;
+import 'package:mornye/widgets/motion/repaint_on_change.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
 import 'package:mornye/widgets/slider_hold.dart' show springHold;
@@ -59,7 +62,9 @@ class _ExpressiveSeekTrackState extends State<ExpressiveSeekTrack>
     hold: _hold,
   );
   late final _thumbShape = _HeldHandleShape(_hold);
+  late SliderThemeData _theme;
   bool _motionEnabled = false;
+  bool _movesWave = false;
   bool _answersHold = false;
 
   @override
@@ -68,7 +73,17 @@ class _ExpressiveSeekTrackState extends State<ExpressiveSeekTrack>
     _motionEnabled =
         !MediaQuery.disableAnimationsOf(context) &&
         TickerMode.valuesOf(context).enabled;
+    _movesWave =
+        MaterialMotionScope.of(context).atLeast(MaterialMotionTier.mid) &&
+        !desktopSoftwareRenderingFor(context);
     _answersHold = materialRefreshedLayout(context);
+    // Reuse the shapes and colors while playback or a drag moves the thumb.
+    _theme = SliderTheme.of(context).copyWith(
+      trackHeight: ExpressiveSeekTrack.restTrack,
+      trackShape: _trackShape,
+      thumbShape: _answersHold ? _thumbShape : const HandleThumbShape(),
+      thumbSize: const WidgetStatePropertyAll(ExpressiveSeekTrack.restHandle),
+    );
     _syncHold();
     final motion = AppMotion.effects(
       context,
@@ -94,9 +109,10 @@ class _ExpressiveSeekTrackState extends State<ExpressiveSeekTrack>
   );
 
   void _syncAnimation() {
-    if (!_motionEnabled) {
+    if (!_motionEnabled || !_movesWave) {
+      // A still wave can mark playback without frames between positions.
       _phase.stop();
-      _amplitude.value = 0;
+      _amplitude.value = _motionEnabled && widget.playing ? 1 : 0;
     } else if (widget.playing) {
       _phase.start();
       _amplitude.forward();
@@ -117,19 +133,10 @@ class _ExpressiveSeekTrackState extends State<ExpressiveSeekTrack>
 
   @override
   Widget build(BuildContext context) => RepaintBoundary(
-    child: _AnimatedTrackRepaint(
+    // Keep wave ticks out of SliderTheme and its dependents.
+    child: RepaintOnChange(
       repaint: _animation,
-      child: SliderTheme(
-        data: SliderTheme.of(context).copyWith(
-          trackHeight: ExpressiveSeekTrack.restTrack,
-          trackShape: _trackShape,
-          thumbShape: _answersHold ? _thumbShape : const HandleThumbShape(),
-          thumbSize: const WidgetStatePropertyAll(
-            ExpressiveSeekTrack.restHandle,
-          ),
-        ),
-        child: widget.child,
-      ),
+      child: SliderTheme(data: _theme, child: widget.child),
     ),
   );
 }
@@ -180,50 +187,6 @@ class _HeldHandleShape extends HandleThumbShape {
       textScaleFactor: textScaleFactor,
       sizeWithOverflow: sizeWithOverflow,
     );
-  }
-}
-
-/// A wave tick changes paint only. In particular it must not invalidate the
-/// SliderTheme dependency of the native slider on every tick.
-class _AnimatedTrackRepaint extends SingleChildRenderObjectWidget {
-  const _AnimatedTrackRepaint({required this.repaint, required super.child});
-
-  final Listenable repaint;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderAnimatedTrackRepaint(repaint);
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderAnimatedTrackRepaint renderObject,
-  ) => renderObject.repaint = repaint;
-}
-
-class _RenderAnimatedTrackRepaint extends RenderProxyBox {
-  _RenderAnimatedTrackRepaint(this._repaint);
-
-  Listenable _repaint;
-
-  set repaint(Listenable value) {
-    if (identical(value, _repaint)) return;
-    if (attached) _repaint.removeListener(markNeedsPaint);
-    _repaint = value;
-    if (attached) _repaint.addListener(markNeedsPaint);
-    markNeedsPaint();
-  }
-
-  @override
-  void attach(PipelineOwner owner) {
-    super.attach(owner);
-    _repaint.addListener(markNeedsPaint);
-  }
-
-  @override
-  void detach() {
-    _repaint.removeListener(markNeedsPaint);
-    super.detach();
   }
 }
 

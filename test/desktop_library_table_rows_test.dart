@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,21 +8,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
-import 'package:mornye/providers/library_collections_provider.dart';
-import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/queue_tab.dart';
-import 'package:mornye/services/history_database.dart';
-import 'package:mornye/services/library_database.dart';
-import 'package:mornye/services/sqlite_helpers.dart'
-    show ensureAppDatabaseFactory;
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sqflite/sqflite.dart';
+
+import 'support/library_playback_recorder.dart';
+import 'support/library_widget.dart';
+import 'support/tooltip_finder.dart';
 
 /// Loaded Library rows: ten pages of the Library's 300.
 const _songCount = 3000;
@@ -48,21 +44,6 @@ class _History extends DownloadHistoryNotifier {
     totalCount: _songCount,
     loadedIndexVersion: state.loadedIndexVersion + 1,
   );
-}
-
-class _Local extends LocalLibraryNotifier {
-  @override
-  LocalLibraryState build() => LocalLibraryState();
-}
-
-class _Collections extends LibraryCollectionsNotifier {
-  @override
-  LibraryCollectionsState build() => LibraryCollectionsState(isLoaded: true);
-}
-
-class _Queue extends DownloadQueueNotifier {
-  @override
-  DownloadQueueState build() => DownloadQueueState();
 }
 
 /// Titles the database reports instead of `Song <n>`.
@@ -127,54 +108,9 @@ Future<void> _shiftClick(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
-
-  // A Linux or Windows desktop switches sqflite to FFI on its first open.
-  // Switch now, so the mocked plugin set up below stays in place.
-  setUpAll(() {
-    debugDesktopPlatformOverride = true;
-    ensureAppDatabaseFactory();
-    debugDesktopPlatformOverride = null;
-  });
-
-  setUp(() {
-    _renamed.clear();
-    SharedPreferences.setMockInitialValues({});
-    final previousFactory = databaseFactoryOrNull;
-    databaseFactory = databaseFactorySqflitePlugin;
-    addTearDown(() => databaseFactory = previousFactory);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    final root = Directory.systemTemp.createTempSync('library-table-');
-    addTearDown(() => root.deleteSync(recursive: true));
-    const paths = MethodChannel('plugins.flutter.io/path_provider');
-    messenger.setMockMethodCallHandler(paths, (_) async => root.path);
-    addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
-    // The Library's track pages and counts; every other query is empty.
-    const sqlite = MethodChannel('com.tekartik.sqflite');
-    final versions = <int, int>{};
-    messenger.setMockMethodCallHandler(sqlite, (call) async {
-      final args = (call.arguments as Map?) ?? {};
-      if (call.method == 'openDatabase') {
-        final id = versions.length + 1;
-        versions[id] = (args['path'] as String).endsWith('history.db')
-            ? HistoryDatabase.schemaVersion
-            : LibraryDatabase.schemaVersion;
-        return {'id': id};
-      }
-      final sql = args['sql'] as String? ?? '';
-      if (call.method == 'execute' && sql.contains('CREATE VIRTUAL TABLE')) {
-        throw PlatformException(code: 'sqlite_error', message: 'no fts5');
-      }
-      if (call.method != 'query') return null;
-      if (sql.toLowerCase().contains('pragma user_version')) {
-        return {
-          'columns': ['user_version'],
-          'rows': [
-            [versions[args['id']]],
-          ],
-        };
-      }
+  setUp(_renamed.clear);
+  setUpLibraryWidget(
+    query: (sql, values) {
       if (sql.contains('AS all_count')) {
         return {
           'columns': ['all_count', 'album_count', 'single_count'],
@@ -184,7 +120,6 @@ void main() {
         };
       }
       if (sql.contains('queue_source') && sql.contains('LIMIT ?')) {
-        final values = args['arguments'] as List;
         final limit = values[values.length - 2] as int;
         final offset = values.last as int;
         return {
@@ -195,14 +130,13 @@ void main() {
           ],
         };
       }
-      return {'columns': <String>[], 'rows': <List<Object?>>[]};
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(sqlite, null));
-  });
-  tearDown(() => debugDesktopPlatformOverride = null);
+      return null;
+    },
+  );
 
   group('desktop Library Songs table', () {
     late _History history;
+    late LibraryPlaybackRecorder playback;
     late ValueNotifier<ThemeMode> themeMode;
     late StreamController<MediaItem?> nowPlaying;
 
@@ -219,10 +153,11 @@ void main() {
         ProviderScope(
           overrides: [
             settingsProvider.overrideWith(_Settings.new),
+            playbackProvider.overrideWith(
+              () => playback = LibraryPlaybackRecorder(),
+            ),
             downloadHistoryProvider.overrideWith(() => history = _History()),
-            localLibraryProvider.overrideWith(_Local.new),
-            libraryCollectionsProvider.overrideWith(_Collections.new),
-            downloadQueueProvider.overrideWith(_Queue.new),
+            ...librarySources(),
             downloadQueueLookupProvider.overrideWithValue(
               DownloadQueueLookup.fromItems(const []),
             ),
@@ -288,10 +223,15 @@ void main() {
       tester,
     ) async {
       await pumpLibrary(tester);
+      int built(List<TrackTableRow> rows) =>
+          rows is TrackTableRows ? rows.materializedCount : rows.length;
+      final firstPage = _tableRows(tester);
+      expect(built(firstPage), inInclusiveRange(1, 64));
       await loadRows(tester, _songCount);
       await scrollToEnd(tester);
       final rows = _tableRows(tester);
       expect(rows, hasLength(_songCount));
+      expect(built(rows), inInclusiveRange(1, 100));
       expect(rows.last.quality, '24-bit');
 
       final last = find.text('Song ${_songCount - 1}');
@@ -335,15 +275,29 @@ void main() {
     testWidgets('a new page builds only its own rows; a reload shows the '
         'changed songs', (tester) async {
       await pumpLibrary(tester);
+      final first = _tableRows(tester).first;
       await loadRows(tester, _songCount - 300);
       final beforePage = _tableRows(tester);
       expect(beforePage, hasLength(_songCount - 300));
       await loadRows(tester, _songCount);
       expect(_rebuiltRows(beforePage, _tableRows(tester)), 300);
 
-      // A finished download reloads the Library from its first page, with
-      // new rows that show the changed song.
+      // A button retained from the first page plays the full list.
       final beforeReload = _tableRows(tester);
+      expect(beforeReload.first, same(first));
+      songsPosition(tester).jumpTo(0);
+      await _settle(tester);
+      final l10n = AppLocalizations.of(tester.element(find.byType(QueueTab)));
+      await tester.tap(
+        findByTooltip(l10n.a11yPlayTrackByArtist('Song 1', 'Artist 1')),
+      );
+      await _settle(tester);
+      expect(playback.paths, ['/music/song-1.flac']);
+      expect(playback.queues.single, hasLength(_songCount));
+      expect(playback.queues.single.last, '/music/song-2999.flac');
+      expect(playback.starts.single, 1);
+
+      // A finished download reloads the first page with the changed song.
       _renamed[0] = 'Renamed';
       history.reloadIndex();
       await _settle(tester);
@@ -371,13 +325,58 @@ void main() {
       await _settle(tester);
       final relabeled = _tableRows(tester);
       expect(_rebuiltRows(rows, relabeled), _songCount);
-      expect(relabeled.map((row) => row.quality).toSet(), {'24-bit/96kHz'});
-      expect(find.text('24-bit/96kHz'), findsWidgets);
+      expect(relabeled.map((row) => row.quality).toSet(), {'24-bit/96 kHz'});
+      expect(find.text('24-bit/96 kHz'), findsWidgets);
       expect(find.text('24-bit'), findsNothing);
 
       themeMode.value = ThemeMode.dark;
       await _settle(tester);
       expect(_rebuiltRows(relabeled, _tableRows(tester)), _songCount);
+    });
+
+    testWidgets('a scroll rebuilds the tab once for each new page', (
+      tester,
+    ) async {
+      await pumpLibrary(tester);
+      await loadRows(tester, 600);
+      final tab = tester.element(find.byType(QueueTab));
+      var rebuilds = 0;
+      debugOnRebuildDirtyWidget = (element, _) {
+        if (identical(element, tab)) rebuilds++;
+      };
+      addTearDown(() => debugOnRebuildDirtyWidget = null);
+      await loadRows(tester, 900);
+      debugOnRebuildDirtyWidget = null;
+      expect(_tableRows(tester), hasLength(900));
+      expect(rebuilds, 1);
+    });
+
+    testWidgets('a batch of downloads leaves a long list alone for a while', (
+      tester,
+    ) async {
+      await pumpLibrary(tester);
+      await loadRows(tester, 900);
+      void batch({required bool runs}) =>
+          container(tester)
+              .read(downloadQueueProvider.notifier)
+              // ignore: invalid_use_of_protected_member
+              .state = DownloadQueueState(
+            isProcessing: runs,
+          );
+      batch(runs: true);
+      await _settle(tester);
+      _renamed[0] = 'First';
+      history.reloadIndex();
+      await _settle(tester);
+      expect(_tableRows(tester).first.title, 'First');
+      _renamed[0] = 'Second';
+      history.reloadIndex();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(_tableRows(tester).first.title, 'First');
+      batch(runs: false);
+      await _settle(tester);
+      expect(_tableRows(tester).first.title, 'Second');
     });
   });
 }

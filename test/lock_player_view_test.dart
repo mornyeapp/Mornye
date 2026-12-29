@@ -1,0 +1,275 @@
+import 'dart:ui' show Tristate;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/models/lock_player_look.dart';
+import 'package:mornye/models/lock_player_state.dart';
+import 'package:mornye/widgets/lock_player/lock_player_layout.dart';
+import 'package:mornye/widgets/lock_player/lock_player_scene.dart';
+import 'package:mornye/widgets/lock_player/lock_player_view.dart';
+
+LockPlayerSong _song(String id) => LockPlayerSong(
+  id: id,
+  title: 'Song $id',
+  artist: 'Artist',
+  length: const Duration(seconds: 200),
+);
+
+LockPlayerState _playing(String id, {String? before, String? after}) =>
+    LockPlayerState(
+      song: _song(id),
+      previous: before == null ? null : _song(before),
+      next: after == null ? null : _song(after),
+      playing: true,
+      position: const Duration(seconds: 20),
+      at: _now.millisecondsSinceEpoch,
+      speed: 1,
+      canLove: true,
+    );
+
+final _now = DateTime(2026, 12, 28, 8, 26);
+const _lyrics = LockPlayerLyrics('b', [
+  LockPlayerLine(10, 'Paper boats on the evening tide'),
+  LockPlayerLine(40, 'Carry my name to the other side'),
+]);
+
+class _Page {
+  final asked = <String>[];
+  LockPlayerState state = _playing('b', before: 'a', after: 'c');
+  LockPlayerStyle style = LockPlayerStyle.clock;
+  LockPlayerLyrics lyrics = _lyrics;
+  bool swipeSkips = true;
+  late StateSetter _set;
+
+  Future<void> pump(WidgetTester tester, {Size size = const Size(400, 860)}) {
+    tester.view
+      ..physicalSize = size
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    return tester.pumpWidget(
+      MaterialApp(
+        home: StatefulBuilder(
+          builder: (context, set) {
+            _set = set;
+            return LockPlayerView(
+              state: state,
+              style: style,
+              lyrics: lyrics,
+              swipeSkips: swipeSkips,
+              clock: () => _now,
+              onCommand: (command, [value = 0]) =>
+                  asked.add('${command.name} $value'),
+              onUnlock: () => asked.add('unlock'),
+              onAside: () => asked.add('aside'),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> change(WidgetTester tester, VoidCallback how) async {
+    _set(how);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+  }
+}
+
+/// The wave never ends, so a page never settles.
+Future<void> _wait(WidgetTester tester, [int milliseconds = 1600]) async {
+  for (var i = 0; i < milliseconds; i += 50) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+void main() {
+  group('every part has its place', () {
+    const pages = [
+      Size(320, 568),
+      Size(360, 640),
+      Size(412, 915),
+      Size(600, 960),
+      Size(673, 841),
+      Size(800, 1280),
+      Size(841, 673),
+      Size(960, 600),
+      Size(1280, 800),
+      Size(2560, 1080),
+    ];
+    for (final page in pages) {
+      for (final style in LockPlayerStyle.values) {
+        for (final text in [1.0, 1.3, 2.0]) {
+          test('${page.width.round()}x${page.height.round()} '
+              '${style.name} text $text', () {
+            const padding = EdgeInsets.only(top: 40, bottom: 24);
+            final layout = LockPlayerLayout.of(
+              page: page,
+              style: style,
+              padding: padding,
+              text: text,
+            );
+            final whole = Offset.zero & layout.size;
+            expect(layout.size.width * layout.scale, closeTo(page.width, .5));
+            expect(layout.size.height * layout.scale, closeTo(page.height, .5));
+            final buttons = {
+              'previous': layout.previous,
+              'play': layout.play,
+              'next': layout.next,
+              'lyrics': layout.lyrics,
+              'favorite': layout.favorite,
+            };
+            buttons.forEach((name, rect) {
+              expect(whole.contains(rect.topLeft), isTrue, reason: name);
+              expect(whole.contains(rect.bottomRight), isTrue, reason: name);
+              // Large enough for a thumb in the dark.
+              final touch = LockPlayerScene.touchArea(layout, rect);
+              expect(
+                touch.shortestSide * layout.scale,
+                greaterThanOrEqualTo(47.9),
+                reason: name,
+              );
+              for (final MapEntry(:key, :value) in buttons.entries) {
+                if (key == name) continue;
+                expect(value.overlaps(touch), isFalse, reason: '$name, $key');
+              }
+            });
+            expect(layout.title.x, greaterThanOrEqualTo(0));
+            expect(
+              layout.title.x + layout.title.width,
+              lessThanOrEqualTo(layout.size.width + .5),
+            );
+            expect(layout.lineEnd.dy, lessThanOrEqualTo(layout.size.height));
+          });
+        }
+      }
+    }
+  });
+
+  testWidgets('the buttons ask the player', (tester) async {
+    final page = _Page();
+    await page.pump(tester);
+    await _wait(tester);
+    await tester.tap(find.bySemanticsLabel('Pause'));
+    await _wait(tester);
+    // It answers at once, before the player does.
+    expect(find.bySemanticsLabel('Play'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Favorite'));
+    await _wait(tester);
+    expect(find.bySemanticsLabel('Remove from favorites'), findsOneWidget);
+    // Twenty seconds in, Previous goes to the start.
+    await tester.tap(find.bySemanticsLabel('Previous'));
+    await tester.tap(find.bySemanticsLabel('Next'));
+    await _wait(tester);
+    expect(page.asked, ['toggle 0', 'favorite 0', 'seek 0', 'skip 1']);
+    expect(find.bySemanticsLabel('Song c, Artist'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('up unlocks, down steps aside, a little does neither', (
+    tester,
+  ) async {
+    final page = _Page();
+    await page.pump(tester);
+    await _wait(tester);
+    const from = Offset(200, 420);
+    await tester.timedDragFrom(
+      from,
+      const Offset(0, -40),
+      const Duration(milliseconds: 600),
+    );
+    await _wait(tester);
+    expect(page.asked, isEmpty);
+    await tester.timedDragFrom(
+      from,
+      const Offset(0, -320),
+      const Duration(milliseconds: 300),
+    );
+    await _wait(tester);
+    expect(page.asked, ['unlock']);
+
+    // The unlock was given up: the page takes touches again.
+    tester.state<LockPlayerViewState>(find.byType(LockPlayerView)).settle();
+    await _wait(tester);
+    await tester.timedDragFrom(
+      from,
+      const Offset(0, 320),
+      const Duration(milliseconds: 300),
+    );
+    await _wait(tester);
+    expect(page.asked, ['unlock', 'aside']);
+  });
+
+  testWidgets('a swipe goes to the next song and stays there', (tester) async {
+    final page = _Page();
+    await page.pump(tester);
+    await _wait(tester);
+    await tester.timedDragFrom(
+      const Offset(300, 420),
+      const Offset(-220, 0),
+      const Duration(milliseconds: 250),
+    );
+    await _wait(tester, 400);
+    expect(page.asked, ['skip 1']);
+    // The player still tells of the song before.
+    await page.change(
+      tester,
+      () => page.state = _playing('b', before: 'a', after: 'c'),
+    );
+    expect(find.bySemanticsLabel('Song c, Artist'), findsOneWidget);
+    await page.change(tester, () => page.state = _playing('c', before: 'b'));
+    expect(find.bySemanticsLabel('Song c, Artist'), findsOneWidget);
+  });
+
+  testWidgets('a player that never follows gets its song back', (tester) async {
+    final page = _Page();
+    await page.pump(tester);
+    await _wait(tester);
+    await tester.tap(find.bySemanticsLabel('Next'));
+    await _wait(tester, 1000);
+    expect(find.bySemanticsLabel('Song c, Artist'), findsOneWidget);
+    await _wait(tester, 4000);
+    expect(find.bySemanticsLabel('Song b, Artist'), findsOneWidget);
+  });
+
+  testWidgets('without the swipe a song stays', (tester) async {
+    final page = _Page()..swipeSkips = false;
+    await page.pump(tester);
+    await _wait(tester);
+    await tester.timedDragFrom(
+      const Offset(300, 420),
+      const Offset(-220, 0),
+      const Duration(milliseconds: 250),
+    );
+    await _wait(tester);
+    expect(page.asked, isEmpty);
+  });
+
+  testWidgets('a finger on the line seeks', (tester) async {
+    final page = _Page();
+    await page.pump(tester);
+    await _wait(tester);
+    final line = tester.getRect(find.bySemanticsLabel('Position'));
+    await tester.tapAt(line.center);
+    await _wait(tester);
+    final value = int.parse(page.asked.single.split(' ').last);
+    expect(value / 1000, closeTo(100, 4));
+  });
+
+  testWidgets('a song without lyrics keeps the time in the lyrics look', (
+    tester,
+  ) async {
+    final page = _Page()
+      ..style = LockPlayerStyle.lyrics
+      ..lyrics = const LockPlayerLyrics('b', []);
+    await page.pump(tester);
+    await _wait(tester);
+    SemanticsNode button() =>
+        tester.getSemantics(find.bySemanticsLabel('Lyrics'));
+    expect(button().flagsCollection.isEnabled, Tristate.isFalse);
+    await page.change(tester, () => page.lyrics = _lyrics);
+    expect(button().flagsCollection.isEnabled, Tristate.isTrue);
+    expect(button().flagsCollection.isToggled, Tristate.isTrue);
+    expect(tester.takeException(), isNull);
+  });
+}

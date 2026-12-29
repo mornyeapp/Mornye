@@ -451,13 +451,6 @@ final radioTopStationsProvider = FutureProvider.autoDispose
       };
     }, retry: (_, _) => null);
 
-/// Directory stations carrying a tag, most played first.
-final radioTagStationsProvider = FutureProvider.autoDispose
-    .family<List<RadioStation>, String>(
-      (ref, tag) => ref.watch(radioDirectoryProvider).byTag(tag),
-      retry: (_, _) => null,
-    );
-
 /// Every country with stations, largest first.
 final radioCountriesProvider = FutureProvider.autoDispose<List<RadioCountry>>(
   (ref) => ref.watch(radioDirectoryProvider).countries(),

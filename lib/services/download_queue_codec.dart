@@ -28,6 +28,7 @@ DownloadStatus downloadQueuePersistenceStatus(
 bool samePersistedDownloadItem(DownloadItem a, DownloadItem b) =>
     identical(a, b) ||
     (a.id == b.id &&
+        a.operationSeed == b.operationSeed &&
         identical(a.track, b.track) &&
         a.service == b.service &&
         downloadQueuePersistenceStatus(a.status, errorType: a.errorType) ==

@@ -16,6 +16,7 @@ import 'package:mornye/services/link/sync/link_history_sync_store.dart';
 import 'package:mornye/services/link/sync/link_history_artwork.dart';
 import 'package:mornye/services/link/sync/link_sync_protocol.dart';
 import 'package:mornye/services/link/sync/link_sync_runner.dart';
+import 'package:mornye/services/link/sync/link_sync_store.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/utils/logger.dart';
 
@@ -211,56 +212,42 @@ class _LinkSyncHandlers {
     });
   }
 
-  Future<Object?> collections(LinkRequest request) async {
-    final args = request.args;
-    if (request.method == 'GET') {
-      final page = await _store.changesSince(
-        linkSyncInt(args['since']) ?? 0,
-        excludeOrigin: _string(args['device']),
-        limit: linkSyncInt(args['limit']) ?? linkSyncPageSize,
-      );
-      return page.toJson('changes', (change) => change.toJson());
-    }
-    final raw = args['changes'];
-    if (raw is! List) {
-      throw const LinkException('invalid', 'changes must be a list');
-    }
-    if (raw.length > linkSyncPageSize * 4) {
-      throw const LinkException('invalid', 'Too many changes in one request');
-    }
-    final device = _string(args['device']);
-    final result = await _store.apply([
-      for (final item in raw)
-        ?LinkSyncChange.fromJson(item, fallbackOrigin: device),
-    ]);
-    if (result.applied > 0) _collectionsChangedByPeer();
-    return {'applied': result.applied, 'cursor': result.latest};
-  }
+  Future<Object?> collections(LinkRequest request) =>
+      _sync(request, _store, _collectionsChangedByPeer);
 
-  Future<Object?> history(LinkRequest request) async {
+  Future<Object?> history(LinkRequest request) => _sync(
+    request,
+    ref.read(linkHistorySyncStoreProvider),
+    () => refreshLinkListeningProviders(ref),
+  );
+
+  Future<Object?> _sync<T extends LinkSyncItem>(
+    LinkRequest request,
+    LinkSyncStore<T> store,
+    void Function() onChanged,
+  ) async {
     final args = request.args;
-    final store = ref.read(linkHistorySyncStoreProvider);
+    final device = _string(args['device']);
+    final name = store.listName;
     if (request.method == 'GET') {
-      final page = await store.eventsSince(
+      final page = await store.changesSince(
         linkSyncInt(args['since']) ?? 0,
-        excludeOrigin: _string(args['device']),
+        excludeOrigin: device,
         limit: linkSyncInt(args['limit']) ?? linkSyncPageSize,
       );
-      return page.toJson('events', (event) => event.toJson());
+      return page.toJson(name);
     }
-    final raw = args['events'];
+    final raw = args[name];
     if (raw is! List) {
-      throw const LinkException('invalid', 'events must be a list');
+      throw LinkException('invalid', '$name must be a list');
     }
     if (raw.length > linkSyncPageSize * 4) {
-      throw const LinkException('invalid', 'Too many events in one request');
+      throw LinkException('invalid', 'Too many $name in one request');
     }
-    final device = _string(args['device']);
     final result = await store.apply([
-      for (final item in raw)
-        ?LinkHistoryEvent.fromJson(item, fallbackOrigin: device),
+      for (final item in raw) ?store.decode(item, fallbackOrigin: device),
     ]);
-    if (result.applied > 0) refreshLinkListeningProviders(ref);
+    if (result.applied > 0) onChanged();
     return {'applied': result.applied, 'cursor': result.latest};
   }
 

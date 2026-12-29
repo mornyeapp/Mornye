@@ -3,6 +3,28 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/controllers/metadata_editor_controller.dart';
 
 void main() {
+  test('partial save keeps only selected autofill, edits and clears', () {
+    final editor = MetadataEditorController({
+      'title': 'Song',
+      'label': 'Old',
+      'total_tracks': '9',
+      'explicit': '1',
+    });
+    addTearDown(editor.dispose);
+    expect(editor.saveMetadata(changesOnly: true), isEmpty);
+    editor.autoFillFields.add('genre');
+    editor.apply({'title': 'Other song', 'genre': 'Jazz'});
+    editor['label']!.clear();
+    editor['total_tracks']!.text = '10';
+    editor.explicit = false;
+    expect(editor.saveMetadata(changesOnly: true), {
+      'genre': 'Jazz',
+      'label': '',
+      'track_total': '10',
+      'explicit': '0',
+    });
+  });
+
   test('save snapshots preserve empty tags and explicit track/disc totals', () {
     final editor = MetadataEditorController({
       'title': 'Song',

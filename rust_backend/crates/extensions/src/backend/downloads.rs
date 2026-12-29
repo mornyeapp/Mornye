@@ -112,7 +112,8 @@ impl Backend {
         let lease = Arc::new(
             state
                 .acquire(&request.item_id)
-                .map_err(|error| error.to_string())?,
+                .map_err(|error| error.to_string())?
+                .with_download_action(std::mem::take(&mut request.download_action)),
         );
         lease.check_active().map_err(|error| error.to_string())?;
         let item_id = request.item_id.clone();
@@ -809,13 +810,20 @@ impl Backend {
                 }
             }
         }
-        if !request.allow_quality_variant
+        let existing = !request.allow_quality_variant
             && (request.album_folder_template.is_empty()
                 || !album_folder(request, &request.album_name).is_empty())
             && output
                 .metadata()
-                .is_ok_and(|metadata| metadata.is_file() && metadata.len() > 0)
-        {
+                .is_ok_and(|metadata| metadata.is_file() && metadata.len() > 0);
+        // The queue uses .flac as a provisional name when only the provider
+        // knows the format. A lossless sibling cannot satisfy a lossy choice.
+        let provisional_flac = existing
+            && Path::new(&path)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("flac"))
+            && manifest.is_lossy_quality(&request.quality);
+        if existing && !provisional_flac {
             let mut result = json!({"file_path":path});
             probe_result(&files, &mut result, false, &check)?;
             let mut response = success(request, &result, &path, true, manifest, &check)?;
@@ -1036,7 +1044,8 @@ impl Backend {
             drop(guard);
             files.lock(&destination, &check)?
         };
-        if final_path != path && destination.metadata().is_ok() {
+        let publish_new = final_path != path || provisional_flac;
+        if publish_new && destination.metadata().is_ok() {
             return Ok(DownloadOutcome::Final(failure(
                 &manifest.name,
                 &format!("resolve album folder: open {final_path}: file exists"),
@@ -1113,7 +1122,7 @@ impl Backend {
                     .map_err(|error| error.to_string())?;
             }
         }
-        if final_path != path {
+        if publish_new {
             if let Err(error) = staged.publish_new(&check) {
                 check()?;
                 let message = if error.kind() == std::io::ErrorKind::AlreadyExists {

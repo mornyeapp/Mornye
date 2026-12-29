@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/track.dart';
 import 'package:mornye/services/library_search.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -11,6 +12,8 @@ import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/bar_back_button.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_top_row.dart'
+    show DesktopWindowButtonRoom;
 import 'package:mornye/widgets/mornye_bar_anchor.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
@@ -105,11 +108,14 @@ class CollectionFindMatcher<T> {
   /// stays the same list while [items] and the words do.
   List<int>? rows(List<T> items, LibrarySearchQuery query) {
     final terms = query.terms;
-    if (terms.isEmpty) return null;
     if (!identical(items, _items)) {
       _items = items;
-      _texts = [for (final item in items) text(item).toLowerCase()];
+      _texts = const [];
       _rows = null;
+    }
+    if (terms.isEmpty) return null;
+    if (_texts.isEmpty && items.isNotEmpty) {
+      _texts = [for (final item in items) text(item).toLowerCase()];
     }
     if (_rows == null || !listEquals(terms, _terms)) {
       _terms = terms;
@@ -125,6 +131,46 @@ class CollectionFindMatcher<T> {
 /// The entries of [items] at [rows], or [items] itself when [rows] is null.
 List<E> collectionFindShown<E>(List<E> items, List<int>? rows) =>
     rows == null ? items : [for (final row in rows) items[row]];
+
+/// A playlist keeps its full order for playback. Only the matching IDs
+/// and, on desktop, the table's tracks change as the user types.
+class CollectionTrackFind extends CollectionFind {
+  final _matcher = CollectionFindMatcher<Track>(
+    (track) =>
+        collectionFindSongText(track.name, track.artistName, track.albumName),
+  );
+  List<Track> _all = const [];
+  List<int>? rows;
+  List<String> ids = const [];
+  Set<String>? _keys;
+  List<Track>? _matches;
+  bool? _quality;
+
+  Set<String> get keys => _keys ??= Set.unmodifiable(ids);
+  List<Track> get tracks => _matches ??= collectionFindShown(_all, rows);
+  bool? get showQuality => rows == null
+      ? null
+      : _quality ??= _all.any(
+          (track) => track.audioQuality?.isNotEmpty ?? false,
+        );
+
+  /// The page replaces the tracks and their IDs together.
+  bool update(
+    List<Track> tracks,
+    List<String> allIds, {
+    required bool enabled,
+  }) {
+    final next = enabled ? _matcher.rows(tracks, query) : null;
+    if (identical(_all, tracks) && identical(rows, next)) return false;
+    if (!identical(_all, tracks)) _quality = null;
+    _all = tracks;
+    rows = next;
+    ids = collectionFindShown(allIds, rows);
+    _keys = null;
+    _matches = null;
+    return true;
+  }
+}
 
 /// The More row of a phone collection page that opens Find.
 ContextMenuAction collectionFindAction(
@@ -235,7 +281,7 @@ class CollectionFindField extends StatelessWidget {
     child: IconButtonTheme(
       data: Theme.of(context).iconButtonTheme,
       child: SizedBox(
-        width: width,
+        width: DesktopWindowButtonRoom.searchWidth(context, width: width),
         child: AppSearchField(
           key: const ValueKey('collection-find-field'),
           controller: find.controller,

@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/material_motion.dart';
 
 class AudioQualityBadge extends StatelessWidget {
   final String label;
@@ -217,6 +219,9 @@ class ExplicitTrackTitle extends StatelessWidget {
   final Widget? badge;
   final double badgeGap;
 
+  /// Whether a badge that comes now grows in beside the words, which stay.
+  final bool badgeGrows;
+
   const ExplicitTrackTitle({
     super.key,
     required this.title,
@@ -228,6 +233,7 @@ class ExplicitTrackTitle extends StatelessWidget {
     this.colorScheme,
     this.badge,
     this.badgeGap = 4,
+    this.badgeGrows = false,
   });
 
   @override
@@ -240,9 +246,12 @@ class ExplicitTrackTitle extends StatelessWidget {
           if (explicit && badge != null)
             WidgetSpan(
               alignment: PlaceholderAlignment.middle,
-              child: Padding(
-                padding: EdgeInsetsDirectional.only(start: badgeGap),
-                child: badge,
+              child: _TitleBadge(
+                grows: badgeGrows,
+                child: Padding(
+                  padding: EdgeInsetsDirectional.only(start: badgeGap),
+                  child: badge,
+                ),
               ),
             )
           else if (explicit)
@@ -251,10 +260,13 @@ class ExplicitTrackTitle extends StatelessWidget {
               baseline: TextBaseline.alphabetic,
               child: Transform.translate(
                 offset: const Offset(0, -2),
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.only(start: 6),
-                  child: ExplicitBadge(
-                    colorScheme: colorScheme ?? Theme.of(context).colorScheme,
+                child: _TitleBadge(
+                  grows: badgeGrows,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 6),
+                    child: ExplicitBadge(
+                      colorScheme: colorScheme ?? Theme.of(context).colorScheme,
+                    ),
                   ),
                 ),
               ),
@@ -265,6 +277,36 @@ class ExplicitTrackTitle extends StatelessWidget {
       textAlign: textAlign,
       maxLines: maxLines,
       overflow: overflow,
+    );
+  }
+}
+
+/// Makes its own room at the end of the title while it [grows].
+class _TitleBadge extends StatelessWidget {
+  const _TitleBadge({required this.grows, required this.child});
+
+  final bool grows;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!grows) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: MaterialMotionScope.allows(context, MaterialMotionTier.mid)
+          ? MotionPace.duration(const Duration(milliseconds: 360))
+          : Duration.zero,
+      curve: Curves.easeOutCubic,
+      child: child,
+      builder: (context, shown, child) => Align(
+        alignment: AlignmentDirectional.centerStart,
+        widthFactor: shown,
+        heightFactor: 1,
+        child: Opacity(
+          opacity: shown,
+          child: Transform.scale(scale: 0.4 + 0.6 * shown, child: child),
+        ),
+      ),
     );
   }
 }

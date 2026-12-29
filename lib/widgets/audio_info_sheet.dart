@@ -18,6 +18,7 @@ import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/music_player_service.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/playback_equalizer.dart';
+import 'package:mornye/services/usb_output.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -113,7 +114,8 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
   int _loadGeneration = 0;
   bool _loading = false;
   Timer? _statusTimer;
-  (bool?, double?, double?, bool?, bool?, String?)? _processingSnapshot;
+  (bool?, double?, double?, double?, bool?, bool?, String?)?
+  _processingSnapshot;
 
   /// Shows the copy confirmation on the button, as a page snackbar would be
   /// painted behind this sheet.
@@ -158,6 +160,7 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
     final snapshot = (
       processing?.direct,
       processing?.normalizationGain,
+      processing?.gain,
       processing?.autoMixRate,
       processing?.equalizerActive,
       processing?.normalizationBypassed,
@@ -198,11 +201,14 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
     final path = widget.metadata.filePath;
     if (!force && path == _loadedPath && (_loading || _route != null)) return;
     final generation = ++_loadGeneration;
+    // Reading the same song again keeps its rows until the new answer.
+    if (path != _loadedPath) {
+      _route = null;
+      _stream = null;
+      _fileSize = null;
+    }
     _loadedPath = path;
     _loading = true;
-    _route = null;
-    _stream = null;
-    _fileSize = null;
     final results = await Future.wait<Object?>([
       readAudioRouteInfo(path: path),
       _sizeOf(path),
@@ -238,7 +244,7 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
     playbackEqualizer,
     playbackExclusiveStatus,
     playbackExclusiveOutput,
-    playbackOutputVolume,
+    playbackMixGainChanges,
     playbackSoftwareOutputGain,
     playbackOutputDeviceName,
   ]);
@@ -272,8 +278,7 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
         exclusiveStatus: playbackExclusiveStatus.value,
         // The deck applies the Windows volume itself in exclusive mode.
         softwareVolume:
-            playbackOutputVolume.value *
-            (playbackSoftwareOutputGain.value ?? 1),
+            playbackMixGain * (playbackSoftwareOutputGain.value ?? 1),
         linkDevice: linkSourceName(
           widget.linkSources,
           widget.metadata.filePath,
@@ -721,6 +726,9 @@ class _AudioFacts {
       _losslessFormats.contains(codec.toLowerCase());
   late final bool direct =
       (processing?.direct ?? false) && usb.reason == 'active';
+
+  /// An AAudio stream that still goes through Android's mixer.
+  late final bool sharedStream = direct && usb.driver == 'aaudio_shared';
   late final bool exclusive = exclusiveStatus == ExclusiveOutputStatus.active;
 
   List<_Section> sections() => [
@@ -825,7 +833,7 @@ class _AudioFacts {
     if (!settings.playbackNormalization) {
       normalization = l10n.audioInfoOff;
     } else if (direct ||
-        settings.usbBitPerfect ||
+        songsLeaveUnchanged(settings, usbOutput.value) ||
         processing?.normalizationBypassed == true) {
       normalization = l10n.audioInfoBypassed;
     } else if (gain > 0 && gain != 1) {
@@ -845,6 +853,12 @@ class _AudioFacts {
         ),
       ...facts,
       _Fact(l10n.libraryPlaybackNormalization, normalization),
+      if (processing?.gain case final gain?
+          when gain > 0 && (gain - 1).abs() > 0.000001)
+        _Fact(
+          l10n.playbackGainTitle,
+          l10n.audioInfoApplied(_db(20 * math.log(gain) / math.ln10)),
+        ),
     ];
   }
 
@@ -896,7 +910,7 @@ class _AudioFacts {
         'AutoMix',
         !cast &&
                 settings.autoMix &&
-                !settings.usbBitPerfect &&
+                !songsLeaveUnchanged(settings, usbOutput.value) &&
                 !playbackExclusiveOutput.value
             ? l10n.audioInfoOn
             : l10n.audioInfoOff,
@@ -934,9 +948,10 @@ class _AudioFacts {
 
   // EQ settings alone do not confirm which filters the engine applied.
   AudioBitPerfectStatus get _bitPerfect => audioBitPerfectStatus(
-    directActive: direct,
+    directActive: direct && !sharedStream,
     exclusiveActive: exclusive,
-    normalizationGain: processing?.normalizationGain ?? 1,
+    normalizationGain:
+        (processing?.normalizationGain ?? 1) * (processing?.gain ?? 1),
     tempo: processing?.autoMixRate ?? 1,
     softwareVolume: softwareVolume,
     lossySource: usb.lossy,
@@ -946,10 +961,11 @@ class _AudioFacts {
   bool get _bluetoothFormatUnreported =>
       !direct && route?.bluetoothFormatUnreported == true;
 
-  bool get _androidOutputUnreported => !direct && route?.platform == 'android';
+  bool get _androidOutputUnreported =>
+      (!direct || sharedStream) && route?.platform == 'android';
 
   int? get _outputRate {
-    if (direct) return usb.outputSampleRate ?? usb.sampleRate;
+    if (direct && !sharedStream) return usb.outputSampleRate ?? usb.sampleRate;
     // Shared mixer properties cannot describe an exclusive engine's output.
     if (exclusive || _androidOutputUnreported) return null;
     return route?.device?.mixerSampleRate ?? route?.mixerSampleRate;

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/models/unified_library_item.dart';
+import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
 import 'package:mornye/services/sqlite_helpers.dart' show normalizeLookupText;
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
@@ -20,6 +21,25 @@ class LibraryItemArtwork extends StatelessWidget {
   final UnifiedLibraryItem item;
   final double size;
   final double iconSize;
+
+  /// The cover it shows of [item] when it decodes it [cacheWidth] wide, read
+  /// from the file when no thumbnail is known.
+  static Future<String?> sourceOf(
+    UnifiedLibraryItem item,
+    int cacheWidth,
+  ) async {
+    final stored = item.localCoverPath?.trim();
+    if (stored != null && stored.isNotEmpty) return stored;
+    final file = item.filePath;
+    if (DownloadedEmbeddedCoverResolver.isLocalSource(file) &&
+        await DownloadedEmbeddedCoverResolver.resolveOrExtract(file) != null) {
+      return DownloadedEmbeddedCoverResolver.resolve(
+        file,
+        width: cacheWidth > listCoverSize ? null : listCoverSize,
+      );
+    }
+    return item.coverUrl?.trim();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -46,6 +66,7 @@ class LibraryItemArtwork extends StatelessWidget {
         child: LocalLibraryArtworkBuilder(
           coverPath: item.localCoverPath,
           filePath: item.filePath,
+          original: cacheWidth > listCoverSize,
           builder: (context, cover) {
             final source = cover ?? item.coverUrl?.trim();
             if (source == null || source.isEmpty) return fallback(context);
@@ -72,8 +93,8 @@ class LibraryMixCover extends StatelessWidget {
   final List<UnifiedLibraryItem> items;
   final double size;
 
-  @override
-  Widget build(BuildContext context) {
+  /// The songs whose covers it shows: four, or the first alone.
+  static List<UnifiedLibraryItem> tilesOf(List<UnifiedLibraryItem> items) {
     final albums = <String, UnifiedLibraryItem>{};
     for (final item in items) {
       final key =
@@ -82,7 +103,13 @@ class LibraryMixCover extends StatelessWidget {
       albums.putIfAbsent(key, () => item);
       if (albums.length == 4) break;
     }
-    if (albums.length < 4) {
+    return albums.length < 4 ? items.take(1).toList() : albums.values.toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tiles = tilesOf(items);
+    if (tiles.length < 4) {
       return items.isEmpty
           ? SizedBox.square(dimension: size)
           : LibraryItemArtwork(
@@ -92,7 +119,6 @@ class LibraryMixCover extends StatelessWidget {
             );
     }
     final half = size / 2;
-    final tiles = albums.values.toList();
     // The quarters follow the space given, as a header background is wider
     // than it is tall.
     return SizedBox.square(

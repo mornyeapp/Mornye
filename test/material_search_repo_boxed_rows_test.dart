@@ -25,7 +25,6 @@ import 'package:mornye/widgets/settings_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
-import 'support/scroll_rebuilds.dart';
 import 'support/search_results_fixture.dart';
 
 /// Songs with a preview and a quality, so a row could show every control.
@@ -461,157 +460,19 @@ void main() {
     });
   }
 
-  testWidgets('scrolling the Material Store keeps mounted titles', (
+  testWidgets("a Mornye phone Repo loads with the loaded rows' action", (
     tester,
   ) async {
-    await _pumpRepo(tester, mornye: false, size: const Size(393, 360));
-    await expectStableTitlesWhileScrolling(tester, {
-      'Example metadata',
-      'Example lyrics',
-    });
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
-
-  testWidgets('a Material phone Repo row is boxed, with a plain version', (
-    tester,
-  ) async {
-    await _pumpRepo(tester, mornye: false);
-    expect(find.byType(ExtensionRow), findsNWidgets(2));
-    expect(find.byType(SliverSettingsGroup), findsOneWidget);
-    _expectBoxed(tester, 'Example metadata', first: true, last: false);
-    _expectBoxed(tester, 'Example lyrics', first: false, last: true);
-    // Install stays the row's compact tonal pill.
-    expect(find.widgetWithText(FilledButton, 'Install'), findsOneWidget);
-    for (final name in ['Example metadata', 'Example lyrics']) {
-      final row = find.ancestor(
-        of: find.text(name),
-        matching: find.byType(ExtensionRow),
-      );
-      final version = find.descendant(of: row, matching: find.text('v1.0.0'));
-      expect(version, findsOneWidget);
-      expect(
-        find.ancestor(
-          of: version,
-          matching: find.byWidgetPredicate(
-            (w) => w is Container && w.decoration is BoxDecoration,
-          ),
-        ),
-        findsNothing,
-      );
-    }
-    // Installed is a quiet check, not an outlined button.
-    expect(find.text('Installed'), findsOneWidget);
-    expect(find.byType(OutlinedButton), findsNothing);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
-
-  /// Expects the phone's row content: a plain version, a compact tonal
-  /// Install and a quiet Installed.
-  void expectPhoneRows(WidgetTester tester) {
-    final install = find.widgetWithText(FilledButton, 'Install');
-    expect(install, findsOneWidget);
-    expect(tester.getSize(install).height, 48);
-    final version = find.descendant(
-      of: find.ancestor(
-        of: find.text('Example metadata'),
-        matching: find.byType(ExtensionRow),
-      ),
-      matching: find.text('v1.0.0'),
+    await _pumpRepo(tester, mornye: true, loading: true);
+    Finder box(double width, double height) => find.byWidgetPredicate(
+      (w) => w is SkeletonBox && w.width == width && w.height == height,
     );
-    expect(
-      find.ancestor(
-        of: version,
-        matching: find.byWidgetPredicate(
-          (w) => w is Container && w.decoration is BoxDecoration,
-        ),
-      ),
-      findsNothing,
-    );
-    expect(find.text('Installed'), findsOneWidget);
-    expect(find.byType(OutlinedButton), findsNothing);
-  }
-
-  testWidgets('a portrait Material tablet Repo takes the phone rows in one '
-      'run', (tester) async {
-    await _pumpRepo(tester, mornye: false, size: const Size(800, 1280));
-    expect(find.byType(SliverSettingsGroup), findsOneWidget);
-    _expectBoxed(tester, 'Example metadata', first: true, last: false);
-    _expectBoxed(tester, 'Example lyrics', first: false, last: true);
-    expectPhoneRows(tester);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
-
-  testWidgets('a landscape Material tablet Repo sets two runs side by side', (
-    tester,
-  ) async {
-    await _pumpRepo(tester, mornye: false, size: const Size(1280, 800));
-    expect(find.byType(SliverSettingsGroup), findsNWidgets(2));
-    _expectBoxed(tester, 'Example metadata', first: true, last: true);
-    _expectBoxed(tester, 'Example lyrics', first: true, last: true);
-    final left = tester.getTopLeft(_rowOf('Example metadata'));
-    final right = tester.getTopLeft(_rowOf('Example lyrics'));
-    expect(right.dy, left.dy);
-    expect(right.dx, greaterThan(left.dx + 400));
-    expectPhoneRows(tester);
+    // No full-size button block: the row's small capsule.
+    expect(box(108, 48), findsNothing);
+    expect(box(72, 30), findsNWidgets(6));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
-
-  testWidgets('a Material computer Repo keeps its grid of phone rows', (
-    tester,
-  ) async {
-    debugDesktopPlatformOverride = true;
-    addTearDown(() => debugDesktopPlatformOverride = null);
-    await _pumpRepo(tester, mornye: false, size: const Size(1280, 800));
-    expect(find.byKey(const ValueKey('store-desktop-grid')), findsOneWidget);
-    final left = tester.getTopLeft(_rowOf('Example metadata'));
-    final right = tester.getTopLeft(_rowOf('Example lyrics'));
-    expect(right.dy, left.dy);
-    expectPhoneRows(tester);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
-
-  testWidgets('a landscape Material tablet Repo loads in two runs', (
-    tester,
-  ) async {
-    await _pumpRepo(
-      tester,
-      mornye: false,
-      size: const Size(1280, 800),
-      loading: true,
-    );
-    final runs = find.descendant(
-      of: find.byType(Row),
-      matching: find.byType(SettingsGroup),
-    );
-    expect(runs, findsNWidgets(2));
-    expect(tester.getTopLeft(runs.first).dy, tester.getTopLeft(runs.last).dy);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
-
-  for (final mornye in [false, true]) {
-    testWidgets('a ${mornye ? 'Mornye' : 'Material'} phone Repo loads with '
-        'the loaded rows\' action', (tester) async {
-      await _pumpRepo(tester, mornye: mornye, loading: true);
-      Finder box(double width, double height) => find.byWidgetPredicate(
-        (w) => w is SkeletonBox && w.width == width && w.height == height,
-      );
-      // No full-size button block: the phone row's compact pill (Material)
-      // or small capsule (Mornye).
-      expect(box(108, 48), findsNothing);
-      expect(box(mornye ? 72 : 76, mornye ? 30 : 36), findsNWidgets(6));
-      if (!mornye) {
-        // The plain version follows the name, as the loaded row's does.
-        final name = tester.getRect(box(110, 16).first);
-        final version = tester.getRect(box(36, 12).first);
-        expect(version.left - name.right, lessThan(16));
-      }
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox.shrink());
-    });
-  }
 
   testWidgets('a Mornye phone Repo keeps its rows on the page', (tester) async {
     await _pumpRepo(tester, mornye: true);

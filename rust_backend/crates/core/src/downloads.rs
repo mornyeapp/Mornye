@@ -44,6 +44,9 @@ pub struct DownloadRequest {
     pub total_discs: i64,
     pub release_date: String,
     pub item_id: String,
+    /// Host-only correlation seed from the durable queue. Never pass it to a provider.
+    #[serde(skip_serializing)]
+    pub download_action: String,
     pub duration_ms: i64,
     pub source: String,
     pub genre: String,
@@ -85,7 +88,8 @@ crate::json::lenient_deserialize!(DownloadRequest {
     "post_processing_enabled" => post_processing_enabled, "track_number" => track_number,
     "playlist_position" => playlist_position, "disc_number" => disc_number,
     "total_tracks" => total_tracks, "total_discs" => total_discs, "release_date" => release_date,
-    "item_id" => item_id, "duration_ms" => duration_ms, "source" => source, "genre" => genre,
+    "item_id" => item_id, "download_action" => download_action,
+    "duration_ms" => duration_ms, "source" => source, "genre" => genre,
     "label" => label, "copyright" => copyright, "composer" => composer, "comment" => comment,
     "explicit" => explicit, "album_type" => album_type, "upc" => upc, "tidal_id" => tidal_id,
     "qobuz_id" => qobuz_id, "deezer_id" => deezer_id, "lyrics_mode" => lyrics_mode,
@@ -176,5 +180,44 @@ impl DownloadState {
 impl Drop for DownloadState {
     fn drop(&mut self) {
         self.shutdown();
+    }
+}
+
+#[cfg(test)]
+mod action_tests {
+    use super::*;
+
+    #[test]
+    fn download_action_is_internal_and_survives_an_in_process_retry() {
+        let seed = "1800000000000.0123456789abcdef0123456789abcdef";
+        let request =
+            DownloadRequest::parse(&format!(r#"{{"download_action":"{seed}"}}"#)).unwrap();
+        assert_eq!(request.download_action, seed);
+        assert!(!serde_json::to_string(&request).unwrap().contains(seed));
+        let state = DownloadState::default();
+        let acquire = || {
+            state
+                .acquire("item")
+                .unwrap()
+                .with_download_action(request.download_action.clone())
+        };
+        let lease = acquire();
+        let signal = lease.cancellation_signal();
+        assert_eq!(lease.download_action(), Some(seed));
+        state.cancel("item").unwrap();
+        drop(lease);
+        let retry = acquire();
+        assert!(signal.is_cancelled());
+        assert!(retry.check_active().is_ok());
+        assert_eq!(retry.download_action(), Some(seed));
+        let registry = CancellationRegistry::new(CancellationDomain::ExtensionRequest);
+        assert!(
+            registry
+                .acquire("item")
+                .unwrap()
+                .with_download_action(seed.into())
+                .download_action()
+                .is_none()
+        );
     }
 }

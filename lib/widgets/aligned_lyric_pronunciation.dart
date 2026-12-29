@@ -94,6 +94,11 @@ class LyricPronunciationLayout {
       return Size(painter.width.ceilToDouble(), painter.height);
     }
 
+    // Two letters around it, as a painter leaves a trailing space out.
+    final primarySpace =
+        measureText('n n', primaryStyle).width -
+        measureText('nn', primaryStyle).width;
+    var nextGap = _phraseGap;
     final rows = <_PronunciationRow>[];
     var groups = <_PronunciationGroup>[];
     var rowWidth = 0.0;
@@ -116,14 +121,27 @@ class LyricPronunciationLayout {
         maxWidth,
         math.max(primarySize.width, pronunciationSize.width),
       );
-      if (groups.isNotEmpty && rowWidth + _phraseGap + width > maxWidth) {
+      final gap = nextGap;
+      final spaced =
+          end.$1 < original.length &&
+          (_endsWithWhitespace.hasMatch(original[end.$1 - 1].text) ||
+              _startsWithWhitespace.hasMatch(original[end.$1].text));
+      nextGap = spaced
+          ? math.max(_phraseGap, primarySize.width + primarySpace - width)
+          : _phraseGap;
+      if (groups.isNotEmpty && rowWidth + gap + width > maxWidth) {
         rows.add(_PronunciationRow(groups, primaryHeight, pronunciationHeight));
         groups = [];
         rowWidth = primaryHeight = pronunciationHeight = 0;
       }
-      if (groups.isNotEmpty) rowWidth += _phraseGap;
-      groups.add(_PronunciationGroup(primaryWords, pronunciationWords, width));
-      rowWidth += width;
+      final group = _PronunciationGroup(
+        primaryWords,
+        pronunciationWords,
+        width,
+        gap: groups.isEmpty ? 0 : gap,
+      );
+      groups.add(group);
+      rowWidth += group.gap + width;
       primaryHeight = math.max(primaryHeight, primarySize.height);
       pronunciationHeight = math.max(
         pronunciationHeight,
@@ -160,7 +178,15 @@ class _PronunciationGroup {
   final List<LyricWord> pronunciation;
   final double width;
 
-  const _PronunciationGroup(this.original, this.pronunciation, this.width);
+  /// The room before the group, none at the start of a row.
+  final double gap;
+
+  const _PronunciationGroup(
+    this.original,
+    this.pronunciation,
+    this.width, {
+    required this.gap,
+  });
 }
 
 class _PronunciationRow {
@@ -215,10 +241,9 @@ class AlignedLyricPronunciation extends StatelessWidget {
               ? MainAxisAlignment.end
               : MainAxisAlignment.start,
           children: [
-            for (var j = 0; j < layout._rows[i].groups.length; j++) ...[
-              if (j > 0)
-                const SizedBox(width: LyricPronunciationLayout._phraseGap),
-              _buildGroup(layout._rows[i].groups[j], layout._rows[i]),
+            for (final group in layout._rows[i].groups) ...[
+              if (group.gap > 0) SizedBox(width: group.gap),
+              _buildGroup(group, layout._rows[i]),
             ],
           ],
         ),

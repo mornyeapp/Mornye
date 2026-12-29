@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -82,6 +83,82 @@ Future<void> _dismissSnackBars(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('desktop song covers keep one decode size during a resize', (
+    tester,
+  ) async {
+    await pumpSearchFixture(
+      tester,
+      size: _desktop,
+      mornye: false,
+      desktop: true,
+      settings: _grid.copyWith(defaultSearchTab: 'track'),
+      filters: searchFixtureAllFilters,
+      results: SearchFixtureResults(
+        coverUrl: 'https://example.invalid/song.jpg',
+      ),
+    );
+    final cell = _songCell(0);
+    final cover = find.descendant(
+      of: cell,
+      matching: find.byType(CachedNetworkImage),
+    );
+    int decodeWidth() {
+      final image = tester.widget<CachedNetworkImage>(cover);
+      expect(image.fit, BoxFit.cover);
+      expect(image.memCacheHeight, isNull);
+      expect(tester.getSize(cover), Size.square(tester.getSize(cell).width));
+      return image.memCacheWidth!;
+    }
+
+    final initial = decodeWidth();
+    expect(initial, tester.getSize(cell).width.round());
+    final widths = {initial};
+    for (var frame = 1; frame <= 10; frame++) {
+      tester.view.physicalSize = Size(
+        _desktop.width + frame * 7,
+        _desktop.height,
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+      widths.add(decodeWidth());
+    }
+    final resized = tester.getSize(cell).width.round();
+    expect(resized, greaterThan(initial));
+    expect(widths, {initial});
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(decodeWidth(), resized);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Auto keeps the desktop filter alias until All is chosen', (
+    tester,
+  ) async {
+    final results = SearchFixtureResults();
+    await pumpSearchFixture(
+      tester,
+      size: _desktop,
+      mornye: true,
+      desktop: true,
+      settings: _grid.copyWith(
+        clearSearchProvider: true,
+        defaultSearchTab: 'album',
+      ),
+      filters: const [SearchFilter(id: 'records', label: 'Albums')],
+      results: results,
+    );
+    expect(results.requestedFilters.single, 'records');
+    expect(find.text('All'), findsOneWidget);
+
+    await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
+    expect(results.requestedFilters.last, isNull);
+    expect(find.text('All'), findsNothing);
+
+    await tester.tap(find.text('Albums'));
+    await tester.pumpAndSettle();
+    expect(results.requestedFilters.last, 'records');
+    expect(find.text('All'), findsOneWidget);
+  });
+
   testWidgets('Mornye desktop results move between kinds without chips', (
     tester,
   ) async {
@@ -177,6 +254,10 @@ void main() {
       find.byKey(const ValueKey('album-album-0')),
     );
     expect(artist.width, lessThan(albumCell.width));
+    // A top result without artwork still opens, with no cover to save.
+    await _rightClick(tester, card('top-album-album-0'));
+    expect(find.text('Open'), findsOneWidget);
+    expect(find.text('Save Cover Art'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -271,6 +352,8 @@ void main() {
       await _rightClick(tester, find.text('Found track 0'));
       expect(find.text('Download'), findsWidgets);
       expect(find.text('Save Cover Art'), findsOneWidget);
+      // The menu's colors stop waiting for a cover that never loads.
+      await tester.pump(const Duration(seconds: 5));
       expect(tester.takeException(), isNull);
     });
   }
@@ -390,6 +473,8 @@ void main() {
         }
         _expectCoverSaveStarted();
         await _dismissSnackBars(tester);
+        // The menu's colors stop waiting for a cover that never loads.
+        await tester.pump(const Duration(seconds: 5));
 
         // Sort orders the grid and each cell keeps its key.
         await tester.tap(find.text('Sort').hitTestable());

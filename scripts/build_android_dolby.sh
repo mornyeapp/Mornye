@@ -65,10 +65,12 @@ for abi in "$@"; do
         --disable-swscale --disable-debug --enable-small --enable-pic --enable-swresample \
         --enable-decoder=ac3,eac3,ac4,alac --extra-cflags="-fvisibility=hidden -ffunction-sections -fdata-sections"
     make -s -j4
+    # Match the app's native libraries. APS2 works on API 24, unlike RELR.
     "$bin/${target}24-clang++" -std=c++17 -Os -fvisibility=hidden -shared -static-libstdc++ \
         -idirafter . -idirafter "$source_dir" "$work/ffmpeg_jni.cc" \
         -Wl,--start-group libswresample/libswresample.a libavcodec/libavcodec.a libavutil/libavutil.a \
         -Wl,--end-group -Wl,--exclude-libs,ALL -Wl,-Bsymbolic -Wl,--gc-sections \
+        -Wl,--pack-dyn-relocs=android -Wl,--icf=safe \
         -Wl,-z,max-page-size=16384 -Wl,--no-undefined -landroid -llog -lm -latomic \
         -o "$output/jni/$abi/libffmpegJNI.so"
 done

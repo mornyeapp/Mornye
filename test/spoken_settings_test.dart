@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride;
 import 'package:material_ui/material_ui.dart';
@@ -39,9 +41,8 @@ Future<ProviderContainer> _pump(
   bool mornye = false,
   Locale? locale,
   AppSettings settings = const AppSettings(),
-  bool permission = true,
   int downloadsSize = 0,
-  List<String>? asked,
+  Future<int>? pendingSize,
   List<({String folder, String label})?>? folders,
   Size size = const Size(400, 900),
 }) async {
@@ -54,11 +55,9 @@ Future<ProviderContainer> _pump(
       initialSettingsProvider.overrideWithValue(settings),
       localLibraryProvider.overrideWith(_Library.new),
       extensionProvider.overrideWith(_Extensions.new),
-      podcastDownloadsSizeProvider.overrideWith((ref) async => downloadsSize),
-      notificationPermissionRequestProvider.overrideWithValue(() async {
-        asked?.add('notification');
-        return permission;
-      }),
+      podcastDownloadsSizeProvider.overrideWith(
+        (ref) async => pendingSize ?? downloadsSize,
+      ),
       podcastFolderPickerProvider.overrideWithValue(
         (title, current) async => folders?.removeAt(0),
       ),
@@ -193,7 +192,7 @@ void main() {
           mornye: mornye,
           size: const Size(900, 1200),
         );
-        // Only a Material tablet gives the tab Settings' place in the bar.
+        // Only Material gives the tab Settings' place in the bar.
         expect(
           find.textContaining('profile button'),
           mornye ? findsNothing : findsOneWidget,
@@ -214,8 +213,11 @@ void main() {
       );
       AppSettings settings() => container.read(settingsProvider);
       expect(settings().showsRadioTab, isTrue);
-      // A phone never lists Settings in the bar, so the tab moves nothing.
-      expect(find.textContaining('profile button'), findsNothing);
+      // Mornye never lists Settings in the bar, so the tab moves nothing.
+      expect(
+        find.textContaining('profile button'),
+        mornye ? findsNothing : findsOneWidget,
+      );
 
       await _tap(tester, 'Radio tab');
       expect(settings().showsRadioTab, isFalse);
@@ -228,41 +230,7 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     });
-
-    testWidgets('notices ask for the permission first ($style)', (
-      tester,
-    ) async {
-      final asked = <String>[];
-      final container = await _pump(
-        tester,
-        const PodcastsSettingsPage(),
-        mornye: mornye,
-        permission: false,
-        asked: asked,
-      );
-      await _tap(tester, 'Notify about new episodes');
-      expect(asked, ['notification']);
-      expect(container.read(settingsProvider).podcastNewEpisodeNotice, isFalse);
-      expect(find.textContaining('Notifications are off'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
   }
-
-  testWidgets('notices turn on once allowed, and off without asking', (
-    tester,
-  ) async {
-    final asked = <String>[];
-    final container = await _pump(
-      tester,
-      const PodcastsSettingsPage(),
-      asked: asked,
-    );
-    await _tap(tester, 'Notify about new episodes');
-    expect(container.read(settingsProvider).podcastNewEpisodeNotice, isTrue);
-    await _tap(tester, 'Notify about new episodes');
-    expect(container.read(settingsProvider).podcastNewEpisodeNotice, isFalse);
-    expect(asked, ['notification']);
-  });
 
   testWidgets('the downloads row shows the space and opens Podcasts', (
     tester,
@@ -276,6 +244,27 @@ void main() {
     await _tap(tester, 'Episode downloads');
     expect(find.byType(PodcastsScreen), findsOneWidget);
   });
+
+  for (final mornye in [false, true]) {
+    testWidgets('the download size has its room before it is read ($mornye)', (
+      tester,
+    ) async {
+      final size = Completer<int>();
+      await _pump(
+        tester,
+        const PodcastsSettingsPage(),
+        mornye: mornye,
+        size: const Size(400, 2000),
+        pendingSize: size.future,
+      );
+      double below() => tester.getTopLeft(find.text('Audiobook folders')).dy;
+      final before = below();
+      size.complete(3 * 1024 * 1024);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('used'), findsOneWidget);
+      expect(below(), before);
+    });
+  }
 
   testWidgets('Audiobook folders opens Audiobooks', (tester) async {
     await _pump(tester, const PodcastsSettingsPage());
@@ -368,7 +357,6 @@ void main() {
     final spoken = targets(catalog.spoken);
     for (final title in [
       'Check for new episodes',
-      'Notify about new episodes',
       'Download new episodes',
       'Remove downloads after listening',
       'Episode folder',

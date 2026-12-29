@@ -13,13 +13,18 @@ import 'package:mornye/screens/album_screen.dart';
 import 'package:mornye/screens/playlist_screen.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
+import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/in_library_badge.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/track_list_tile.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/hero_search.dart';
 import 'support/tooltip_finder.dart';
 
 const _track = Track(
@@ -209,8 +214,15 @@ void main() {
         _Collections collections, {
         List<Track> tracks = const [_track],
         Provider<bool>? downloaded,
+        List<int>? historyBatches,
+        List<String>? historyStarts,
+        bool desktop = false,
       }) async {
-        tester.view.physicalSize = const Size(430, 1000);
+        if (desktop) {
+          debugDesktopPlatformOverride = true;
+          addTearDown(() => debugDesktopPlatformOverride = null);
+        }
+        tester.view.physicalSize = Size(desktop ? 1280 : 430, 1000);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
         final container = ProviderContainer(
@@ -224,12 +236,17 @@ void main() {
             downloadQueueLookupProvider.overrideWithValue(
               const DownloadQueueLookup.empty(),
             ),
-            downloadHistoryVisibleBatchExistsProvider.overrideWith(
-              (ref, request) => {
+            downloadHistoryVisibleBatchExistsProvider.overrideWith((
+              ref,
+              request,
+            ) {
+              historyBatches?.add(request.tracks.length);
+              historyStarts?.add(request.tracks.first.trackName);
+              return {
                 if (downloaded != null && ref.watch(downloaded))
                   request.lookupKeys.first,
-              },
-            ),
+              };
+            }),
           ],
         );
         addTearDown(container.dispose);
@@ -254,6 +271,116 @@ void main() {
       }
 
       final page = album ? 'album' : 'playlist';
+      // Cover both the Mornye album's marked rows and the Material table.
+      if (mornye == album) {
+        testWidgets('desktop $page checks history by original row', (
+          tester,
+        ) async {
+          final batches = <int>[];
+          final starts = <String>[];
+          var saved = false;
+          final snapshot = Provider<bool>((ref) => saved);
+          final container = await pumpPage(
+            tester,
+            _Collections(),
+            desktop: true,
+            tracks: [
+              for (var i = 0; i < 4000; i++)
+                _track.copyWith(id: 'track-$i', name: 'Song $i'),
+            ],
+            historyBatches: batches,
+            historyStarts: starts,
+            downloaded: snapshot,
+          );
+          expect(batches, [64]);
+          if (!album) {
+            await tester.enterText(
+              find.byKey(const ValueKey('collection-find-field')),
+              '3968',
+            );
+            await tester.pumpAndSettle();
+            // The block before it starts early.
+            expect(batches, [64, 32, 64]);
+            expect(find.text('Song 3968'), findsOneWidget);
+          }
+          SliverTrackTable table() =>
+              tester.widget(find.byType(SliverTrackTable));
+          final rows = table().rows;
+          expect(rows.first.title, album ? 'Song 0' : 'Song 3968');
+          expect(find.byType(InLibraryBadge), findsNothing);
+          saved = true;
+          container.invalidate(snapshot);
+          await tester.pumpAndSettle();
+          expect(find.byType(InLibraryBadge), findsOneWidget);
+          expect(table().rows, same(rows));
+          if (album) {
+            await tester.tap(find.text('Song 0'));
+            await tester.pumpAndSettle();
+            expect(table().markedRow?.value, rows.first.id);
+            final scroll = Scrollable.of(
+              tester.element(find.text('Song 0')),
+            ).position;
+            scroll.jumpTo(8000);
+            await tester.pumpAndSettle();
+            expect(find.text('Song 0'), findsNothing);
+            expect(table().markedRow?.value, rows.first.id);
+            starts.clear();
+            scroll.jumpTo(0);
+            await tester.pumpAndSettle();
+            expect(find.text('Song 0'), findsOneWidget);
+            expect(starts, isNot(contains('Song 0')));
+          }
+          await tester.pumpWidget(const SizedBox());
+        });
+      }
+      if (!mornye) {
+        testWidgets('long $page checks history near the visible rows', (
+          tester,
+        ) async {
+          final tracks = [
+            for (var i = 0; i < 4000; i++)
+              _track.copyWith(id: 'track-$i', name: 'Song $i'),
+          ];
+          final batches = <int>[];
+          var saved = false;
+          final snapshot = Provider<bool>((ref) => saved);
+          final container = await pumpPage(
+            tester,
+            _Collections(),
+            tracks: tracks,
+            historyBatches: batches,
+            downloaded: snapshot,
+          );
+          expect(batches, [64]);
+          final rows = find.byType(TrackListTile);
+          expectHeroSearchSkipsList(
+            tester,
+            find
+                .ancestor(
+                  of: rows.first,
+                  matching: find.byType(LoadedSliverFadeIn),
+                )
+                .first,
+          );
+          final scroll = Scrollable.of(tester.element(rows.first)).position;
+          for (final offset in [6000.0, 12000.0, 0.0]) {
+            scroll.jumpTo(offset);
+            await tester.pump();
+            final first = tester.widget<TrackListTile>(rows.first);
+            expect(first.queue, same(tracks));
+            expect(first.track, same(tracks[first.queueIndex]));
+            expect(first.queueIndex, offset == 0 ? 0 : greaterThan(64));
+          }
+          expect(batches.length, greaterThan(1));
+          expect(batches, everyElement(lessThanOrEqualTo(64)));
+          saved = true;
+          container.invalidate(snapshot);
+          await tester.pumpAndSettle();
+          expect(find.byType(InLibraryBadge), findsOneWidget);
+          await tester.pumpWidget(const SizedBox());
+        });
+      }
+
       testWidgets('history updates one $page row in Mornye=$mornye', (
         tester,
       ) async {
@@ -303,7 +430,9 @@ void main() {
               element.widget is PlaylistScreen) {
             pageBuilds++;
           }
-          if (element.widget is HeaderCircleButton) actionBuilds++;
+          if (element.widget case HeaderCircleButton() || HeroRowButton()) {
+            actionBuilds++;
+          }
         };
         addTearDown(() => debugOnRebuildDirtyWidget = previous);
         collections.publishWishlist();
@@ -314,7 +443,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(pageBuilds, 0);
         expect(actionBuilds, greaterThan(0));
-        final context = tester.element(find.byType(HeaderCircleButton).first);
+        final context = tester.element(find.byType(Scaffold).first);
         expect(
           findByTooltip(context.l10n.trackOptionRemoveFromLoved),
           findsWidgets,

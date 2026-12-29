@@ -50,6 +50,7 @@ class _AnimatedLibrarySliverGridState extends State<AnimatedLibrarySliverGrid>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late final CurvedAnimation _curve;
+  final _layout = _GridLayout();
   late double _beginExtent;
   late double _endExtent;
 
@@ -136,41 +137,46 @@ class _AnimatedLibrarySliverGridState extends State<AnimatedLibrarySliverGrid>
   }
 
   Widget _grid(double extent) => SliverGrid(
-    gridDelegate: switch (widget.captionExtent) {
-      final caption? => _CoverCaptionGridDelegate(
-        maxCrossAxisExtent: extent,
-        mainAxisSpacing: widget.mainAxisSpacing,
-        crossAxisSpacing: widget.crossAxisSpacing,
-        captionExtent: caption,
-      ),
-      null => SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: extent,
-        mainAxisSpacing: widget.mainAxisSpacing,
-        crossAxisSpacing: widget.crossAxisSpacing,
-        childAspectRatio: widget.childAspectRatio,
-      ),
-    },
+    gridDelegate: _LibraryGridDelegate(
+      last: _layout,
+      maxCrossAxisExtent: extent,
+      mainAxisSpacing: widget.mainAxisSpacing,
+      crossAxisSpacing: widget.crossAxisSpacing,
+      childAspectRatio: widget.childAspectRatio,
+      captionExtent: widget.captionExtent,
+    ),
     delegate: widget.delegate,
   );
 }
 
-/// Columns as [SliverGridDelegateWithMaxCrossAxisExtent] lays them out, each
-/// cell as tall as it is wide plus [captionExtent].
-class _CoverCaptionGridDelegate
-    extends SliverGridDelegateWithMaxCrossAxisExtent {
-  const _CoverCaptionGridDelegate({
+/// Last layout of this sliver, shared across the steps of a pinch or spring.
+class _GridLayout {
+  SliverConstraints? constraints;
+  int columns = 0;
+}
+
+class _LibraryGridDelegate extends SliverGridDelegateWithMaxCrossAxisExtent {
+  const _LibraryGridDelegate({
+    required this.last,
     required super.maxCrossAxisExtent,
     required super.mainAxisSpacing,
     required super.crossAxisSpacing,
+    required super.childAspectRatio,
     required this.captionExtent,
   });
 
-  final double captionExtent;
+  final _GridLayout last;
+  final double? captionExtent;
 
   @override
   SliverGridLayout getLayout(SliverConstraints constraints) {
     final columns = super.getLayout(constraints) as SliverGridRegularTileLayout;
-    final height = columns.childCrossAxisExtent + captionExtent;
+    last
+      ..constraints = constraints
+      ..columns = columns.crossAxisCount;
+    final caption = captionExtent;
+    if (caption == null) return columns;
+    final height = columns.childCrossAxisExtent + caption;
     return SliverGridRegularTileLayout(
       crossAxisCount: columns.crossAxisCount,
       mainAxisStride: height + mainAxisSpacing,
@@ -182,8 +188,21 @@ class _CoverCaptionGridDelegate
   }
 
   @override
-  bool shouldRelayout(SliverGridDelegateWithMaxCrossAxisExtent oldDelegate) =>
-      super.shouldRelayout(oldDelegate) ||
-      oldDelegate is! _CoverCaptionGridDelegate ||
-      oldDelegate.captionExtent != captionExtent;
+  bool shouldRelayout(SliverGridDelegateWithMaxCrossAxisExtent oldDelegate) {
+    if (oldDelegate is! _LibraryGridDelegate ||
+        oldDelegate.last != last ||
+        oldDelegate.captionExtent != captionExtent ||
+        oldDelegate.mainAxisSpacing != mainAxisSpacing ||
+        oldDelegate.crossAxisSpacing != crossAxisSpacing ||
+        oldDelegate.childAspectRatio != childAspectRatio) {
+      return true;
+    }
+    if (oldDelegate.maxCrossAxisExtent == maxCrossAxisExtent) return false;
+    // The extent only chooses how many columns fit. Ask the SDK for that
+    // count before visiting the children. A resize still lays out normally.
+    final room = last.constraints;
+    if (room == null) return true;
+    final next = super.getLayout(room) as SliverGridRegularTileLayout;
+    return next.crossAxisCount != last.columns;
+  }
 }

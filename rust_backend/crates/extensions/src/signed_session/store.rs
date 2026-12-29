@@ -6,6 +6,7 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use zeroize::Zeroizing;
 
 #[derive(Default)]
@@ -98,6 +99,7 @@ pub struct RecordStore {
     path: PathBuf,
     config: SignedSession,
     device: Option<(String, Zeroizing<[u8; 32]>)>,
+    pub(super) link: Option<Arc<super::migration::Link>>,
 }
 
 impl RecordStore {
@@ -124,6 +126,7 @@ impl RecordStore {
             path: directory.join(protocol::filename(config)?),
             config: config.clone(),
             device: None,
+            link: None,
         })
     }
 
@@ -131,7 +134,7 @@ impl RecordStore {
         &self.path
     }
 
-    pub(super) fn has_legacy_identity(&self) -> Result<bool, String> {
+    pub(super) fn legacy_record(&self) -> Result<Option<Record>, String> {
         match self.path.symlink_metadata() {
             Ok(meta) if meta.is_file() && meta.len() <= 1024 * 1024 => {
                 let bytes = Zeroizing::new(
@@ -141,9 +144,9 @@ impl RecordStore {
                 if record.install_id.is_empty() {
                     return Err("missing signed session identity".into());
                 }
-                Ok(true)
+                Ok(Some(record))
             }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             _ => Err("invalid signed session file".into()),
         }
     }
@@ -185,6 +188,27 @@ impl RecordStore {
             Err(error) => return Err(error.to_string()),
         };
         let mut changed = false;
+        if !record.linked_session.is_empty() {
+            if let Some(link) = &self.link {
+                record = link.open(&record)?;
+            } else {
+                // An older package or a missing key can still authenticate
+                // normally under the original ID. A read must never overwrite
+                // the protected session or expose its credentials.
+                if self.device.is_some() || !super::migration::legacy_id(&record.install_id) {
+                    return Err("invalid linked session owner".into());
+                }
+                let mut legacy = Record::default();
+                legacy.install_id.clone_from(&record.install_id);
+                legacy.normalize_scope(&self.config);
+                return Ok(legacy);
+            }
+        }
+        if let Some(link) = &self.link
+            && record.install_id != link.owner
+        {
+            return Err("provider installation changed".into());
+        }
         if let Some((install_id, _)) = &self.device {
             if record.install_id.is_empty() {
                 record.install_id.clone_from(install_id);
@@ -211,6 +235,11 @@ impl RecordStore {
     }
 
     pub fn save(&self, record: &Record) -> Result<(), String> {
+        if let Some(link) = &self.link
+            && link.confirmed()
+        {
+            return link.save(self.path(), record);
+        }
         let bytes =
             Zeroizing::new(serde_json::to_vec_pretty(record).map_err(|error| error.to_string())?);
         let bytes = if let Some((_, key)) = &self.device {

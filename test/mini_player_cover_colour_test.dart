@@ -139,22 +139,34 @@ void main() {
         _player(Stream.value(item), mornye: false, coverStyle: coverStyle),
       );
       final key = await _fullCoverKey(tester, item);
-      for (
-        var i = 0;
-        i < 100 &&
-            (!cache.statusForKey(miniKey).keepAlive ||
-                (coverStyle == 'fullscreen' &&
-                    !cache.statusForKey(key).keepAlive));
-        i++
-      ) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 5)),
-        );
-        await tester.pump();
+      Future<void> decoded() async {
+        for (
+          var i = 0;
+          i < 100 &&
+              (!cache.statusForKey(miniKey).keepAlive ||
+                  (coverStyle == 'fullscreen' &&
+                      !cache.statusForKey(key).keepAlive));
+          i++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 5)),
+          );
+          await tester.pump();
+        }
       }
+
+      await decoded();
       expect(cache.statusForKey(miniKey).keepAlive, isTrue);
       expect(cache.statusForKey(key).keepAlive, coverStyle == 'fullscreen');
       if (coverStyle == 'fullscreen') {
+        // Pushed out by other covers, it is back once a finger comes down.
+        cache.evict(key);
+        final touch = await tester.startGesture(
+          tester.getCenter(find.byType(MiniPlayer)),
+        );
+        await decoded();
+        expect(cache.statusForKey(key).keepAlive, isTrue);
+        await touch.cancel();
         await tester.pumpWidget(
           MaterialApp(
             home: MaterialPlayerBackdrop(
@@ -246,18 +258,26 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
 
     final line = find.byKey(const ValueKey('mini-player-progress-line'));
-    double filled() => tester
-        .getSize(
-          find.descendant(of: line, matching: find.byType(ColoredBox)).last,
-        )
-        .width;
-    final before = filled();
+    final initialLine = tester.widget(line);
+    final fill = tester.renderObject(
+      find.descendant(of: line, matching: find.byType(CustomPaint)),
+    );
+    final width = tester.getSize(line).width;
+    void expectFill(double fraction) {
+      expect(
+        fill,
+        paints..rect(rect: Rect.fromLTWH(0, 0, width * fraction, 2)),
+      );
+    }
+
+    expectFill(1 / 60);
     final painted = await paintedObjects(() async {
       states.add(at(30));
-      await tester.pump();
-      await tester.pump();
+      // The line glides to a place the song jumps to.
+      await tester.pumpAndSettle();
     });
-    expect(filled(), greaterThan(before));
+    expectFill(0.5);
+    expect(tester.widget(line), same(initialLine));
     expect(painted, isNotEmpty);
     expect(
       painted,
@@ -265,6 +285,23 @@ void main() {
         contains(tester.renderObject(find.byType(ExpressivePlaybackTransport))),
       ),
     );
+    final percentage = find.ancestor(
+      of: line,
+      matching: find.byWidgetPredicate(
+        (widget) => widget is Semantics && widget.properties.value == '50%',
+      ),
+    );
+    final label = tester.widget(percentage);
+    states.add(
+      PlaybackState(
+        processingState: AudioProcessingState.ready,
+        updatePosition: const Duration(milliseconds: 30100),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expectFill(30100 / 60000);
+    expect(tester.widget(percentage), same(label));
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

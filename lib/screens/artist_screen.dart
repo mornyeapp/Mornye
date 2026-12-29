@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -18,7 +19,13 @@ import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/collection_hero/album_carousel.dart'
+    show CarouselAlbum;
+import 'package:mornye/widgets/collection_hero/album_row.dart';
+import 'package:mornye/widgets/collection_hero/collection_hero.dart';
+import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
+import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/utils/album_track_metadata.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
@@ -67,16 +74,18 @@ import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart'
     show LoadedSliverFadeIn;
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sheet_pages.dart';
 import 'package:mornye/widgets/radio/radio_common.dart'
     show MediaRowColumns, mediaRowColumnsWidth;
-import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/in_library_badge.dart';
 import 'package:mornye/widgets/track_collection_quick_actions.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/cover_stand_in.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/motion_header_banner.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
+import 'package:mornye/widgets/song_menu/lifted_cover.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
 import 'package:mornye/widgets/cross_extension_share_sheet.dart';
 import 'package:mornye/widgets/view_queue_snackbar_action.dart';
@@ -228,7 +237,7 @@ class ArtistScreen extends ConsumerStatefulWidget implements WideContentPage {
 class _ArtistScreenState extends ConsumerState<ArtistScreen>
     with SelectionModeMixin<ArtistScreen> {
   bool _isLoadingDiscography = false;
-  final _historySnapshot = TrackHistorySnapshot();
+  late final _historySnapshot = TrackHistorySnapshot(ref);
   List<ArtistAlbum>? _albums;
   List<ArtistAlbum>? _releases;
   List<Track>? _topTracks;
@@ -379,15 +388,13 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
     super.dispose();
   }
 
-  /// The skeleton, failure or discography, which a Material artist page
-  /// fades between as an album page does; elsewhere [sliver] as it is.
-  Widget _fadeDiscography(Widget sliver) => materialRefreshedLayout(context)
-      ? LoadedSliverFadeIn(
-          key: const ValueKey('artist-discography'),
-          loading: _isLoadingDiscography,
-          sliver: sliver,
-        )
-      : sliver;
+  /// The skeleton, failure or discography, which an artist page fades
+  /// between as an album page does.
+  Widget _fadeDiscography(Widget sliver) => LoadedSliverFadeIn(
+    key: const ValueKey('artist-discography'),
+    loading: _isLoadingDiscography,
+    sliver: sliver,
+  );
 
   Future<void> _fetchDiscography() async {
     setState(() {
@@ -827,6 +834,13 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
         child: Builder(builder: _buildPage),
       );
     }
+    if (materialRefreshedLayout(context)) {
+      final image = _headerImageUrl ?? widget.headerImageUrl ?? widget.coverUrl;
+      return CollectionTint(
+        source: image == null || image.isEmpty ? null : image,
+        child: Builder(builder: _buildPage),
+      );
+    }
     return _buildPage(context);
   }
 
@@ -841,6 +855,19 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
 
     final hasDiscography =
         !_isLoadingDiscography && _error == null && albums.isNotEmpty;
+    // A large portrait leads with the albums, as the Library's artist page.
+    final albumsFirst = collectionHeroLayout(context);
+    Widget albumShelf() => _ArtistShelfSliver(
+      key: const ValueKey('artist-albums'),
+      builder: (context, ready) => _buildAlbumSection(
+        context,
+        context.l10n.artistAlbums,
+        albumsOnly,
+        colorScheme,
+        showTiles: ready,
+        listing: _bucket(() => _albumsOnlyBucket),
+      ),
+    );
 
     if (isSelectionMode || _selectionOverlay.isVisible) {
       final bottomPadding = MediaQuery.paddingOf(context).bottom;
@@ -861,6 +888,10 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
         }
       },
       child: Scaffold(
+        // [CollectionTint] paints a Material page.
+        backgroundColor: materialRefreshedLayout(context)
+            ? Colors.transparent
+            : null,
         body: Stack(
           children: [
             NotificationListener<ScrollNotification>(
@@ -876,13 +907,8 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
                     albums: albums,
                     hasDiscography: hasDiscography,
                   ),
-                  // Desktop keeps the sections in the header's column.
-                  SliverPadding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: isDesktopPlatform
-                          ? wideListInset(context)
-                          : 0,
-                    ),
+                  // The sections keep to their column beside the portrait.
+                  _ArtistSections(
                     sliver: _fadeDiscography(
                       SliverMainAxisGroup(
                         slivers: [
@@ -934,6 +960,19 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
                                   ),
                                 ),
                               ),
+                            if (albumsFirst && albumsOnly.isNotEmpty)
+                              // Ticks to select albums are on the shelf.
+                              isSelectionMode
+                                  ? albumShelf()
+                                  : SliverToBoxAdapter(
+                                      key: const ValueKey(
+                                        'artist-album-carousel',
+                                      ),
+                                      child: _buildAlbumCarousel(
+                                        context,
+                                        albumsOnly,
+                                      ),
+                                    ),
                             if (isDesktopPlatform && context.isMornye)
                               if (albums.isNotEmpty ||
                                   (_topTracks?.isNotEmpty ?? false))
@@ -986,18 +1025,8 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
                                       _releases ?? const <ArtistAlbum>[],
                                 ),
                               ),
-                            if (albumsOnly.isNotEmpty)
-                              _ArtistShelfSliver(
-                                key: const ValueKey('artist-albums'),
-                                builder: (context, ready) => _buildAlbumSection(
-                                  context,
-                                  context.l10n.artistAlbums,
-                                  albumsOnly,
-                                  colorScheme,
-                                  showTiles: ready,
-                                  listing: _bucket(() => _albumsOnlyBucket),
-                                ),
-                              ),
+                            if (!albumsFirst && albumsOnly.isNotEmpty)
+                              albumShelf(),
                             if (singles.isNotEmpty)
                               _ArtistShelfSliver(
                                 key: const ValueKey('artist-singles'),

@@ -29,6 +29,10 @@ class _Extensions extends ExtensionNotifier {
         'enabled': true,
         'has_download_provider': true,
         'skip_metadata_enrichment': true,
+        'quality_options': [
+          {'id': 'best', 'label': 'Best audio'},
+        ],
+        'capabilities': {'downloadFallbackTier': 'low_res'},
       }),
     ],
   );
@@ -158,6 +162,9 @@ void main() {
             () => FixedSettingsNotifier(
               AppSettings(
                 downloadDirectory: directory.path,
+                askQualityBeforeDownload: false,
+                audioQuality: 'LOSSLESS',
+                autoConvertDownloads: false,
                 embedMetadata: false,
                 saveDownloadHistory: false,
                 folderOrganization: 'custom',
@@ -205,6 +212,8 @@ void main() {
         'Disc 02',
       );
       expect(requests.single['output_dir'], expected);
+      expect(requests.single['quality'], 'best');
+      expect(requests.single['auto_convert_downloads'], isFalse);
       expect(requests.single, isNot(contains('album_folder_template')));
       expect(await Directory(expected).exists(), isTrue);
     },

@@ -1,3 +1,5 @@
+import 'dart:async' show Timer;
+
 import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show BuildContext;
@@ -80,6 +82,12 @@ final playerSongEffectiveTempoProvider = Provider<SongTempo>(
       ref.watch(settingsProvider.select(SongTempo.of)),
 );
 
+/// The gain in dB kept for the playing song, show or book, or null when it
+/// plays at the app's.
+final playerOwnGainProvider = Provider<double?>(
+  (ref) => _handlerValue(ref, (handler) => handler.ownGain, null),
+);
+
 /// The speed a spoken item plays at: its show's or book's, else the app's.
 final playerSpokenSpeedProvider = Provider<double>(
   (ref) =>
@@ -94,6 +102,86 @@ final playerSleepModeProvider = Provider<SleepTimerMode>(
     (handler) => handler.sleepTimerMode,
     SleepTimerMode.off,
   ),
+);
+
+/// When a timed sleep timer pauses playback; null without one.
+final playerSleepEndProvider = Provider<DateTime?>(
+  (ref) => _handlerValue(ref, (handler) => handler.sleepTimerEnd, null),
+);
+
+/// What is left until [end], counted up to whole minutes and, in the last
+/// one, to whole seconds.
+Duration sleepTimerLeft(DateTime end) {
+  final left = end.difference(DateTime.now());
+  if (left <= Duration.zero) return Duration.zero;
+  final unit = _sleepUnit(left);
+  return unit * (left.inMicroseconds / unit.inMicroseconds).ceil();
+}
+
+Duration _sleepUnit(Duration left) => left > const Duration(minutes: 1)
+    ? const Duration(minutes: 1)
+    : const Duration(seconds: 1);
+
+/// [sleepTimerLeft] of a timed sleep timer; null without one. Wakes only
+/// when that changes: once a minute, then every second of the last one.
+final playerSleepLeftProvider = Provider.autoDispose<Duration?>((ref) {
+  final end = ref.watch(playerSleepEndProvider);
+  if (end == null) return null;
+  final shown = sleepTimerLeft(end);
+  if (shown > Duration.zero) {
+    final next = shown - _sleepUnit(shown);
+    final timer = Timer(
+      end.difference(DateTime.now()) - next + const Duration(milliseconds: 5),
+      ref.invalidateSelf,
+    );
+    ref.onDispose(timer.cancel);
+  }
+  return shown;
+});
+
+/// The time left of what an end-of-item or end-of-chapter sleep timer waits
+/// for, and its whole length; null for any other timer. It follows whole
+/// seconds of the position.
+final playerSleepRestProvider =
+    Provider.autoDispose<({Duration left, Duration total})?>((ref) {
+      final mode = ref.watch(playerSleepModeProvider);
+      if (mode == SleepTimerMode.off || mode == SleepTimerMode.timed) {
+        return null;
+      }
+      final length = ref.watch(
+        currentMediaItemProvider.select((state) => state.value?.duration),
+      );
+      var from = Duration.zero;
+      var to = length ?? Duration.zero;
+      if (mode == SleepTimerMode.endOfChapter) {
+        final chapters = ref.watch(playerChaptersProvider);
+        final index = ref.watch(playerChapterIndexProvider);
+        if (index >= 0) {
+          from = chapters[index].start;
+          to = MediaChapters.endOf(chapters, index) ?? to;
+        }
+      }
+      if (to <= from) return null;
+      final position = Duration(
+        seconds: ref.watch(
+          playbackPositionProvider.select((position) => position.inSeconds),
+        ),
+      );
+      final left = to - position;
+      final total = to - from;
+      return (
+        left: left < Duration.zero
+            ? Duration.zero
+            : left > total
+            ? total
+            : left,
+        total: total,
+      );
+    });
+
+/// Whether the sleep timer is what paused playback, until it plays again.
+final playerPausedBySleepProvider = Provider<bool>(
+  (ref) => _handlerValue(ref, (handler) => handler.pausedBySleepTimer, false),
 );
 
 /// A saved or recently played station, by its id.

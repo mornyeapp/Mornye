@@ -1,6 +1,7 @@
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
 
@@ -100,7 +101,7 @@ class _RollingCountTextState extends State<RollingCountText>
 
   bool get _moves =>
       TickerMode.valuesOf(context).enabled &&
-      !MediaQuery.disableAnimationsOf(context) &&
+      MaterialMotionScope.allows(context, MaterialMotionTier.mid) &&
       materialRefreshedLayout(context);
 
   void _finish() {

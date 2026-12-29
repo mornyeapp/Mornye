@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:mornye/models/app_icon_variant.dart';
@@ -10,6 +12,7 @@ class AppIconPlatformState {
     required this.supported,
     required this.icon,
     required this.applied,
+    this.opening = AppIconVariant.brand,
   });
 
   static const unsupported = AppIconPlatformState(
@@ -24,12 +27,16 @@ class AppIconPlatformState {
   /// False on Android while the switch waits for the person to leave the app.
   final bool applied;
 
+  /// The icon whose colors the system shows while the app starts next time.
+  final AppIconVariant opening;
+
   static AppIconPlatformState fromMap(Object? value) {
     if (value is! Map) return unsupported;
     return AppIconPlatformState(
       supported: value['supported'] == true,
       icon: AppIconVariant.fromId(value['icon'] as String?),
       applied: value['applied'] != false,
+      opening: AppIconVariant.fromId(value['opening'] as String?),
     );
   }
 }
@@ -75,8 +82,16 @@ class AppIconService {
 
   Future<Object?> _handle(MethodCall call) async {
     if (call.method == 'taskRemovalAhead') _taskRemovalAheadAt = _now();
+    if (call.method == 'openingShown' && !_openingShown.isCompleted) {
+      _openingShown.complete();
+    }
     return null;
   }
+
+  final _openingShown = Completer<void>();
+
+  /// Done once Android starts to take its splash screen off the app.
+  Future<void> get openingShown => _openingShown.future;
 
   // Android removes the task started from the old launcher entry; the
   // playback service then hears of a task removal the person did not make.

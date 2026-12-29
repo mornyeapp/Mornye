@@ -16,6 +16,8 @@
     <color name="app_icon_pink_mark">#FFD8E2</color>
     <color name="app_icon_ink_background">#121616</color>
     <color name="app_icon_ink_mark">#BBEBEC</color>
+    <color name="app_icon_white_background">#FFFFFF</color>
+    <color name="app_icon_white_mark">#1E4E4F</color>
 
     <!-- Android 7 has no adaptive icons and never enables a variant; its
          aliases fall back to the brand icon. -->
@@ -26,5 +28,6 @@
     <item name="app_icon_orange" type="mipmap">@mipmap/ic_launcher</item>
     <item name="app_icon_pink" type="mipmap">@mipmap/ic_launcher</item>
     <item name="app_icon_ink" type="mipmap">@mipmap/ic_launcher</item>
+    <item name="app_icon_white" type="mipmap">@mipmap/ic_launcher</item>
     <item name="app_icon_holiday" type="mipmap">@mipmap/ic_launcher</item>
 </resources>

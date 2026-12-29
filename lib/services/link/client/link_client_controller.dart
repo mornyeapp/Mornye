@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +13,7 @@ import 'package:mornye/services/link/client/link_client_library.dart';
 import 'package:mornye/services/link/client/link_client_pairing.dart';
 import 'package:mornye/services/link/client/link_client_session.dart';
 import 'package:mornye/services/link/client/link_client_store.dart';
+import 'package:mornye/services/link/client/link_local_network.dart';
 import 'package:mornye/services/link/features/link_phone_options.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_pairing_code.dart';
@@ -42,6 +42,7 @@ class LinkClientEnvironment {
     required this.ensureLocalNetwork,
     required this.onLocalNetwork,
     this.networkChanges = const Stream<void>.empty(),
+    this.tetheringChanges = const Stream<bool>.empty(),
     this.updateBackgroundConnection,
     this.holdsCertificate = linkHoldsCertificate,
   });
@@ -64,11 +65,14 @@ class LinkClientEnvironment {
   /// [LocalNetworkPermissionException] when refused.
   final Future<void> Function() ensureLocalNetwork;
 
-  /// Whether Wi-Fi or Ethernet is connected.
+  /// Whether this phone has a local interface, including one it shares.
   final Future<bool> Function() onLocalNetwork;
 
   /// Interface changes can invalidate discovery even when Wi-Fi stays on.
   final Stream<void> networkChanges;
+
+  /// Downstream changes can leave the default connection untouched.
+  final Stream<bool> tetheringChanges;
 
   /// Holds Android's connected-device foreground service for this computer,
   /// or releases it when [name] is null. Other platforms need no service.
@@ -86,8 +90,9 @@ class LinkClientEnvironment {
     createSession: (server, apiKey, device) =>
         LinkClientSession(server: server, apiKey: apiKey, device: device),
     ensureLocalNetwork: LocalNetworkAccess.instance.ensureGranted,
-    onLocalNetwork: _onLocalNetwork,
+    onLocalNetwork: linkOnLocalNetwork,
     networkChanges: ConnectivityMonitor.instance.changes.map((_) {}),
+    tetheringChanges: linkTetheringChanges(),
     updateBackgroundConnection: _updateBackgroundConnection,
   );
 
@@ -116,17 +121,6 @@ class LinkClientEnvironment {
       _log.w('Reading the device name failed: $error');
     }
     return Platform.isIOS ? 'iPhone' : 'Android';
-  }
-
-  static Future<bool> _onLocalNetwork() async {
-    try {
-      final results = await Connectivity().checkConnectivity();
-      return results.contains(ConnectivityResult.wifi) ||
-          results.contains(ConnectivityResult.ethernet);
-    } catch (_) {
-      // Unknown: do not warn about something we could not check.
-      return true;
-    }
   }
 }
 
@@ -185,7 +179,7 @@ class LinkClientState {
   final List<LinkDiscoveredServer> discovered;
   final LinkDiscoveryStatus discovery;
 
-  /// False when neither Wi-Fi nor Ethernet is connected.
+  /// Whether a LAN route is available for discovery and local sessions.
   final bool localNetworkAvailable;
 
   LinkServerRecord? get activeServer =>
@@ -289,6 +283,11 @@ class LinkClientController extends Notifier<LinkClientState> {
   LinkDiscovery? _discovery;
   AppLifecycleListener? _lifecycle;
   StreamSubscription<void>? _networkSubscription;
+  StreamSubscription<bool>? _tetheringSubscription;
+  Timer? _interfaceRefresh;
+  var _tethered = false;
+  var _pollInterfaces = false;
+  var _networkCheck = 0;
   Timer? _discoveryRetry;
   Timer? _discoveryRefresh;
   Timer? _networkDiscovery;
@@ -306,7 +305,7 @@ class LinkClientController extends Notifier<LinkClientState> {
   /// [linkKeepConnectedProvider]: the session stays connected in the
   /// background too.
   var _keepConnected = false;
-  final _checkingAddresses = <String>{};
+  final _checkingAddresses = <LinkDiscoveredServer>{};
   var _discoveryHolds = 0;
   var _discoveryBlocked = false;
 
@@ -398,6 +397,8 @@ class LinkClientController extends Notifier<LinkClientState> {
       activeServerId: active,
       clearActiveServer: active == null,
     );
+    if (servers.isNotEmpty) await _refreshLocalNetwork();
+    if (_disposed) return;
     await _pinConnections();
     if (!_showComputerSongs) {
       await _syncLibrarySources();
@@ -822,7 +823,6 @@ class LinkClientController extends Notifier<LinkClientState> {
   VoidCallback acquireDiscovery() {
     _discoveryHolds++;
     _discoveryBlocked = false;
-    scheduleMicrotask(_updateDiscovery);
     unawaited(Future<void>.microtask(refreshLocalNetwork));
     var released = false;
     return () {
@@ -835,6 +835,7 @@ class LinkClientController extends Notifier<LinkClientState> {
 
   void _updateDiscovery() {
     if (_disposed || _restartingDiscovery) return;
+    _watchTethering();
     if (!_connected || !state.localNetworkAvailable || _sessions.isEmpty) {
       _networkDiscovery?.cancel();
       _networkDiscovery = null;
@@ -885,7 +886,7 @@ class LinkClientController extends Notifier<LinkClientState> {
   void _onDiscoveryChanged() {
     final discovery = _discovery;
     if (_disposed || discovery == null) return;
-    final before = {for (final s in state.discovered) s.serverId};
+    final before = {for (final s in state.discovered) s.serverId: s};
     final found = discovery.servers;
     if (!discovery.running) {
       _discoveryRefresh?.cancel();
@@ -915,18 +916,33 @@ class LinkClientController extends Notifier<LinkClientState> {
           .where((s) => s.serverId == server.serverId)
           .firstOrNull;
       // Another certificate under a known id is not followed anywhere.
-      if (record == null || record.fingerprint != server.fingerprint) continue;
+      if (record == null ||
+          record.fingerprint != server.fingerprint ||
+          before[server.serverId] == server) {
+        continue;
+      }
       // A typed address stays: the one found here may not be reachable, and
       // it is gone once the phone leaves this network.
-      if (record.address != server.address && !record.typedAddress) {
+      final connected =
+          state.connectionFor(record.serverId) == LinkConnectionState.connected;
+      final multiple = server.alternateHosts.isNotEmpty;
+      final current = connected && multiple
+          ? Uri.tryParse(record.address)
+          : null;
+      final keepCurrent =
+          current != null &&
+          current.port == server.port &&
+          server.hosts.contains(current.host);
+      if (!record.typedAddress &&
+          !keepCurrent &&
+          (record.address != server.address || multiple)) {
         unawaited(
           _follow(record.serverId, server).catchError(
             (Object error) =>
                 _log.w('Updating the computer address failed: $error'),
           ),
         );
-      } else if (!before.contains(server.serverId) &&
-          _sessions.containsKey(server.serverId)) {
+      } else if (!before.containsKey(server.serverId)) {
         _sessions[server.serverId]?.reconnectNow();
       }
     }
@@ -935,28 +951,42 @@ class LinkClientController extends Notifier<LinkClientState> {
   /// Moves to the address found for a paired computer once the server there
   /// proves it is that computer: anyone on the network can announce its id.
   Future<void> _follow(String serverId, LinkDiscoveredServer found) async {
-    final claim = '$serverId ${found.address}';
-    if (!_checkingAddresses.add(claim)) return;
+    if (!_checkingAddresses.add(found)) return;
     try {
-      final proven = await _environment.holdsCertificate(
-        found.address,
-        found.fingerprint,
-      );
-      if (_disposed) return;
-      if (!proven) {
+      final check = _environment.holdsCertificate;
+      final proven = await Stream.fromFutures(
+        found.hosts.map((host) async {
+          final address = linkServerAddress(host, found.port)?.toString();
+          if (address == null || !await check(address, found.fingerprint)) {
+            return null;
+          }
+          return address;
+        }),
+      ).firstWhere((address) => address != null, orElse: () => null);
+      if (_disposed || state.discoveredServer(serverId) != found) return;
+      if (proven == null) {
         _log.w('The address found for a paired computer was not confirmed');
         return;
       }
       await _serial(() async {
+        if (_disposed || state.discoveredServer(serverId) != found) return;
         final record = state.servers
             .where((s) => s.serverId == serverId)
             .firstOrNull;
         // An address typed during the check wins.
-        if (record == null || record.typedAddress) return;
-        await _move(serverId, found.address, fingerprint: found.fingerprint);
+        if (record == null ||
+            record.typedAddress ||
+            record.fingerprint != found.fingerprint) {
+          return;
+        }
+        if (record.address == proven) {
+          _sessions[serverId]?.reconnectNow();
+        } else {
+          await _move(serverId, proven, fingerprint: found.fingerprint);
+        }
       });
     } finally {
-      _checkingAddresses.remove(claim);
+      _checkingAddresses.remove(found);
     }
   }
 
@@ -989,22 +1019,66 @@ class LinkClientController extends Notifier<LinkClientState> {
     }
   }
 
-  /// Rechecks Wi-Fi for the page's warning.
-  Future<void> refreshLocalNetwork() async {
-    await _refreshLocalNetwork();
+  /// Watch sharing only for a Link page or paired device. On platforms
+  /// without callbacks, recheck while the user is looking for a device.
+  void _watchTethering() {
+    final looking = _foreground && _discoveryHolds > 0;
+    if (looking || _sessions.isNotEmpty) {
+      if (!_pollInterfaces && _tetheringSubscription == null) {
+        _tetheringSubscription = _environment.tetheringChanges.listen(
+          (active) {
+            if (_disposed || (!active && !_tethered)) return;
+            _tethered = active;
+            unawaited(_refreshNetworkConnection());
+          },
+          onError: (Object _) => _useInterfaceRefresh(),
+          onDone: _useInterfaceRefresh,
+          cancelOnError: true,
+        );
+      }
+    } else {
+      unawaited(_tetheringSubscription?.cancel());
+      _tetheringSubscription = null;
+      _tethered = false;
+    }
+    if (looking && _pollInterfaces) {
+      _interfaceRefresh ??= Timer.periodic(
+        const Duration(seconds: 5),
+        (_) => unawaited(refreshLocalNetwork()),
+      );
+    } else {
+      _interfaceRefresh?.cancel();
+      _interfaceRefresh = null;
+    }
   }
 
-  /// Rechecks Wi-Fi; tells the session when it came or went. Returns
-  /// whether it did.
-  Future<bool> _refreshLocalNetwork() async {
-    if (_disposed) return false;
-    final available = await _environment.onLocalNetwork();
-    if (_disposed || available == state.localNetworkAvailable) return false;
+  void _useInterfaceRefresh() {
+    if (_disposed) return;
+    _tetheringSubscription = null;
+    _tethered = false;
+    _pollInterfaces = true;
+    _watchTethering();
+  }
+
+  /// Subscribe before checking so a newly shared connection can supersede
+  /// a slow lookup. Do not start a browser before we know there is a LAN.
+  Future<void> refreshLocalNetwork() async {
+    if (_disposed) return;
+    _watchTethering();
+    if (await _refreshLocalNetwork() != null) _updateDiscovery();
+  }
+
+  /// A slow adapter lookup must not undo a newer tethering event.
+  Future<bool?> _refreshLocalNetwork() async {
+    if (_disposed) return null;
+    final check = ++_networkCheck;
+    final available = _tethered || await _environment.onLocalNetwork();
+    if (_disposed || check != _networkCheck) return null;
+    if (available == state.localNetworkAvailable) return false;
     state = state.copyWith(localNetworkAvailable: available);
     for (final session in _sessions.values) {
       session.networkChanged(localNetwork: available);
     }
-    _updateDiscovery();
     return true;
   }
 
@@ -1012,7 +1086,7 @@ class LinkClientController extends Notifier<LinkClientState> {
   /// network change; the session's own resume already started a connect.
   Future<void> _refreshNetworkConnection({bool resumed = false}) async {
     final told = await _refreshLocalNetwork();
-    if (_disposed) return;
+    if (_disposed || told == null) return;
     // Before discovery: the session reconnects at once, over the public
     // origin when the LAN cannot answer, and back to the LAN at home. A
     // move between two Wi-Fi networks changes no availability, so it is
@@ -1153,7 +1227,12 @@ class LinkClientController extends Notifier<LinkClientState> {
   /// Pairs with the device whose [code] was scanned, as PIN pairing does.
   /// Only the certificate and the device that the code names are accepted.
   Future<LinkServerRecord> pairWithCode(LinkPairingCode code) async {
-    final target = await _probeCode(code);
+    final target = await _probeHosts(
+      code.hosts,
+      code.port,
+      code.fingerprint,
+      code.serverId,
+    );
     final result = await ref
         .read(linkPairingApiProvider)
         .pair(
@@ -1165,20 +1244,37 @@ class LinkClientController extends Notifier<LinkClientState> {
     return _savePairingResult(target, result, typed: false);
   }
 
-  /// Tries every address of [code] at once and takes the first that answers
-  /// as the right device. Another device at one of them does no harm.
-  Future<LinkPairingTarget> _probeCode(LinkPairingCode code) {
+  Future<LinkPairingTarget> probeDiscovered(LinkDiscoveredServer server) =>
+      _probeHosts(
+        server.hosts,
+        server.port,
+        server.fingerprint,
+        server.serverId,
+      );
+
+  /// Only the first address answering as the named device can go on to
+  /// pairing. No PIN, QR secret or API key is sent during these checks.
+  Future<LinkPairingTarget> _probeHosts(
+    List<String> hosts,
+    int port,
+    String fingerprint,
+    String serverId,
+  ) {
+    if (hosts.isEmpty || hosts.length > LinkPairingCode.maxHosts) {
+      throw const LinkPairingException(LinkPairingError.invalidAddress);
+    }
     final found = Completer<LinkPairingTarget>();
     final errors = <LinkPairingError>{};
-    var left = code.hosts.length;
+    var left = hosts.length;
     Future<void> attempt(String host) async {
       try {
         final target = await probe(
           host,
-          code.port,
-          expectedFingerprint: code.fingerprint,
+          port,
+          expectedFingerprint: fingerprint,
         );
-        if (target.info.serverId != code.serverId) {
+        if (target.info.serverId != serverId ||
+            target.fingerprint != fingerprint) {
           errors.add(LinkPairingError.certificateMismatch);
         } else if (!found.isCompleted) {
           found.complete(target);
@@ -1204,7 +1300,7 @@ class LinkClientController extends Notifier<LinkClientState> {
       );
     }
 
-    code.hosts.forEach(attempt);
+    hosts.forEach(attempt);
     return found.future;
   }
 
@@ -1430,6 +1526,10 @@ class LinkClientController extends Notifier<LinkClientState> {
     _lifecycle = null;
     unawaited(_networkSubscription?.cancel());
     _networkSubscription = null;
+    unawaited(_tetheringSubscription?.cancel());
+    _tetheringSubscription = null;
+    _interfaceRefresh?.cancel();
+    _interfaceRefresh = null;
     _discoveryRetry?.cancel();
     _discoveryRefresh?.cancel();
     _networkDiscovery?.cancel();

@@ -278,6 +278,18 @@ void main() {
     expect(tester.getSize(save).height, DesktopPushButton.height);
     expect(tester.widget<DesktopPushButton>(save).onPressed, isNull);
 
+    // Reverting one segment leaves the other dirty. Spaces alone count as
+    // an empty translation.
+    final second = find.byKey(const ValueKey('lyrics-translation-field-1'));
+    await tester.enterText(field, 'First line');
+    await tester.enterText(second, 'Second line');
+    await tester.enterText(field, '');
+    await tester.pumpAndSettle();
+    expect(tester.widget<DesktopPushButton>(save).onPressed, isNotNull);
+    await tester.enterText(second, '  ');
+    await tester.pumpAndSettle();
+    expect(tester.widget<DesktopPushButton>(save).onPressed, isNull);
+
     await tester.enterText(field, 'سلام');
     await tester.pumpAndSettle();
     await tester.tap(save);

@@ -227,6 +227,32 @@ void main() {
     expect(searches, isEmpty);
   });
 
+  test('clearing motion covers lets a fully illustrated library refill '
+      'only the missing videos', () async {
+    await database.rawUpdate(
+      "UPDATE library SET cover_path = '/covers/still.jpg'",
+    );
+    final stills = await songCovers();
+    final staticOnly = await job().run(covers: true, motion: false);
+    expect(staticOnly.albums, 0);
+    expect(searches, isEmpty);
+
+    final first = await job().run(covers: true, motion: true);
+    expect(first.albums, 3);
+    expect(first.motion, 1);
+    expect(motion, {'first light|example band'});
+
+    // Storage clears the files but leaves the album lookup records intact.
+    motion.clear();
+    searches.clear();
+    final again = await job().run(covers: true, motion: true);
+    expect(again.motion, 1);
+    expect(motion, {'first light|example band'});
+    expect(searches, isEmpty);
+    expect(downloads, isEmpty);
+    expect(await songCovers(), stills);
+  });
+
   test('an album no provider could answer for is tried again', () async {
     searchFails = true;
     final failed = await job().run(covers: true, motion: false);

@@ -145,26 +145,18 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     );
   }
 
-  Widget _buildEmptySearchResultWidget(ColorScheme colorScheme) {
-    final settings = ref.read(settingsProvider);
-    final extensions = ref.read(extensionProvider).extensions;
+  Widget _buildEmptySearchResultWidget(WidgetRef ref, ColorScheme colorScheme) {
     // Nothing could have searched: the cause is a missing extension, not
     // the keyword.
     final canSearch =
-        HomeSearchProviderPolicy.hasProvider(
-          settings.searchProvider,
-          extensions,
-        ) ||
-        (settings.useExtensionProviders &&
-            extensions.any((e) => e.enabled && e.hasMetadataProvider));
+        ref.watch(_searchExtensionProvider) != null ||
+        ref.watch(settingsProvider.select((s) => s.useExtensionProviders)) &&
+            ref
+                .watch(extensionProvider.select((s) => s.extensions))
+                .any((e) => e.enabled && e.hasMetadataProvider);
     if (!canSearch) return _buildNoSearchProviderMessage(colorScheme);
-    final filter = HomeSearchProviderPolicy.canonicalFilterId(
-      HomeSearchProviderPolicy.displayFilterSelection(
-        ref.read(trackProvider).selectedSearchFilter,
-        settings.defaultSearchTab,
-        settings.searchProvider,
-        extensions,
-      ),
+    final filter = canonicalExtensionSearchFilterId(
+      ref.watch(_searchFiltersProvider.select((s) => s.selected)),
     );
     final emptyTitle = filter == 'track'
         ? context.l10n.errorNoTracksFound
@@ -304,46 +296,29 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     );
   }
 
-  ({List<Track> tracks, List<int> indexes}) _sortTrackResults(
-    List<Track> tracks,
-    List<int> indexes,
-  ) {
-    if (tracks.isEmpty ||
-        _searchSortOption == HomeSearchSortOption.defaultOrder) {
-      return (tracks: tracks, indexes: indexes);
-    }
-    if (identical(tracks, _sortedTracksSource) &&
-        identical(indexes, _sortedTrackIndexesSource) &&
-        _sortedTracksMode == _searchSortOption &&
-        _sortedTracksCache != null &&
-        _sortedTrackIndexesCache != null) {
-      return (tracks: _sortedTracksCache!, indexes: _sortedTrackIndexesCache!);
-    }
-    final paired = List.generate(
-      tracks.length,
-      (i) => (tracks[i], indexes[i]),
-      growable: false,
-    );
-    final sortedPairs = sortHomeSearchItems<(Track, int)>(
-      items: paired,
-      option: _searchSortOption,
-      nameOf: (p) => p.$1.name,
-      artistOf: (p) => p.$1.artistName,
-      durationOf: (p) => p.$1.duration,
-      dateOf: (p) => p.$1.releaseDate,
-      albumOf: (p) => p.$1.albumName,
-      discOf: (p) => p.$1.discNumber,
-      trackOf: (p) => p.$1.trackNumber,
-    );
-    final sortedTracks = sortedPairs.map((p) => p.$1).toList(growable: false);
-    final sortedIndexes = sortedPairs.map((p) => p.$2).toList(growable: false);
-    _sortedTracksSource = tracks;
-    _sortedTrackIndexesSource = indexes;
-    _sortedTracksMode = _searchSortOption;
-    _sortedTracksCache = sortedTracks;
-    _sortedTrackIndexesCache = sortedIndexes;
-    return (tracks: sortedTracks, indexes: sortedIndexes);
-  }
+  /// List and cover layouts use the same order, sorting and destinations.
+  List<(List<Track>, String, String, void Function(Track))> _searchCollections(
+    HomeSearchResultBuckets buckets,
+  ) => [
+    (
+      buckets.artistItems,
+      'artist',
+      context.l10n.searchArtists,
+      _navigateToExtensionArtist,
+    ),
+    (
+      buckets.albumItems,
+      'album',
+      context.l10n.searchAlbums,
+      _navigateToExtensionAlbum,
+    ),
+    (
+      buckets.playlistItems,
+      'playlist',
+      context.l10n.searchPlaylists,
+      _navigateToExtensionPlaylist,
+    ),
+  ];
 
   List<Widget> _buildSearchResults({
     required List<Track> tracks,
@@ -358,13 +333,14 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     bool toolsBesideFilters = false,
   }) {
     final hasActualData = tracks.isNotEmpty;
-    // Material fades new results in over the skeleton's place, as the cover
-    // layout and collection pages do; a search that refines keeps them.
+    // Material dissolves from the skeleton to new results, as the cover
+    // layout and collection pages do, and back when a search is refined.
     final reveal = _plainSearchRows(context);
     Widget revealed({required bool loading, required Widget sliver}) =>
         LoadedSliverFadeIn(
           key: const ValueKey('phone-search-results'),
           loading: loading,
+          stage: loading,
           sliver: sliver,
         );
 
@@ -377,15 +353,8 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     }
 
     final buckets = _getSearchResultBuckets(tracks);
-    final realTracks = buckets.realTracks;
-    final realTrackIndexes = buckets.realTrackIndexes;
-    final albumItems = buckets.albumItems;
-    final playlistItems = buckets.playlistItems;
-    final artistItems = buckets.artistItems;
-
-    final sortedTrackResults = _sortTrackResults(realTracks, realTrackIndexes);
-    final sortedTracks = sortedTrackResults.tracks;
-    final sortedTrackIndexes = sortedTrackResults.indexes;
+    final collections = _searchCollections(buckets);
+    final sortedTracks = buckets.realTracks;
 
     final slivers = _searchStatusSlivers(
       error: error,
@@ -397,28 +366,8 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     // A computer sets collections as flat rows under 15 pt headings and the
     // songs as the song table.
     if (searchMornyeDesktop(context)) {
-      for (final (items, kind, title, open) in [
-        (
-          artistItems,
-          'artist',
-          context.l10n.searchArtists,
-          _navigateToExtensionArtist,
-        ),
-        (
-          albumItems,
-          'album',
-          context.l10n.searchAlbums,
-          _navigateToExtensionAlbum,
-        ),
-        (
-          playlistItems,
-          'playlist',
-          context.l10n.searchPlaylists,
-          _navigateToExtensionPlaylist,
-        ),
-      ]) {
-        if (items.isEmpty) continue;
-        final sorted = _sortCollectionResults(items);
+      for (final (sorted, kind, title, open) in collections) {
+        if (sorted.isEmpty) continue;
         slivers
           ..add(SliverToBoxAdapter(child: _SearchDesktopHeading(title: title)))
           ..add(
@@ -440,13 +389,9 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
             ),
           )
           ..add(
-            Consumer(
-              builder: (context, ref, _) => _buildSearchDesktopSongTable(
-                resultsRef: ref,
-                tracks: sortedTracks,
-                indexes: sortedTrackIndexes,
-                showLocalLibraryIndicator: showLocalLibraryIndicator,
-              ),
+            _buildSearchDesktopSongTable(
+              results: buckets,
+              showLocalLibraryIndicator: showLocalLibraryIndicator,
             ),
           );
       }
@@ -459,11 +404,9 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     // A wide pane sets the collections beside the songs, or one kind of
     // result across its whole width: songs with columns, the rest as tiles.
     final wide = toolsBesideFilters && _plainSearchRows(context);
-    final collectionKinds = [
-      artistItems,
-      albumItems,
-      playlistItems,
-    ].where((items) => items.isNotEmpty).length;
+    final collectionKinds = collections
+        .where((kind) => kind.$1.isNotEmpty)
+        .length;
     final kinds = collectionKinds + (sortedTracks.isNotEmpty ? 1 : 0);
     final split = wide && kinds > 1;
     final alone = wide && kinds == 1;
@@ -473,26 +416,7 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
         sections.isEmpty ||
         (split && sortedTracks.isEmpty && sections.length == 1);
 
-    for (final (items, kind, title, open) in [
-      (
-        _sortCollectionResults(artistItems),
-        'artist',
-        context.l10n.searchArtists,
-        _navigateToExtensionArtist,
-      ),
-      (
-        _sortCollectionResults(albumItems),
-        'album',
-        context.l10n.searchAlbums,
-        _navigateToExtensionAlbum,
-      ),
-      (
-        _sortCollectionResults(playlistItems),
-        'playlist',
-        context.l10n.searchPlaylists,
-        _navigateToExtensionPlaylist,
-      ),
-    ]) {
+    for (final (items, kind, title, open) in collections) {
       if (items.isEmpty) continue;
       sections.add(
         _buildVirtualizedResultSection(
@@ -519,7 +443,7 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
       sections.add(
         _buildSearchSongRows(
           tracks: sortedTracks,
-          indexes: sortedTrackIndexes,
+          indexes: buckets.realTrackIndexes,
           colorScheme: colorScheme,
           showSortButton: !sortButtonShown,
           first: sections.isEmpty || split,
@@ -595,15 +519,17 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
           child: Center(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(24, 24, 24, 96),
-              child: _buildEmptySearchResultWidget(colorScheme),
+              child: Consumer(
+                builder: (_, ref, _) =>
+                    _buildEmptySearchResultWidget(ref, colorScheme),
+              ),
             ),
           ),
         ),
     ];
   }
 
-  /// The Songs section as phone rows, limited to the first [itemCount] of
-  /// [tracks] when given.
+  /// The Songs section as phone rows.
   List<Widget> _buildSearchSongRows({
     required List<Track> tracks,
     required List<int> indexes,
@@ -612,15 +538,14 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     required String? searchExtensionId,
     required bool showLocalLibraryIndicator,
     required Map<String, (double, double)> thumbnailSizesByExtensionId,
-    int? itemCount,
     bool first = false,
     bool inColumn = false,
     bool columns = false,
   }) {
-    final history = _historySnapshot.historyFor(tracks);
+    final history = _historySnapshot.pagedHistoryFor(tracks);
     return _buildVirtualizedResultSection(
       title: context.l10n.searchSongs,
-      itemCount: itemCount ?? tracks.length,
+      itemCount: tracks.length,
       colorScheme: colorScheme,
       showSortButton: showSortButton,
       first: first,
@@ -1135,29 +1060,14 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
   }
 
   String _getSearchHint() {
-    final settings = ref.read(settingsProvider);
-    final extState = ref.read(extensionProvider);
-    final searchProvider = HomeSearchProviderPolicy.resolveProvider(
-      settings.searchProvider,
-      extState.extensions,
-    );
-
-    if (!extState.isInitialized) {
+    final extension = ref.read(_searchExtensionProvider);
+    if (!ref.read(extensionProvider).isInitialized ||
+        extension == null ||
+        extension.id.isEmpty) {
       return context.l10n.homeSearchHintDefault;
     }
-
-    if (searchProvider != null && searchProvider.isNotEmpty) {
-      final ext = extState.extensions
-          .where((e) => e.id == searchProvider)
-          .firstOrNull;
-      if (ext != null && ext.enabled) {
-        if (ext.searchBehavior?.placeholder != null) {
-          return ext.searchBehavior!.placeholder!;
-        }
-        return context.l10n.homeSearchHintProvider(ext.displayName);
-      }
-    }
-    return context.l10n.homeSearchHintDefault;
+    return extension.searchBehavior?.placeholder ??
+        context.l10n.homeSearchHintProvider(extension.displayName);
   }
 
   /// The common categories in the app's language, whatever language the
@@ -1365,6 +1275,16 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     _performSearch(text, filterOverride: filter);
   }
 
+  void _onSearchProviderChanged() {
+    _lastSearchQuery = null;
+    ref.read(trackProvider.notifier).setSearchFilter(null);
+    setState(() {});
+    final text = _urlController.text.trim();
+    if (text.isNotEmpty && text.length >= _HomeTabState._minLiveSearchChars) {
+      _performSearch(text);
+    }
+  }
+
   Widget _buildSearchBar() {
     final hasText = _urlController.text.isNotEmpty;
     // Material keeps the resting field clean; import and paste appear once
@@ -1388,58 +1308,70 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
       prefixIcon: searchingLibrary
           ? null
           : _SearchProviderDropdown(
-              onProviderChanged: () {
-                _lastSearchQuery = null;
-                ref.read(trackProvider.notifier).setSearchFilter(null);
-                setState(() {});
-                final text = _urlController.text.trim();
-                if (text.isNotEmpty &&
-                    text.length >= _HomeTabState._minLiveSearchChars) {
-                  _performSearch(text);
-                }
-              },
+              onProviderChanged: _onSearchProviderChanged,
             ),
       suffixIcon: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (hasText)
-            compact
-                ? IconButton(
-                    icon: const Icon(CupertinoIcons.clear_circled_solid),
-                    iconSize: 17,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints.tightFor(
-                      width: 30,
-                      height: 30,
+          // Focus and typing trade the buttons in place in Material.
+          StepSwap(
+            value: (hasText, _searchFocusNode.hasFocus),
+            step: 0,
+            alignment: AlignmentDirectional.centerEnd,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!hasText && showInputActions && !searchingLibrary) ...[
+                  AppIconButton(
+                    icon: const Icon(Icons.file_upload_outlined),
+                    onPressed: _isCsvImporting
+                        ? null
+                        : () => _importCsv(context, ref),
+                    tooltip: context.l10n.homeImportCsvTooltip,
+                  ),
+                  AppIconButton(
+                    icon: const Icon(Icons.paste),
+                    onPressed: _pasteFromClipboard,
+                    tooltip: context.l10n.actionPaste,
+                  ),
+                ],
+                if (!hasText &&
+                    !searchingLibrary &&
+                    !_searchFocusNode.hasFocus &&
+                    _plainSearchRows(context))
+                  _FeedSourceButton(onChanged: () => _feedCover.value = null),
+              ],
+            ),
+          ),
+          KeyedSubtree(
+            key: _microphoneKey,
+            child: GlyphSwap(
+              value: hasText,
+              child: !hasText
+                  ? AppIconButton(
+                      icon: const AppIcon.adaptive(Icons.mic),
+                      onPressed: _openMusicRecognition,
+                      tooltip: context.l10n.recognizeSearchTooltip,
+                    )
+                  : compact
+                  ? IconButton(
+                      icon: const Icon(CupertinoIcons.clear_circled_solid),
+                      iconSize: 17,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints.tightFor(
+                        width: 30,
+                        height: 30,
+                      ),
+                      onPressed: _clearAndRefresh,
+                      tooltip: context.l10n.dialogClear,
+                    )
+                  : AppIconButton(
+                      icon: const Icon(Icons.clear),
+                      onPressed: _clearAndRefresh,
+                      tooltip: context.l10n.dialogClear,
                     ),
-                    onPressed: _clearAndRefresh,
-                    tooltip: context.l10n.dialogClear,
-                  )
-                : AppIconButton(
-                    icon: const Icon(Icons.clear),
-                    onPressed: _clearAndRefresh,
-                    tooltip: context.l10n.dialogClear,
-                  )
-          else if (showInputActions && !searchingLibrary) ...[
-            AppIconButton(
-              icon: const Icon(Icons.file_upload_outlined),
-              onPressed: _isCsvImporting
-                  ? null
-                  : () => _importCsv(context, ref),
-              tooltip: context.l10n.homeImportCsvTooltip,
             ),
-            AppIconButton(
-              icon: const Icon(Icons.paste),
-              onPressed: _pasteFromClipboard,
-              tooltip: context.l10n.actionPaste,
-            ),
-          ],
-          if (!hasText)
-            AppIconButton(
-              icon: const AppIcon.adaptive(Icons.mic),
-              onPressed: _openMusicRecognition,
-              tooltip: context.l10n.recognizeSearchTooltip,
-            ),
+          ),
         ],
       ),
       onSubmitted: (_) => _onSearchSubmitted(),
@@ -1449,9 +1381,9 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
   /// Identifies a song nearby; searches for it when it is not in Mornye.
   Future<void> _openMusicRecognition() async {
     _searchFocusNode.unfocus();
-    final query = await pushPage<String>(
+    final query = await openMusicRecognition(
       context,
-      (_) => const MusicRecognitionScreen(),
+      from: _microphoneKey.currentContext,
     );
     if (!mounted || query == null || query.trim().isEmpty) return;
     _urlController.text = query;

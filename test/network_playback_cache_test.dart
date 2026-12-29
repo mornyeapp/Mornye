@@ -23,6 +23,7 @@ class _Server {
   final started = <String>[];
   final closed = <String>[];
   bool unreachable = false;
+  Object? downloadError;
 
   void put(String source, String text, {String? identity = 'v1'}) {
     files[source] = utf8.encode(text);
@@ -62,6 +63,7 @@ class _Transfer implements NetworkPlaybackTransfer {
   }) async {
     _source = source;
     server.started.add(source);
+    if (server.downloadError case final error?) throw error;
     final bytes = server.files[source]!;
     final half = bytes.length ~/ 2;
     final sink = output.openWrite();
@@ -266,7 +268,39 @@ void main() {
     expect(await subject.ready(_a, _wait), isFalse);
     expect(await subject.ready(_b, _wait), isTrue);
     expect(await subject.lookup(_a), isNull);
+    subject.want([_a], forPlayback: true);
+    expect(await subject.ready(_a, _wait), isFalse);
     expect(server.started.where((source) => source == _a), hasLength(1));
+  });
+
+  test('only playback retries a timeout once within the cooldown', () async {
+    server.downloadError = TimeoutException('Read timed out');
+    final subject = cache()..want([_a]);
+    expect(await subject.ready(_a, _wait), isFalse);
+    subject.want([_a]);
+    expect(await subject.ready(_a, _wait), isFalse);
+    expect(server.started, [_a]);
+
+    subject.want([_a], forPlayback: true);
+    expect(await subject.ready(_a, _wait), isFalse);
+    subject.finishPlaybackWait(_a);
+    subject.want([_a], forPlayback: true);
+    expect(await subject.ready(_a, _wait), isFalse);
+    expect(server.started, [_a, _a]);
+    expect(server.closed, server.started);
+
+    server.downloadError = null;
+    now = now.add(subject.retryAfter);
+    subject.want([_a]);
+    expect(await subject.ready(_a, _wait), isTrue);
+    expect(server.started, [_a, _a, _a]);
+  });
+
+  test('playback does not retry a denied read', () async {
+    server.downloadError = const HttpException('Server returned 403');
+    final subject = cache()..want([_a], forPlayback: true);
+    expect(await subject.ready(_a, _wait), isFalse);
+    expect(server.started, [_a]);
   });
 
   test(

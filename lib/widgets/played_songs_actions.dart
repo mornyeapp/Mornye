@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/played_songs_provider.dart';
 import 'package:mornye/services/listening_statistics.dart';
@@ -18,6 +19,24 @@ class PlayedSongsList {
     : _ref = ref,
       _found = ref.watch(shownSongsInLibraryProvider(ShownSongs(shown)));
 
+  PlayedSongsList._(this._ref, this.shown, List<PlayedSong> found)
+    : _found = AsyncData(found);
+
+  /// The list for a menu, which looks its songs up only once it is asked.
+  static Future<PlayedSongsList> find(
+    WidgetRef ref,
+    List<ListeningTotal> shown,
+  ) async {
+    final provider = shownSongsInLibraryProvider(ShownSongs(shown));
+    // Without a listener the provider would go before it has answered.
+    final kept = ref.listenManual(provider, (_, _) {});
+    try {
+      return PlayedSongsList._(ref, shown, await ref.read(provider.future));
+    } finally {
+      kept.close();
+    }
+  }
+
   final WidgetRef _ref;
   final List<ListeningTotal> shown;
   final AsyncValue<List<PlayedSong>> _found;
@@ -31,19 +50,24 @@ class PlayedSongsList {
   bool get ready => _songs.isNotEmpty;
 
   /// Plays the list from [track], or null when it is not in the Library.
-  VoidCallback? playFrom(ListeningTrack track) {
+  Future<void> Function()? playFrom(ListeningTrack track) {
     final index = _songs.indexWhere((song) => song.track.key == track.key);
     return index < 0 ? null : () => _play(index);
   }
 
-  void playAll() => _play(0);
+  /// The Library entry of [track], or null.
+  UnifiedLibraryItem? itemOf(ListeningTrack track) =>
+      _songs.where((song) => song.track.key == track.key).firstOrNull?.item;
 
-  void _play(int index) {
+  Future<void> playAll() => _play(0);
+
+  Future<void> _play(int index) {
     final songs = _songs;
-    _ref
+    return _ref
         .read(playbackProvider.notifier)
-        .playMediaQueue(
-          [for (final song in songs) playableFromLibrary(song.item!)],
+        .playMappedQueue(
+          songs,
+          (song) => playableFromLibrary(song.item!),
           startIndex: index,
           externalPath: songs[index].item!.filePath,
         );

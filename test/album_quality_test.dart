@@ -10,13 +10,21 @@ import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/album_quality.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/album_related_shelves.dart';
+import 'package:mornye/widgets/collection_suggestions_section.dart';
+import 'package:mornye/widgets/late_part.dart';
+import 'package:mornye/widgets/library_album_rows.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
 
 UnifiedLibraryItem _local(
   int? depth,
   int? rate, {
   int? bitrate,
+  int? duration,
+  String? genre,
+  String? releaseDate,
   String format = 'flac',
 }) => UnifiedLibraryItem.fromLocalLibrary(
   LocalLibraryItem(
@@ -28,6 +36,9 @@ UnifiedLibraryItem _local(
     bitDepth: depth,
     sampleRate: rate,
     bitrate: bitrate,
+    duration: duration,
+    genre: genre,
+    releaseDate: releaseDate,
     scannedAt: DateTime(2026),
   ),
 );
@@ -52,41 +63,165 @@ final _tracks = [
   ),
 ];
 
+/// The slivers [footer] shows, out of the parts that open and close.
+List<Widget> _footerSlivers(CollectionEndSliver footer, BuildContext context) =>
+    [
+      for (final part in footer.builder(context).cast<LateSliver>())
+        ...switch (part.sliver) {
+          null => const [],
+          SliverMainAxisGroup(:final children) => children,
+          final sliver => [sliver],
+        },
+    ];
+
 void main() {
   const detailed = AppSettings.libraryQualityLabelBitDepth;
   const depth = AppSettings.libraryQualityLabelBitDepthOnly;
   final en = lookupAppLocalizations(const Locale('en'));
 
+  AlbumQualitySummary? qualityFor(
+    List<UnifiedLibraryItem> tracks,
+    String mode,
+  ) => AlbumDetailsCache().read(tracks, mode).quality;
+
+  test('album details visit each row once and reset on replacement', () {
+    var reads = 0;
+    final cache = AlbumDetailsCache();
+    UnifiedLibraryItem count(UnifiedLibraryItem track) {
+      reads++;
+      return track;
+    }
+
+    final tracks = [
+      _local(16, 44100, duration: 61),
+      _local(16, 44100, duration: 29, genre: 'Jazz', releaseDate: '2025-07-03'),
+      _local(16, 44100, duration: -60, genre: 'Other', releaseDate: '2026'),
+    ].map(count);
+    final details = cache.read(tracks, detailed);
+    expect(details.minutes, 2);
+    expect(details.genre, 'Jazz');
+    expect(details.releaseDate, '2025-07-03');
+    expect(details.quality!.label(en), '16-bit/44.1 kHz');
+    for (var i = 0; i < 10; i++) {
+      expect(cache.read(tracks, detailed), details);
+    }
+    expect(reads, 3);
+    final replacement = cache.read([_local(null, null)].map(count), detailed);
+    expect(replacement.minutes, 0);
+    expect(replacement.genre, isNull);
+    expect(replacement.releaseDate, isNull);
+    expect(replacement.quality, isNull);
+    expect(reads, 4);
+  });
+
+  test('desktop shares album conversions with its table, header and menus', () {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    var reads = 0;
+    final album = LibraryAlbumActions(
+      (album: 'Album', artist: 'Artist'),
+      _tracks.map((item) {
+        reads++;
+        return item;
+      }),
+    );
+    expect(reads, 0);
+    expect(album.details(detailed).quality!.label(en), 'Up to 24-bit/192 kHz');
+    expect(album.items, _tracks);
+    expect(album.tracks, hasLength(_tracks.length));
+    expect(album.details(depth).quality!.label(en), 'Up to 24-bit');
+    expect(reads, _tracks.length);
+  });
+
+  testWidgets('album footer reuses seeds in source order until a reload', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(theme: AppTheme.light(), home: const Scaffold()),
+    );
+    final context = tester.element(find.byType(Scaffold));
+    const key = (album: 'Album', artist: 'Artist');
+    final local = LibraryAlbumActions(key, [_local(16, 44100, genre: 'Jazz')]);
+    final localFooter = local.footer(
+      LibraryItemSource.local,
+      null,
+      showRelated: true,
+    );
+    final slivers = _footerSlivers(localFooter, context);
+    final seeds = slivers.whereType<CollectionSuggestionsSliver>().single;
+    expect(seeds.collectionKey, 'local-album:Artist:Album');
+    expect(seeds.tracks.single.id, 'local');
+    expect(slivers.whereType<LibraryAlbumRelatedShelves>().single.genres, [
+      'Jazz',
+    ]);
+    final hidden = local.footer(
+      LibraryItemSource.local,
+      null,
+      showRelated: false,
+    );
+    expect(_footerSlivers(hidden, context), isEmpty);
+    expect(
+      _footerSlivers(
+        localFooter,
+        context,
+      ).whereType<CollectionSuggestionsSliver>().single.tracks,
+      same(seeds.tracks),
+    );
+
+    final song = _tracks.last.historyItem!;
+    final downloaded = LibraryAlbumActions(key, [
+      _tracks.last,
+      UnifiedLibraryItem.fromDownloadHistory(
+        song.copyWith(spotifyId: 'catalog'),
+      ),
+    ]);
+    final footer = downloaded.footer(
+      LibraryItemSource.downloaded,
+      null,
+      showRelated: true,
+    );
+    final replacement = _footerSlivers(
+      footer,
+      context,
+    ).whereType<CollectionSuggestionsSliver>().single;
+    expect(replacement.collectionKey, 'downloaded-album:Artist:Album');
+    expect(replacement.tracks.map((track) => track.id), [
+      'download',
+      'catalog',
+    ]);
+  });
+
   test(
     'local and downloaded tracks share one breakdown and respect the mode',
     () {
-      final cache = AlbumQualityCache<UnifiedLibraryItem>((track) => track);
-      final summary = cache.read(_tracks, detailed)!;
-      expect(summary.label(en), 'Up to 24-bit/192kHz');
+      final cache = AlbumDetailsCache();
+      final summary = cache.read(_tracks, detailed).quality!;
+      expect(summary.label(en), 'Up to 24-bit/192 kHz');
       expect(summary.counts, {
-        'FLAC 16-bit/44.1kHz': 1,
-        'FLAC 24-bit/48kHz': 1,
-        'FLAC 24-bit/192kHz': 2,
+        'FLAC 16-bit/44.1 kHz': 1,
+        'FLAC 24-bit/48 kHz': 1,
+        'FLAC 24-bit/192 kHz': 2,
       });
-      expect(cache.read(_tracks, detailed), same(summary));
-      expect(cache.read(_tracks, depth)!.label(en), 'Up to 24-bit');
+      expect(cache.read(_tracks, detailed).quality, same(summary));
+      expect(cache.read(_tracks, depth).quality!.label(en), 'Up to 24-bit');
       expect(
         cache
-            .read(_tracks, AppSettings.libraryQualityLabelFileFormat)!
+            .read(_tracks, AppSettings.libraryQualityLabelFileFormat)
+            .quality!
             .label(en),
         'FLAC',
       );
       expect(
-        cache.read(_tracks.sublist(2), detailed)!.label(en),
-        '24-bit/192kHz',
+        cache.read(_tracks.sublist(2), detailed).quality!.label(en),
+        '24-bit/192 kHz',
       );
       expect(
-        cache.read([_local(24, 48000), _local(16, 96000)], detailed)!.label(en),
-        'Up to 16-bit/96kHz',
+        qualityFor([_local(24, 48000), _local(16, 96000)], detailed)!.label(en),
+        'Up to 16-bit/96 kHz',
       );
       expect(
-        cache.read([_local(16, 48000), _local(24, 48000)], detailed)!.label(en),
-        'Up to 24-bit/48kHz',
+        qualityFor([_local(16, 48000), _local(24, 48000)], detailed)!.label(en),
+        'Up to 24-bit/48 kHz',
       );
     },
   );
@@ -97,23 +232,17 @@ void main() {
       final mp3 = _local(16, 44100, format: 'mp3', bitrate: 320);
       final low = _local(null, null, format: 'mp3', bitrate: 128);
       final unknown = _local(null, null);
+      expect(qualityFor([mp3, low], detailed)!.label(en), 'Up to 320 kbps');
       expect(
-        AlbumQualitySummary.fromTracks([mp3, low], detailed)!.label(en),
-        'Up to 320kbps',
-      );
-      expect(
-        AlbumQualitySummary.fromTracks([mp3, _tracks.first], depth)!.label(en),
+        qualityFor([mp3, _tracks.first], depth)!.label(en),
         'Mixed formats',
       );
-      expect(AlbumQualitySummary.fromTracks([unknown], detailed), isNull);
+      expect(qualityFor([unknown], detailed), isNull);
       expect(
-        AlbumQualitySummary.fromTracks([
-          unknown,
-          _tracks.first,
-        ], detailed)!.label(en),
+        qualityFor([unknown, _tracks.first], detailed)!.label(en),
         'Mixed quality',
       );
-      expect(AlbumQualitySummary.fromTracks([], depth), isNull);
+      expect(qualityFor([], depth), isNull);
     },
   );
 
@@ -122,15 +251,12 @@ void main() {
       _local(24, 48000, bitrate: 1200),
       _local(null, 192000, bitrate: 800),
     ];
-    final summary = AlbumQualitySummary.fromTracks(tracks, detailed)!;
+    final summary = qualityFor(tracks, detailed)!;
     expect(summary.label(en), 'Mixed quality');
-    expect(summary.counts, {'FLAC 24-bit/48kHz': 1, 'FLAC 800kbps': 1});
+    expect(summary.counts, {'FLAC 24-bit/48 kHz': 1, 'FLAC 800 kbps': 1});
     expect(
-      AlbumQualitySummary.fromTracks(
-        tracks,
-        AppSettings.libraryQualityLabelBitrate,
-      )!.label(en),
-      'Up to 1200kbps',
+      qualityFor(tracks, AppSettings.libraryQualityLabelBitrate)!.label(en),
+      'Up to 1200 kbps',
     );
   });
 
@@ -177,7 +303,7 @@ void main() {
     testWidgets('mixed quality opens a track breakdown ($mornye)', (
       tester,
     ) async {
-      final quality = AlbumQualitySummary.fromTracks(_tracks, detailed)!;
+      final quality = qualityFor(_tracks, detailed)!;
       await tester.pumpWidget(
         ProviderScope(
           child: MaterialApp(
@@ -204,11 +330,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Up to 24-bit/192kHz'));
+      await tester.tap(find.text('Up to 24-bit/192 kHz'));
       await tester.pumpAndSettle();
-      expect(find.text('FLAC 24-bit/192kHz'), findsOneWidget);
-      expect(find.text('2 tracks'), findsOneWidget);
-      expect(find.text('1 track'), findsNWidgets(2));
+      expect(find.text('FLAC 24-bit/192 kHz'), findsOneWidget);
+      expect(find.text('2 songs'), findsOneWidget);
+      expect(find.text('1 song'), findsNWidgets(2));
     });
   }
 }

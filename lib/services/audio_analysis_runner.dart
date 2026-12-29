@@ -158,12 +158,19 @@ class AudioAnalysisRunner {
     String filePath,
     bool Function() isCancelled, {
     String? sourcePath,
+    // Shown the spectrogram before the levels are measured; the result owns it.
+    void Function(ui.Image image)? onSpectrogram,
   }) async {
     _checkCancelled(isCancelled);
     if (NetworkAudioAnalysisInput.isNetwork(filePath)) {
       return networkInput.withFile(
         filePath,
-        (path) => runAnalysis(path, isCancelled, sourcePath: filePath),
+        (path) => runAnalysis(
+          path,
+          isCancelled,
+          sourcePath: filePath,
+          onSpectrogram: onSpectrogram,
+        ),
       );
     }
     String workingPath = filePath;
@@ -199,6 +206,7 @@ class AudioAnalysisRunner {
           channels: info.channels,
         );
         _checkCancelled(isCancelled);
+        onSpectrogram?.call(spectrogram.image);
         final spectralCutoffHz = spectrogram.cutoffFrequencyHz;
         final levelMetrics = await _runFullStreamLevelAnalysis(
           workingPath,

@@ -39,6 +39,7 @@ final _playlist = UserPlaylistCollection(
 
 class _Collections extends LibraryCollectionsNotifier {
   final deleted = <String>[];
+  (String, String)? _renamed;
 
   @override
   LibraryCollectionsState build() =>
@@ -46,6 +47,11 @@ class _Collections extends LibraryCollectionsNotifier {
 
   @override
   Future<void> ensurePlaylistLoaded(String playlistId) async {}
+
+  @override
+  Future<void> renamePlaylist(String playlistId, String newName) async {
+    _renamed = (playlistId, newName);
+  }
 
   @override
   Future<int> deletePlaylists(Iterable<String> playlistIds) async {
@@ -81,7 +87,10 @@ class _Playback extends PlaybackController {
   final files = <String>{};
 
   @override
-  Future<List<String?>> resolveTrackFilePaths(List<Track> tracks) async => [
+  Future<List<String?>> resolveTrackFilePaths(
+    List<Track> tracks, {
+    bool Function()? isCancelled,
+  }) async => [
     for (final track in tracks)
       files.contains(track.name) ? '/music/${track.name}.flac' : null,
   ];
@@ -222,6 +231,25 @@ void main() {
     await choose(tester, 'Play next');
     expect(player.queued.single.$1, isEmpty);
     expect(find.text('None of these songs has a file to play'), findsOneWidget);
+  });
+
+  testWidgets('Rename survives the sidebar closing under the dialog', (
+    tester,
+  ) async {
+    await open(tester);
+    final page = ModalRoute.of(tester.element(find.text('menu')))!;
+    await choose(tester, 'Rename playlist');
+    page.navigator!.replace(
+      oldRoute: page,
+      newRoute: MaterialPageRoute<void>(builder: (_) => const Scaffold()),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('menu', skipOffstage: false), findsNothing);
+    await tester.enterText(find.byType(EditableText), '  Evening  ');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(collections._renamed, ('mix', 'Evening'));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Delete asks first and then tells the sidebar', (tester) async {

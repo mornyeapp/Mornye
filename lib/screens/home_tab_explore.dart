@@ -28,9 +28,13 @@ extension _HomeTabExploreUI on _HomeTabState {
   }
 
   List<Widget> _buildExploreSections(
-    List<ExploreSection> sections,
+    List<ExploreSection> all,
     ColorScheme colorScheme,
   ) {
+    final sections = [
+      for (final section in all)
+        if (!section.isMoods) section,
+    ];
     return [
       SliverList(
         delegate: SliverChildBuilderDelegate((context, index) {
@@ -428,6 +432,12 @@ extension _HomeTabExploreUI on _HomeTabState {
     showContextMenu(
       itemContext,
       position: position,
+      subject: MenuSubject(
+        title: item.name,
+        subtitle: item.artists.isEmpty ? null : item.artists,
+        art: item.coverUrl,
+        round: item.type == 'artist',
+      ),
       groups: _openMenuGroups(
         itemContext,
         onOpen: () => _navigateToExploreItem(
@@ -556,12 +566,76 @@ extension _HomeTabExploreUI on _HomeTabState {
     void openAlbum() =>
         _navigateToTrackAlbum(item, previewCacheWidth: previewCacheWidth);
 
+    final origin =
+        position ??
+        contextMenuPositionBelow(itemContext) ??
+        MediaQuery.sizeOf(context).center(Offset.zero);
+    if (materialRefreshedLayout(context)) {
+      final l10n = context.l10n;
+      showContextMenu(
+        itemContext,
+        position: origin,
+        subject: MenuSubject(
+          title: item.name,
+          subtitle: item.artists,
+          art: item.coverUrl,
+          explicit: item.explicit == true,
+        ),
+        groups: [
+          [
+            ContextMenuAction(
+              icon: Icons.download_outlined,
+              label: l10n.downloadTitle,
+              onSelected: () => _handleExploreTrackPrimaryAction(item),
+            ),
+          ],
+          [
+            ContextMenuAction(
+              icon: Icons.album_outlined,
+              label: l10n.homeGoToAlbum,
+              kind: MenuKind.album,
+              short: item.albumName?.trim().isNotEmpty == true
+                  ? item.albumName
+                  : null,
+              value: item.albumName?.trim().isNotEmpty == true
+                  ? l10n.trackAlbum
+                  : null,
+              art: item.coverUrl,
+              onSelected: openAlbum,
+            ),
+            if (item.artists.trim().isNotEmpty)
+              ContextMenuAction(
+                icon: Icons.person_outline_rounded,
+                label: l10n.mornyeGoToArtist,
+                kind: MenuKind.artist,
+                short: item.artists,
+                value: l10n.trackArtist,
+                onSelected: () => navigateToArtistCredits(
+                  context,
+                  artistNames: item.artists,
+                  extensionId: item.providerId,
+                ),
+              ),
+          ],
+          if (item.coverUrl?.isNotEmpty == true)
+            [
+              ContextMenuAction(
+                icon: Icons.image_outlined,
+                label: l10n.trackSaveCoverArt,
+                onSelected: () => saveCoverArt(
+                  context,
+                  ref,
+                  coverUrl: item.coverUrl,
+                  baseName: '${item.artists} - ${item.name}',
+                ),
+              ),
+            ],
+        ],
+      );
+      return;
+    }
+
     if (isDesktopPlatform) {
-      final origin =
-          position ??
-          contextMenuPositionBelow(itemContext) ??
-          contextMenuOriginOf(itemContext) ??
-          MediaQuery.sizeOf(context).center(Offset.zero);
       showContextMenu(
         itemContext,
         position: origin,
@@ -570,11 +644,14 @@ extension _HomeTabExploreUI on _HomeTabState {
             ContextMenuAction(
               icon: Icons.download,
               label: context.l10n.downloadTitle,
+              kind: MenuKind.download,
+              hosted: true,
               onSelected: () => _handleExploreTrackPrimaryAction(item),
             ),
             ContextMenuAction(
               icon: Icons.album,
               label: context.l10n.homeGoToAlbum,
+              kind: MenuKind.album,
               onSelected: openAlbum,
             ),
           ],
@@ -626,54 +703,6 @@ extension _HomeTabExploreUI on _HomeTabState {
     }
 
     final colorScheme = Theme.of(context).colorScheme;
-
-    if (materialRefreshedLayout(context)) {
-      // The song menu's frame: the song, then its two actions as rows.
-      showAppModalBottomSheet<void>(
-        context: context,
-        useRootNavigator: true,
-        builder: (context) => SongActionSheet(
-          header: SongSheetHeader(
-            title: item.name,
-            explicit: item.explicit == true,
-            coverUrl: item.coverUrl,
-            wrapCover: (cover) => DownloadableCover(
-              coverUrl: item.coverUrl,
-              baseName: '${item.artists} - ${item.name}',
-              child: cover,
-            ),
-            artist: ClickableArtistName(
-              artistName: item.artists,
-              coverUrl: item.coverUrl,
-              extensionId: item.providerId,
-            ),
-          ),
-          groups: [
-            [
-              SettingsItem(
-                icon: Icons.download_outlined,
-                title: context.l10n.downloadTitle,
-                showChevron: false,
-                onTap: () {
-                  Navigator.pop(context);
-                  _handleExploreTrackPrimaryAction(item);
-                },
-              ),
-              SettingsItem(
-                icon: Icons.album_outlined,
-                title: context.l10n.homeGoToAlbum,
-                showChevron: false,
-                onTap: () {
-                  Navigator.pop(context);
-                  openAlbum();
-                },
-              ),
-            ],
-          ],
-        ),
-      );
-      return;
-    }
 
     showAppModalBottomSheet<void>(
       context: context,
@@ -767,28 +796,30 @@ extension _HomeTabExploreUI on _HomeTabState {
     );
   }
 
+  Track _trackOfExploreItem(ExploreItem item) => Track(
+    id: item.id,
+    name: item.name,
+    artistName: item.artists,
+    albumName: item.albumName ?? '',
+    albumId: item.albumId,
+    duration: item.durationMs ~/ 1000,
+    trackNumber: null,
+    discNumber: null,
+    totalDiscs: null,
+    isrc: null,
+    releaseDate: item.releaseDate,
+    coverUrl: item.coverUrl,
+    source: _providerIdForExploreItem(item),
+    explicit: item.explicit,
+  );
+
   Future<void> _handleExploreTrackPrimaryAction(ExploreItem item) async {
     final settings = ref.read(settingsProvider);
 
-    final track = Track(
-      id: item.id,
-      name: item.name,
-      artistName: item.artists,
-      albumName: item.albumName ?? '',
-      albumId: item.albumId,
-      duration: item.durationMs ~/ 1000,
-      trackNumber: null,
-      discNumber: null,
-      totalDiscs: null,
-      isrc: null,
-      releaseDate: item.releaseDate,
-      coverUrl: item.coverUrl,
-      source: _providerIdForExploreItem(item),
-      explicit: item.explicit,
-    );
+    final track = _trackOfExploreItem(item);
 
     if (settings.askQualityBeforeDownload || settings.allowQualityVariants) {
-      DownloadServicePicker.show(
+      await DownloadServicePicker.show(
         context,
         trackName: track.name,
         artistName: track.artistName,
@@ -825,7 +856,7 @@ extension _HomeTabExploreUI on _HomeTabState {
       builder: (context, ref, _) {
         final sections = ref
             .watch(exploreProvider.select((s) => s.sections))
-            .where((section) => section.items.isNotEmpty)
+            .where((section) => section.items.isNotEmpty && !section.isMoods)
             .toList();
         final inset = 16 + homeContentInset(context);
         if (sections.isEmpty) {

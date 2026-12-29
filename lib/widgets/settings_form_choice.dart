@@ -225,15 +225,10 @@ class _SettingsFormPopUpState extends State<SettingsFormPopUp> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final index = widget.selectedIndex;
     final label = index >= 0 && index < widget.labels.length
         ? widget.labels[index]
         : '';
-    final foreground = colors.onSurface.withValues(
-      alpha: widget.enabled ? 1 : 0.35,
-    );
     return Semantics(
       button: true,
       enabled: widget.enabled,
@@ -246,61 +241,65 @@ class _SettingsFormPopUpState extends State<SettingsFormPopUp> {
           builder: (context, onPressed) => GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: onPressed,
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              widthFactor: 1,
-              child: DecoratedBox(
-                // Darker while its menu is open, as a held native button.
-                decoration: Theme.of(context).brightness == Brightness.light
-                    ? settingsFormButtonFace(
-                        context,
-                        enabled: widget.enabled,
-                        held: _open,
-                      )
-                    : BoxDecoration(
-                        color: colors.onSurface.withValues(
-                          alpha: !widget.enabled
-                              ? 0.04
-                              : _open
-                              ? 0.13
-                              : 0.075,
-                        ),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                child: SizedBox(
-                  height: SettingsFormMetrics.controlHeight,
-                  child: Padding(
-                    padding: const EdgeInsetsDirectional.only(
-                      start: _textInset,
-                      end: 8,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                              fontSize: SettingsFormMetrics.textSize,
-                              color: foreground,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Icon(
-                          CupertinoIcons.chevron_up_chevron_down,
-                          size: 12,
-                          color: foreground,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+            child: _button(context, label),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _button(BuildContext context, String label) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final foreground = colors.onSurface.withValues(
+      alpha: widget.enabled ? 1 : 0.35,
+    );
+    const padding = EdgeInsetsDirectional.only(start: _textInset, end: 8);
+    final content = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodyLarge?.copyWith(
+              fontSize: SettingsFormMetrics.textSize,
+              color: foreground,
             ),
           ),
+        ),
+        const SizedBox(width: 12),
+        Icon(
+          CupertinoIcons.chevron_up_chevron_down,
+          size: 12,
+          color: foreground,
+        ),
+      ],
+    );
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      widthFactor: 1,
+      child: DecoratedBox(
+        decoration: theme.brightness == Brightness.light
+            ? settingsFormButtonFace(
+                context,
+                enabled: widget.enabled,
+                held: _open,
+              )
+            : BoxDecoration(
+                color: colors.onSurface.withValues(
+                  alpha: !widget.enabled
+                      ? 0.04
+                      : _open
+                      ? 0.13
+                      : 0.075,
+                ),
+                borderRadius: BorderRadius.circular(6),
+              ),
+        child: SizedBox(
+          height: SettingsFormMetrics.controlHeight,
+          child: Padding(padding: padding, child: content),
         ),
       ),
     );

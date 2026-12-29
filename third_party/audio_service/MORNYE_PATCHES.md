@@ -12,6 +12,11 @@ from the upstream package are not vendored.
 
 ## Patches
 
+- On Android 10 and later the playback service also declares an active
+  connected device while Direct USB streams to a DAC. The native player
+  updates the existing foreground notification on the main thread. Ordinary
+  playback asks for the media playback service type alone.
+
 - Android: accept renderer shell arguments via
   `AudioServicePlugin.setFlutterEngineArguments` before shared engine creation.
   The app supplies its device compatibility flags in `Application.onCreate`;
@@ -115,7 +120,9 @@ from the upstream package are not vendored.
   recycling them, and `onDestroy` clears them. `publishMetadata` also skips
   its playback state refresh when the state already names the item's media
   ID, since the refresh only adds that ID. The notification is still
-  rebuilt, as its title changes.
+  rebuilt, as its title changes. The serial `mediaWorker` makes the copies
+  of a new cover before it posts the metadata, in a place of their own
+  (`ArtCopies.forSource`), so the main thread finds them ready.
 - Darwin: `setMediaItem` reuses the last `MPMediaItemArtwork` while its
   `artCacheFile` has the same path, device, inode, size and modification time
   (`artworkForFile:`), instead of reading the file into a new image and
@@ -133,13 +140,14 @@ from the upstream package are not vendored.
   `-Xlint:deprecation` because androidx.media 1.8 deprecates the whole compat
   media-session API this plugin uses. The Gradle wrapper uses 9.9.4 to
   match the app's Android toolchain.
-- iOS: allow the active music handler to re-publish retained Now Playing
-  metadata after restoring its audio session on app lifecycle/video changes.
-  Refresh keeps artwork and extrapolates elapsed time without restarting audio;
-  it never activates the audio session or revives a stopped service.
-  `lib/audio_service.dart` adds `AudioService.refreshNowPlayingInfo()`, which
-  calls the new `refreshNowPlayingInfo` method in AudioServicePlugin.m;
-  `lib/services/music_player_service.dart` in the app calls it.
+- On iOS, `AudioService.refreshNowPlayingInfo()` restores Now Playing after
+  the app recovers its audio session. The plugin also checks once when
+  playback becomes ready or the route changes. It republishes for CarPlay
+  or a missing system card only while playing, without activating audio.
+  Updates preserve the cover and project elapsed time from the last state.
+  The item identifier is a digest so private paths stay out of Now Playing.
+  `setQueueCount` sends only changes in queue length. The plugin pairs the
+  count with the playback state's absolute index when it is in range.
 - iOS 26: `AudioService.setMovingCover()` offers a local video as the moving
   cover of one item. AudioServicePlugin.m publishes it under
   `MPNowPlayingInfoProperty1x1AnimatedArtwork` or `3x4AnimatedArtwork` by the
@@ -194,6 +202,12 @@ from the upstream package are not vendored.
   forgets the last window, so the next change goes out at once. In-app
   listeners and other platforms are unaffected. The queue-platform test
   covers it.
+- Android uses unsigned 8-bit PCM for the short track that claims media
+  buttons at play and resume. The neutral value is 128. Filling it with
+  zeros caused a pulse before the song started. The 2,048 frames at
+  44.1 kHz play once per run of playback. Pause, stop and service teardown
+  release the track. Android can still report a static track as playing
+  after the buffer ends and send another player's next Play here (#1231).
 - Android: interpret rapid presses of a headset's single multifunction button
   (`HEADSETHOOK` or the Android-rerouted `MEDIA_PLAY_PAUSE`) as transport
   gestures. One press toggles play/pause after Android's 300 ms multi-click
@@ -217,6 +231,7 @@ Compared against the pub.dev 0.18.19 package in the local pub cache:
 - `android/src/main/java/com/ryanheise/audioservice/MediaArtwork.java` (new)
 - `android/src/main/java/com/ryanheise/audioservice/MediaButtonReceiver.java`
 - `android/src/main/java/com/ryanheise/audioservice/HeadsetClickTracker.java` (new)
+- `android/src/main/java/com/ryanheise/audioservice/MediaButtonSilence.java` (new)
 - `android/src/main/java/com/ryanheise/audioservice/PinnedMetadataCache.java` (new)
 - `android/src/main/java/com/ryanheise/audioservice/RecentArtCache.java` (new)
 - `android/src/main/java/com/ryanheise/audioservice/QueueItemIndex.java` (new)
@@ -225,6 +240,7 @@ Compared against the pub.dev 0.18.19 package in the local pub cache:
 - `android/src/test/java/com/ryanheise/audioservice/RecentArtCacheTest.java` (new)
 - `android/src/test/java/com/ryanheise/audioservice/QueueItemIndexTest.java` (new)
 - `android/src/test/java/com/ryanheise/audioservice/HeadsetClickTrackerTest.java`
+- `android/src/test/java/com/ryanheise/audioservice/MediaButtonSilenceTest.java` (new)
 - `darwin/audio_service/Sources/audio_service/AudioServicePlugin.m`
 - `lib/audio_service.dart`
 - `lib/src/android_queue_window.dart` (new)

@@ -2,6 +2,16 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
+import 'package:mornye/widgets/sheet_pages.dart' show SheetPageScope;
+
+/// Whether the sheet [context] is in is open, and the page it is on is the
+/// one on show. What closes a sheet a moment after a choice asks first: the
+/// person may have gone back to the menu meanwhile.
+bool sheetPageOnShow(BuildContext context) {
+  if (ModalRoute.of(context)?.isActive == false) return false;
+  final scope = context.getInheritedWidgetOfExactType<SheetPageScope>();
+  return scope == null || scope.pages.depth == scope.depth;
+}
 
 /// Lets a choice in a sheet show before the sheet closes. In the Material
 /// style at any size [settleThen] waits for the chosen row's mark to settle
@@ -33,7 +43,7 @@ mixin SheetChoiceSettle<T extends StatefulWidget> on State<T>, TickerProvider {
     controller
       ..duration = motion.duration
       ..forward(from: 0).whenCompleteOrCancel(() {
-        if (mounted) done();
+        if (mounted && sheetPageOnShow(context)) done();
       });
   }
 

@@ -142,6 +142,20 @@ impl MediaServer {
         Ok(format!("http://{}/media/{token}{extension}", self.local))
     }
 
+    /// Only pass a URL we minted for currently shared audio to a player
+    /// that takes a stream URL directly. Never forward an upstream URL.
+    pub(crate) fn serves_audio(&self, url: &str) -> bool {
+        let Some(name) = url.strip_prefix(&format!("http://{}/media/", self.local)) else {
+            return false;
+        };
+        let token = name.split('.').next().unwrap_or_default();
+        let sources = self.shared.sources.lock().expect("cast media sources");
+        sources.get(token).is_some_and(|source| {
+            let mime = source.mime.to_str().unwrap_or_default();
+            mime.starts_with("audio/") && &name[token.len()..] == extension(mime)
+        })
+    }
+
     /// Withdraws every registered URL.
     pub fn clear(&self) {
         self.shared

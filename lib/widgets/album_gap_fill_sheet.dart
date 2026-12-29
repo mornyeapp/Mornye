@@ -17,9 +17,11 @@ import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/late_part.dart';
 import 'package:mornye/widgets/prompt_sheet.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
+import 'package:mornye/widgets/sheet_pages.dart' show SheetFlow;
 import 'package:mornye/widgets/track_detail_actions.dart';
 
 /// Looks up the songs every incomplete Library album misses, or only [album],
@@ -29,30 +31,34 @@ Future<void> showAlbumGapFill(
   BuildContext context,
   WidgetRef ref, {
   AlbumGap? album,
-}) async {
+}) => SheetFlow.run(context, (flow) async {
   final title = context.l10n.albumGapsDownload;
-  final tracks = materialRefreshedLayout(context)
-      ? await showPromptSheet<List<Track>>(
-          context: context,
-          builder: (_) => _AlbumGapFillSheet(album: album),
-        )
-      : await showAppBottomSheet<List<Track>>(
-          context: context,
-          // Over the tab bar and mini player, like the other sheets of Home.
-          useRootNavigator: true,
-          title: title,
-          dialogSize: AppDialogSize.compact,
-          builder: (_) => _AlbumGapFillSheet(album: album),
-        );
-  if (tracks == null || tracks.isEmpty || !context.mounted) return;
-  await queueTracksSkippingDownloaded(
-    context,
-    ref,
-    tracks,
-    matchAlbum: true,
-    artistNameForPicker: title,
+  final search = flow.step<List<Track>>(
+    (_) => _AlbumGapFillSheet(album: album),
+    otherwise: () => showAppBottomSheet<List<Track>>(
+      context: context,
+      // Over the tab bar and mini player, like the other sheets of Home.
+      useRootNavigator: true,
+      title: title,
+      dialogSize: AppDialogSize.compact,
+      builder: (_) => _AlbumGapFillSheet(album: album),
+    ),
   );
-}
+  while (true) {
+    final tracks = await search.ask();
+    if (tracks == null || tracks.isEmpty || !context.mounted) return;
+    final done = await queueTracksSkippingDownloaded(
+      context,
+      ref,
+      tracks,
+      matchAlbum: true,
+      artistNameForPicker: title,
+      flow: flow,
+    );
+    // Back from the picker leads to what was found.
+    if (done || !flow.isOpen || !flow.hasPages) return;
+  }
+});
 
 /// What [album] misses, for a menu about to open. A slow answer counts as
 /// none, so the menu never waits long.
@@ -85,6 +91,7 @@ List<ContextMenuAction> albumGapMenuActions(
     ContextMenuAction(
       icon: Icons.library_add_outlined,
       label: context.l10n.albumGapsDownload,
+      hosted: true,
       onSelected: () => showAlbumGapFill(context, ref, album: gap),
     ),
 ];
@@ -122,7 +129,10 @@ class AlbumMissingSongsSliver extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final missing = gap?.missing;
-    if (missing == null) return const SliverToBoxAdapter();
+    return LateSliver(sliver: missing == null ? null : _note(context, missing));
+  }
+
+  Widget _note(BuildContext context, int missing) {
     final theme = Theme.of(context);
     final inset =
         wideListInset(context) +
@@ -319,7 +329,7 @@ class _AlbumGapFillSheetState extends ConsumerState<_AlbumGapFillSheet> {
         if (songs.isNotEmpty)
           AppDialogAction(
             filled: true,
-            onPressed: () => Navigator.pop(context, songs),
+            onPressed: () => SheetFlow.answer(context, songs),
             child: Text(l10n.albumGapsDownloadCount(songs.length)),
           ),
         AppDialogAction(

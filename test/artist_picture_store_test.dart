@@ -137,6 +137,43 @@ void main() {
     );
   });
 
+  test(
+    'a link behind a redirect to the hash of nothing is a stand-in',
+    () async {
+      const nothing = 'd41d8cd98f00b204e9800998ecf8427e';
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final methods = <String>{};
+      server.listen((request) {
+        methods.add(request.method);
+        final response = request.response;
+        switch (request.uri.path) {
+          case '/artist/5f3a/large.jpg':
+            response
+              ..statusCode = HttpStatus.found
+              ..headers.set('location', '/artist/$nothing/large.jpg');
+          case '/artist/77aa/large.jpg':
+            response
+              ..statusCode = HttpStatus.found
+              ..headers.set('location', '/artist/77aa/other.jpg');
+          case '/artist/gone.jpg':
+            response.statusCode = HttpStatus.notFound;
+        }
+        response.close();
+      });
+      final base = 'http://127.0.0.1:${server.port}/artist';
+      expect(await isStandInPicture('$base/5f3a/large.jpg'), isTrue);
+      expect(await isStandInPicture('$base/77aa/large.jpg'), isFalse);
+      expect(await isStandInPicture('$base/gone.jpg'), isNull);
+      expect(methods, {'HEAD'}, reason: 'the image itself is not loaded');
+      expect(
+        await isStandInPicture('https://x.test/$nothing/1.jpg'),
+        isTrue,
+        reason: 'known without asking',
+      );
+    },
+  );
+
   group('finding a picture by name', () {
     const one = (id: 'provider-a', filter: 'artist');
     const two = (id: 'provider-b', filter: null);
@@ -159,6 +196,17 @@ void main() {
       expect(await finder.find('Nova Lane'), 'https://x.test/right.jpg');
       expect(await finder.find('Nova'), isNull);
       expect(await finder.find('  '), isNull);
+    });
+
+    test('a source with only a stand-in has no picture', () async {
+      final finder = ArtistPictureFinder(
+        sources: const [one, two],
+        search: (source, query) async => [
+          {'name': query, 'images': 'https://x.test/${source.id}.jpg'},
+        ],
+        isStandIn: (url) async => url.contains('provider-a'),
+      );
+      expect(await finder.find('Nova Lane'), 'https://x.test/provider-b.jpg');
     });
 
     test(

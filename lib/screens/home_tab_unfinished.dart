@@ -4,17 +4,21 @@ part of 'home_tab.dart';
 /// recognized songs not kept and downloads that failed. Each row shows only
 /// while it has something.
 class _HomeUnfinishedSection extends ConsumerWidget {
-  const _HomeUnfinishedSection({required this.inset});
+  const _HomeUnfinishedSection({required this.inset, required this.last});
 
   final double inset;
 
+  /// Shown while the section leaves.
+  final HomeUnfinished last;
+
   static bool hasContent(WidgetRef ref) =>
-      ref.watch(homeUnfinishedProvider.select((s) => !s.isEmpty));
+      !ref.watch(homeUnfinishedProvider).isEmpty;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final unfinished = ref.watch(homeUnfinishedProvider);
+    final now = ref.watch(homeUnfinishedProvider);
+    final unfinished = now.isEmpty ? last : now;
     final queueRuns = ref.watch(
       downloadQueueProvider.select((s) => s.isProcessing),
     );
@@ -216,10 +220,7 @@ class _HomeUnfinishedSection extends ConsumerWidget {
 
   /// The history lists the songs; a result's Search returns its query.
   Future<void> _openRecognition(BuildContext context) async {
-    final query = await pushPage<String>(
-      context,
-      (_) => const MusicRecognitionScreen(listenOnOpen: false),
-    );
+    final query = await openMusicRecognition(context, listenOnOpen: false);
     if (query != null && query.trim().isNotEmpty) {
       ShellNavigationService.requestSearch(query: query);
     }

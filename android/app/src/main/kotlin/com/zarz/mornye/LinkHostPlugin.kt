@@ -18,6 +18,8 @@ import java.util.concurrent.Executors
 internal class LinkHostPlugin : FlutterPlugin, EventChannel.StreamHandler {
     private lateinit var methods: MethodChannel
     private lateinit var events: EventChannel
+    private lateinit var hosting: EventChannel
+    private var host: LinkConnectionService.Host? = null
     private val mainThread = Handler(Looper.getMainLooper())
     // A slow catalog load or server start must not hold back the replies
     // other phones are waiting for.
@@ -29,12 +31,35 @@ internal class LinkHostPlugin : FlutterPlugin, EventChannel.StreamHandler {
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         methods = MethodChannel(binding.binaryMessenger, "com.zarz.mornye/link")
         events = EventChannel(binding.binaryMessenger, "com.zarz.mornye/link/events")
+        hosting = EventChannel(binding.binaryMessenger, "com.zarz.mornye/link/hosting")
         methods.setMethodCallHandler(::handle)
         events.setStreamHandler(this)
+        val context = binding.applicationContext
+        hosting.setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+                val owner = LinkConnectionService.Host(
+                    label = arguments as? String ?: "Mornye Link",
+                    ready = { events.success(true) },
+                    ended = { events.endOfStream() },
+                )
+                host = owner
+                LinkConnectionService.startHosting(context, owner)
+            }
+
+            override fun onCancel(arguments: Any?) {
+                host?.let { LinkConnectionService.stopHosting(context, it) }
+                host = null
+            }
+        })
     }
 
     /** The method is the `link*` name; the arguments are its JSON text. */
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
+        if (call.method == "linkSetHostAwake") {
+            host?.let { LinkConnectionService.setHostAwake(it, call.arguments == true) }
+            result.success(null)
+            return
+        }
         val arguments = call.arguments as? String ?: "{}"
         workers.execute {
             val reply = runCatching { bridge.value.call(call.method, arguments) }
@@ -85,6 +110,9 @@ internal class LinkHostPlugin : FlutterPlugin, EventChannel.StreamHandler {
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         methods.setMethodCallHandler(null)
         events.setStreamHandler(null)
+        hosting.setStreamHandler(null)
+        host?.let { LinkConnectionService.stopHosting(binding.applicationContext, it) }
+        host = null
         sink = null
         pump = null
         workers.execute {

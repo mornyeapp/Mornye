@@ -365,72 +365,125 @@ final linkPhoneLibraryRowsProvider = Provider<LinkPhoneRowLoader>(
   (ref) => LibraryDatabase.instance.getQueueTrackPageResult,
 );
 
-/// Puts this phone's songs in the paired desktop's Library: sends the list
-/// while connected and again after the Library changes, and uploads a song
-/// when the desktop plays it. With sharing off it sends an empty list, which
-/// takes them out. Null while no desktop is paired.
-final linkPhoneLibraryProvider = Provider<LinkPhoneLibraryPublisher?>((ref) {
-  final client = ref.watch(linkPhoneClientProvider);
-  final options = ref.watch(linkPhoneOptionsProvider);
-  // Null until loaded; false keeps this phone's songs from this computer.
-  final shown = ref.watch(
-    linkComputerPermissionsProvider.select(
-      (computers) => computers.loaded
-          ? computers.allows(
-              client?.server.serverId ?? '',
-              LinkPermission.catalog,
-            )
-          : null,
-    ),
-  );
-  if (client == null || !options.loaded || shown == null) return null;
+/// This phone's songs as paired computers list them, built once for all of
+/// them; an empty list unless [shared].
+final _linkPhoneSongsProvider = Provider.family<LinkPhoneLibrary, bool>((
+  ref,
+  shared,
+) {
   late LinkPhoneLibraryRevision revision;
-  final library = LinkPhoneLibrary(
+  ref.listen(
+    linkPhoneLibraryRevisionProvider,
+    (_, next) => revision = next,
+    fireImmediately: true,
+  );
+  return LinkPhoneLibrary(
     revision: () => revision,
-    loadPage: options.shareSongs && shown
+    loadPage: shared
         ? ref.watch(linkPhoneLibraryRowsProvider)
         : (_) async => const QueueLibraryDbPage(rows: [], nextCursor: null),
   );
-  final publisher = LinkPhoneLibraryPublisher(client: client, library: library);
-  final container = ref.container;
-  final requests = LinkPhoneFileRequests(
-    client: client,
-    library: library,
-    files: ref.watch(linkPhoneFilesProvider),
-    offered: ref.watch(linkPhoneSenderProvider).fileNamed,
-    deleteSharedFile: options.shareSongs
-        ? (path) async {
-            if (!await container.read(songLeftoversProvider).delete(path)) {
-              return false;
-            }
-            await removeDeletedLibraryFileEntries(container, [path]);
-            publisher.publish();
-            return true;
-          }
-        : null,
-    allows: linkComputerAllowsFrom(ref),
-  );
-  ref.listen(linkPhoneLibraryRevisionProvider, (previous, next) {
-    revision = next;
-    if (previous != null) publisher.libraryChanged();
-  }, fireImmediately: true);
-  publisher.start();
-  requests.start();
-  ref.onDispose(() {
-    publisher.dispose();
-    requests.dispose();
-  });
-  return publisher;
 });
+
+/// [linkPhoneLibraryForProvider] of the computer this phone's Link features
+/// talk to. Null while no desktop is paired.
+final linkPhoneLibraryProvider = Provider<LinkPhoneLibraryPublisher?>((ref) {
+  final serverId = ref.watch(
+    linkPhoneClientProvider.select((client) => client?.server.serverId),
+  );
+  return serverId == null
+      ? null
+      : ref.watch(linkPhoneLibraryForProvider(serverId));
+});
+
+/// Keeps [linkPhoneLibraryForProvider] running for every paired computer:
+/// each one shows what this phone plays, so each needs its songs and covers.
+final linkPhoneLibrariesProvider = Provider<void>((ref) {
+  final servers = ref.watch(
+    linkClientControllerProvider.select((state) => state.servers),
+  );
+  for (final server in servers) {
+    // A phone shared with others keeps no list of another phone's songs.
+    if (!server.isPhone) {
+      ref.watch(linkPhoneLibraryForProvider(server.serverId));
+    }
+  }
+});
+
+/// Puts this phone's songs in the Library of paired computer [serverId]:
+/// sends the list while connected and again after the Library changes, and
+/// uploads a song when the computer plays it. With sharing off it sends an
+/// empty list, which takes them out. Null while it is not paired.
+final linkPhoneLibraryForProvider = Provider.autoDispose
+    .family<LinkPhoneLibraryPublisher?, String>((ref, serverId) {
+      final client = ref.watch(linkPairedClientProvider(serverId));
+      final options = ref.watch(linkPhoneOptionsProvider);
+      // Null until loaded; false keeps this phone's songs from this computer.
+      final shown = ref.watch(
+        linkComputerPermissionsProvider.select(
+          (computers) => computers.loaded
+              ? computers.allows(serverId, LinkPermission.catalog)
+              : null,
+        ),
+      );
+      if (!isLinkPhonePlatform ||
+          client == null ||
+          !options.loaded ||
+          shown == null) {
+        return null;
+      }
+      final library = ref.watch(
+        _linkPhoneSongsProvider(options.shareSongs && shown),
+      );
+      final publisher = LinkPhoneLibraryPublisher(
+        client: client,
+        library: library,
+      );
+      final container = ref.container;
+      final sender = ref.watch(linkPhoneSenderProvider);
+      final requests = LinkPhoneFileRequests(
+        client: client,
+        library: library,
+        files: ref.watch(linkPhoneFilesProvider),
+        // Transfers go to the active computer; no other may take their files.
+        offered: (name) =>
+            ref.mounted && identical(ref.read(linkPhoneClientProvider), client)
+            ? sender.fileNamed(name)
+            : null,
+        deleteSharedFile: options.shareSongs
+            ? (path) async {
+                if (!await container.read(songLeftoversProvider).delete(path)) {
+                  return false;
+                }
+                await removeDeletedLibraryFileEntries(container, [path]);
+                publisher.publish();
+                return true;
+              }
+            : null,
+        allows: linkComputerAllowsFrom(ref),
+      );
+      ref.listen(
+        linkPhoneLibraryRevisionProvider,
+        (_, _) => publisher.libraryChanged(),
+      );
+      publisher.start();
+      requests.start();
+      ref.onDispose(() {
+        publisher.dispose();
+        requests.dispose();
+      });
+      return publisher;
+    });
 
 /// The phone's side of the paired desktop's session, for the app's
 /// lifetime: watched at the app root on phones, it reports this phone's
 /// player to the desktop, applies the desktop's `command` and `open`
-/// messages and keeps [linkPhoneLibraryProvider] and the song transfers
+/// messages and keeps [linkPhoneLibrariesProvider] and the song transfers
 /// running. Null while no desktop is paired.
 final linkPhoneFeaturesProvider = Provider<LinkPhoneSession?>((ref) {
   ref.listen(linkLibraryJobsProvider, (_, _) {});
   ref.listen(linkPhoneLibraryProvider, (_, _) {});
+  ref.listen(linkPhoneLibrariesProvider, (_, _) {});
   ref.listen(linkPhoneReceiverProvider, (_, _) {});
   ref.listen(linkPhoneSenderProvider, (_, _) {});
   ref.listen(linkAutoKeepProvider, (_, _) {});

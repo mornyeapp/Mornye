@@ -344,10 +344,13 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
               .where((id) => id.isNotEmpty)
               .toSet()
         : <String>{};
-    if (snapshotIds.isEmpty) {
-      return false;
-    }
-    if (!restoredItems.any((item) => snapshotIds.contains(item.id))) {
+    // Already acknowledged items can leave an empty final snapshot while
+    // Dart was still preparing the remainder of this run.
+    final cancelled =
+        snapshot['cancelled_from_notification'] == true &&
+        snapshot['is_running'] == false;
+    if (!cancelled &&
+        !restoredItems.any((item) => snapshotIds.contains(item.id))) {
       return false;
     }
 
@@ -386,7 +389,7 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
       await _clearNativeWorkerRunId(runId);
       return false;
     }
-    if (contexts.isEmpty && pendingContextIds.isEmpty) {
+    if (!cancelled && contexts.isEmpty && pendingContextIds.isEmpty) {
       return false;
     }
 
@@ -395,6 +398,7 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
     _totalQueuedAtStart = contexts.length + pendingContextIds.length;
     _completedInSession = 0;
     _failedInSession = 0;
+    _runSongs.reset();
     state = state.copyWith(
       isProcessing: snapshot['is_running'] == true,
       isPaused:
@@ -406,6 +410,7 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
       contexts,
       reconciledIds,
       settings,
+      runItems: restoredItems,
     );
 
     if (snapshot['is_running'] == true) {
@@ -416,6 +421,7 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
           reconciledIds,
           settings,
           runId,
+          restoredItems,
         ),
       );
     } else if (state.items.any(
@@ -479,6 +485,7 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
     Set<String> reconciledIds,
     AppSettings settings,
     String runId,
+    List<DownloadItem> restoredItems,
   ) async {
     var deadServicePolls = 0;
     var lastStateSerial = 0;
@@ -539,6 +546,7 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
           contexts,
           reconciledIds,
           settings,
+          runItems: restoredItems,
         );
         lastStateSerial = _snapshotStateSerial(snapshot, lastStateSerial);
         if (snapshot['is_running'] != true) {
@@ -632,6 +640,7 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
     _totalQueuedAtStart = queuedItems.length;
     _completedInSession = 0;
     _failedInSession = 0;
+    _runSongs.reset();
 
     final runId = _newNativeWorkerRunId();
     await _persistNativeWorkerRunId(runId);
@@ -690,7 +699,7 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
             final preparationConcurrency = min(2, batchItems.length);
             await Future.wait(
               List.generate(preparationConcurrency, (_) async {
-                while (true) {
+                while (!preparationStopRequested) {
                   final index = preparationIndex++;
                   if (index >= batchItems.length) return;
                   final item = batchItems[index];
@@ -710,6 +719,7 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
               }),
             );
 
+            if (preparationStopRequested) break;
             final appendRequests = <Map<String, dynamic>>[];
             final appendedIds = <String>[];
             for (var index = 0; index < batchItems.length; index++) {
@@ -744,15 +754,18 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
             }
           }
         } finally {
-          try {
-            await PlatformBridge.finishNativeDownloadWorkerPreparation(
-              runId: runId,
-            );
-          } catch (_) {
-            // Do not leave the foreground worker waiting forever on an open
-            // preparation channel if the final hand-off fails.
-            await PlatformBridge.cancelNativeDownloadWorker();
-            rethrow;
+          // A stopped service already closed its channel. Sending another
+          // command here would start it again after notification cancellation.
+          if (!preparationStopRequested) {
+            try {
+              await PlatformBridge.finishNativeDownloadWorkerPreparation(
+                runId: runId,
+              );
+            } catch (_) {
+              // Do not leave the foreground worker waiting on an open channel.
+              await PlatformBridge.cancelNativeDownloadWorker();
+              rethrow;
+            }
           }
         }
       }();
@@ -773,6 +786,7 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
                 contexts,
                 reconciledIds,
                 settings,
+                runItems: queuedItems,
               );
             },
           );
@@ -866,12 +880,12 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
     DownloadItem item,
     AppSettings settings,
   ) async {
-    final service = _availableQueuedService(item.service);
-    if (service == null) return null;
-    if (service != item.service) item = item.copyWith(service: service);
-
-    var quality = item.qualityOverride ?? state.audioQuality;
-    if (quality == 'DEFAULT') quality = state.audioQuality;
+    final selection = _queuedDownload(item);
+    if (selection == null) return null;
+    if (selection.service != item.service) {
+      item = item.copyWith(service: selection.service);
+    }
+    final quality = selection.quality;
 
     // The fake Hi-Res check and its LOSSLESS re-download live in the Dart
     // run (_DownloadRun._replaceFakeHiResIfNeeded); the native finalizer has
@@ -1016,8 +1030,13 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
     Map<String, dynamic> snapshot,
     Map<String, _NativeWorkerRequestContext> contexts,
     Set<String> reconciledIds,
-    AppSettings settings,
-  ) async {
+    AppSettings settings, {
+    List<DownloadItem> runItems = const [],
+  }) async {
+    final cancelled =
+        snapshot['cancelled_from_notification'] == true &&
+        snapshot['is_running'] == false &&
+        _snapshotRunId(snapshot) == _activeNativeWorkerRunId;
     final checked = state.withSessionChecks(snapshot['checking_sessions']);
     if (!identical(checked, state)) state = checked;
     final rawItems = snapshot['items'];
@@ -1041,7 +1060,7 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
         }
       }
     }
-    if (itemSnapshots.isEmpty) {
+    if (itemSnapshots.isEmpty && !cancelled) {
       return;
     }
     final workerRunning = snapshot['is_running'] == true;
@@ -1129,6 +1148,9 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
         workerRunning: workerRunning,
         status: itemSnapshot['status']?.toString() ?? 'queued',
       );
+      // Keep finished results, but don't start a recovery or verification
+      // for a queue the user just cancelled from the notification.
+      if (cancelled && status != 'completed' && status != 'failed') continue;
       final progress = ((itemSnapshot['progress'] as num?)?.toDouble() ?? 0.0)
           .clamp(0.0, 1.0)
           .toDouble();
@@ -1225,14 +1247,19 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
                 );
           final errorType =
               backendErrorType ?? _downloadErrorTypeFromMessage(errorMsg);
+          if (cancelled &&
+              errorType == DownloadErrorType.verificationRequired) {
+            continue;
+          }
           try {
-            if (await _recoverNativeWorkerStorageFailure(
-              context: context,
-              errorType: resultMap?['error_type']?.toString() ?? '',
-              errorMessage: errorMsg,
-              contexts: contexts,
-              reconciledIds: reconciledIds,
-            )) {
+            if (!cancelled &&
+                await _recoverNativeWorkerStorageFailure(
+                  context: context,
+                  errorType: resultMap?['error_type']?.toString() ?? '',
+                  errorMessage: errorMsg,
+                  contexts: contexts,
+                  reconciledIds: reconciledIds,
+                )) {
               continue;
             }
           } catch (e) {
@@ -1301,6 +1328,15 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
       }
     }
     flushPendingReplacements();
+
+    if (cancelled && _snapshotRunId(snapshot) == _activeNativeWorkerRunId) {
+      state = state.withCancelledNativeRun(runItems);
+      _pausedFromSystem = false;
+      _persistUserPausedQueue(false);
+      _saveQueueToStorage();
+      await _queuePersistence.flush();
+      return;
+    }
 
     final releasableIds = contexts.keys
         .where(reconciledIds.contains)

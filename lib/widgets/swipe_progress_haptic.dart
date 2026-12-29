@@ -101,6 +101,13 @@ class SwipeProgressHaptic {
     _lastTick = null;
   }
 
+  /// Ends the swipe under a finger that goes on to something else: one soft
+  /// tick, as nothing was committed.
+  void letGo() {
+    reset();
+    _emit(tickIntensity(1), tickSharpness(1), commit: false);
+  }
+
   void _emit(double intensity, double sharpness, {required bool commit}) {
     if (_nativeFailed) {
       _fallback(commit);

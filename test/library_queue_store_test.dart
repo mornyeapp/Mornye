@@ -154,6 +154,36 @@ void main() {
   tearDown(() => db.close());
 
   test(
+    'downloaded album artwork uses the opening song even when filtered',
+    () async {
+      await addHistory('z', 'Downloaded', 1, title: 'Second disc');
+      await db.rawUpdate(
+        "UPDATE history_db.history SET disc_number = 2 WHERE id = 'z'",
+      );
+      await db.rawUpdate(
+        "UPDATE history_db.history SET disc_number = NULL WHERE id = 'h1'",
+      );
+      for (final query in [
+        const QueueLibraryDbQuery(combineAlbumSources: true),
+        const QueueLibraryDbQuery(
+          searchQuery: 'Downloaded',
+          combineAlbumSources: true,
+        ),
+        const QueueLibraryDbQuery(
+          source: 'downloaded',
+          metadata: 'missing-replaygain',
+        ),
+      ]) {
+        final albums = (await store.albumPage(query)).rows;
+        final album = albums.singleWhere(
+          (row) => row['album_key'] == 'downloaded|artist',
+        );
+        expect(album['sample_file_path'], '/h1.flac');
+      }
+    },
+  );
+
+  test(
     'a folder scan groups 12 standard and 24 deluxe tracks with their own covers',
     () async {
       const standard = 'Born To Die';

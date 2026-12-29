@@ -71,6 +71,19 @@ void main() {
     expect(steady(4, 9000), 4);
   });
 
+  test('a quick line is reached sooner than a slow one', () {
+    double pace(int milliseconds) =>
+        lyricLinePace(Duration(milliseconds: milliseconds));
+
+    expect(lyricLinePace(null), 1);
+    expect(pace(2600), 1);
+    expect(pace(2000), inExclusiveRange(0.65, 1));
+    expect(pace(3000), inExclusiveRange(1, 1.3));
+    // Neither a snap nor a crawl at the ends.
+    expect(pace(300), 0.65);
+    expect(pace(20000), 1.3);
+  });
+
   test('only held words glow, rising while sung and fading after', () {
     double glowAt(int position, {required int end}) => syncedLyricSegmentGlow(
       position: Duration(milliseconds: position),
@@ -113,6 +126,63 @@ void main() {
       expect(liftAt(4200, end: 4000), 1);
       expect(liftAt(2300, end: 4000), peak);
       expect(liftAt(800, end: 4000), 0);
+    });
+
+    test('the letters of a held word rise and settle one after another', () {
+      const start = Duration(seconds: 1);
+      expect(
+        syncedLyricWordHeld(start, const Duration(milliseconds: 1999)),
+        isFalse,
+      );
+      expect(syncedLyricWordHeld(start, const Duration(seconds: 2)), isTrue);
+      for (final length in [1000, 1600, 2500, 6000]) {
+        for (final count in [2, 5, 11]) {
+          final end = start + Duration(milliseconds: length);
+          final reason = '$count letters in $length ms';
+          double letter(int index, int elapsed) => syncedLyricLetterLift(
+            position: start + Duration(milliseconds: elapsed),
+            start: start,
+            end: end,
+            at: index / count,
+            last: (count - 1) / count,
+          );
+          for (var index = 0; index < count; index++) {
+            expect(letter(index, -180), 0, reason: reason);
+            expect(letter(index, length), 1, reason: reason);
+            // No letter jumps from one frame to the next.
+            for (var at = -180; at < length; at += 16) {
+              expect(
+                (letter(index, at + 16) - letter(index, at)).abs(),
+                lessThan(0.17),
+                reason: reason,
+              );
+            }
+          }
+          // Halfway up, the earlier letter is ahead; on the way down too.
+          final first = letter(0, 180);
+          expect(first, greaterThan(letter(count - 1, 180)), reason: reason);
+          if (length < 1600) continue;
+          expect(
+            letter(0, length - 200),
+            lessThan(letter(count - 1, length - 200)),
+            reason: reason,
+          );
+        }
+      }
+    });
+
+    test('a letter of a held word glows once the sweep gets to it', () {
+      double glow(double at, int position) => syncedLyricLetterGlow(
+        position: Duration(milliseconds: position),
+        start: Duration.zero,
+        end: const Duration(seconds: 3),
+        at: at,
+      );
+      expect(glow(0.5, 1500), 0);
+      expect(glow(0.5, 1700), inExclusiveRange(0, 1));
+      expect(glow(0, 1700), 1);
+      expect(glow(0.5, 2900), 1);
+      expect(glow(0, 3500), 0);
     });
 
     test('short syllables keep the slow rise and trail their color sweep', () {

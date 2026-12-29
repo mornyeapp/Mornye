@@ -284,8 +284,8 @@ void main() {
       await rightClick(tester, 'Next');
       for (final label in [
         'Play next',
-        'Add to playlist',
-        'Add to Loved',
+        'Playlist',
+        'Love',
         'Go to Artist',
         'Share',
         'Remove from Queue',
@@ -302,7 +302,7 @@ void main() {
 
       // The playing song keeps its place.
       await rightClick(tester, 'Current');
-      expect(find.text('Add to playlist'), findsOneWidget);
+      expect(find.text('Playlist'), findsOneWidget);
       expect(find.text('Play next'), findsNothing);
       expect(find.text('Remove from Queue'), findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -315,7 +315,7 @@ void main() {
       debugDesktopPlatformOverride = true;
       await pump(tester, mornye: false, locked: true);
       await rightClick(tester, 'Next');
-      expect(find.text('Add to playlist'), findsOneWidget);
+      expect(find.text('Playlist'), findsOneWidget);
       expect(find.text('Play next'), findsNothing);
       expect(find.text('Remove from Queue'), findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -326,7 +326,7 @@ void main() {
       final player = await pump(tester, mornye: false);
       await rightClick(tester, 'Next');
       expect(find.text('Remove from Queue'), findsNothing);
-      expect(find.text('Add to playlist'), findsNothing);
+      expect(find.text('Playlist'), findsNothing);
       expect(player.removed, isEmpty);
     });
   });

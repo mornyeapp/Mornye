@@ -232,11 +232,20 @@ class HiResCheckService {
     String filePath, {
     NetworkAudioAnalysisInput? networkInput,
     bool detailed = false,
+  }) async => HiResCheckResult.fromJson(
+    await read(filePath, networkInput: networkInput, detailed: detailed),
+  );
+
+  /// What [check] is made from, as the Rust checker sent it.
+  static Future<Map<String, dynamic>> read(
+    String filePath, {
+    NetworkAudioAnalysisInput? networkInput,
+    bool detailed = false,
   }) async {
     if (NetworkAudioAnalysisInput.isNetwork(filePath)) {
       return (networkInput ?? NetworkAudioAnalysisInput()).withFile(
         filePath,
-        (path) => check(path, detailed: detailed),
+        (path) => read(path, detailed: detailed),
       );
     }
     final json = await PlatformBridge.checkHiResAuthenticity(
@@ -245,7 +254,7 @@ class HiResCheckService {
     );
     final error = json['error'];
     if (error != null) throw StateError(error.toString());
-    return HiResCheckResult.fromJson(json);
+    return json;
   }
 
   /// Every sample, channel and frame must match after removing only zero-bit

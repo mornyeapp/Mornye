@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
+import 'package:mornye/services/shell_navigation_service.dart';
 
 /// A stand-in album page that links to [linkTo].
 class _AlbumPage extends StatefulWidget {
@@ -71,5 +72,43 @@ void main() {
     );
     await follow(tester);
     expect(find.byType(_AlbumPage, skipOffstage: false), findsNWidgets(2));
+  });
+
+  testWidgets('an album opens in the tab, over which nothing stays', (
+    tester,
+  ) async {
+    ShellNavigationService.syncState(
+      currentTabIndex: 0,
+      tabs: const [ShellTab.home],
+    );
+    addTearDown(ShellNavigationService.resetHistory);
+    final root = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: root,
+        home: Navigator(
+          key: ShellNavigationService.homeTabNavigatorKey,
+          onGenerateRoute: (_) =>
+              MaterialPageRoute<void>(builder: (_) => const Text('home')),
+        ),
+      ),
+    );
+    // The profile over Settings, both over the tabs.
+    root.currentState!.push(
+      MaterialPageRoute<void>(builder: (_) => const Text('settings')),
+    );
+    root.currentState!.push(
+      MaterialPageRoute<void>(
+        builder: (_) => const _AlbumPage(
+          DetailPage.album('one'),
+          linkTo: DetailPage.album('two'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await follow(tester);
+    expect(find.text('album two'), findsOneWidget);
+    expect(root.currentState!.canPop(), isFalse);
+    expect(find.text('settings', skipOffstage: false), findsNothing);
   });
 }

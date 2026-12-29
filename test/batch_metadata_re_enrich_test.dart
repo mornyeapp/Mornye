@@ -30,6 +30,72 @@ LocalLibraryItem _item({
 }
 
 void main() {
+  test('partial editor readback respects deliberate clears and edits', () {
+    final item = _item(genre: 'Rock');
+    final tags = partialMetadataReadback(
+      const {'title': '', 'genre': 'Rock', 'track_number': 0},
+      stored: {...item.toJson(), 'explicit': true, 'hasLyrics': true},
+      previousTags: const {'composer': 'Composer', 'lyrics': 'Previous'},
+      edits: const {
+        'genre': '',
+        'explicit': '0',
+        'track_total': '14',
+        'lyrics': '',
+      },
+    );
+    final updated = item.withFileTags(tags, fileName: 'fallback.flac');
+    expect(updated.trackName, 'Song');
+    expect(updated.composer, 'Composer');
+    expect(updated.genre, isNull);
+    expect(updated.trackNumber, 1);
+    expect(updated.totalTracks, 14);
+    expect(tags['explicit'], isFalse);
+    expect(tags['hasLyrics'], isFalse);
+    expect(tags['lyrics'], isEmpty);
+  });
+
+  test('partial re-enrich readback keeps existing tags in the library', () {
+    final item = _item(
+      isrc: 'ZZAAA0000001',
+      albumArtist: 'Ensemble',
+      genre: 'Rock',
+    );
+    final tags = partialMetadataReadback(
+      const {
+        'title': '',
+        'artist': ' ',
+        'album_artist': null,
+        'track_number': 0,
+        'total_tracks': '0',
+        'genre': 'Jazz',
+        'explicit': false,
+        'lyrics': '',
+      },
+      stored: {...item.toJson(), 'explicit': true, 'hasLyrics': true},
+      previousTags: const {'upc': '001122334455', 'lyrics': 'Previous lyrics'},
+    );
+    final updated = item.withFileTags(tags, fileName: 'fallback.flac');
+    expect(updated.trackName, 'Song');
+    expect(updated.artistName, 'Artist');
+    expect(updated.albumName, 'Album');
+    expect(updated.albumArtist, 'Ensemble');
+    expect(updated.trackNumber, 1);
+    expect(updated.totalTracks, 10);
+    expect(updated.isrc, item.isrc);
+    expect(updated.genre, 'Jazz');
+    expect(tags['explicit'], isTrue);
+    expect(tags['hasLyrics'], isTrue);
+    expect(tags['lyrics'], 'Previous lyrics');
+    expect(tags['upc'], '001122334455');
+  });
+
+  test('empty re-enrich readback cannot erase the previous row', () {
+    final item = _item(genre: 'Rock');
+    final tags = partialMetadataReadback(const {}, stored: item.toJson());
+    final updated = item.withFileTags(tags, fileName: 'fallback.flac');
+    expect(updated.toJson(), item.toJson());
+  });
+
   test('motion-only cover refresh remains available for batch review', () {
     final changes = buildReEnrichMetadataChanges(
       _item(),

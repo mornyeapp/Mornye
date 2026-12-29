@@ -2,14 +2,22 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoButton, CupertinoIcons;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/backup_restore_flow.dart'
+    show pickAndRestoreBackup;
+import 'package:mornye/widgets/create_playlist_sheet.dart'
+    show importPlaylistFile;
 import 'package:mornye/widgets/tv_navigation.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/cover_palette.dart';
+import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/theme/material_symbols.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/app_checkbox.dart';
@@ -20,6 +28,7 @@ import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/app_refresh_indicator.dart';
 import 'package:mornye/widgets/app_shape.dart';
+import 'package:mornye/widgets/expressive_actions.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/mini_player_handoff.dart';
@@ -32,8 +41,11 @@ import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_album_pick.dart';
 import 'package:mornye/widgets/mornye_mix_banner.dart';
 import 'package:mornye/widgets/mornye_radio_pick.dart';
+import 'package:mornye/widgets/motion/arriving_row.dart' show moveListRows;
 import 'package:mornye/widgets/motion/glyph_swap.dart';
+import 'package:mornye/widgets/motion/leaving_rows.dart';
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
+import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
@@ -45,6 +57,7 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
+import 'package:mornye/widgets/song_menu/lifted_cover.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -52,15 +65,18 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
     show GlassBackdropGroup;
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/download_item.dart' show DownloadStatus;
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/track_provider.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/providers/app_crash_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/recent_access_provider.dart';
 import 'package:mornye/providers/explore_provider.dart';
 import 'package:mornye/providers/home_context_provider.dart';
+import 'package:mornye/providers/home_first_provider.dart';
 import 'package:mornye/providers/home_recommendations_provider.dart';
 import 'package:mornye/providers/home_status_provider.dart';
 import 'package:mornye/providers/home_top_picks_provider.dart';
@@ -89,6 +105,7 @@ import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/played_songs_provider.dart';
+import 'package:mornye/providers/playing_pick_provider.dart';
 import 'package:mornye/providers/playing_playlist_provider.dart';
 import 'package:mornye/providers/preview_player_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
@@ -113,30 +130,51 @@ import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/models/home_layout.dart';
 import 'package:mornye/models/home_shortcut.dart';
 import 'package:mornye/models/theme_settings.dart' show AppThemeStyle;
+import 'package:mornye/screens/audiobooks/audiobooks_screen.dart';
 import 'package:mornye/screens/equalizer_screen.dart';
 import 'package:mornye/screens/favorite_artists_screen.dart';
+import 'package:mornye/screens/home_first/desk/desk_stage.dart';
+import 'package:mornye/screens/home_first/desk/home_first_desk.dart';
+import 'package:mornye/screens/home_first/home_first_flow.dart';
+import 'package:mornye/screens/home_first/home_first_scope.dart';
+import 'package:mornye/screens/home_first/home_first_view.dart';
+import 'package:mornye/screens/home_first/home_places.dart' show HomePlaceArt;
 import 'package:mornye/screens/library_mix_screen.dart';
+import 'package:mornye/screens/onboarding/onboarding_motion.dart'
+    show mix, segment;
+import 'package:mornye/screens/onboarding/onboarding_shapes.dart'
+    show SoftShape, placePath;
+import 'package:mornye/theme/player_artwork_theme.dart'
+    show PlayerArtworkSurface;
+import 'package:mornye/utils/home_sections.dart';
 import 'package:mornye/widgets/album_related_shelves.dart'
     show openLibraryAlbum;
 import 'package:mornye/screens/library_tracks_folder_screen.dart';
 import 'package:mornye/screens/listening_statistics_screen.dart';
 import 'package:mornye/screens/settings/extensions_page.dart';
 import 'package:mornye/screens/settings/home_layout_page.dart';
+import 'package:mornye/screens/settings/library_settings_page.dart';
 import 'package:mornye/screens/settings/link_desktop_settings_page.dart';
 import 'package:mornye/screens/settings/link_settings_page.dart';
-import 'package:mornye/screens/music_recognition_screen.dart';
+import 'package:mornye/screens/settings/places/settings_place.dart';
+import 'package:mornye/screens/settings/places/settings_place_route.dart';
+import 'package:mornye/screens/recognition/recognition_route.dart';
 import 'package:mornye/screens/network_storage_screen.dart';
 import 'package:mornye/screens/now_playing_screen.dart';
 import 'package:mornye/screens/queue_tab.dart';
 import 'package:mornye/services/album_completeness.dart';
+import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/home_recommendations.dart'
-    show homeRecommendationShelvesApart;
+    show homeRecommendationKey, homeRecommendationShelvesApart;
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_mixes.dart'
-    show LibraryMixKind, stableTextHash;
+    show LibraryMix, LibraryMixKind, stableTextHash;
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/media_kind.dart';
-import 'package:mornye/services/music_player_service.dart' show PlayableMedia;
+import 'package:mornye/services/playback_session_restore.dart'
+    show PlaybackResumePreview;
+import 'package:mornye/services/playable_media.dart'
+    show PlayableMedia, playableFromLibrary;
 import 'package:mornye/services/suggestion_outcomes.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/screens/album_screen.dart';
@@ -151,8 +189,10 @@ import 'package:mornye/services/cover_download_service.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/arrival_day.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
+import 'package:mornye/utils/page_choices.dart';
 import 'package:mornye/utils/string_utils.dart' show formatClock;
 import 'package:mornye/widgets/desktop/desktop_commands.dart'
     show openDesktopNowPlaying;
@@ -172,22 +212,44 @@ import 'package:mornye/widgets/desktop/desktop_selection.dart'
 import 'package:mornye/widgets/desktop/song_drag.dart';
 import 'package:mornye/widgets/desktop/track_list_table.dart';
 import 'package:mornye/widgets/mornye_squircle_border.dart';
+import 'package:mornye/widgets/add_library_folder.dart';
 import 'package:mornye/widgets/album_gap_fill_sheet.dart';
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/collection_hero/collection_collage.dart';
+import 'package:mornye/widgets/collection_hero/collection_press.dart';
+import 'package:mornye/widgets/collection_scaffold.dart' show CollectionTint;
 import 'package:mornye/widgets/header_toolbar_actions.dart';
+import 'package:mornye/widgets/home_feed/feed_art.dart';
+import 'package:mornye/widgets/home_feed/feed_host.dart';
+import 'package:mornye/widgets/home_feed/feed_moods.dart' show feedMoodColor;
+import 'package:mornye/widgets/home_feed/feed_page.dart';
+import 'package:mornye/widgets/home_feed/feed_picks.dart';
+import 'package:mornye/widgets/home_feed/feed_plan.dart';
+import 'package:mornye/widgets/home_feed/feed_sections.dart';
+import 'package:mornye/widgets/home_feed/feed_skeleton.dart';
+import 'package:mornye/widgets/home_feed/feed_tone.dart' show feedCoverOf;
+import 'package:mornye/widgets/home_stage/cover_kick.dart';
+import 'package:mornye/widgets/home_stage/home_stage.dart';
+import 'package:mornye/widgets/home_stage/page_fold.dart';
+import 'package:mornye/widgets/home_stage/playing_tile.dart';
+import 'package:mornye/widgets/home_stage/shared_run.dart';
+import 'package:mornye/widgets/home_stage/stage_layout.dart';
+import 'package:mornye/widgets/home_stage/stage_songs.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/cover_caption.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/widgets/extension_icon_image.dart';
+import 'package:mornye/widgets/motion/rolling_line.dart';
+import 'package:mornye/widgets/opening/opening_places.dart' show OpeningCard;
+import 'package:mornye/widgets/progress_wave.dart';
 import 'package:mornye/widgets/home_pin_action.dart';
 import 'package:mornye/widgets/library_mix_cover.dart';
 import 'package:mornye/widgets/library_radio_art.dart';
 import 'package:mornye/widgets/library_selection_playback_actions.dart'
     show enqueueLibraryItemsWithFeedback;
 import 'package:mornye/widgets/local_library_artwork_builder.dart';
-import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart'
     show showAddTracksToPlaylistSheet;
 import 'package:mornye/widgets/player_artwork.dart';
@@ -197,6 +259,13 @@ import 'package:mornye/widgets/album_detail_header.dart'
 import 'package:mornye/widgets/in_library_badge.dart';
 import 'package:mornye/widgets/preview_button.dart';
 import 'package:mornye/widgets/app_search_field.dart';
+import 'package:mornye/widgets/scroll_edge_fade.dart';
+import 'package:mornye/widgets/search_sleeves/field_travel.dart';
+import 'package:mornye/widgets/search_sleeves/sleeve_button.dart';
+import 'package:mornye/widgets/search_sleeves/sleeve_face.dart';
+import 'package:mornye/widgets/search_sleeves/sleeve_stack.dart';
+import 'package:mornye/widgets/search_sleeves/sleeve_tone.dart';
+import 'package:mornye/widgets/steady_sliver_box.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
 import 'package:mornye/widgets/track_card.dart'
     show materialRowCoverRadius, materialRowCoverSize;
@@ -212,6 +281,7 @@ import 'package:mornye/models/home_pin.dart';
 import 'package:mornye/providers/home_pins_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/library_genres_provider.dart';
+import 'package:mornye/providers/library_song_reads.dart';
 import 'package:mornye/screens/library_directory_screen.dart';
 
 export 'package:mornye/screens/extension_collection_screens.dart';
@@ -219,21 +289,62 @@ export 'package:mornye/screens/extension_collection_screens.dart';
 part 'home_tab_context.dart';
 part 'home_tab_covers.dart';
 part 'home_tab_desktop.dart';
+part 'home_tab_edit.dart';
 part 'home_tab_helpers.dart';
 part 'home_tab_explore.dart';
+part 'home_tab_feed.dart';
+part 'home_tab_first.dart';
 part 'home_tab_recent.dart';
 part 'home_tab_import.dart';
 part 'home_tab_intro.dart';
 part 'home_tab_pins.dart';
 part 'home_tab_quick.dart';
+part 'home_tab_recommended.dart';
 part 'home_tab_search_desktop.dart';
 part 'home_tab_search_results.dart';
+part 'home_tab_search_sleeves.dart';
 part 'home_tab_search_wide.dart';
 part 'home_tab_shelf_pages.dart';
 part 'home_tab_spoken.dart';
+part 'home_tab_stage.dart';
 part 'home_tab_status.dart';
 part 'home_tab_unfinished.dart';
 part 'home_tab_widgets.dart';
+
+// The field, live typing and submission all use the same enabled extension.
+// A delayed search reads the latest choice, even if it changed mid-query.
+final _searchExtensionProvider = Provider.autoDispose<Extension?>(
+  (ref) => resolveSearchExtension(
+    ref.watch(extensionProvider.select((s) => s.extensions)),
+    ref.watch(settingsProvider.select((s) => s.searchProvider)),
+  ),
+);
+
+// The toolbar and wide results agree on the active filter. Show the
+// extension's original IDs; default labels are localized by _searchFilterLabel.
+final _searchFiltersProvider = Provider.autoDispose((ref) {
+  final extension = ref.watch(_searchExtensionProvider);
+  final declared = extension?.id.isNotEmpty == true
+      ? extension?.searchBehavior
+      : null;
+  final behavior = declared != null && declared.filters.isNotEmpty
+      ? declared
+      : const SearchBehavior(
+          enabled: true,
+          filters: [
+            SearchFilter(id: 'track', icon: 'music'),
+            SearchFilter(id: 'artist', icon: 'artist'),
+            SearchFilter(id: 'album', icon: 'album'),
+            SearchFilter(id: 'playlist', icon: 'playlist'),
+          ],
+        );
+  final selected = HomeSearchProviderPolicy.displayFilterSelection(
+    ref.watch(trackProvider.select((s) => s.selectedSearchFilter)),
+    ref.watch(settingsProvider.select((s) => s.defaultSearchTab)),
+    extension,
+  );
+  return (behavior: behavior, selected: selected);
+});
 
 /// Home is the person's own page ([browse]): the player, shortcuts and
 /// Library shelves. Search ([search]) finds music and, before anything is
@@ -253,10 +364,22 @@ class _HomeTabState extends ConsumerState<HomeTab>
     with AutomaticKeepAliveClientMixin, SingleTickerProviderStateMixin {
   bool get _showsSearch => widget.mode == HomeTabMode.search;
   bool get _showsHome => widget.mode == HomeTabMode.browse;
-  final _historySnapshot = TrackHistorySnapshot();
+  late final _historySnapshot = TrackHistorySnapshot(ref);
   final _urlController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
+
+  /// The search field's microphone, which Identify Song grows out of.
+  final _microphoneKey = GlobalKey();
   final _homeScrollController = ScrollController();
+  final _first = HomeFirstController(hadMusic: _homeHadMusic());
+  bool _firstHolds = false;
+
+  /// The cover of the Top Pick in front, whose colours the page takes.
+  final _stageCover = ValueNotifier<String?>(null);
+
+  /// The same for the pictures Search opens with.
+  final _feedCover = ValueNotifier<String?>(null);
+  late final _feedHost = _ExploreHost(this);
   String _lastSearchText = '';
   String? _lastSearchQuery;
   String? _activeSearchInput;
@@ -285,9 +408,18 @@ class _HomeTabState extends ConsumerState<HomeTab>
   Timer? _libraryQueryDebounce;
   bool get _searchingLibrary => _searchesLibrary && _offersLibraryScope;
 
+  /// Whether the page now shows the stack of sleeves, and whether it says
+  /// that typed words are still to be looked for.
+  bool _showsSleeves = false;
+  bool _sleevesPending = false;
+
   bool get _compactSearchField => context.isMornye && isDesktopPlatform;
 
   bool _embeddedCoverRefreshScheduled = false;
+  int _recentOpenGeneration = 0;
+
+  /// Recents just dismissed, kept on screen while their rows close up.
+  final _leavingRecents = LeavingRows<String>();
   List<Extension>? _thumbnailSizesExtensionsCache;
   bool _isCsvImporting = false;
   final Set<String> _activeCoverDownloads = <String>{};
@@ -307,14 +439,6 @@ class _HomeTabState extends ConsumerState<HomeTab>
   List<Track>? _searchBucketsSourceTracks;
   HomeSearchResultBuckets? _searchBucketsCache;
   HomeSearchSortOption _searchSortOption = HomeSearchSortOption.defaultOrder;
-  List<Track>? _sortedTracksSource;
-  List<int>? _sortedTrackIndexesSource;
-  HomeSearchSortOption? _sortedTracksMode;
-  List<Track>? _sortedTracksCache;
-  List<int>? _sortedTrackIndexesCache;
-  HomeSearchSortOption? _sortedCollectionsMode;
-  final Map<List<Track>, List<Track>> _sortedCollectionsCache =
-      Map<List<Track>, List<Track>>.identity();
 
   /// The marked rows of the Mornye desktop song table.
   final Set<String> _searchSelectedIds = {};
@@ -379,6 +503,16 @@ class _HomeTabState extends ConsumerState<HomeTab>
   void initState() {
     super.initState();
     if (_showsSearch) _listenForSearch();
+    _first.addListener(_onFirstHome);
+  }
+
+  /// The page does not scroll while the places stand in for its sections.
+  void _onFirstHome() {
+    if (_firstHolds == _first.holds) return;
+    setState(() => _firstHolds = _first.holds);
+    if (_firstHolds && _homeScrollController.hasClients) {
+      _homeScrollController.jumpTo(0);
+    }
   }
 
   @override
@@ -387,7 +521,6 @@ class _HomeTabState extends ConsumerState<HomeTab>
     if (oldWidget.mode == widget.mode) return;
     if (_showsSearch) {
       _listenForSearch();
-      if (ShellNavigationService.hasPendingSearchQuery) _focusSearchFromShell();
     } else {
       _stopListeningForSearch();
     }
@@ -502,6 +635,9 @@ class _HomeTabState extends ConsumerState<HomeTab>
   @override
   void dispose() {
     if (_showsSearch) _stopListeningForSearch();
+    _first.dispose();
+    _stageCover.dispose();
+    _feedCover.dispose();
     _homeScrollController.dispose();
     _urlController.dispose();
     _searchFocusNode.dispose();
@@ -529,80 +665,29 @@ class _HomeTabState extends ConsumerState<HomeTab>
     return map;
   }
 
-  List<SearchFilter> _resolveSearchFilters(
-    BuildContext context,
-    String? currentSearchProvider,
-    List<Extension> extensions,
-  ) {
-    final resolvedSearchProvider = HomeSearchProviderPolicy.resolveProvider(
-      currentSearchProvider,
-      extensions,
-    );
-    final isUsingExtensionSearch =
-        resolvedSearchProvider != null &&
-        resolvedSearchProvider.isNotEmpty &&
-        extensions.any((e) => e.id == resolvedSearchProvider && e.enabled);
-
-    if (isUsingExtensionSearch) {
-      final currentSearchExtension = extensions
-          .where((e) => e.id == resolvedSearchProvider && e.enabled)
-          .firstOrNull;
-      final filters = currentSearchExtension?.searchBehavior?.filters;
-      if (filters != null && filters.isNotEmpty) {
-        return filters;
-      }
-    }
-
-    return [
-      SearchFilter(
-        id: 'track',
-        label: context.l10n.searchTracks,
-        icon: 'music',
-      ),
-      SearchFilter(
-        id: 'artist',
-        label: context.l10n.searchArtists,
-        icon: 'artist',
-      ),
-      SearchFilter(
-        id: 'album',
-        label: context.l10n.searchAlbums,
-        icon: 'album',
-      ),
-      SearchFilter(
-        id: 'playlist',
-        label: context.l10n.searchPlaylists,
-        icon: 'playlist',
-      ),
-    ];
-  }
-
   HomeSearchResultBuckets _getSearchResultBuckets(List<Track> tracks) {
-    final cached = _searchBucketsCache;
-    if (cached != null && identical(tracks, _searchBucketsSourceTracks)) {
-      return cached;
+    if (!identical(tracks, _searchBucketsSourceTracks)) {
+      _searchBucketsCache = bucketHomeSearchResults(tracks);
+      _searchBucketsSourceTracks = tracks;
     }
-
-    final buckets = bucketHomeSearchResults(tracks);
-    _searchBucketsSourceTracks = tracks;
-    _searchBucketsCache = buckets;
-    return buckets;
-  }
-
-  void _invalidateSearchSortCaches() {
-    _sortedCollectionsCache.clear();
-    _sortedTracksSource = null;
-    _sortedTrackIndexesSource = null;
-    _sortedTracksMode = null;
-    _sortedTracksCache = null;
-    _sortedTrackIndexesCache = null;
+    return _searchBucketsCache!.sorted(_searchSortOption);
   }
 
   void _onSearchFocusChanged() {
+    if (_searchFocusNode.hasFocus) _recentOpenGeneration++;
     // The Mornye desktop Search page shows recent items independently of
     // focus. Let TextField handle its cursor/keyboard without rebuilding the
     // entire results page each time navigation focuses or unfocuses it.
     if (_offersLibraryScope) return;
+    // With the submitted results still in view, focus changes only the
+    // cursor. Leave the results and the field's Clear action in place.
+    if (_activeSearchInput == _lastSearchText &&
+        ref.read(trackProvider).tracks.isNotEmpty) {
+      if (!_searchFocusNode.hasFocus) {
+        ref.read(trackProvider.notifier).setShowingRecentAccess(false);
+      }
+      return;
+    }
     if (mounted) {
       setState(() {});
     }
@@ -612,18 +697,6 @@ class _HomeTabState extends ConsumerState<HomeTab>
   }
 
   bool _searchFocusScheduled = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // Material may still be fading out the previous tab when the request
-    // arrives. Pick it up when Search mounts or becomes visible again.
-    if (_showsSearch &&
-        TickerMode.valuesOf(context).enabled &&
-        ShellNavigationService.hasPendingSearchQuery) {
-      _focusSearchFromShell();
-    }
-  }
 
   void _focusSearchFromShell() {
     if (!_showsSearch || _searchFocusScheduled) return;
@@ -673,8 +746,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
       // result building, so release the previous search's derived lists here.
       _searchBucketsSourceTracks = null;
       _searchBucketsCache = null;
-      _invalidateSearchSortCaches();
-      _historySnapshot.update(const []);
+      _historySnapshot.clear();
     }
     if (previous != null &&
         !next.hasContent &&
@@ -687,27 +759,16 @@ class _HomeTabState extends ConsumerState<HomeTab>
   }
 
   bool _isLiveSearchEnabled() {
-    final settings = ref.read(settingsProvider);
     final extState = ref.read(extensionProvider);
     if (!extState.isInitialized && extState.error == null) return true;
-
-    final searchProvider = HomeSearchProviderPolicy.resolveProvider(
-      settings.searchProvider,
-      extState.extensions,
-    );
-
-    if (searchProvider == null || searchProvider.isEmpty) return false;
-
-    final extension = extState.extensions
-        .where((e) => e.id == searchProvider && e.enabled)
-        .firstOrNull;
-    return extension != null;
+    return ref.read(_searchExtensionProvider)?.id.isNotEmpty ?? false;
   }
 
   void _onSearchChanged() {
     final text = _urlController.text.trim();
     // A selection change alone should keep the current results.
     if (text == _lastSearchText) return;
+    _recentOpenGeneration++;
     final wasEmpty = _lastSearchText.isEmpty;
     _lastSearchText = text;
 
@@ -742,7 +803,10 @@ class _HomeTabState extends ConsumerState<HomeTab>
       _activeSearchInput = null;
     }
 
-    if (_isLiveSearchEnabled() && text.length >= _minLiveSearchChars) {
+    // The sleeves say at once that these words are being looked for.
+    if (_showsSleeves && _willSearch(text) != _sleevesPending) setState(() {});
+
+    if (text.length >= _minLiveSearchChars && _isLiveSearchEnabled()) {
       if (looksLikeUrlOrSpotifyUri(text)) return;
 
       _liveSearchDebounce?.cancel();
@@ -763,80 +827,47 @@ class _HomeTabState extends ConsumerState<HomeTab>
 
   Future<void> _performSearch(String query, {String? filterOverride}) async {
     final generation = ++_searchGeneration;
-    var extState = ref.read(extensionProvider);
+    final extState = ref.read(extensionProvider);
     if (!extState.isInitialized && extState.error == null) {
       await ref.read(extensionProvider.notifier).waitForInitialization();
-      if (!mounted || generation != _searchGeneration) return;
-      extState = ref.read(extensionProvider);
     }
     if (!mounted || generation != _searchGeneration) return;
 
     final settings = ref.read(settingsProvider);
-    final searchProvider = HomeSearchProviderPolicy.resolveProvider(
-      settings.searchProvider,
-      extState.extensions,
+    final extension = ref.read(_searchExtensionProvider);
+    final searchProvider = extension?.id;
+    final selectedFilter = HomeSearchProviderPolicy.requestFilter(
+      filterOverride ?? ref.read(trackProvider).selectedSearchFilter,
+      settings.defaultSearchTab,
+      extension,
     );
-    final storedFilter = ref.read(trackProvider).selectedSearchFilter;
-    final selectedFilter = switch (filterOverride) {
-      'all' => null,
-      final explicit? => HomeSearchProviderPolicy.sanitizeFilter(
-        explicit,
-        searchProvider,
-        extState.extensions,
-      ),
-      null => switch (storedFilter) {
-        'all' => null,
-        final stored? => HomeSearchProviderPolicy.sanitizeFilter(
-          stored,
-          searchProvider,
-          extState.extensions,
-        ),
-        null => HomeSearchProviderPolicy.preferredFilter(
-          settings.defaultSearchTab,
-          searchProvider,
-          extState.extensions,
-        ),
-      },
-    };
 
     final searchKey =
         '${searchProvider ?? 'default'}:$query:${selectedFilter ?? 'all'}';
     if (_lastSearchQuery == searchKey) {
-      _activeSearchInput = query;
       ref.read(trackProvider.notifier).setSearchText(query.trim().isNotEmpty);
-      if (mounted) setState(() {});
+      // Enter can confirm a live search whose results are already showing.
+      // Only a query edited away and back needs to become active again.
+      if (_activeSearchInput != query) {
+        setState(() => _activeSearchInput = query);
+      }
       return;
     }
     _lastSearchQuery = searchKey;
     _activeSearchInput = query;
     _searchSortOption = HomeSearchSortOption.defaultOrder;
-    _invalidateSearchSortCaches();
     ref.read(trackProvider.notifier).setSearchText(query.trim().isNotEmpty);
 
-    final isExtensionEnabled =
-        searchProvider != null &&
-        searchProvider.isNotEmpty &&
-        extState.extensions.any((e) => e.id == searchProvider && e.enabled);
-
-    if (isExtensionEnabled) {
-      Map<String, dynamic>? options;
-      if (selectedFilter != null) {
-        options = {'filter': selectedFilter};
-      }
+    if (searchProvider != null && searchProvider.isNotEmpty) {
       await ref
           .read(trackProvider.notifier)
           .customSearch(
             searchProvider,
             query,
-            options: options,
+            options: selectedFilter == null ? null : {'filter': selectedFilter},
             selectedFilter: selectedFilter,
           );
     } else {
-      if (searchProvider != null &&
-          searchProvider.isNotEmpty &&
-          !isExtensionEnabled) {
-        ref.read(settingsProvider.notifier).setSearchProvider(null);
-      }
       await ref
           .read(trackProvider.notifier)
           .search(query, filterOverride: selectedFilter);
@@ -875,7 +906,10 @@ class _HomeTabState extends ConsumerState<HomeTab>
       _searchGeneration++;
       _lastSearchQuery = null;
       _activeSearchInput = null;
-      if (!isDesktopPlatform) FocusManager.instance.primaryFocus?.unfocus();
+      // Under the sleeves an emptied field still waits for other words.
+      if (!isDesktopPlatform && (clearText || !_showsSleeves)) {
+        FocusManager.instance.primaryFocus?.unfocus();
+      }
       if (clearText && _urlController.text.isNotEmpty) {
         _urlController.clear();
       }
@@ -1049,15 +1083,9 @@ class _HomeTabState extends ConsumerState<HomeTab>
     final searchError = showsResultState
         ? ref.watch(trackProvider.select((s) => s.error))
         : null;
-    final explicitSearchProvider = _showsSearch
-        ? ref.watch(settingsProvider.select((s) => s.searchProvider))
+    final searchExtension = _showsSearch
+        ? ref.watch(_searchExtensionProvider)
         : null;
-    final defaultSearchTab = _showsSearch
-        ? ref.watch(settingsProvider.select((s) => s.defaultSearchTab))
-        : '';
-    final extensions = _showsSearch
-        ? ref.watch(extensionProvider.select((s) => s.extensions))
-        : const <Extension>[];
     final extensionReadiness = _showsSearch
         ? ref.watch(
             extensionProvider.select(
@@ -1065,27 +1093,6 @@ class _HomeTabState extends ConsumerState<HomeTab>
             ),
           )
         : (isInitialized: true, error: null);
-
-    // The feed belongs to Search: Home is the person's own page.
-    final hasExploreContent =
-        _showsSearch &&
-        ref.watch(exploreProvider.select((s) => s.sections.isNotEmpty));
-    final explorePending =
-        _showsSearch &&
-        ref.watch(
-          exploreProvider.select(
-            (s) => s.isLoading || (s.lastFetched == null && s.error == null),
-          ),
-        );
-    final hasHomeFeedExtension =
-        _showsSearch && ref.watch(homeFeedExtensionProvider) != null;
-    final homeFeedDisabled =
-        _showsSearch &&
-        ref.watch(
-          settingsProvider.select(
-            (s) => s.homeFeedProvider == AppSettings.homeFeedProviderOff,
-          ),
-        );
 
     final colorScheme = Theme.of(context).colorScheme;
     final isSearchFocused = _showsSearch && _searchFocusNode.hasFocus;
@@ -1106,18 +1113,40 @@ class _HomeTabState extends ConsumerState<HomeTab>
         !hasActualResults &&
         !isLoading &&
         searchError == null;
-    final isShowingRecentAccess =
-        _showsSearch &&
-        ref.watch(trackProvider.select((s) => s.isShowingRecentAccess));
     final screenHeight = MediaQuery.heightOf(context);
 
     final isSearchProviderLoading =
         !extensionReadiness.isInitialized && extensionReadiness.error == null;
-    final hasSearchProvider = HomeSearchProviderPolicy.hasProvider(
-      explicitSearchProvider,
-      extensions,
-    );
     final searchToolbar = _offersLibraryScope;
+    final canShowRecentAccess =
+        _showsSearch &&
+        !isLoading &&
+        (hasShortSearchInput || !hasActiveSearchSurface);
+    final sleeves = _showsSleeves =
+        _showsSearch && _searchAsSleeves(context, ref);
+    // A late feed changes the empty page or recents, never a submitted result.
+    // Under the sleeves the feed waits where it was.
+    final followFeed =
+        _showsSearch && (sleeves || !hasSearchInput || canShowRecentAccess);
+    final hasExploreContent =
+        followFeed &&
+        ref.watch(exploreProvider.select((s) => s.sections.isNotEmpty));
+    final explorePending =
+        followFeed &&
+        ref.watch(
+          exploreProvider.select(
+            (s) => s.isLoading || (s.lastFetched == null && s.error == null),
+          ),
+        );
+    final hasHomeFeedExtension =
+        followFeed && ref.watch(homeFeedExtensionProvider) != null;
+    final homeFeedDisabled =
+        followFeed &&
+        ref.watch(
+          settingsProvider.select(
+            (s) => s.homeFeedProvider == AppSettings.homeFeedProviderOff,
+          ),
+        );
     // Search opens on the feed when one shows or may still arrive. The
     // Mornye desktop page turns it into Browse tiles instead.
     final feedExpected =
@@ -1132,24 +1161,19 @@ class _HomeTabState extends ConsumerState<HomeTab>
         _showsSearch &&
         !searchToolbar &&
         !isSearchProviderLoading &&
-        !hasSearchProvider &&
+        searchExtension == null &&
         !hasHomeFeedExtension &&
         !hasExploreContent;
     // Recent searches wait for the field while a feed fills the page; without
     // one, and on the Mornye desktop page, they are what Search opens on.
-    final recentModeRequested =
-        searchToolbar ||
-        isShowingRecentAccess ||
-        isSearchFocused ||
-        (_showsSearch && !feedExpected && !nothingToSearch);
+    // Only follow the flag for Back while recent items can appear. Clearing
+    // it as the keyboard closes must leave an answered search in place.
     final showRecentAccess =
-        recentModeRequested &&
-        (!hasSearchInput ||
-            hasShortSearchInput ||
-            (!hasActualResults &&
-                !hasSearchError &&
-                !hasActiveSearchSurface)) &&
-        !isLoading;
+        canShowRecentAccess &&
+        (searchToolbar ||
+            isSearchFocused ||
+            (!feedExpected && !nothingToSearch) ||
+            ref.watch(trackProvider.select((s) => s.isShowingRecentAccess)));
     final hasResults =
         hasSearchInput || hasActualResults || isLoading || showRecentAccess;
     final showExplore =
@@ -1178,7 +1202,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
         !homeFeedDisabled &&
         !searchToolbar &&
         !hasExploreContent &&
-        !hasSearchInput &&
+        (sleeves || !hasSearchInput) &&
         ref.watch(
           exploreProvider.select((s) => s.error != null && !s.isLoading),
         );
@@ -1202,9 +1226,9 @@ class _HomeTabState extends ConsumerState<HomeTab>
         : null;
 
     if (hasActualResults &&
-        isShowingRecentAccess &&
         hasSearchInput &&
-        !isSearchFocused) {
+        !isSearchFocused &&
+        ref.read(trackProvider).isShowingRecentAccess) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           ref.read(trackProvider.notifier).setShowingRecentAccess(false);
@@ -1212,7 +1236,91 @@ class _HomeTabState extends ConsumerState<HomeTab>
       });
     }
 
-    return GestureDetector(
+    // TV and Mornye keep the plain message.
+    final hasFirstHome = _showsHome && _homeRefreshed(context);
+    // A computer's lies over the whole page, with its greeting.
+    final firstDesk = hasFirstHome && isDesktopPlatform;
+    final crashNotice =
+        firstDesk &&
+        _firstHolds &&
+        ref.watch(appCrashProvider.select((s) => s.value != null));
+    // The pictures a page opens with colour all of it.
+    final feedTints = _showsSearch && _plainSearchRows(context);
+    // The Material Home folds into the list that arranges it.
+    Widget folding(Widget child) {
+      if (!hasFirstHome) return child;
+      final page = _HomeFoldHost(scroll: _homeScrollController, child: child);
+      if (!firstDesk) return page;
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          page,
+          Column(
+            children: [
+              if (crashNotice)
+                Padding(
+                  padding: EdgeInsets.only(
+                    top: desktopTitleBarHeightFor(context),
+                  ),
+                  child: const AppCrashBanner(),
+                ),
+              Expanded(
+                key: const ValueKey('home-first'),
+                child: _HomeFirst(controller: _first, desk: true),
+              ),
+            ],
+          ),
+        ],
+      );
+    }
+
+    List<Widget> contentSlivers() => [
+      if (hasActiveSearchSurface && !showRecentAccess && !showLibraryResults)
+        _buildSearchFilterSliver(colorScheme),
+      if (showFeedError)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              16 + homeContentInset(context),
+              8,
+              16 + homeContentInset(context),
+              8,
+            ),
+            child: ErrorCard(
+              inline: true,
+              error: context.l10n.searchFeedLoadFailed,
+              colorScheme: colorScheme,
+              onRetry: () => ref.read(exploreProvider.notifier).refresh(),
+            ),
+          ),
+        ),
+      if (showRecentAccess && !showLibraryResults && !showLibraryPrompt)
+        _buildRecentAccessSliver(colorScheme: colorScheme),
+      if (showLibraryResults) _buildLibrarySearchSliver(),
+      if (showLibraryPrompt) _buildLibraryPromptSliver(),
+      if (searchToolbar &&
+          !hasSearchInput &&
+          !_searchingLibrary &&
+          !homeFeedDisabled)
+        _buildBrowseSliver(),
+      if (hasFirstHome && !firstDesk) _HomeFirst(controller: _first),
+      if (_showsHome) _buildHomeSectionsSliver(sectionMotion),
+      if (showExplore) _buildExploreSliver(colorScheme: colorScheme),
+      if (showExploreLoading) _buildExploreLoadingSliver(),
+      // Left out when empty, so no skeleton shows under recents that leave.
+      if (showsResultState &&
+          !showLibraryResults &&
+          (hasActiveSearchSurface ||
+              hasActualResults ||
+              isLoading ||
+              searchError != null))
+        _buildSearchResultsSliver(
+          colorScheme: colorScheme,
+          hasActiveSearchSurface: hasActiveSearchSurface,
+          showEmptySearchResult: showEmptySearchResult,
+        ),
+    ];
+    final page = GestureDetector(
       onTap: () {
         if (_searchFocusNode.hasFocus) {
           _searchFocusNode.unfocus();
@@ -1224,77 +1332,129 @@ class _HomeTabState extends ConsumerState<HomeTab>
       },
       behavior: HitTestBehavior.translucent,
       child: Scaffold(
-        body: AppRefreshIndicator(
-          onRefresh: () => ref.read(exploreProvider.notifier).refresh(),
-          notificationPredicate: (notification) => showExplore || showFeedError,
-          child: CustomScrollView(
-            controller: _homeScrollController,
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            slivers: [
-              if (searchToolbar)
-                ..._buildDesktopSearchToolbarSlivers()
-              else if (greeting != null && _homeDesktop(context))
-                _HomeCoversHeader(greeting: greeting)
-              else
-                _buildHeaderSliver(greeting: greeting),
-              if (_showsHome)
-                const SliverToBoxAdapter(child: _HomeStatusLine()),
-              AppRefreshIndicator.sliver(enabled: showExplore || showFeedError),
-              if (_showsHome) const SliverToBoxAdapter(child: AppCrashBanner()),
-              if (_showsSearch && !searchToolbar) _buildSearchBarSliver(),
-              _buildHomeIntroSliver(
+        // The stage's cover colours the page below it.
+        backgroundColor: feedTints || (_showsHome && _homeRefreshed(context))
+            ? Colors.transparent
+            : null,
+        body: sleeves
+            ? _buildSleevesPage(
                 sectionMotion: sectionMotion,
                 colorScheme: colorScheme,
-                screenHeight: screenHeight,
-                showEmptyHomeState: showEmptyHomeState,
-              ),
-              if (hasActiveSearchSurface &&
-                  !showRecentAccess &&
-                  !showLibraryResults)
-                _buildSearchFilterSliver(
-                  colorScheme: colorScheme,
-                  defaultSearchTab: defaultSearchTab,
-                ),
-              if (showFeedError)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      16 + homeContentInset(context),
-                      8,
-                      16 + homeContentInset(context),
-                      8,
-                    ),
-                    child: ErrorCard(
-                      inline: true,
-                      error: context.l10n.searchFeedLoadFailed,
-                      colorScheme: colorScheme,
-                      onRetry: () =>
-                          ref.read(exploreProvider.notifier).refresh(),
-                    ),
+                searchText: searchText,
+                shortInput: hasShortSearchInput && !isLoading,
+                hasResults: hasActualResults,
+                isLoading: isLoading,
+                error: searchError,
+                feedExpected: feedExpected,
+                hasFeed: feedExpected && hasExploreContent,
+                nothingToSearch: nothingToSearch,
+                showFeedError: showFeedError,
+              )
+            : folding(
+                AppRefreshIndicator(
+                  onRefresh: () => ref.read(exploreProvider.notifier).refresh(),
+                  notificationPredicate: (notification) =>
+                      showExplore || showFeedError,
+                  child: CustomScrollView(
+                    controller: _homeScrollController,
+                    physics: hasFirstHome && _firstHolds
+                        ? const NeverScrollableScrollPhysics()
+                        : null,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    slivers: [
+                      if (searchToolbar)
+                        ..._buildDesktopSearchToolbarSlivers(searchExtension)
+                      else if (greeting != null && _homeDesktop(context))
+                        _HomeCoversHeader(greeting: greeting)
+                      else
+                        _buildHeaderSliver(greeting: greeting),
+                      if (firstDesk && greeting != null)
+                        SliverToBoxAdapter(
+                          child: _HomeReadingLine(greeting: greeting),
+                        ),
+                      if (_showsHome)
+                        SteadySliverBox(
+                          child: firstDesk
+                              ? const HomeFirstEntrance(
+                                  delay: .3,
+                                  child: _HomeStatusLine(),
+                                )
+                              : const _HomeStatusLine(),
+                        ),
+                      AppRefreshIndicator.sliver(
+                        enabled: showExplore || showFeedError,
+                      ),
+                      if (_showsHome && !crashNotice)
+                        const SliverToBoxAdapter(child: AppCrashBanner()),
+                      if (_showsSearch && !searchToolbar)
+                        _buildSearchBarSliver(),
+                      _buildHomeIntroSliver(
+                        sectionMotion: sectionMotion,
+                        colorScheme: colorScheme,
+                        screenHeight: screenHeight,
+                        showEmptyHomeState: showEmptyHomeState,
+                      ),
+                      // Material Search dissolves between its feed, the
+                      // recents and the results.
+                      if (feedTints)
+                        LoadedSliverFadeIn(
+                          key: const ValueKey('search-stage'),
+                          loading: false,
+                          stage: (
+                            showRecentAccess,
+                            showExplore,
+                            showExploreLoading,
+                            hasActiveSearchSurface,
+                          ),
+                          sliver: SliverMainAxisGroup(
+                            slivers: contentSlivers(),
+                          ),
+                        )
+                      else
+                        ...contentSlivers(),
+                      const NavBarSliverSpacer(),
+                    ],
                   ),
                 ),
-              if (showRecentAccess && !showLibraryResults && !showLibraryPrompt)
-                _buildRecentAccessSliver(colorScheme: colorScheme),
-              if (showLibraryResults) _buildLibrarySearchSliver(),
-              if (showLibraryPrompt) _buildLibraryPromptSliver(),
-              if (searchToolbar &&
-                  !hasSearchInput &&
-                  !_searchingLibrary &&
-                  !homeFeedDisabled)
-                _buildBrowseSliver(),
-              if (_showsHome) _buildHomeSectionsSliver(sectionMotion),
-              if (showExplore) _buildExploreSliver(colorScheme: colorScheme),
-              if (showExploreLoading) _buildExploreLoadingSliver(),
-              if (showsResultState && !showLibraryResults)
-                _buildSearchResultsSliver(
-                  colorScheme: colorScheme,
-                  hasActiveSearchSurface: hasActiveSearchSurface,
-                  showEmptySearchResult: showEmptySearchResult,
-                ),
-              const NavBarSliverSpacer(),
-            ],
-          ),
-        ),
+              ),
+      ),
+    );
+    // A search request may arrive while another page still covers Search.
+    // Check again when it appears, without rebuilding the results on
+    // every tab change or route transition.
+    final content = Builder(
+      builder: (context) {
+        if (_showsSearch &&
+            TickerMode.valuesOf(context).enabled &&
+            ShellNavigationService.hasPendingSearchQuery) {
+          _focusSearchFromShell();
+        }
+        return page;
+      },
+    );
+    if (feedTints) {
+      final shown = showExplore && !(sleeves && hasSearchInput);
+      return ValueListenableBuilder(
+        valueListenable: _feedCover,
+        child: content,
+        builder: (context, cover, child) =>
+            CollectionTint(source: shown ? cover : null, child: child!),
+      );
+    }
+    if (!_showsHome || !_homeRefreshed(context)) return content;
+    final home = CoverKickHost(
+      child: hasFirstHome
+          ? HomeFirstScope(controller: _first, child: content)
+          : content,
+    );
+    return ValueListenableBuilder(
+      valueListenable: _stageCover,
+      child: home,
+      // A computer's page takes its colour as the places leave.
+      builder: (context, cover, child) => CollectionTint(
+        source: firstDesk && _firstHolds ? null : cover,
+        child: child!,
       ),
     );
   }
@@ -1322,18 +1482,8 @@ class _HomeTabState extends ConsumerState<HomeTab>
   }
 
   /// Centers the search field with the scope control at the trailing edge.
-  List<Widget> _buildDesktopSearchToolbarSlivers() {
-    final extensions = ref.watch(extensionProvider.select((s) => s.extensions));
-    final providerId = HomeSearchProviderPolicy.resolveProvider(
-      ref.watch(settingsProvider.select((s) => s.searchProvider)),
-      extensions,
-    );
-    final online =
-        extensions
-            .where((e) => e.id == providerId && e.enabled)
-            .firstOrNull
-            ?.displayName ??
-        context.l10n.librarySourceOnline;
+  List<Widget> _buildDesktopSearchToolbarSlivers(Extension? extension) {
+    final online = extension?.displayName ?? context.l10n.librarySourceOnline;
     // Equal segments, each hugging the longer label.
     final labelStyle = Theme.of(
       context,
@@ -1537,7 +1687,6 @@ class _HomeTabState extends ConsumerState<HomeTab>
                         showRadio: ref.watch(
                           settingsProvider.select((s) => s.showsRadioTab),
                         ),
-                        phone: shellPhoneLayout(MediaQuery.sizeOf(context)),
                       )))
           ? const HomeProfileButton()
           : null,
@@ -1591,22 +1740,11 @@ class _HomeTabState extends ConsumerState<HomeTab>
     );
   }
 
-  Widget _buildSearchFilterSliver({
-    required ColorScheme colorScheme,
-    required String defaultSearchTab,
-  }) {
+  Widget _buildSearchFilterSliver(ColorScheme colorScheme) {
     return _buildSearchWidthSliver(
       (context, wide) => Consumer(
         builder: (context, ref, _) {
-          final currentSearchProvider = ref.watch(
-            settingsProvider.select((s) => s.searchProvider),
-          );
-          final extensions = ref.watch(
-            extensionProvider.select((s) => s.extensions),
-          );
-          final selectedSearchFilter = ref.watch(
-            trackProvider.select((s) => s.selectedSearchFilter),
-          );
+          final (:behavior, :selected) = ref.watch(_searchFiltersProvider);
           // Wide results keep Sort and the view button here, clear of each
           // section's Show all.
           // A Mornye computer keeps one compact bar at every width.
@@ -1615,27 +1753,13 @@ class _HomeTabState extends ConsumerState<HomeTab>
               (wide || mornyeDesktop) &&
               ref.watch(trackProvider.select((s) => s.tracks.isNotEmpty));
           final grid =
+              showTools &&
+              wide &&
               ref.watch(settingsProvider.select((s) => s.searchViewMode)) ==
-              'grid';
-          final searchFilters = _resolveSearchFilters(
-            context,
-            currentSearchProvider,
-            extensions,
-          );
-          final displayFilter = HomeSearchProviderPolicy.displayFilterSelection(
-            selectedSearchFilter,
-            defaultSearchTab,
-            currentSearchProvider,
-            extensions,
-          );
-          // Section headers are shortcuts; the compact filter menu keeps
-          // every extension-declared filter reachable, even without results.
-          final noChips = mornyeDesktop;
-          final showBack = noChips && displayFilter != 'all';
-          if (!showTools && !showBack && searchFilters.isEmpty) {
-            return const SliverToBoxAdapter(child: SizedBox.shrink());
-          }
-          final tools = showTools
+                  'grid';
+          // A wide touch bar keeps their room while a search loads.
+          final toolsRoom = wide && !mornyeDesktop;
+          Widget? tools = showTools || toolsRoom
               ? Row(
                   mainAxisSize: MainAxisSize.min,
                   children: _buildSearchResultTools(
@@ -1648,18 +1772,27 @@ class _HomeTabState extends ConsumerState<HomeTab>
                   ),
                 )
               : null;
+          if (toolsRoom) {
+            tools = StepSwap(
+              value: showTools,
+              step: 0,
+              alignment: AlignmentDirectional.centerEnd,
+              child: Visibility.maintain(visible: showTools, child: tools!),
+            );
+          }
           return SliverToBoxAdapter(
-            child: noChips
+            // The compact menu keeps every filter reachable, even with no results.
+            child: mornyeDesktop
                 ? _buildSearchBackBar(
                     colorScheme,
-                    showBack: showBack,
-                    filters: searchFilters,
-                    selectedFilter: displayFilter,
+                    showBack: selected != 'all',
+                    filters: behavior.filters,
+                    selectedFilter: selected,
                     tools: tools,
                   )
                 : _buildSearchFilterBar(
-                    searchFilters,
-                    displayFilter,
+                    behavior.filters,
+                    selected,
                     colorScheme,
                     tools: tools,
                   ),
@@ -1683,6 +1816,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
       return _HomeSections(
         inset: _homeCoversStart,
         sliverMotion: sectionMotion,
+        onStageFront: _followStage,
       );
     }
     final lazyShelves =
@@ -1691,22 +1825,16 @@ class _HomeTabState extends ConsumerState<HomeTab>
     final inset =
         (context.isMornye ? mornyePageMargin() - 8 : 16) +
         homeContentInset(context);
-    Widget home({bool expanded = false}) => _HomeSections(
+    final sections = _HomeSections(
       inset: inset,
       sliverMotion: lazyShelves ? sectionMotion : null,
-      expanded: expanded,
+      onStageFront: _followStage,
     );
-    // A Material tablet's top follows its pane's width.
-    if (lazyShelves && _homeMaterialWide(context)) {
-      return SliverLayoutInfoBuilder<bool>(
-        select: (constraints) =>
-            constraints.crossAxisExtent >= expandedLayoutBreakpoint,
-        builder: (context, expanded) => home(expanded: expanded),
-      );
-    }
-    if (lazyShelves) return home();
-    return SliverToBoxAdapter(child: _resizeSection(sectionMotion, home()));
+    if (lazyShelves) return sections;
+    return SliverToBoxAdapter(child: _resizeSection(sectionMotion, sections));
   }
+
+  void _followStage(String? cover) => _stageCover.value = cover;
 
   /// Opens or closes the space a Home section takes. Sections stay where
   /// they are while the space below them opens or closes; centered, they
@@ -1732,6 +1860,15 @@ class _HomeTabState extends ConsumerState<HomeTab>
         final exploreSections = ref.watch(
           exploreProvider.select((s) => s.sections),
         );
+        if (_plainSearchRows(context)) {
+          return FeedSectionsSliver(
+            sections: exploreSections,
+            host: _feedHost,
+            edge: searchSectionEdge(context),
+            onFront: (item) =>
+                _feedCover.value = item == null ? null : feedCoverOf(item),
+          );
+        }
         // Home greets; the feed on Search opens with its first section.
         return SliverMainAxisGroup(
           slivers: _buildExploreSections(exploreSections, colorScheme),
@@ -1741,6 +1878,11 @@ class _HomeTabState extends ConsumerState<HomeTab>
   }
 
   Widget _buildExploreLoadingSliver() {
+    if (_plainSearchRows(context)) {
+      return SliverToBoxAdapter(
+        child: FeedSkeleton(edge: searchSectionEdge(context)),
+      );
+    }
     return SliverToBoxAdapter(
       child: ShimmerLoading(
         child: Column(
@@ -1805,22 +1947,13 @@ class _HomeTabState extends ConsumerState<HomeTab>
         final tracks = ref.watch(trackProvider.select((s) => s.tracks));
         final isLoading = ref.watch(trackProvider.select((s) => s.isLoading));
         final error = ref.watch(trackProvider.select((s) => s.error));
-        final searchExtensionId = ref.watch(
-          trackProvider.select((s) => s.searchExtensionId),
-        );
         final localLibrarySettings = ref.watch(
           settingsProvider.select(
             (s) => (s.localLibraryEnabled, s.localLibraryShowDuplicates),
           ),
         );
-        final extensions = ref.watch(
-          extensionProvider.select((s) => s.extensions),
-        );
         final showLocalLibraryIndicator =
             localLibrarySettings.$1 && localLibrarySettings.$2;
-        final thumbnailSizesByExtensionId = _getThumbnailSizesByExtensionId(
-          extensions,
-        );
         final hasResults =
             tracks.isNotEmpty ||
             isLoading ||
@@ -1830,7 +1963,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
         return SliverMainAxisGroup(
           slivers: coverLayout
               ? _buildWideSearchResults(
-                  resultsRef: ref,
+                  searchFilters: ref.watch(_searchFiltersProvider),
                   tracks: tracks,
                   isLoading: isLoading,
                   error: error,
@@ -1838,7 +1971,6 @@ class _HomeTabState extends ConsumerState<HomeTab>
                   hasResults: hasResults,
                   showEmptySearchResult: showEmptySearchResult,
                   showLocalLibraryIndicator: showLocalLibraryIndicator,
-                  extensions: extensions,
                 )
               : _buildSearchResults(
                   tracks: tracks,
@@ -1847,9 +1979,13 @@ class _HomeTabState extends ConsumerState<HomeTab>
                   colorScheme: colorScheme,
                   hasResults: hasResults,
                   showEmptySearchResult: showEmptySearchResult,
-                  searchExtensionId: searchExtensionId,
+                  searchExtensionId: ref.watch(
+                    trackProvider.select((s) => s.searchExtensionId),
+                  ),
                   showLocalLibraryIndicator: showLocalLibraryIndicator,
-                  thumbnailSizesByExtensionId: thumbnailSizesByExtensionId,
+                  thumbnailSizesByExtensionId: _getThumbnailSizesByExtensionId(
+                    ref.watch(extensionProvider.select((s) => s.extensions)),
+                  ),
                   toolsBesideFilters: wide,
                 ),
         );
@@ -1891,7 +2027,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
         message: context.l10n.homeEmptySubtitle,
         actionIcon: Icons.extension_outlined,
         actionLabel: context.l10n.searchGetExtensions,
-        onAction: () => pushPage<void>(context, (_) => const ExtensionsPage()),
+        onAction: () => _openExtensions(context),
       );
     }
     if (materialPhoneLayout(context)) {
@@ -1901,8 +2037,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
         message: context.l10n.homeEmptySubtitle,
         action: ExpressiveButton(
           tonal: true,
-          onPressed: () =>
-              pushPage<void>(context, (_) => const ExtensionsPage()),
+          onPressed: () => _openExtensions(context),
           icon: const Icon(Icons.extension_outlined),
           child: Text(context.l10n.searchGetExtensions),
         ),
@@ -1935,8 +2070,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
         ),
         const SizedBox(height: 20),
         ExpressiveButton(
-          onPressed: () =>
-              pushPage<void>(context, (_) => const ExtensionsPage()),
+          onPressed: () => _openExtensions(context),
           icon: const Icon(Icons.extension_outlined),
           child: Text(context.l10n.searchGetExtensions),
         ),

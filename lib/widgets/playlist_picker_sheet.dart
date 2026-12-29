@@ -7,7 +7,6 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
-import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/logger.dart';
@@ -18,7 +17,10 @@ import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_text_field.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/playlist_pocket/playlist_pocket_sheet.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sheet_pages.dart';
+import 'package:mornye/widgets/text_prompt_page.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
@@ -44,22 +46,40 @@ Future<void> showAddTrackToPlaylistSheet(
   return showAddTracksToPlaylistSheet(context, ref, [track]);
 }
 
+/// Lets the listener put [tracks] into their playlists. With [toNewPlaylist]
+/// the refreshed Material sheet only names a new one for them.
 Future<void> showAddTracksToPlaylistSheet(
   BuildContext context,
   WidgetRef ref,
   List<Track> tracks, {
   String? playlistNamePrefill,
   bool preserveOccurrences = false,
+  bool toNewPlaylist = false,
 }) async {
   if (tracks.isEmpty) return;
 
   if (!context.mounted) return;
 
+  if (materialRefreshedLayout(context)) {
+    await showAppModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      showDragHandle: false,
+      isScrollControlled: true,
+      builder: (_) => PlaylistPocketSheet(
+        tracks: tracks,
+        namePrefill: playlistNamePrefill,
+        preserveOccurrences: preserveOccurrences,
+        naming: toNewPlaylist,
+      ),
+    );
+    return;
+  }
+
   await showAppModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
-    // The refreshed Material sheet draws the shared handle with its title.
-    showDragHandle: !context.isMornye && !materialRefreshedLayout(context),
+    showDragHandle: !context.isMornye,
     isScrollControlled: true,
     // The picker keeps its lighter glass tint.
     mornyeGlass: false,
@@ -272,51 +292,12 @@ class _PlaylistPickerSheetContentState
       );
     }
 
-    final refreshed = materialRefreshedLayout(context);
-    final tokens = context.tokens;
     return SafeArea(
       top: false,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (refreshed) ...[
-            // The title block of the shared sheets.
-            const AppSheetHandle(),
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                tokens.gapXl,
-                tokens.gapLg,
-                tokens.gapXl,
-                tokens.gapXs,
-              ),
-              child: SizedBox(
-                width: double.infinity,
-                child: Text(
-                  context.l10n.collectionAddToPlaylist,
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-              ),
-            ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                tokens.gapXl,
-                0,
-                tokens.gapXl,
-                tokens.gapMd,
-              ),
-              child: SizedBox(
-                width: double.infinity,
-                child: Text(
-                  subtitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ),
-          ] else if (context.isMornye) ...[
+          if (context.isMornye) ...[
             const AppSheetHandle(),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
@@ -366,13 +347,7 @@ class _PlaylistPickerSheetContentState
           ),
           Flexible(
             child: ConstrainedBox(
-              // The refreshed sheet lists about five playlists on a phone
-              // before it scrolls.
-              constraints: BoxConstraints(
-                maxHeight: refreshed
-                    ? MediaQuery.sizeOf(context).height * 0.5
-                    : 320,
-              ),
+              constraints: const BoxConstraints(maxHeight: 320),
               child: playlistSummariesValue.when(
                 data: (playlists) {
                   if (playlists.isEmpty) {
@@ -404,11 +379,9 @@ class _PlaylistPickerSheetContentState
                         index: index,
                         count: playlists.length,
                         child: _PlaylistPickerRow(
-                          // A refreshed row marks the choice at its end.
                           leading: _PlaylistPickerThumbnail(
                             playlist: playlist,
-                            isSelected:
-                                !context.isMornye && !refreshed && isSelected,
+                            isSelected: !context.isMornye && isSelected,
                           ),
                           title: Text(playlist.name),
                           subtitle: Text(
@@ -714,7 +687,7 @@ class _DesktopPlaylistRow extends StatelessWidget {
 }
 
 /// Asks for a non-empty playlist name and returns it trimmed, or null when
-/// the dialog is cancelled.
+/// it is cancelled. Asked by a row of a menu, it is a page of the menu.
 Future<String?> promptPlaylistName(
   BuildContext context, {
   required String title,
@@ -722,18 +695,31 @@ Future<String?> promptPlaylistName(
   String? initialName,
   TextInputAction? textInputAction,
   bool isDefault = false,
-}) {
-  return showAppDialog<String>(
-    context: context,
-    builder: (_) => _PlaylistNameDialog(
-      title: title,
-      confirmLabel: confirmLabel,
-      initialName: initialName,
-      textInputAction: textInputAction,
-      isDefault: isDefault,
-    ),
-  );
-}
+}) =>
+    SheetPagesController.takeOver<String>(
+      (page) => TextPromptPage(
+        title: title,
+        confirmLabel: confirmLabel,
+        initialText: initialName,
+        hint: page.l10n.collectionPlaylistNameHint,
+        validator: (value) => _missingName(page, value),
+      ),
+    ) ??
+    showAppDialog<String>(
+      context: context,
+      builder: (_) => _PlaylistNameDialog(
+        title: title,
+        confirmLabel: confirmLabel,
+        initialName: initialName,
+        textInputAction: textInputAction,
+        isDefault: isDefault,
+      ),
+    );
+
+String? _missingName(BuildContext context, String? name) =>
+    (name?.trim() ?? '').isEmpty
+    ? context.l10n.collectionPlaylistNameRequired
+    : null;
 
 class _PlaylistNameDialog extends StatefulWidget {
   const _PlaylistNameDialog({
@@ -782,13 +768,7 @@ class _PlaylistNameDialogState extends State<_PlaylistNameDialog> {
           autofocus: true,
           textInputAction: widget.textInputAction,
           hint: context.l10n.collectionPlaylistNameHint,
-          validator: (value) {
-            final trimmed = value?.trim() ?? '';
-            if (trimmed.isEmpty) {
-              return context.l10n.collectionPlaylistNameRequired;
-            }
-            return null;
-          },
+          validator: (value) => _missingName(context, value),
           onSubmitted: (_) => _submit(),
         ),
       ),
@@ -828,36 +808,6 @@ class _PlaylistPickerRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!context.isMornye) {
-      final selected = this.selected;
-      if (materialRefreshedLayout(context)) {
-        // The choice is a check circle at the end. A live row's check grows
-        // over its ring as the shared choice mark does; the box gives under
-        // a press.
-        final mark = switch (selected) {
-          null => null,
-          final selected when !enabled => Icon(
-            selected ? Icons.check_circle : Icons.radio_button_unchecked,
-          ),
-          final selected => Stack(
-            alignment: Alignment.center,
-            children: [
-              const Icon(Icons.radio_button_unchecked),
-              SettingsChoiceMark(selected: selected, icon: Icons.check_circle),
-            ],
-          ),
-        };
-        return AppSheetOption(
-          leading: leading,
-          title: title,
-          subtitle: subtitle,
-          trailing: mark == null
-              ? null
-              : Semantics(checked: selected, child: mark),
-          enabled: enabled,
-          selected: selected,
-          onTap: onTap,
-        );
-      }
       return ListTile(
         leading: leading,
         title: title,

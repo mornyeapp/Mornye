@@ -26,6 +26,7 @@ Widget libraryHitPage(LibrarySearchHit hit) => switch (hit.kind) {
     albumName: hit.title,
     artistName: hit.artist,
     coverUrl: hit.cover,
+    sampleFile: hit.samplePath,
   ),
   LibrarySearchKind.artists => LibraryArtistScreen(artist: hit.title),
   LibrarySearchKind.playlists => LibraryTracksFolderScreen(

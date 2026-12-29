@@ -840,5 +840,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('USB audio · Current DAC'), 200);
     expect(find.text('USB audio · Stale DAC'), findsNothing);
+
+    // The same song is read again: its rows wait for the new answer.
+    playbackExclusiveStatus.value = ExclusiveOutputStatus.active;
+    await tester.pump();
+    expect(replies, hasLength(4));
+    expect(find.text('USB audio · Current DAC'), findsOneWidget);
+    replies.last.complete({
+      'mixerSampleRate': 96000,
+      'device': {'type': 'usb', 'name': 'Next DAC'},
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('USB audio · Next DAC'), findsOneWidget);
   });
 }

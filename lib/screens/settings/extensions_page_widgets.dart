@@ -25,26 +25,22 @@ class _ExtensionItem extends StatelessWidget {
     final serviceHealthColor = serviceHealthStatus == null
         ? null
         : extensionHealthColor(context, serviceHealthStatus);
-    // A Material phone keeps the accent off the tiles; errors keep theirs.
-    final neutral = materialPhoneLayout(context) && !hasError;
 
     return ExtensionRow(
       showDivider: showDivider,
       onTap: onTap,
       avatar: context.isMornye
           ? null
+          : materialRefreshedLayout(context)
+          ? ShelfIconBox(extension.id, size: ExtensionAvatar.size)
           : ExtensionAvatar(
               filePath: extension.iconPath,
               fallbackIcon: hasError ? Icons.error_outline : Icons.extension,
               background: hasError
                   ? colorScheme.errorContainer
-                  : neutral
-                  ? colorScheme.surfaceContainerHigh
                   : colorScheme.primaryContainer,
               foreground: hasError
                   ? colorScheme.error
-                  : neutral
-                  ? colorScheme.onSurfaceVariant
                   : colorScheme.onPrimaryContainer,
             ),
       title: Text(extension.displayName),
@@ -96,6 +92,24 @@ String _extensionHealthLabel(BuildContext context, String status) {
 
 enum _PriorityLink { download, fallback, metadata }
 
+// Health and settings updates keep the installed list. Read its capabilities
+// once per list, in install order, for the links and both pickers.
+final _extensionChoices = Provider.autoDispose((ref) {
+  final installed = ref.watch(extensionProvider.select((s) => s.extensions));
+  final search = <Extension>[];
+  final feed = <Extension>[];
+  var download = false;
+  var metadata = false;
+  for (final ext in installed) {
+    if (!ext.enabled) continue;
+    if (ext.hasCustomSearch) search.add(ext);
+    if (ext.hasHomeFeed) feed.add(ext);
+    download |= ext.hasDownloadProvider;
+    metadata |= ext.hasMetadataProvider;
+  }
+  return (search: search, feed: feed, download: download, metadata: metadata);
+});
+
 class _ExtensionPriorityLink extends ConsumerWidget {
   const _ExtensionPriorityLink(this.kind);
 
@@ -105,14 +119,11 @@ class _ExtensionPriorityLink extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final metadata = kind == _PriorityLink.metadata;
-    final enabled = ref
-        .watch(extensionProvider)
-        .extensions
-        .any(
-          (e) =>
-              e.enabled &&
-              (metadata ? e.hasMetadataProvider : e.hasDownloadProvider),
-        );
+    final enabled = ref.watch(
+      _extensionChoices.select(
+        (choices) => metadata ? choices.metadata : choices.download,
+      ),
+    );
     final autoFallbackOff =
         kind == _PriorityLink.fallback &&
         !ref.watch(settingsProvider.select((s) => s.autoFallback));
@@ -158,285 +169,172 @@ class _ExtensionPriorityLink extends ConsumerWidget {
   }
 }
 
-class _SearchProviderSelector extends ConsumerWidget {
-  const _SearchProviderSelector();
+class _ExtensionSelector extends ConsumerWidget {
+  const _ExtensionSelector.search() : search = true;
+  const _ExtensionSelector.feed() : search = false;
+
+  final bool search;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(settingsProvider);
-    final extState = ref.watch(extensionProvider);
-
-    final searchProviders = extState.extensions
-        .where((e) => e.enabled && e.hasCustomSearch)
-        .toList();
-
-    final hasAnyProvider = searchProviders.isNotEmpty;
-
-    final selected = resolveSearchExtension(
-      searchProviders,
-      settings.searchProvider,
+    final l10n = context.l10n;
+    final saved = ref.watch(
+      settingsProvider.select(
+        (s) => search ? s.searchProvider : s.homeFeedProvider,
+      ),
     );
-    final selectedId = selected?.id == settings.searchProvider
-        ? selected?.id
+    final title = search
+        ? l10n.extensionsSearchProvider
+        : l10n.extensionsHomeFeedProvider;
+    // A new choice may leave the visible row unchanged. Read the full list
+    // on tap so the sheet still offers it.
+    final (id, subtitle, enabled) = ref.watch(
+      _extensionChoices.select((choices) {
+        if (search) {
+          final selected = resolveSearchExtension(choices.search, saved);
+          if (selected == null) {
+            return (null, l10n.extensionsNoCustomSearch, false);
+          }
+          if (selected.id == saved) return (saved, selected.displayName, true);
+          return (
+            null,
+            '${l10n.extensionsHomeFeedAuto} (${selected.displayName})',
+            true,
+          );
+        }
+        final id = saved == '' ? null : saved;
+        final label = switch (id) {
+          AppSettings.homeFeedProviderOff => l10n.extensionsHomeFeedOff,
+          _ when choices.feed.isEmpty => l10n.extensionsNoHomeFeedExtensions,
+          null => l10n.extensionsHomeFeedAuto,
+          _ =>
+            choices.feed.where((e) => e.id == id).firstOrNull?.displayName ??
+                id,
+        };
+        // Off and Auto stay available even with no installed feed.
+        return (id, label, true);
+      }),
+    );
+    final row = SettingsItem(
+      icon: search ? Icons.manage_search : Icons.explore_outlined,
+      title: title,
+      subtitle: subtitle,
+      showDivider: search,
+      onTap: enabled ? () => _showPicker(context, ref, title, id) : null,
+    );
+    return search ? SettingsDimmed(enabled: enabled, child: row) : row;
+  }
+
+  void _showPicker(
+    BuildContext context,
+    WidgetRef ref,
+    String title,
+    String? selectedId,
+  ) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final choices = ref.read(_extensionChoices);
+    final extensions = search ? choices.search : choices.feed;
+    final automatic = search
+        ? resolveSearchExtension(extensions)?.displayName
         : null;
 
-    return SettingsDimmed(
-      enabled: hasAnyProvider,
-      child: SettingsItem(
-        icon: Icons.manage_search,
-        title: context.l10n.extensionsSearchProvider,
-        subtitle: selected == null
-            ? context.l10n.extensionsNoCustomSearch
-            : selectedId == null
-            ? '${context.l10n.extensionsHomeFeedAuto} (${selected.displayName})'
-            : selected.displayName,
-        onTap: hasAnyProvider
-            ? () => _showSearchProviderPicker(
-                context,
-                ref,
-                selectedId,
-                searchProviders,
-              )
-            : null,
-      ),
-    );
-  }
-
-  void _showSearchProviderPicker(
-    BuildContext context,
-    WidgetRef ref,
-    String? selectedId,
-    List<Extension> searchProviders,
-  ) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    showAppScrollableBottomSheet<void>(
-      context: context,
-      title: context.l10n.extensionsSearchProvider,
-      subtitle: context.l10n.extensionsSearchProviderDescription,
-      builder: (ctx, controller) => SingleChildScrollView(
-        controller: controller,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            AppSheetOptions(
-              children: [
-                AppSheetOption(
-                  leading: AppIcon(
-                    Icons.auto_awesome,
-                    color: colorScheme.primary,
-                  ),
-                  title: Text(ctx.l10n.extensionsHomeFeedAuto),
-                  subtitle: Text(
-                    resolveSearchExtension(searchProviders)!.displayName,
-                  ),
-                  selected: selectedId == null,
-                  trailing: AppIcon(
-                    selectedId == null
-                        ? Icons.check_circle
-                        : Icons.circle_outlined,
-                    color: selectedId == null
-                        ? colorScheme.primary
-                        : colorScheme.outline,
-                  ),
-                  onTap: () {
-                    ref.read(settingsProvider.notifier).setSearchProvider(null);
-                    Navigator.pop(ctx);
-                  },
-                ),
-                ...searchProviders.map(
-                  (ext) => AppSheetOption(
-                    leading: AppIcon(
-                      Icons.extension,
-                      color: colorScheme.secondary,
-                    ),
-                    title: Text(ext.displayName),
-                    subtitle: Text(
-                      ext.searchBehavior?.placeholder ??
-                          ctx.l10n.extensionsCustomSearch,
-                    ),
-                    selected: selectedId == ext.id,
-                    trailing: selectedId == ext.id
-                        ? AppIcon(
-                            Icons.check_circle,
-                            color: colorScheme.primary,
-                          )
-                        : AppIcon(
-                            Icons.circle_outlined,
-                            color: colorScheme.outline,
-                          ),
-                    onTap: () {
-                      ref
-                          .read(settingsProvider.notifier)
-                          .setSearchProvider(ext.id);
-                      Navigator.pop(ctx);
-                    },
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _HomeFeedProviderSelector extends ConsumerWidget {
-  const _HomeFeedProviderSelector();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(settingsProvider);
-    final extState = ref.watch(extensionProvider);
-
-    final homeFeedProviders = extState.extensions
-        .where((e) => e.enabled && e.hasHomeFeed)
-        .toList();
-
-    final hasAnyProvider = homeFeedProviders.isNotEmpty;
-    final homeFeedDisabled =
-        settings.homeFeedProvider == AppSettings.homeFeedProviderOff;
-
-    String currentProviderName = context.l10n.extensionsHomeFeedAuto;
-    if (homeFeedDisabled) {
-      currentProviderName = context.l10n.extensionsHomeFeedOff;
-    } else if (settings.homeFeedProvider != null &&
-        settings.homeFeedProvider!.isNotEmpty) {
-      final ext = homeFeedProviders
-          .where((e) => e.id == settings.homeFeedProvider)
-          .firstOrNull;
-      currentProviderName = ext?.displayName ?? settings.homeFeedProvider!;
+    void choose(String? id) {
+      final settings = ref.read(settingsProvider.notifier);
+      if (search) {
+        settings.setSearchProvider(id);
+      } else {
+        settings.setHomeFeedProvider(id);
+        final feed = ref.read(exploreProvider.notifier);
+        if (id == AppSettings.homeFeedProviderOff) {
+          feed.clear();
+        } else {
+          feed.refresh();
+        }
+      }
     }
 
-    return SettingsItem(
-      icon: Icons.explore_outlined,
-      title: context.l10n.extensionsHomeFeedProvider,
-      subtitle: !hasAnyProvider && !homeFeedDisabled
-          ? context.l10n.extensionsNoHomeFeedExtensions
-          : currentProviderName,
-      showDivider: false,
-      onTap: () => _showHomeFeedProviderPicker(
-        context,
-        ref,
-        settings,
-        homeFeedProviders,
-      ),
-    );
-  }
-
-  void _showHomeFeedProviderPicker(
-    BuildContext context,
-    WidgetRef ref,
-    AppSettings settings,
-    List<Extension> homeFeedProviders,
-  ) {
-    final colorScheme = Theme.of(context).colorScheme;
-
     showAppScrollableBottomSheet<void>(
       context: context,
-      title: context.l10n.extensionsHomeFeedProvider,
-      subtitle: context.l10n.extensionsHomeFeedDescription,
-      builder: (ctx, controller) => SingleChildScrollView(
-        controller: controller,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            AppSheetOptions(
-              children: [
-                AppSheetOption(
-                  leading: AppIcon(
-                    Icons.auto_awesome,
-                    color: colorScheme.primary,
-                  ),
-                  title: Text(ctx.l10n.extensionsHomeFeedAuto),
-                  subtitle: Text(ctx.l10n.extensionsHomeFeedAutoSubtitle),
-                  trailing:
-                      (settings.homeFeedProvider == null ||
-                          settings.homeFeedProvider!.isEmpty)
-                      ? AppIcon(Icons.check_circle, color: colorScheme.primary)
-                      : AppIcon(
-                          Icons.circle_outlined,
-                          color: colorScheme.outline,
-                        ),
-                  onTap: () {
-                    ref
-                        .read(settingsProvider.notifier)
-                        .setHomeFeedProvider(null);
-                    ref.read(exploreProvider.notifier).refresh();
-                    Navigator.pop(ctx);
-                  },
-                ),
-                AppSheetOption(
-                  leading: AppIcon(Icons.block, color: colorScheme.error),
-                  title: Text(ctx.l10n.extensionsHomeFeedOff),
-                  subtitle: Text(ctx.l10n.extensionsHomeFeedOffSubtitle),
-                  selected:
-                      settings.homeFeedProvider ==
-                      AppSettings.homeFeedProviderOff,
-                  trailing:
-                      settings.homeFeedProvider ==
-                          AppSettings.homeFeedProviderOff
-                      ? AppIcon(Icons.check_circle, color: colorScheme.primary)
-                      : AppIcon(
-                          Icons.circle_outlined,
-                          color: colorScheme.outline,
-                        ),
-                  onTap: () {
-                    ref
-                        .read(settingsProvider.notifier)
-                        .setHomeFeedProvider(AppSettings.homeFeedProviderOff);
-                    ref.read(exploreProvider.notifier).clear();
-                    Navigator.pop(ctx);
-                  },
-                ),
-                if (homeFeedProviders.isEmpty)
-                  AppSheetOption(
-                    enabled: false,
-                    leading: AppIcon(
-                      Icons.extension_off,
-                      color: colorScheme.outline,
-                    ),
-                    title: Text(ctx.l10n.extensionsNoHomeFeedExtensions),
-                  ),
-                ...homeFeedProviders.map(
-                  (ext) => AppSheetOption(
-                    leading: AppIcon(
-                      Icons.extension,
-                      color: colorScheme.secondary,
-                    ),
-                    title: Text(ext.displayName),
-                    subtitle: Text(
-                      ctx.l10n.extensionsHomeFeedUse(ext.displayName),
-                    ),
-                    selected: settings.homeFeedProvider == ext.id,
-                    trailing: settings.homeFeedProvider == ext.id
-                        ? AppIcon(
-                            Icons.check_circle,
-                            color: colorScheme.primary,
-                          )
-                        : AppIcon(
-                            Icons.circle_outlined,
-                            color: colorScheme.outline,
-                          ),
-                    onTap: () {
-                      ref
-                          .read(settingsProvider.notifier)
-                          .setHomeFeedProvider(ext.id);
-                      ref.read(exploreProvider.notifier).refresh();
-                      Navigator.pop(ctx);
-                    },
-                  ),
-                ),
-              ],
+      title: title,
+      subtitle: search
+          ? context.l10n.extensionsSearchProviderDescription
+          : context.l10n.extensionsHomeFeedDescription,
+      builder: (ctx, controller) {
+        final l10n = ctx.l10n;
+        AppSheetOption option({
+          required String? id,
+          required String title,
+          required String subtitle,
+          required IconData icon,
+          required Color color,
+        }) {
+          final checked = id == selectedId;
+          return AppSheetOption(
+            leading: AppIcon(icon, color: color),
+            title: Text(title),
+            subtitle: Text(subtitle),
+            selected: !search && id == null ? null : checked,
+            trailing: AppIcon(
+              checked ? Icons.check_circle : Icons.circle_outlined,
+              color: checked ? colorScheme.primary : colorScheme.outline,
             ),
-            const SizedBox(height: 16),
-          ],
-        ),
-      ),
+            onTap: () {
+              choose(id);
+              Navigator.pop(ctx);
+            },
+          );
+        }
+
+        return SingleChildScrollView(
+          controller: controller,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AppSheetOptions(
+                children: [
+                  option(
+                    id: null,
+                    icon: Icons.auto_awesome,
+                    color: colorScheme.primary,
+                    title: l10n.extensionsHomeFeedAuto,
+                    subtitle: automatic ?? l10n.extensionsHomeFeedAutoSubtitle,
+                  ),
+                  if (!search)
+                    option(
+                      id: AppSettings.homeFeedProviderOff,
+                      icon: Icons.block,
+                      color: colorScheme.error,
+                      title: l10n.extensionsHomeFeedOff,
+                      subtitle: l10n.extensionsHomeFeedOffSubtitle,
+                    ),
+                  if (!search && extensions.isEmpty)
+                    AppSheetOption(
+                      enabled: false,
+                      leading: AppIcon(
+                        Icons.extension_off,
+                        color: colorScheme.outline,
+                      ),
+                      title: Text(l10n.extensionsNoHomeFeedExtensions),
+                    ),
+                  for (final ext in extensions)
+                    option(
+                      id: ext.id,
+                      icon: Icons.extension,
+                      color: colorScheme.secondary,
+                      title: ext.displayName,
+                      subtitle: search
+                          ? ext.searchBehavior?.placeholder ??
+                                l10n.extensionsCustomSearch
+                          : l10n.extensionsHomeFeedUse(ext.displayName),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+            ],
+          ),
+        );
+      },
     );
   }
 }

@@ -1,8 +1,10 @@
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
+import 'package:mornye/widgets/transition_tap_guard.dart';
 
 /// Swaps [child] for the next one when [value] changes, as a step along
 /// [axis]: the old child moves toward the start and fades while the new one
@@ -10,9 +12,9 @@ import 'package:mornye/widgets/settings_group.dart'
 /// for the song before; 0 fades the new child in on the same spot as the
 /// old one is nearly gone.
 ///
-/// Only the Material style moves it, at every size but TV, and not under
-/// reduced motion or while it is off screen; elsewhere the new child shows
-/// at once. Paint only: the box takes the new child's size at once, and the
+/// Only visible Material surfaces on mid and up move it. TV, a low
+/// budget and reduced motion show the new child at once. Paint only:
+/// the box takes the new child's size at once, and the
 /// leaving child is left out of hit testing and semantics, so a screen
 /// reader hears the new text once.
 /// Nothing ticks at rest, where the child paints as it is.
@@ -77,6 +79,19 @@ class _Slot {
 
   final int id;
   final Widget child;
+
+  Widget build({required bool leaving}) {
+    final key = ValueKey(id);
+    // Plain labels have no actions, focus or held pointers to retire.
+    if (child case Text(textSpan: null)) {
+      return KeyedSubtree(key: key, child: child);
+    }
+    return ExcludeFocus(
+      key: key,
+      excluding: leaving,
+      child: TransitionTapGuard(ignoring: leaving, child: child),
+    );
+  }
 }
 
 /// A child on its way out, from where it stood when its swap began.
@@ -157,7 +172,7 @@ class _StepSwapState extends State<StepSwap>
 
   bool get _moves =>
       TickerMode.valuesOf(context).enabled &&
-      !MediaQuery.disableAnimationsOf(context) &&
+      MaterialMotionScope.allows(context, MaterialMotionTier.mid) &&
       materialRefreshedLayout(context);
 
   void _finish() {
@@ -212,8 +227,9 @@ class _StepSwapState extends State<StepSwap>
               ? StepSwap.lineDistance
               : StepSwap.columnDistance),
     );
-    final controller = _controller ??= AnimationController(vsync: this)
-      ..addStatusListener(_onStatus);
+    final controller = _controller ??= AnimationController(
+      vsync: SteadyStartTicks(this, smoothGaps: true),
+    )..addStatusListener(_onStatus);
     controller
       ..duration = MotionPace.duration(next.length)
       ..forward(from: 0);
@@ -250,12 +266,8 @@ class _StepSwapState extends State<StepSwap>
               run.arriving,
             ],
       children: [
-        for (final leaving in _leaving)
-          KeyedSubtree(
-            key: ValueKey(leaving.slot.id),
-            child: leaving.slot.child,
-          ),
-        KeyedSubtree(key: ValueKey(_current.id), child: _current.child),
+        for (final leaving in _leaving) leaving.slot.build(leaving: true),
+        _current.build(leaving: false),
       ],
     );
   }
@@ -554,9 +566,11 @@ class _RenderStepSwap extends RenderBox
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
     final shown = lastChild;
     if (shown == null) return false;
+    final motion = _motionOf(shown);
+    if (motion != null && (motion.alpha * 255).round() == 0) return false;
     final offset =
         (shown.parentData! as _StepSwapParentData).offset +
-        _shift(_motionOf(shown)?.along ?? 0);
+        _shift(motion?.along ?? 0);
     return result.addWithPaintOffset(
       offset: offset,
       position: position,

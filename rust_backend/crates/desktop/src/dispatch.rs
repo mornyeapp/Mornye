@@ -850,7 +850,7 @@ fn extension_request(c: &Ctx<'_>, a: &Args) -> CallResult {
             Some(lease),
         ));
     }
-    text(manager.get_extension_home_feed_json(extension_id, Some(lease)))
+    text(manager.get_extension_home_feed_json(extension_id, a.string("options", ""), Some(lease)))
 }
 
 fn edit_file_metadata(c: &Ctx<'_>, a: &Args) -> CallResult {

@@ -15,6 +15,7 @@ import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/collection_hero/album_row.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeTransport implements NativeBackendTransport {
@@ -83,10 +84,11 @@ Future<void> _pumpArtist(
 }) async {
   debugDesktopPlatformOverride = desktop;
   SharedPreferences.setMockInitialValues({});
-  await tester.binding.setSurfaceSize(
-    desktop ? const Size(1200, 1600) : const Size(430, 932),
-  );
-  addTearDown(() => tester.binding.setSurfaceSize(null));
+  // The page reads the size of the window, not that of the surface.
+  tester.view
+    ..physicalSize = desktop ? const Size(1200, 1600) : const Size(430, 932)
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   const channel = MethodChannel('com.zarz.mornye/backend');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -122,7 +124,7 @@ Future<void> _pumpArtist(
   );
   await tester.pumpAndSettle();
   await tester.scrollUntilVisible(
-    find.byKey(const ValueKey('artist-albums')),
+    find.byKey(ValueKey(mornye ? 'artist-albums' : 'artist-album-carousel')),
     240,
     scrollable: find
         .descendant(
@@ -139,7 +141,14 @@ Finder _shelf(String section) => find.descendant(
   matching: find.byType(ListView),
 );
 
+/// The albums of a Material page, which turn in a row of their own.
+final _strip = find.byType(ArtistAlbumStrip);
+
 List<String> _shelfIds(WidgetTester tester, String section) {
+  if (section == 'albums' && _strip.evaluate().isNotEmpty) {
+    final strip = tester.widget<ArtistAlbumStrip>(_strip);
+    return [for (final album in strip.albums) album.id];
+  }
   final shelf = _shelf(section);
   final delegate =
       tester.widget<ListView>(shelf).childrenDelegate
@@ -241,7 +250,12 @@ void main() {
             };
           },
         );
-        if (calls.length == 1) {
+        if (calls.length == 1 && !mornye) {
+          expect(_shelfIds(tester, 'albums'), ['middle', 'old']);
+          tester.widget<ArtistAlbumStrip>(_strip).onFront!(1);
+          tester.binding.scheduleFrame();
+          await tester.pumpAndSettle();
+        } else if (calls.length == 1) {
           expect(_shelfIds(tester, 'albums'), ['middle', 'old']);
           final shelf = _shelf('albums');
           final notification = ScrollUpdateNotification(

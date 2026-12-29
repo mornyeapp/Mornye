@@ -12,7 +12,9 @@ import 'package:mornye/providers/played_songs_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/listening_rewind_screen.dart';
 import 'package:mornye/screens/listening_statistics_screen.dart';
+import 'package:mornye/services/listening_chart.dart';
 import 'package:mornye/services/listening_rewind.dart';
+import 'package:mornye/services/listening_spans.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/theme/app_theme.dart';
@@ -54,6 +56,16 @@ class _Collections extends LibraryCollectionsNotifier {
   LibraryCollectionsState build() => LibraryCollectionsState(isLoaded: true);
 }
 
+/// Taps on through the story until its buttons show.
+Future<void> _toLastPage(WidgetTester tester) async {
+  final size = tester.view.physicalSize;
+  for (var i = 0; i < 20 && find.text('Share').evaluate().isEmpty; i++) {
+    await tester.tapAt(Offset(size.width * .8, size.height / 2));
+    await tester.pumpAndSettle();
+  }
+  expect(find.text('Share'), findsOneWidget);
+}
+
 Future<_Playback> _pump(
   WidgetTester tester,
   Widget page, {
@@ -81,6 +93,20 @@ Future<_Playback> _pump(
         }),
         libraryArtistSongsProvider.overrideWith((ref, artist) async => []),
         listeningSummaryProvider.overrideWith((ref, period) async => _summary),
+        listeningChartProvider.overrideWith(
+          (ref, window) async => ListeningChart(
+            window: window,
+            summary: _summary,
+            firstDay: DateTime(2026, 10),
+          ),
+        ),
+        listeningRewindPeriodsProvider.overrideWith((ref) async => const []),
+        listeningSpansProvider.overrideWith(
+          (ref, window) async => ListeningSpans(
+            chart: await ref.watch(listeningChartProvider(window).future),
+            cells: List.filled(window.bars, const []),
+          ),
+        ),
         listeningRewindProvider.overrideWith(
           (ref, period) async => ListeningRewind.compute(
             range: ListeningRewindRange.of(
@@ -154,7 +180,11 @@ void main() {
         mornye: mornye,
         size: desktop ? _computer : _phone,
       );
-      expect(find.text('Artist b · 8 plays'), findsOneWidget);
+      // A Material computer has columns for them.
+      expect(
+        find.text(desktop && !mornye ? '8 plays' : 'Artist b · 8 plays'),
+        findsOneWidget,
+      );
       await tester.tap(find.text('Song b'));
       expect(playback.played.single.$1, ['Song a', 'Song b', 'Song d']);
       expect(playback.played.single.$2, 1);
@@ -181,7 +211,11 @@ void main() {
         size: desktop ? _computer : _phone,
         requested: requested,
       );
-      await tester.tap(find.text('Save as playlist'));
+      await tester.tap(
+        mornye
+            ? find.text('Save as playlist')
+            : findByTooltip('Save as playlist'),
+      );
       await tester.pumpAndSettle();
       expect(requested, hasLength(3));
       expect(tester.takeException(), isNull);
@@ -203,9 +237,7 @@ void main() {
       Finder action(String label) =>
           mornye && desktop ? find.text(label) : findByTooltip(label);
       expect(action('Play'), findsNothing);
-      tester.widget<PageView>(find.byType(PageView)).controller!.jumpToPage(99);
-      await tester.pumpAndSettle();
-      expect(find.text('Share'), findsOneWidget);
+      await _toLastPage(tester);
       await tester.tap(action('Play'));
       expect(playback.played.single.$1, ['Song a', 'Song b', 'Song d']);
       await tester.tap(action('Save as playlist'));
@@ -227,7 +259,7 @@ void main() {
       inLibrary: false,
     );
     expect(find.text('Play'), findsNothing);
-    expect(find.text('Save as playlist'), findsNothing);
+    expect(findByTooltip('Save as playlist'), findsNothing);
     await tester.tap(find.text('Song a'));
     expect(playback.played, isEmpty);
 
@@ -248,20 +280,21 @@ void main() {
       mornye: false,
       size: const Size(960, 540),
     );
-    final pages = tester.widget<PageView>(find.byType(PageView)).controller!;
-    pages.jumpToPage(99);
-    await tester.pumpAndSettle();
-    final last = pages.page;
+    await _toLastPage(tester);
     Focus.of(tester.element(find.text('Share'))).requestFocus();
     await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
-    await tester.pumpAndSettle();
-    expect(pages.page, last);
+    for (var i = 0; i < 2; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pumpAndSettle();
+      expect(find.text('Share'), findsOneWidget);
+    }
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(playback.played, hasLength(1));
+    expect(find.text('Share'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.pumpAndSettle();
-    expect(pages.page, last! - 1);
+    // Only the last page has the buttons.
+    expect(find.text('Share'), findsNothing);
   });
 }

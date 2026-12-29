@@ -88,16 +88,19 @@ class _HomeHiResSection extends ConsumerWidget {
 /// One row naming the attached Link device, opening its Devices sheet;
 /// absent while none is attached.
 class _HomeLinkSection extends ConsumerWidget {
-  const _HomeLinkSection({required this.inset});
+  const _HomeLinkSection({required this.inset, required this.last});
 
   final double inset;
+
+  /// Named while the row leaves.
+  final HomeLinkDevice? last;
 
   static bool hasContent(WidgetRef ref) =>
       ref.watch(homeLinkDeviceProvider) != null;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final device = ref.watch(homeLinkDeviceProvider);
+    final device = ref.watch(homeLinkDeviceProvider) ?? last;
     if (device == null) return const SizedBox.shrink();
     final l10n = context.l10n;
     final title = device.count > 1
@@ -157,7 +160,7 @@ class _HomeLinkSection extends ConsumerWidget {
     } else if (isDesktopPlatform) {
       unawaited(showDesktopLinkDevicesSheet(context));
     } else {
-      unawaited(pushPage<void>(context, (_) => const LinkSettingsPage()));
+      unawaited(_openDevices(context));
     }
   }
 }

@@ -9,6 +9,10 @@ import 'package:mornye/services/local_network_access.dart';
 /// [LinkServiceBrowser] on Bonsoir (Android NSD, Apple Bonjour). Found
 /// services are resolved right away, since the list shows their addresses.
 class BonsoirLinkServiceBrowser implements LinkServiceBrowser {
+  BonsoirLinkServiceBrowser({this.serviceType = linkServiceType});
+
+  /// The Cast picker also uses system Bonjour on iOS, with its own types.
+  final String serviceType;
   BonsoirDiscovery? _discovery;
   StreamSubscription<BonsoirDiscoveryEvent>? _subscription;
   StreamController<LinkServiceEvent>? _events;
@@ -17,7 +21,7 @@ class BonsoirLinkServiceBrowser implements LinkServiceBrowser {
   Future<Stream<LinkServiceEvent>> start() async {
     await stop();
     final discovery = _discovery = BonsoirDiscovery(
-      type: linkServiceType,
+      type: serviceType,
       printLogs: false,
     );
     _events = StreamController<LinkServiceEvent>();

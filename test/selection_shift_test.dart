@@ -3,9 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart' show AdaptiveUiScaler;
 import 'package:mornye/utils/android_tv.dart';
+import 'package:mornye/widgets/animation_utils.dart'
+    show AnimatedSelectionCheckbox;
+import 'package:mornye/widgets/motion/selection_shift.dart';
 import 'package:mornye/widgets/track_card.dart';
 
 /// Two rows whose selection mode follows the returned flag.
@@ -14,6 +18,7 @@ Future<ValueNotifier<bool>> _pumpRows(
   Size size = const Size(400, 800),
   bool mornye = false,
   bool reducedMotion = false,
+  MaterialMotionTier tier = MaterialMotionTier.flagship,
   TextDirection direction = TextDirection.ltr,
   double? interfaceSize,
 }) async {
@@ -29,10 +34,12 @@ Future<ValueNotifier<bool>> _pumpRows(
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         // With an [interfaceSize] the app is laid out in a scaled window.
-        builder: interfaceSize == null
-            ? null
-            : (context, child) =>
-                  AdaptiveUiScaler(userScale: interfaceSize, child: child!),
+        builder: (context, child) => MaterialMotionScope(
+          tier: tier,
+          child: interfaceSize == null
+              ? child!
+              : AdaptiveUiScaler(userScale: interfaceSize, child: child!),
+        ),
         home: Builder(
           builder: (context) => MediaQuery(
             data: MediaQuery.of(
@@ -80,6 +87,62 @@ Future<void> _frames(WidgetTester tester, int count) async {
 }
 
 void main() {
+  testWidgets('changing mode paints twelve rows without rebuilding each tick', (
+    tester,
+  ) async {
+    final selecting = ValueNotifier(false);
+    addTearDown(selecting.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: ValueListenableBuilder(
+          valueListenable: selecting,
+          builder: (_, on, _) => Column(
+            children: [
+              for (var index = 0; index < 12; index++)
+                SelectionShift(
+                  selecting: on,
+                  width: 32,
+                  child: SizedBox(key: ValueKey(index), width: 200, height: 40),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    selecting.value = true;
+    await tester.pump();
+    final first = find.byKey(const ValueKey(0));
+    final start = tester.getTopLeft(first).dx;
+    var rebuilt = 0;
+    final previous = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      if (element.findAncestorWidgetOfExactType<SelectionShift>() != null) {
+        rebuilt++;
+      }
+    };
+    try {
+      await _frames(tester, 12);
+    } finally {
+      debugOnRebuildDirtyWidget = previous;
+    }
+    expect(tester.getTopLeft(first).dx, greaterThan(start + 8));
+    expect(rebuilt, 0);
+  });
+
+  testWidgets('low uses the checked layout on the first frame', (tester) async {
+    final selecting = await _pumpRows(tester, tier: MaterialMotionTier.low);
+    final before = _titleStart(tester, 0);
+    selecting.value = true;
+    await tester.pump();
+    expect(_titleStart(tester, 0), greaterThan(before + 20));
+    expect(tester.binding.transientCallbackCount, 0);
+    selecting.value = false;
+    await tester.pump();
+    expect(_titleStart(tester, 0), before);
+  });
+
   for (final (label, size) in [
     ('phone', const Size(400, 800)),
     ('tablet', const Size(1000, 800)),
@@ -144,6 +207,43 @@ void main() {
     for (final shift in shifts) {
       expect(shift, moreOrLessEquals(shifts.first, epsilon: 0.5));
     }
+  });
+
+  testWidgets('what a change takes out of a row fades as it leaves', (
+    tester,
+  ) async {
+    final selecting = await _pumpRows(tester);
+    final end = find.byWidgetPredicate(
+      (widget) => widget is SizedBox && widget.width == 48,
+    );
+    final check = find.byType(AnimatedSelectionCheckbox);
+    double fade(Finder part) => tester
+        .widget<FadeTransition>(
+          find
+              .ancestor(of: part.first, matching: find.byType(FadeTransition))
+              .first,
+        )
+        .opacity
+        .value;
+    final placeOfEnd = tester.getCenter(end.first);
+    selecting.value = true;
+    await tester.pump();
+    expect(end, findsNWidgets(2));
+    expect(tester.getCenter(end.first).dx, closeTo(placeOfEnd.dx, 1));
+    await _frames(tester, 4);
+    expect(fade(end), inExclusiveRange(0, 1));
+    await tester.pumpAndSettle();
+    expect(end, findsNothing);
+
+    final placeOfCheck = tester.getCenter(check.first);
+    selecting.value = false;
+    await tester.pump();
+    expect(check, findsNWidgets(2));
+    expect(tester.getCenter(check.first).dx, closeTo(placeOfCheck.dx, 1));
+    await _frames(tester, 4);
+    expect(fade(check), inExclusiveRange(0, 1));
+    await tester.pumpAndSettle();
+    expect(check, findsNothing);
   });
 
   testWidgets('a right-to-left row makes room from the right', (tester) async {

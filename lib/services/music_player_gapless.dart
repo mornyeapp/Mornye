@@ -43,7 +43,7 @@ class _MusicGapless {
             playbackExclusiveOutput.value ||
             cue ||
             _albumStraight) &&
-        !settings.usbBitPerfect &&
+        !handler._songsUnchanged &&
         // Exclusive devices must be fed by their existing output instance.
         (!playbackExclusiveOutput.value || _canQueue || cue) &&
         !handler._player.isDirect &&
@@ -173,7 +173,10 @@ class _MusicGapless {
           handler._sourceCache.ownsPath(path) ||
           handler._formats.owns(path);
       if (isCopy) _pins.add(path);
-      final volume = await handler._normalizationVolumeFor(
+      // Tag edits must also invalidate a gain read still in flight.
+      _next = next;
+      final volume = await handler._volumeFor(
+        next,
         path,
         cacheKey: audio.isContentUri ? audio.source : null,
         displayName: lease?.displayName,
@@ -187,7 +190,6 @@ class _MusicGapless {
         final queuedRead = Object();
         safPlayerLyrics.retain(read, queuedRead);
         _queuedRead = queuedRead;
-        _next = next;
         _nextIndex = nextIndex;
         _nextPath = path;
         _nextDuration = next.duration;
@@ -260,7 +262,6 @@ class _MusicGapless {
       _prepared = deck;
       safPlayerLyrics.transfer(read, deck);
       deck = null;
-      _next = next;
       _nextIndex = nextIndex;
       _nextPath = path;
       _nextDuration = duration != null && duration > Duration.zero
@@ -279,7 +280,10 @@ class _MusicGapless {
       safPlayerLyrics.release(read);
       if (generation == _generation) {
         _preparing = false;
-        if (_prepared == null && _queuedDeck == null) _pins.clear();
+        if (_prepared == null && _queuedDeck == null) {
+          _next = null;
+          _pins.clear();
+        }
       }
       await handler._cleanupPendingResolvedPaths();
     }
@@ -306,6 +310,10 @@ class _MusicGapless {
       return false;
     }
     final next = handler._media[nextIndex];
+    // One deck plays both at one volume.
+    if (handler._gainFor(next) != handler._gainFor(handler._media[index])) {
+      return false;
+    }
     final file = nextCue.clip.end == null
         ? await output.inner.getDuration()
         : null;

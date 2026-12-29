@@ -46,14 +46,7 @@ Future<_MetadataSearchResult?> _searchMetadataProviders(
 }) async {
   final container = ProviderScope.containerOf(context, listen: false);
   final state = container.read(extensionProvider);
-  final providerIds = metadataLookupOrder(
-    extensionState: state,
-    allMetadataProviders: container
-        .read(extensionProvider.notifier)
-        .getAllMetadataProviders(),
-    sourceProviderId: sourceProviderId,
-    searchProvider: container.read(settingsProvider).searchProvider,
-  );
+  final providerIds = _lookupProviders(context, sourceProviderId);
   final byId = {
     for (final extension in state.extensions) extension.id: extension,
   };
@@ -79,6 +72,19 @@ Future<_MetadataSearchResult?> _searchMetadataProviders(
   }
 
   return null;
+}
+
+/// [metadataLookupOrder] for the extensions installed now.
+List<String> _lookupProviders(BuildContext context, String? sourceProviderId) {
+  final container = ProviderScope.containerOf(context, listen: false);
+  return metadataLookupOrder(
+    extensionState: container.read(extensionProvider),
+    allMetadataProviders: container
+        .read(extensionProvider.notifier)
+        .getAllMetadataProviders(),
+    sourceProviderId: sourceProviderId,
+    searchProvider: container.read(settingsProvider).searchProvider,
+  );
 }
 
 /// The extensions a lookup by name asks, in order: the item's own provider,
@@ -182,9 +188,13 @@ Future<void> navigateToArtistCredits(
   );
 }
 
-/// Opens the artist's page. Without a connection, or when no catalog knows
-/// the artist, the page saved earlier opens, else the Library's own page of
-/// that artist unless [libraryFallback] is off (the caller is that page).
+/// Opens the artist's page. Of an artist with songs in the Library it first
+/// asks whether to open those or the online page, before anything is looked
+/// up; [askFirst] is off for a link that names the online page.
+///
+/// Without a connection, or when no catalog knows the artist, the page saved
+/// earlier opens, else the Library's own page of that artist unless
+/// [libraryFallback] is off (the caller is that page, which never asks).
 Future<void> navigateToArtist(
   BuildContext context, {
   required String artistName,
@@ -192,25 +202,55 @@ Future<void> navigateToArtist(
   String? coverUrl,
   String? extensionId,
   bool libraryFallback = true,
+  bool askFirst = true,
 }) async {
   if (artistName.trim().isEmpty) {
     _showUnavailable(context, context.l10n.trackArtist);
     return;
   }
 
-  // No lookup can answer without a network: skip its wait and its error.
-  if (await _deviceOffline()) {
-    if (!context.mounted) return;
-    await _openArtistWithoutCatalog(context, artistName, libraryFallback);
-    return;
-  }
+  final offline = await _deviceOffline();
   if (!context.mounted) return;
 
   final normalizedArtistId = _normalizeArtistId(artistId);
+  final hasOnlinePage = normalizedArtistId != null && extensionId != null;
+
+  if (askFirst && libraryFallback) {
+    final online =
+        !offline &&
+        (hasOnlinePage || _lookupProviders(context, extensionId).isNotEmpty);
+    // With neither a catalog nor a saved page there is nothing to choose.
+    if (online || await _savedArtistPage(artistName) != null) {
+      if (!context.mounted) return;
+      // A Library busy with a scan must not leave the tap without an answer.
+      final library = await _libraryArtist(
+        ProviderScope.containerOf(context, listen: false),
+        artistName,
+      ).timeout(const Duration(seconds: 1), onTimeout: () => null);
+      if (!context.mounted) return;
+      if (library != null) {
+        final source = await _askArtistSource(context, library, online: online);
+        if (!context.mounted || source == null) return;
+        if (source == _ArtistSource.library) {
+          _pushLibraryArtist(context, library.name);
+          return;
+        }
+        // The Library was just passed over: say so when online has nothing.
+        libraryFallback = false;
+      }
+    }
+    if (!context.mounted) return;
+  }
+
+  // No lookup can answer without a network: skip its wait and its error.
+  if (offline) {
+    await _openArtistWithoutCatalog(context, artistName, libraryFallback);
+    return;
+  }
 
   // An ID opens directly only with the provider it belongs to. Without one
   // (the player, the Library), the lookup follows the Metadata Priority.
-  if (normalizedArtistId != null && extensionId != null) {
+  if (hasOnlinePage) {
     _pushArtistScreen(
       context,
       artistId: normalizedArtistId,
@@ -284,10 +324,12 @@ Future<bool> _deviceOffline() async {
   }
 }
 
+/// An artist of the Library, with how many songs credit them.
+typedef _LibraryArtist = ({String name, int songs});
+
 /// The name the Library knows the artist of [credit] by: the whole credit,
 /// else the first of its names with songs. Null when the Library has none.
-@visibleForTesting
-Future<String?> libraryArtistFor(
+Future<_LibraryArtist?> _libraryArtist(
   ProviderContainer container,
   String credit,
 ) async {
@@ -298,7 +340,8 @@ Future<String?> libraryArtistFor(
       (_, _) {},
     );
     try {
-      if ((await songs.read()).isNotEmpty) return name;
+      final count = (await songs.read()).length;
+      if (count > 0) return (name: name, songs: count);
     } on Object catch (error) {
       _log.w('Could not read the Library artist: ${error.runtimeType}');
     } finally {
@@ -308,9 +351,59 @@ Future<String?> libraryArtistFor(
   return null;
 }
 
+/// Where an artist opens.
+enum _ArtistSource { library, online }
+
+/// Asks whether to open the songs the Library has or the online page, which
+/// is the copy saved earlier when it cannot be reached now. Null when the
+/// question is closed.
+Future<_ArtistSource?> _askArtistSource(
+  BuildContext context,
+  _LibraryArtist artist, {
+  required bool online,
+}) => showAppBottomSheet<_ArtistSource>(
+  context: context,
+  useRootNavigator: true,
+  title: artist.name,
+  maxHeightFactor: 0.6,
+  builder: (context) {
+    final l10n = context.l10n;
+    return ListView(
+      shrinkWrap: true,
+      padding: const EdgeInsets.only(bottom: 16),
+      children: [
+        AppSheetOptions(
+          children: [
+            AppSheetOption(
+              leading: const Icon(Icons.library_music_outlined),
+              title: Text(l10n.artistInYourLibrary),
+              subtitle: Text(l10n.tracksCount(artist.songs)),
+              onTap: () => Navigator.pop(context, _ArtistSource.library),
+            ),
+            AppSheetOption(
+              leading: const Icon(Icons.public),
+              title: Text(l10n.artistOnline),
+              subtitle: Text(
+                online ? l10n.artistOnlineHint : l10n.artistOnlineSavedHint,
+              ),
+              onTap: () => Navigator.pop(context, _ArtistSource.online),
+            ),
+          ],
+        ),
+      ],
+    );
+  },
+);
+
+void _pushLibraryArtist(BuildContext context, String artist) =>
+    pushViaPreferredNavigator(
+      context,
+      (context) => LibraryArtistScreen(artist: artist),
+    );
+
 /// Opens the Library's page of the artist, or says that the Library has none.
 Future<void> openLibraryArtist(BuildContext context, String artistName) async {
-  final artist = await libraryArtistFor(
+  final artist = await _libraryArtist(
     ProviderScope.containerOf(context, listen: false),
     artistName,
   );
@@ -319,10 +412,7 @@ Future<void> openLibraryArtist(BuildContext context, String artistName) async {
     _showUnavailable(context, context.l10n.trackArtist);
     return;
   }
-  pushViaPreferredNavigator(
-    context,
-    (context) => LibraryArtistScreen(artist: artist),
-  );
+  _pushLibraryArtist(context, artist.name);
 }
 
 /// The whole credit first, then each of the names it lists.
@@ -348,7 +438,7 @@ Future<void> _openArtistWithoutCatalog(
   if (!context.mounted) return;
   if (saved == null) {
     final artist = libraryFallback
-        ? await libraryArtistFor(
+        ? await _libraryArtist(
             ProviderScope.containerOf(context, listen: false),
             artistName,
           )
@@ -358,10 +448,7 @@ Future<void> _openArtistWithoutCatalog(
       _showUnavailable(context, context.l10n.trackArtist);
       return;
     }
-    pushViaPreferredNavigator(
-      context,
-      (context) => LibraryArtistScreen(artist: artist),
-    );
+    _pushLibraryArtist(context, artist.name);
     return;
   }
   pushViaPreferredNavigator(
@@ -662,8 +749,9 @@ class DetailPage {
 }
 
 /// Pushes detail pages into the active tab navigator when invoked from a root
-/// modal such as Now Playing. The root modal is dismissed first so the album
-/// is immediately visible instead of being hidden behind it. A [page] that
+/// modal such as Now Playing. Everything over the tabs is dismissed first,
+/// also Settings under a page of its own, so the album is immediately visible
+/// instead of being hidden behind it. A [page] that
 /// is already on top is not pushed again. A [card] that was tapped in the
 /// same navigator opens the page with a zoom out of it.
 void pushViaPreferredNavigator(
@@ -698,7 +786,7 @@ void pushViaPreferredNavigator(
       currentRoute != null && currentRoute.isFirst == false;
 
   if (shouldPopCurrentRoute && currentNavigator.canPop()) {
-    currentNavigator.pop();
+    currentNavigator.popUntil((route) => route.isFirst);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!activeTabNavigator.mounted) return;
       push(activeTabNavigator);

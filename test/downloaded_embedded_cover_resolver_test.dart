@@ -485,6 +485,71 @@ void main() {
   );
 
   test(
+    'full scan rechecks changed and previously missing artwork on demand',
+    () async {
+      final first = await createAudioFixture('first');
+      final missing = await createAudioFixture('missing');
+      final unchanged = await createAudioFixture('unchanged');
+      await File(missing).writeAsBytes([]);
+      var extractions = 0;
+      DownloadedEmbeddedCoverResolver.setValidationClockForTesting(
+        () => DateTime.utc(2026),
+      );
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(backendChannel, (call) async {
+            expect(call.method, 'extractCoverToFile');
+            extractions++;
+            final args = call.arguments as Map<Object?, Object?>;
+            final bytes = await File(
+              args['audio_path'] as String,
+            ).readAsBytes();
+            if (bytes.isEmpty) return jsonEncode({'error': 'No art'});
+            await File(args['output_path'] as String).writeAsBytes(bytes);
+            return jsonEncode({'success': true});
+          });
+      final original = await DownloadedEmbeddedCoverResolver.resolveOrExtract(
+        first,
+      );
+      expect(original, isNotNull);
+      expect(
+        await DownloadedEmbeddedCoverResolver.resolveOrExtract(missing),
+        isNull,
+      );
+      final kept = await DownloadedEmbeddedCoverResolver.resolveOrExtract(
+        unchanged,
+      );
+      expect(kept, isNotNull);
+      DownloadedEmbeddedCoverResolver.resolve(first);
+      await DownloadedEmbeddedCoverResolver.waitForPreviewValidationForTesting();
+
+      await File(missing).writeAsBytes([7, 8]);
+      final file = File(first);
+      final before = await file.lastModified();
+      await file.writeAsBytes([4, 5, 6]);
+      await file.setLastModified(before.add(const Duration(seconds: 2)));
+      DownloadedEmbeddedCoverResolver.recheckAfterFullScan();
+      expect(extractions, 3);
+      var refreshed = false;
+      DownloadedEmbeddedCoverResolver.resolve(
+        first,
+        onChanged: () => refreshed = true,
+      );
+      expect(DownloadedEmbeddedCoverResolver.resolve(unchanged), kept);
+      await DownloadedEmbeddedCoverResolver.waitForPreviewValidationForTesting();
+      expect(refreshed, isTrue);
+      final updated = DownloadedEmbeddedCoverResolver.peekOriginal(first);
+      expect(updated, isNot(original));
+      expect(await File(updated!).readAsBytes(), [4, 5, 6]);
+      expect(extractions, 4);
+      expect(
+        await DownloadedEmbeddedCoverResolver.resolveOrExtract(missing),
+        isNotNull,
+      );
+      expect(extractions, 5);
+    },
+  );
+
+  test(
     'validation shares callbacks and detects external changes after interval',
     () async {
       var now = DateTime.utc(2026);
@@ -736,6 +801,8 @@ void main() {
       expect(refreshed, isNotNull);
       expect(refreshed, isNot(first));
       expect(await File(refreshed!).exists(), isTrue);
+      // The next sweep takes what belongs to the song's older state.
+      await DownloadedEmbeddedCoverResolver.runPersistentCacheMaintenanceForTesting();
       expect(await File(first!).exists(), isFalse);
     },
   );
@@ -875,6 +942,359 @@ void main() {
     expect(survivors.where((exists) => exists), hasLength(1));
   });
 
+  group('list copies', () {
+    late List<String> extracted;
+    late int written;
+    late List<int> Function(String song) pictures;
+
+    /// Backs every song with [picture]'s bytes, counting reads and copies.
+    void backWith(List<int> Function(String song) picture) {
+      pictures = picture;
+      extracted = [];
+      written = 0;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(backendChannel, (call) async {
+            final args = call.arguments as Map<Object?, Object?>;
+            if (call.method == 'runNativeDataJob') {
+              final request = jsonDecode(args['request_json']! as String);
+              final bytes = await File(
+                (request as Map)['path'] as String,
+              ).readAsBytes();
+              return {'sha256': sha256.convert(bytes).toString()};
+            }
+            expect(call.method, 'extractCoverToFile');
+            final song = args['audio_path']! as String;
+            extracted.add(song);
+            await File(
+              args['output_path']! as String,
+            ).writeAsBytes(picture(song));
+            return jsonEncode({'success': true});
+          });
+      DownloadedEmbeddedCoverResolver.setListCoverWriterForTesting((
+        source,
+        stem,
+      ) async {
+        written++;
+        final bytes = await File(source).readAsBytes();
+        return File('$stem.jpg').writeAsBytes([bytes.first]);
+      });
+    }
+
+    /// What a list shows of [song] once it is told, or at once.
+    Future<String?> listed(String song) async {
+      final changed = Completer<void>();
+      final shown = DownloadedEmbeddedCoverResolver.resolve(
+        song,
+        width: 200,
+        onChanged: () {
+          if (!changed.isCompleted) changed.complete();
+        },
+      );
+      if (shown != null) return shown;
+      await changed.future.timeout(const Duration(seconds: 2));
+      return DownloadedEmbeddedCoverResolver.resolve(song, width: 200);
+    }
+
+    /// Starts the app again once the copies a list of [songs] asks for are
+    /// made.
+    Future<void> restart(List<String> songs) async {
+      for (final song in songs) {
+        await DownloadedEmbeddedCoverResolver.listCoverForTesting(song);
+      }
+      await DownloadedEmbeddedCoverResolver.resetMemoryStateForTesting();
+      backWith(pictures);
+    }
+
+    test(
+      'an album press can borrow a known original without extraction',
+      () async {
+        final song = await createAudioFixture('album-press');
+        backWith((_) => [4, 5, 6]);
+        expect(DownloadedEmbeddedCoverResolver.peekOriginal(song), isNull);
+        expect(extracted, isEmpty);
+        final path = await listed(song);
+        expect(path, isNotNull);
+        expect(
+          DownloadedEmbeddedCoverResolver.peekOriginal('EXISTS:$song'),
+          path,
+        );
+        expect(extracted, hasLength(1));
+        await restart([song]);
+        // The small list copy can remain after the original has been evicted.
+        expect(await listed(song), isNot(path));
+        expect(DownloadedEmbeddedCoverResolver.peekOriginal(song), isNull);
+        expect(extracted, isEmpty);
+        expect(
+          await DownloadedEmbeddedCoverResolver.resolveOrExtract(song),
+          path,
+        );
+        expect(DownloadedEmbeddedCoverResolver.peekOriginal(song), path);
+        await DownloadedEmbeddedCoverResolver.invalidate(song);
+        expect(DownloadedEmbeddedCoverResolver.peekOriginal(song), isNull);
+      },
+    );
+
+    test('songs with one picture share a copy the next time; the player '
+        'keeps its original', () async {
+      final songs = [
+        await createAudioFixture('shared-1'),
+        await createAudioFixture('shared-2'),
+        await createAudioFixture('other'),
+      ];
+      backWith((song) => song == songs.last ? [9, 9, 9] : [4, 5, 6]);
+      final first = await Future.wait(songs.map(listed));
+      expect(first.toSet(), hasLength(3));
+      expect(await File(first[0]!).readAsBytes(), [4, 5, 6]);
+      expect(extracted, hasLength(3));
+      // A cover on screen does not change while its copy is made.
+      for (final (i, song) in songs.indexed) {
+        expect(
+          await DownloadedEmbeddedCoverResolver.listCoverForTesting(song),
+          first[i],
+        );
+      }
+      expect(written, 2);
+
+      await restart(songs);
+      final shown = await Future.wait(songs.map(listed));
+      expect(shown[0], isNot(first[0]));
+      expect(shown[1], shown[0]);
+      expect(shown[2], isNot(shown[0]));
+      expect(await File(shown[0]!).readAsBytes(), [4]);
+      expect(
+        DownloadedEmbeddedCoverResolver.isManagedPreviewPath(shown[0]),
+        isTrue,
+      );
+
+      final original = await DownloadedEmbeddedCoverResolver.resolveOrExtract(
+        songs[0],
+      );
+      expect(original, first[0]);
+      // Too wide for the copy.
+      expect(
+        DownloadedEmbeddedCoverResolver.resolve(songs[0], width: 1080),
+        original,
+      );
+      expect(await listed(songs[0]), shown[0]);
+      expect(extracted, isEmpty);
+      expect(written, 0);
+    });
+
+    test('the copy outlives its original, which is read again when '
+        'wanted', () async {
+      final song = await createAudioFixture('swept');
+      backWith((_) => [4, 5, 6]);
+      await listed(song);
+      await restart([song]);
+      final shown = await listed(song);
+      await DownloadedEmbeddedCoverResolver.runPersistentCacheMaintenanceForTesting(
+        maxEntries: 0,
+      );
+      final files = await persistentCacheDirectory
+          .list()
+          .where((file) => file.path.endsWith('.jpg'))
+          .map((file) => file.path)
+          .toList();
+      expect(files.map(p.basename), [p.basename(shown!)]);
+
+      await restart([song]);
+      expect(await listed(song), shown);
+      expect(extracted, isEmpty);
+      final original = await DownloadedEmbeddedCoverResolver.resolveOrExtract(
+        song,
+      );
+      expect(await File(original!).readAsBytes(), [4, 5, 6]);
+      expect(extracted, [song]);
+      // The list keeps the picture it shows.
+      expect(DownloadedEmbeddedCoverResolver.resolve(song, width: 200), shown);
+
+      // A given original stays; the byte limit counts the copies as well.
+      await DownloadedEmbeddedCoverResolver.runPersistentCacheMaintenanceForTesting(
+        maxEntries: 0,
+      );
+      expect(await File(original).exists(), isTrue);
+      await restart([song]);
+      await DownloadedEmbeddedCoverResolver.runPersistentCacheMaintenanceForTesting(
+        maxBytes: 0,
+        targetBytes: 0,
+      );
+      expect(await File(shown).exists(), isFalse);
+    });
+
+    test('a full cache of originals in use leaves the copies alone', () async {
+      final song = await createAudioFixture('full');
+      backWith((_) => List.filled(400, 4));
+      final original = await listed(song);
+      await DownloadedEmbeddedCoverResolver.listCoverForTesting(song);
+      await DownloadedEmbeddedCoverResolver.runPersistentCacheMaintenanceForTesting(
+        maxBytes: 100,
+        targetBytes: 80,
+      );
+      expect(await File(original!).exists(), isTrue);
+      await restart([song]);
+      expect(await File((await listed(song))!).readAsBytes(), [4]);
+      // Nobody shows the original now.
+      await DownloadedEmbeddedCoverResolver.runPersistentCacheMaintenanceForTesting(
+        maxBytes: 100,
+        targetBytes: 80,
+      );
+      expect(await File(original).exists(), isFalse);
+    });
+
+    test('an edited cover shows at once and gets a copy of its own', () async {
+      final song = await createAudioFixture('edited');
+      var picture = [4, 5, 6];
+      backWith((_) => picture);
+      await listed(song);
+      await restart([song]);
+      final before = await listed(song);
+      expect(await File(before!).readAsBytes(), [4]);
+      picture = [7, 5, 6];
+      await DownloadedEmbeddedCoverResolver.scheduleRefreshForPath(
+        song,
+        force: true,
+      );
+      await DownloadedEmbeddedCoverResolver.resolveOrExtract(song);
+      final edited = await listed(song);
+      expect(await File(edited!).readAsBytes(), [7, 5, 6]);
+
+      // The song's time stamp is unchanged, its picture is not.
+      await restart([song]);
+      final after = await listed(song);
+      expect(after, isNot(before));
+      expect(await File(after!).readAsBytes(), [7]);
+
+      await DownloadedEmbeddedCoverResolver.invalidate(song);
+      final left = await persistentCacheDirectory
+          .list()
+          .map((file) => p.basename(file.path))
+          .toList();
+      expect(left.where((name) => !name.startsWith('v2_list_')), isEmpty);
+    });
+
+    test('a picture that cannot be copied shows as it is', () async {
+      final song = await createAudioFixture('unreadable');
+      backWith((_) => [4, 5, 6]);
+      DownloadedEmbeddedCoverResolver.setListCoverWriterForTesting(
+        (_, _) async => null,
+      );
+      final shown = await listed(song);
+      expect(await File(shown!).readAsBytes(), [4, 5, 6]);
+      await restart([song]);
+      expect(await listed(song), shown);
+    });
+
+    test('the copy asked for last is made first, and a clear drops those '
+        'still to come', () async {
+      final songs = [
+        for (var i = 0; i < 4; i++) await createAudioFixture('turn-$i'),
+      ];
+      backWith((song) => [10 + songs.indexOf(song), 5, 6]);
+      final made = <int>[];
+      final turns = <Completer<void>>[];
+      DownloadedEmbeddedCoverResolver.setListCoverWriterForTesting((
+        source,
+        stem,
+      ) async {
+        final bytes = await File(source).readAsBytes();
+        made.add(bytes.first - 10);
+        final turn = Completer<void>();
+        turns.add(turn);
+        await turn.future;
+        return File('$stem.jpg').writeAsBytes([bytes.first]);
+      });
+      Future<void> until(bool Function() met) async {
+        for (var i = 0; i < 200 && !met(); i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        }
+        expect(met(), isTrue);
+      }
+
+      for (final song in songs) {
+        await DownloadedEmbeddedCoverResolver.resolveOrExtract(song);
+        DownloadedEmbeddedCoverResolver.resolve(song, width: 200);
+        await until(() => made.isNotEmpty);
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+      }
+      expect(made, [0]);
+      turns.last.complete();
+      await until(() => made.length == 2);
+      expect(made, [0, 3]);
+
+      final cleared = DownloadedEmbeddedCoverResolver.clearPersistentCache();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      turns.last.complete();
+      await cleared;
+      expect(made, [0, 3]);
+    });
+
+    test('a copy that never ends holds neither the next one nor a '
+        'clear', () async {
+      final stuck = await createAudioFixture('stuck');
+      final next = await createAudioFixture('next');
+      backWith((song) => song == stuck ? [4, 5, 6] : [7, 8, 9]);
+      DownloadedEmbeddedCoverResolver.setListCoverWriterForTesting((
+        source,
+        stem,
+      ) async {
+        final bytes = await File(source).readAsBytes();
+        if (bytes.first == 4) await Completer<void>().future;
+        return File('$stem.jpg').writeAsBytes([bytes.first]);
+      }, limit: const Duration(milliseconds: 100));
+      await Future.wait([listed(stuck), listed(next)]);
+      await restart([stuck, next]);
+      final shown = await Future.wait([listed(stuck), listed(next)]);
+      expect(await File(shown.first!).readAsBytes(), [4, 5, 6]);
+      expect(await File(shown.last!).readAsBytes(), [7]);
+      await DownloadedEmbeddedCoverResolver.clearPersistentCache();
+    });
+  });
+
+  test('one sweep follows many new covers and none a cover already '
+      'there', () async {
+    final sweeps = <(Duration, void Function())>[];
+    void countSweeps() =>
+        DownloadedEmbeddedCoverResolver.setMaintenanceTimerForTesting((
+          delay,
+          sweep,
+        ) {
+          sweeps.add((delay, sweep));
+          return Timer(Duration.zero, () {});
+        });
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(backendChannel, (call) async {
+          final args = call.arguments as Map<Object?, Object?>;
+          await File(args['output_path']! as String).writeAsBytes([4, 5, 6]);
+          return jsonEncode({'success': true});
+        });
+    countSweeps();
+    final songs = [
+      for (var i = 0; i < 4; i++) await createAudioFixture('sweep-$i'),
+    ];
+    for (final song in songs.take(3)) {
+      await DownloadedEmbeddedCoverResolver.resolveOrExtract(song);
+    }
+    expect(sweeps, hasLength(1));
+    expect(sweeps.single.$1, const Duration(seconds: 20));
+
+    // The one after it follows the next file.
+    sweeps.single.$2();
+    await DownloadedEmbeddedCoverResolver.resolveOrExtract(songs.last);
+    expect(sweeps, hasLength(2));
+
+    // A later session sweeps once, however many covers it finds.
+    await DownloadedEmbeddedCoverResolver.resetMemoryStateForTesting();
+    sweeps.clear();
+    countSweeps();
+    await DownloadedEmbeddedCoverResolver.resolveOrExtract(songs.first);
+    expect(sweeps, hasLength(1));
+    sweeps.single.$2();
+    for (final song in songs.skip(1)) {
+      await DownloadedEmbeddedCoverResolver.resolveOrExtract(song);
+    }
+    expect(sweeps, hasLength(1));
+  });
+
   test(
     'persistent cache clear waits for cancelled native extraction cleanup',
     () async {
@@ -937,13 +1357,8 @@ void main() {
     );
     expect(
       headerSource,
-      matches(
-        RegExp(
-          r'child: artworkImage\(\s*cacheWidth: coverCacheWidth,\s*'
-          r'iconSize: 48,',
-        ),
-      ),
+      matches(RegExp(r'child: artworkImage\(\s*iconSize: 48,')),
     );
-    expect(headerSource, contains('cacheHeight: backdropCacheWidth'));
+    expect(headerSource, isNot(contains('metadataBackdropCacheExtent')));
   });
 }

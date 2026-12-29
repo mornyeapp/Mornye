@@ -4,7 +4,6 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/services/batch_metadata_re_enrich.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/lyrics_sidecar.dart';
-import 'package:mornye/services/metadata_cover_resources.dart';
 import 'package:mornye/services/metadata_persistence_service.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/re_enrich_undo_store.dart';
@@ -145,7 +144,7 @@ class ReEnrichUndo {
   }) : store = store ?? ReEnrichUndoStore.instance,
        _readTags = readTags ?? PlatformBridge.readFileMetadata,
        _extractCover = extractCover ?? _extractEmbeddedCover,
-       _save = save ?? _saveWithEditor,
+       _save = save ?? MetadataPersistenceService.saveOnce,
        _clock = clock ?? DateTime.now;
 
   static final instance = ReEnrichUndo();
@@ -161,17 +160,6 @@ class ReEnrichUndo {
   static Future<bool> _extractEmbeddedCover(String audio, String output) async {
     final result = await PlatformBridge.extractCoverToFile(audio, output);
     return result['error'] == null && result['success'] != false;
-  }
-
-  static Future<MetadataSaveResult> _saveWithEditor(
-    MetadataSaveRequest request,
-  ) async {
-    final covers = MetadataCoverResources();
-    try {
-      return await MetadataPersistenceService(covers: covers).save(request);
-    } finally {
-      await covers.dispose();
-    }
   }
 
   /// Reads what writing [preview] to the file at [path] would replace. The

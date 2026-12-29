@@ -8,6 +8,7 @@ import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
+import 'package:mornye/widgets/motion/queue_end_nudge.dart';
 
 /// Material 3 Expressive previous / play-pause / next row.
 ///
@@ -33,6 +34,7 @@ class ExpressivePlaybackTransport extends StatefulWidget {
     this.dense = false,
     this.fill = false,
     this.mini = false,
+    this.showNext = true,
     this.sideFill,
     this.previousIcon,
     this.nextIcon,
@@ -73,6 +75,9 @@ class ExpressivePlaybackTransport extends StatefulWidget {
   /// without previous, at a fixed size.
   final bool mini;
 
+  /// False leaves the [mini] player its play-pause alone, in a narrow card.
+  final bool showNext;
+
   /// Previous and next in this fill, with icons in the text colour, instead
   /// of the secondary container, as the Material phone player's veil.
   final Color? sideFill;
@@ -105,8 +110,9 @@ class _ExpressivePlaybackTransportState
     final dense = widget.dense;
     final mini = widget.mini;
     final height = mini || dense ? 44.0 : (compact ? 56.0 : 72.0);
+    final alone = mini && !widget.showNext;
     final restingWidths = mini
-        ? [0.0, 60.0, 44.0]
+        ? [0.0, 60.0, alone ? 0.0 : 44.0]
         : dense
         ? [44.0, ExpressivePlaybackTransport.densePlay, 44.0]
         : (compact ? [56.0, 80.0, 56.0] : [68.0, 104.0, 68.0]);
@@ -141,12 +147,15 @@ class _ExpressivePlaybackTransportState
         if (pressed != null) {
           // Neighbours give up exactly what the pressed button gains.
           final growth = restingWidths[pressed] * squishRatio;
-          // The mini pair's empty previous slot has no width to give.
-          final first = mini ? 1 : 0;
-          final neighbours = [
-            pressed - 1,
-            pressed + 1,
-          ].where((index) => index >= first && index < widths.length).toList();
+          // An empty slot of the mini pair has no width to give.
+          final neighbours = [pressed - 1, pressed + 1]
+              .where(
+                (index) =>
+                    index >= 0 &&
+                    index < widths.length &&
+                    restingWidths[index] > 0,
+              )
+              .toList();
           factors[pressed] += squishRatio;
           for (final index in neighbours) {
             factors[index] -= growth / neighbours.length / restingWidths[index];
@@ -193,7 +202,9 @@ class _ExpressivePlaybackTransportState
           ),
           _button(
             tooltip: widget.nextTooltip,
-            icon: widget.nextIcon ?? const AppIcon(Icons.skip_next),
+            icon:
+                widget.nextIcon ??
+                const QueueEndNudge(child: AppIcon(Icons.skip_next)),
             iconSize: sideIconSize,
             round: false,
             background: sideBackground,
@@ -233,8 +244,10 @@ class _ExpressivePlaybackTransportState
                   const SizedBox(width: _gap),
                 ],
                 _slot(1, play, height, buttons[1]),
-                const SizedBox(width: _gap),
-                _slot(2, next, height, buttons[2]),
+                if (!alone) ...[
+                  const SizedBox(width: _gap),
+                  _slot(2, next, height, buttons[2]),
+                ],
                 if (widget.trailing case final trailing?) ...[
                   const SizedBox(width: _gap),
                   trailing,
@@ -246,6 +259,13 @@ class _ExpressivePlaybackTransportState
       },
     );
   }
+
+  @override
+  bool slotEnabled(int index) => switch (index) {
+    0 => !widget.mini && widget.onPrevious != null,
+    1 => !widget.loading && widget.onPlayPause != null,
+    _ => (!widget.mini || widget.showNext) && widget.onNext != null,
+  };
 
   Widget _slot(int index, double width, double height, Widget child) =>
       pressSlot(

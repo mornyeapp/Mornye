@@ -1,33 +1,17 @@
-import 'dart:collection';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/controllers/library_tracks_folder_data.dart';
 import 'package:mornye/models/track.dart';
+import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
-import 'package:mornye/controllers/library_tracks_folder_data.dart';
-import 'package:mornye/services/history_database.dart';
-import 'package:flutter_test/flutter_test.dart';
 
-class _ReadCountingList<T> extends ListBase<T> {
-  _ReadCountingList(this.values);
-  final List<T> values;
-  int reads = 0;
-  @override
-  int get length => values.length;
-  @override
-  set length(int value) => throw UnsupportedError('immutable');
-  @override
-  T operator [](int index) {
-    reads++;
-    return values[index];
-  }
-
-  @override
-  void operator []=(int index, T value) => throw UnsupportedError('immutable');
-}
+import 'support/counting_list.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test('unchanged collection snapshot does no additional full-list reads', () {
-    final entries = _ReadCountingList(
+    final entries = CountingList(
       List.generate(
         4000,
         (index) => CollectionTrackEntry(
@@ -44,41 +28,42 @@ void main() {
       ),
     );
     final data = LibraryTracksFolderData()..update(entries);
-    final request = data.historyRequest;
+    final history = data.historyForRows;
     final coverRequest = data.coverRequest;
     final ids = data.ids;
     expect(data.firstCover, isNull);
     expect(data.needsDesktopCoverLookup, isTrue);
     final newestFirst = data.newestFirstTracks;
-    final existingKeys = {data.historyLookupKeys.first};
-    final inHistory = data.inHistory(existingKeys);
     final reads = entries.reads;
-    final hash = request.hashCode;
     for (var i = 0; i < 100; i++) {
       data.update(entries);
       expect(identical(data.coverRequest, coverRequest), isTrue);
       expect(identical(data.ids, ids), isTrue);
-      expect(identical(data.historyRequest, request), isTrue);
-      expect(data.historyRequest.hashCode, hash);
+      expect(data.historyForRows, same(history));
       expect(identical(data.newestFirstTracks, newestFirst), isTrue);
-      expect(identical(data.inHistory(existingKeys), inHistory), isTrue);
     }
     expect(entries.reads, reads);
-    expect(data.keys.length, 4000);
+    expect(data.ids.length, 4000);
+    expect(() => data.ids.clear(), throwsUnsupportedError);
+    expect(data.indexOf('3999'), 3999);
+    expect(data.indexOf(null), isNull);
+    expect(data.indexOf('gone'), isNull);
+    final selected = data.selectedTracks({'3999', '2', 'gone'});
+    expect(selected.map((track) => track.id), ['2', '3999']);
+    expect(entries.reads - reads, 2);
     expect(() => data.tracks.clear(), throwsUnsupportedError);
-    expect(() => request.tracks.clear(), throwsUnsupportedError);
     expect(() => coverRequest.tracks.clear(), throwsUnsupportedError);
     final copiedTracks = coverRequest.tracks.toList();
     final copiedRequest = LocalLibraryCoverBatchRequest(copiedTracks);
     copiedTracks.clear();
     expect(copiedRequest, coverRequest);
     expect(copiedRequest.hashCode, coverRequest.hashCode);
-    expect(request, HistoryBatchLookupRequest(request.tracks));
-    expect(hash, HistoryBatchLookupRequest(request.tracks).hashCode);
     data.update(entries.take(2).toList());
-    expect(data.keys, {'0', '1'});
+    expect(data.ids, ['0', '1']);
+    expect(data.indexOf('3999'), isNull);
+    expect(data.selectedTracks({'3999', '1'}).single.id, '1');
     expect(data.tracks.length, 2);
-    expect(identical(data.historyRequest, request), isFalse);
+    expect(data.historyForRows, isNot(same(history)));
     final portable = entries[1].track.copyWith(
       coverUrl: 'https://example.com/cover',
     );
@@ -188,21 +173,32 @@ void main() {
       addedAt: DateTime.utc(2026),
     );
     final data = LibraryTracksFolderData()..update([entry(track)]);
-    final keys = {data.historyLookupKeys.single};
-    expect(data.inHistory(keys), [true]);
-    expect(data.inHistory(const {}), [false]);
-    expect(data.inHistory({...keys}), [true]);
-    final mutableKeys = {...keys};
-    final previousFlags = data.inHistory(mutableKeys);
-    mutableKeys.clear();
-    expect(data.inHistory(mutableKeys), [false]);
-    expect(identical(data.inHistory(mutableKeys), previousFlags), isFalse);
+    final keys = {historyLookupForTrack(track).lookupKey};
+    final container = ProviderContainer.test(
+      overrides: [
+        downloadHistoryVisibleBatchExistsProvider.overrideWith(
+          (_, _) => {...keys},
+        ),
+      ],
+    );
+    bool downloaded() {
+      container.invalidate(downloadHistoryVisibleBatchExistsProvider);
+      return container.read(data.historyForRows(0));
+    }
 
-    data.update([entry(track.copyWith(name: 'Edited'))]);
-    expect(data.inHistory(keys), [false]);
-    final editedKeys = {data.historyLookupKeys.single};
-    expect(data.inHistory(editedKeys), [true]);
+    expect(downloaded(), isTrue);
+    keys.clear();
+    expect(downloaded(), isFalse);
+    keys.add(historyLookupForTrack(track).lookupKey);
+    expect(downloaded(), isTrue);
+    final edited = track.copyWith(name: 'Edited');
+    data.update([entry(edited)]);
+    expect(downloaded(), isFalse);
+    keys.add(historyLookupForTrack(edited).lookupKey);
+    expect(downloaded(), isTrue);
+    final previous = data.historyForRows;
     data.update([]);
-    expect(data.inHistory(editedKeys), isEmpty);
+    expect(data.historyForRows, isNot(same(previous)));
+    expect(data.tracks, isEmpty);
   });
 }

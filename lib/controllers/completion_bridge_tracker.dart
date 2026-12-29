@@ -18,51 +18,20 @@ class CompletionBridgeTracker {
   /// Bridged items whose cover precache has already been scheduled.
   final Set<String> precacheStarted = {};
 
-  /// Finds the History row for a bridged [item] by file path, id, track id
-  /// and then ISRC.
-  static DownloadHistoryItem? historyItemFor(
-    DownloadItem item,
-    List<DownloadHistoryItem> historyItems,
-  ) {
-    final filePath = item.filePath?.trim();
-    if (filePath != null && filePath.isNotEmpty) {
-      for (final historyItem in historyItems) {
-        if (historyItem.filePath == filePath) return historyItem;
-      }
-    }
-
-    for (final historyItem in historyItems) {
-      if (historyItem.id == item.id) return historyItem;
-    }
-
-    final trackId = item.track.id.trim();
-    if (trackId.isNotEmpty) {
-      for (final historyItem in historyItems) {
-        if (historyItem.spotifyId == trackId) return historyItem;
-      }
-    }
-
-    final isrc = item.track.isrc?.trim();
-    if (isrc != null && isrc.isNotEmpty) {
-      for (final historyItem in historyItems) {
-        if (historyItem.isrc == isrc) return historyItem;
-      }
-    }
-
-    return null;
-  }
-
   /// Handles a queue lookup change: drops bridged items that left the queue
   /// (rebuilding through [setState]) and bridges items that just completed,
-  /// refreshing their file checks through [refreshPath] first.
+  /// refreshing their file checks in one batch.
   void onQueueLookupChanged(
     DownloadQueueLookup? previous,
     DownloadQueueLookup next, {
     required void Function(VoidCallback fn) setState,
-    required void Function(String? path) refreshPath,
+    required void Function(Set<String> paths) refreshPaths,
   }) {
     if (previous == null) return;
-    if (items.keys.any((id) => !next.byItemId.containsKey(id))) {
+    // Sparse updates share the immutable ID list, even when a song
+    // completes. Check for removals only when membership can have changed.
+    if (!identical(previous.itemIds, next.itemIds) &&
+        items.keys.any((id) => !next.byItemId.containsKey(id))) {
       setState(() {
         items.removeWhere((id, _) => !next.byItemId.containsKey(id));
         addedAt.removeWhere((id, _) => !next.byItemId.containsKey(id));
@@ -72,45 +41,32 @@ class CompletionBridgeTracker {
     if (identical(previous.notCompletedItemIds, next.notCompletedItemIds)) {
       return;
     }
-    final fastCompletedIds = next.justCompletedFrom(previous);
-    if (fastCompletedIds != null) {
-      for (final id in fastCompletedIds) {
-        final nextItem = next.byItemId[id];
-        if (nextItem == null) continue;
-        refreshPath(nextItem.filePath);
-        items[id] = nextItem;
-        addedAt[id] = DateTime.now();
-      }
-      return;
-    }
-    for (final id in previous.notCompletedItemIds) {
-      final prevItem = previous.byItemId[id];
+    // Full snapshots need an explicit comparison. Cancelled and failed
+    // rows do not count as active downloads.
+    final completed =
+        next.justCompletedFrom(previous) ?? previous.activeItemIds;
+    final paths = <String>{};
+    for (final id in completed) {
       final nextItem = next.byItemId[id];
-      if (prevItem == null) continue;
-      final wasActive =
-          prevItem.status == DownloadStatus.downloading ||
-          prevItem.status == DownloadStatus.finalizing ||
-          prevItem.status == DownloadStatus.queued;
-      final nowCompleted =
-          nextItem != null && nextItem.status == DownloadStatus.completed;
-      if (wasActive && nowCompleted) {
-        refreshPath(nextItem.filePath);
-        items[id] = nextItem;
-        addedAt[id] = DateTime.now();
+      if (nextItem == null || nextItem.status != DownloadStatus.completed) {
+        continue;
       }
+      if (nextItem.filePath?.trim() case final path? when path.isNotEmpty) {
+        paths.add(path);
+      }
+      items[id] = nextItem;
+      addedAt[id] = DateTime.now();
     }
+    if (paths.isNotEmpty) refreshPaths(paths);
   }
 
-  /// Refreshes the file checks of every bridged item and of its History row
-  /// after History reloads its index.
-  void refreshPaths(
-    List<DownloadHistoryItem> historyItems, {
-    required void Function(String? path) refreshPath,
-  }) {
-    for (final bridgeItem in items.values) {
-      refreshPath(bridgeItem.filePath);
-      final historyPath = historyItemFor(bridgeItem, historyItems)?.filePath;
-      refreshPath(historyPath);
-    }
-  }
+  /// The saved destination may differ from the one still in the queue.
+  Set<String> pathsToRefresh(DownloadHistoryState history) => {
+    for (final item in items.values) ...[
+      if (item.filePath?.trim() case final path? when path.isNotEmpty) path,
+      if (history.completedDownload(item, recentOnly: true)?.filePath.trim()
+          case final path? when path.isNotEmpty)
+        path,
+    ],
+  };
 }

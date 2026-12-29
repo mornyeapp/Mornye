@@ -14,7 +14,9 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
+import 'package:mornye/widgets/link/link_devices_hero.dart';
 import 'package:mornye/widgets/settings_category_row.dart';
+import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_previews_files.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -119,19 +121,32 @@ Future<void> _openSharing(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('the drawing follows pairing, the connection and sharing', (
-    tester,
-  ) async {
+  testWidgets('the two devices open the page', (tester) async {
     final (harness, container) = await _pump(tester);
-    // It opens the page, in place of the old paragraph.
-    expect(find.text(_l10n.linkPageDescription), findsNothing);
-    expect(_drawing(tester).paired, isFalse);
-    expect(_drawing(tester).connected, isFalse);
+    // What pairing is for is said until there is a device.
+    expect(find.byType(LinkDevicesHero), findsOneWidget);
+    expect(find.text(_l10n.linkPageDescription), findsOneWidget);
+    expect(find.byKey(const ValueKey('link-connect-device')), findsOneWidget);
+    expect(find.byType(LinkDevicesPreview), findsNothing);
 
+    await _pairAndConnect(tester, harness, container);
+    expect(find.text(_l10n.linkPageDescription), findsNothing);
+    expect(find.byKey(const ValueKey('link-hero-phone')), findsOneWidget);
+    expect(find.byKey(const ValueKey('link-hero-other')), findsOneWidget);
+    // Another device can still join, from its row.
+    expect(
+      find.byKey(const ValueKey('link-connect-device'), skipOffstage: false),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the drawing follows the connection and sharing', (tester) async {
+    final (harness, container) = await _pump(tester);
     await container
         .read(linkClientControllerProvider.notifier)
         .pair(linkTestTarget('a'), '123456');
     await _settle(tester);
+    await _openSharing(tester);
     expect(_drawing(tester).paired, isTrue);
     expect(_drawing(tester).connected, isFalse);
     expect(_drawing(tester).otherIsPhone, isFalse);
@@ -163,7 +178,9 @@ void main() {
     expect(find.byKey(_advancedKey, skipOffstage: false), findsNothing);
     expect(
       tester.getTopLeft(address).dy,
-      greaterThan(tester.getTopLeft(find.text('Desktop a')).dy),
+      greaterThan(
+        tester.getTopLeft(find.widgetWithText(SettingsItem, 'Desktop a')).dy,
+      ),
     );
   });
 
@@ -194,9 +211,9 @@ void main() {
     ) async {
       final (harness, container) = await _pump(tester, size: size);
       await _pairAndConnect(tester, harness, container);
-      // Tablets take the phone's page: no paragraph, the drawing first.
+      // Tablets take the phone's page: no paragraph, the devices first.
       expect(find.text(_l10n.linkPageDescription), findsNothing);
-      expect(find.byType(LinkDevicesPreview), findsOneWidget);
+      expect(find.byType(LinkDevicesHero), findsOneWidget);
       for (final title in _sharingRows) {
         expect(_row(title), findsNothing, reason: title);
       }
@@ -233,6 +250,7 @@ void main() {
     await _pairAndConnect(tester, harness, container);
     expect(find.text(_l10n.linkPageDescription), findsOneWidget);
     expect(find.byType(LinkDevicesPreview), findsNothing);
+    expect(find.byType(LinkDevicesHero), findsNothing);
     expect(find.byKey(_advancedKey, skipOffstage: false), findsNothing);
     expect(_row(_l10n.linkPartSharing), findsNothing);
     expect(

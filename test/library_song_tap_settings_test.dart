@@ -12,6 +12,7 @@ import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/library_settings_page.dart';
+import 'package:mornye/screens/settings/places/settings_place.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -19,6 +20,8 @@ import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/song_row_tap.dart';
+
+import 'support/settings_part_page.dart';
 
 const _title = 'Tapping a song';
 const _playDescription =
@@ -55,9 +58,6 @@ Future<ProviderContainer> _pumpPage(
     ],
   );
   addTearDown(container.dispose);
-  // A Material phone keeps the row in one part of the page; other layouts
-  // ignore the part and show every row.
-  final l10n = await AppLocalizations.delegate.load(const Locale('en'));
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
@@ -65,7 +65,9 @@ Future<ProviderContainer> _pumpPage(
         theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: LibrarySettingsPage(section: librarySectionFor(l10n, target)),
+        home: mornye
+            ? const LibrarySettingsPage()
+            : const SettingsPartPage(SettingsPart.folders),
       ),
     ),
   );

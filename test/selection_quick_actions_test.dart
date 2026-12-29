@@ -198,13 +198,13 @@ void main() {
       ]);
     });
 
-    test('ends the bar with a Delete it placed there', () {
+    test('keeps a Delete where it placed it', () {
       final split = splitSelectionActions(
         _librarySongs(),
         order: [_Id.delete.name, _Id.convert.name, _Id.playNext.name],
       );
-      expect(_names(split.inBar), ['convert', 'playNext', 'delete']);
-      expect(split.inBar.last.destructive, isTrue);
+      expect(_names(split.inBar), ['delete', 'convert', 'playNext']);
+      expect(split.inBar.first.destructive, isTrue);
       expect(
         split.more.expand((group) => group).map((action) => action.label),
         isNot(contains('delete')),
@@ -248,7 +248,15 @@ void main() {
       );
     });
 
-    test('sorts a bar with room for every action, destructive last', () {
+    test('leaves a Delete it does not name at the end', () {
+      final split = splitSelectionActions(
+        [_action(_Id.delete), _action(_Id.play), _action(_Id.download)],
+        order: [_Id.download.name],
+      );
+      expect(_names(split.inBar), ['download', 'play', 'delete']);
+    });
+
+    test('sorts a bar with room for every action, Delete too', () {
       expect(
         _names(
           splitSelectionActions(
@@ -262,7 +270,7 @@ void main() {
         [_action(_Id.download), _action(_Id.delete)],
         order: [_Id.delete.name, _Id.download.name],
       );
-      expect(_names(playlists.inBar), ['download', 'delete']);
+      expect(_names(playlists.inBar), ['delete', 'download']);
       expect(playlists.more, isEmpty);
     });
 

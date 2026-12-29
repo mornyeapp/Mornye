@@ -22,6 +22,9 @@ const PAUSE_POLL: Duration = Duration::from_millis(250);
 /// count still includes the rest.
 const REPORTED_FAILURES: usize = 100;
 
+/// How many of a scan's first rows reach its output in steps of sixteen.
+const FOLLOWED_ROWS: u64 = 256;
+
 #[derive(Default)]
 pub(in crate::backend) struct ScanState {
     current: Mutex<Option<Arc<Run>>>,
@@ -59,6 +62,9 @@ struct Progress {
     error_count: usize,
     progress_pct: f64,
     is_complete: bool,
+    /// Where a running scan writes its rows, for readers that follow it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    partial_output: String,
     /// `{path, message}` for each failed file; reported once complete so
     /// progress updates stay small.
     #[serde(skip)]
@@ -269,6 +275,7 @@ impl Backend {
             folder,
             Some(&existing),
             true,
+            "",
             &mut |value| {
                 tracks.push(value);
                 Ok(())
@@ -309,11 +316,15 @@ impl Backend {
         }
         let files = self.environment().native_files()?;
         let output = files.resolve_legacy(output)?;
-        output.native_display()?;
+        let display = output.native_display()?;
         let _lock = files.lock(&output, &check)?;
         let mut stage = output
             .stage_existing_parent()
             .map_err(|error| format!("create scan output: {error}"))?;
+        let partial = Path::new(&display)
+            .with_file_name(stage.name())
+            .to_string_lossy()
+            .into_owned();
         let mut count = 0;
         let summary;
         {
@@ -322,11 +333,17 @@ impl Backend {
                 folder,
                 None,
                 false,
+                &partial,
                 &mut |value| {
                     serde_json::to_writer(&mut writer, &value)
                         .map_err(|error| error.to_string())?;
                     writer.write_all(b"\n").map_err(|error| error.to_string())?;
                     count += 1;
+                    // The first rows are followed closely; later ones reach
+                    // the file whenever the buffer fills.
+                    if count <= FOLLOWED_ROWS && count % 16 == 0 {
+                        writer.flush().map_err(|error| error.to_string())?;
+                    }
                     Ok(())
                 },
                 &check,
@@ -443,6 +460,7 @@ impl Backend {
         folder: &str,
         existing: Option<&BTreeMap<String, i64>>,
         ordered: bool,
+        partial_output: &str,
         sink: &mut dyn FnMut(Value) -> Result<(), String>,
         check: Check<'_>,
     ) -> Result<ScanSummary, String> {
@@ -462,7 +480,13 @@ impl Backend {
         if !metadata.is_dir() {
             return Err(format!("path is not a folder: {folder}"));
         }
-        let run = Arc::new(Run::default());
+        let run = Arc::new(Run {
+            progress: Mutex::new(Progress {
+                partial_output: partial_output.into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
         if let Some(previous) = self
             .library_scan
             .current
@@ -749,6 +773,7 @@ impl Backend {
         let mut progress = run.progress.lock().expect("scan progress lock");
         progress.scanned_files = total;
         progress.is_complete = true;
+        progress.partial_output.clear();
         progress.progress_pct = 100.0;
         drop(progress);
         deleted.sort_unstable();
@@ -1696,6 +1721,45 @@ mod tests {
         assert_eq!(delta["deletedPaths"], json!([camera.to_string_lossy()]));
         assert_eq!(delta["scanned"].as_array().unwrap().len(), 1);
         assert_eq!(fs::read(camera).unwrap(), mp4);
+    }
+
+    #[test]
+    fn a_running_scan_names_the_output_its_first_rows_are_in() {
+        let root = tempfile::tempdir().unwrap();
+        let library = library_with_artwork(root.path(), 2, 20, 9_000);
+        let backend = backend(root.path(), &library);
+        let output = root.path().join("data/scan.ndjson");
+        let followed = Mutex::new((String::new(), 0));
+        let count = backend
+            .scan_library_folder_to_ndjson_file(
+                &library.to_string_lossy(),
+                &output.to_string_lossy(),
+                &|| {
+                    let progress = backend.get_library_scan_progress()?;
+                    let Some(partial) = progress["partial_output"].as_str() else {
+                        return Ok(());
+                    };
+                    let rows = fs::read_to_string(partial).unwrap_or_default();
+                    let whole = rows
+                        .split_inclusive('\n')
+                        .filter(|row| serde_json::from_str::<Value>(row).is_ok())
+                        .count();
+                    let mut followed = followed.lock().unwrap();
+                    if whole > followed.1 {
+                        *followed = (partial.to_owned(), whole);
+                    }
+                    Ok(())
+                },
+            )
+            .unwrap();
+
+        assert_eq!(count, 40);
+        let (partial, rows) = followed.into_inner().unwrap();
+        assert!((16..=40).contains(&rows), "followed {rows} rows");
+        assert_ne!(partial, output.to_string_lossy());
+        assert!(!Path::new(&partial).exists());
+        let progress = backend.get_library_scan_progress().unwrap();
+        assert!(progress.get("partial_output").is_none());
     }
 
     #[test]

@@ -17,8 +17,9 @@ import 'support/tooltip_finder.dart';
 final _date = DateTime(2026, 8, 5, 14, 30);
 
 Future<void> _pump(WidgetTester tester, Widget screen, Locale locale) async {
-  await tester.binding.setSurfaceSize(const Size(393, 2400));
-  addTearDown(() => tester.binding.setSurfaceSize(null));
+  tester.view.physicalSize = const Size(393, 2400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(
       child: MaterialApp(
@@ -30,6 +31,9 @@ Future<void> _pump(WidgetTester tester, Widget screen, Locale locale) async {
       ),
     ),
   );
+  await tester.pumpAndSettle();
+  // Lyrics a file lacks are asked for once more after a moment.
+  await tester.pump(const Duration(seconds: 6));
   await tester.pumpAndSettle();
 }
 

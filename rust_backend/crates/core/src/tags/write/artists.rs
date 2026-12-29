@@ -142,7 +142,8 @@ pub(super) fn tag_separator<'a>(fields: &'a Fields, key: &str) -> &'a str {
         .unwrap_or_default()
 }
 
-pub(super) fn split_artists(value: &str) -> Vec<String> {
+/// Individual credits, preserving group names that contain separators.
+pub fn split_artists(value: &str) -> Vec<String> {
     let value = value.trim();
     if value.is_empty() {
         return Vec::new();

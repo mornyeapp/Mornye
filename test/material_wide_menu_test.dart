@@ -343,6 +343,30 @@ void main() {
       expect(find.byType(M3EMenuPopup<int>), findsNothing);
     });
 
+    testWidgets('a menu closed while it opens fades from what shows', (
+      tester,
+    ) async {
+      _window(tester, const Size(1280, 800));
+      await _open(tester, const Offset(300, 200), []);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      final gesture = await tester.startGesture(
+        const Offset(300, 200),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await gesture.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 70));
+      final shown = _opacityAbove(tester, 'Play');
+      expect(shown, inExclusiveRange(0.3, 1));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(_opacityAbove(tester, 'Play'), closeTo(shown, 0.001));
+      await tester.pumpAndSettle();
+      expect(find.byType(M3EMenuPopup<int>), findsNothing);
+    });
+
     testWidgets('keeps the arrow keys, Enter and Escape', (tester) async {
       _window(tester, const Size(1280, 800));
       final log = <String>[];

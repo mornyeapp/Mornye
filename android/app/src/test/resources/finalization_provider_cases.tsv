@@ -1,0 +1,20 @@
+# requested_service	actual_service	requested_ext	request_force	result_force	probed_codec	convert
+primary	alternate	.flac	true	false	alac	false
+primary	alternate	.flac	false	false	ALAC	false
+primary	alternate	.flac	true	false	m4a	false
+primary	alternate	.flac	true	false	flac	true
+primary	alternate	.m4a	false	false	flac	true
+primary	alternate	.m4a	false	true	flac	true
+primary	alternate	.m4a	false	true	m4a	true
+primary	alternate	.m4a	false	true	alac	true
+primary	alternate	.flac	true	true	aac	false
+primary	alternate	.flac	true	true	eac3	false
+primary	alternate	.flac	true	true	ac-4	false
+primary	PRIMARY	.flac	true	false	m4a	true
+primary	primary	.flac	true	true	flac	true
+primary	primary	.m4a	false	true	flac	true
+primary	primary	.m4a	false	true	aac	false
+primary	primary	.m4a	false	false	alac	false
+primary	primary	.flac	false	false	alac	true
+primary		.flac	true	false	m4a	true
+primary	null	.flac	true	false	m4a	true

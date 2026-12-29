@@ -24,6 +24,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/recent_access_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/weekly_releases_provider.dart';
+import 'package:mornye/providers/wishlist_owned_provider.dart';
 import 'package:mornye/screens/home_tab.dart';
 import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/services/weekly_releases.dart';
@@ -159,6 +160,7 @@ Widget _home({
     downloadHistoryProvider.overrideWith(_History.new),
     recentAccessProvider.overrideWith(_Recent.new),
     libraryMixesProvider.overrideWith((ref) async => const []),
+    libraryMixesStartupProvider.overrideWithBuild((ref, notifier) => true),
     homeTopPicksProvider.overrideWith((ref) async => const <ExploreItem>[]),
     homeRecentlyAddedProvider.overrideWith(
       (ref) async => (items: const <UnifiedLibraryItem>[], trackCount: 0),
@@ -187,6 +189,7 @@ Widget _home({
     ),
     playbackPlayingProvider.overrideWith((ref) => false),
     libraryCollectionsProvider.overrideWith(() => _Collections(wishlist)),
+    wishlistOwnedKeysProvider.overrideWith((ref) async => const {}),
     downloadQueueProvider.overrideWith(() => queue ?? _Queue(const [])),
     homeIncompleteAlbumCountProvider.overrideWith((ref) async => 0),
     homeRecognizedMissingProvider.overrideWith((ref) async => 0),
@@ -251,7 +254,7 @@ void main() {
       expect(tester.takeException(), isNull);
 
       expect(find.byType(SettingsGroup), findsNothing);
-      const wishlist = '1 song on your wishlist';
+      const wishlist = '1 wishlist song you do not have yet';
       expect(_fontSize(tester, wishlist), 13);
       final row = find
           .ancestor(of: find.text(wishlist), matching: find.byType(Semantics))
@@ -309,12 +312,12 @@ void main() {
       // The shared gray notice: a 13 pt title and one accent capsule.
       expect(find.byType(EmptyState), findsOneWidget);
       expect(
-        find.widgetWithText(HeaderFilledButton, 'Find music'),
+        find.widgetWithText(HeaderFilledButton, 'Add a folder'),
         findsNothing,
       );
       expect(_fontSize(tester, 'Nothing here yet'), 13);
       expect(
-        find.widgetWithText(DesktopPushButton, 'Find music'),
+        find.widgetWithText(DesktopPushButton, 'Add a folder'),
         findsOneWidget,
       );
     });
@@ -345,7 +348,10 @@ void main() {
           desktop: desktop,
         );
         expect(tester.takeException(), isNull);
-        expect(find.text('1 song on your wishlist'), findsOneWidget);
+        expect(
+          find.text('1 wishlist song you do not have yet'),
+          findsOneWidget,
+        );
         // The Material computer has its own box of rows.
         expect(
           find.byType(SettingsGroup),

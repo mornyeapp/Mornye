@@ -716,6 +716,9 @@ class _RecognitionHistory extends RecognitionHistoryNotifier {
 
 class _Microphone implements RecognitionMicrophone {
   @override
+  Future<bool> hasAccess() async => true;
+
+  @override
   Future<MicrophoneAccess> requestAccess() async => MicrophoneAccess.granted;
 
   @override

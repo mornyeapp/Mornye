@@ -12,11 +12,15 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/material_expressive.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/mini_player.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/fixed_settings.dart';
 
 const _vsync = Duration(microseconds: 8333);
 
@@ -60,8 +64,11 @@ Widget _player({
   bool playing = true,
   bool visible = true,
   bool reduceMotion = false,
+  MaterialMotionTier tier = MaterialMotionTier.flagship,
+  Duration position = const Duration(minutes: 1),
 }) => ProviderScope(
   overrides: [
+    settingsProvider.overrideWith(FixedSettingsNotifier.new),
     currentMediaItemProvider.overrideWithBuild(
       (ref, notifier) => Stream.value(
         const MediaItem(
@@ -74,7 +81,7 @@ Widget _player({
     ),
     playbackStateProvider.overrideWith((ref) => const Stream.empty()),
     playbackPlayingProvider.overrideWithValue(playing),
-    playbackPositionProvider.overrideWithValue(const Duration(minutes: 1)),
+    playbackPositionProvider.overrideWithValue(position),
     mornyeLiquidGlassProvider.overrideWithValue(false),
     backdropBlurEnabledProvider.overrideWithValue(false),
   ],
@@ -84,7 +91,10 @@ Widget _player({
     supportedLocales: AppLocalizations.supportedLocales,
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
-      child: TickerMode(enabled: visible, child: child!),
+      child: MaterialMotionScope(
+        tier: tier,
+        child: TickerMode(enabled: visible, child: child!),
+      ),
     ),
     home: const Scaffold(
       bottomNavigationBar: SizedBox(width: 360, child: MiniPlayer()),
@@ -105,6 +115,48 @@ void main() {
       final before = await _pixels(tester);
       expect(await _framesInOneSecond(tester), inInclusiveRange(29, 30));
       expect(await _pixels(tester), isNot(orderedEquals(before)));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('a low tier wave repaints only when progress changes', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_player(tier: MaterialMotionTier.low));
+      await tester.pumpAndSettle();
+      final before = await _pixels(tester);
+      expect(await _framesInOneSecond(tester), 0);
+      expect(await _pixels(tester), orderedEquals(before));
+      await tester.pumpWidget(
+        _player(
+          tier: MaterialMotionTier.low,
+          position: const Duration(seconds: 90),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(await _pixels(tester), isNot(orderedEquals(before)));
+      expect(tester.getSemantics(_wave.first).getSemanticsData().value, '75%');
+      await tester.pumpWidget(
+        _player(
+          tier: MaterialMotionTier.mid,
+          position: const Duration(seconds: 90),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(await _framesInOneSecond(tester), inInclusiveRange(29, 30));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('a flat wave at either end requests no frames', (tester) async {
+      for (final position in [Duration.zero, const Duration(minutes: 2)]) {
+        await tester.pumpWidget(_player(position: position));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(DecorativePhase.debugClockRunning, isFalse);
+        await tester.pumpAndSettle();
+        expect(await _framesInOneSecond(tester), 0);
+        await tester.pumpWidget(_player());
+        await tester.pump();
+        expect(DecorativePhase.debugClockRunning, isTrue);
+      }
       await tester.pumpWidget(const SizedBox.shrink());
     });
 

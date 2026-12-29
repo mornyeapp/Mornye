@@ -129,7 +129,10 @@ class _PlainPreviewCover extends StatelessWidget {
 class _SearchProviderDropdown extends ConsumerWidget {
   final VoidCallback? onProviderChanged;
 
-  const _SearchProviderDropdown({this.onProviderChanged});
+  /// Sets the icon alone on a badge, which turns while this is true.
+  final bool? badgeBusy;
+
+  const _SearchProviderDropdown({this.onProviderChanged, this.badgeBusy});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -186,54 +189,79 @@ class _SearchProviderDropdown extends ConsumerWidget {
       }
     }
 
+    final badgeBusy = this.badgeBusy;
+    final badgeInk = colorScheme.onSecondaryContainer;
     return Padding(
-      padding: const EdgeInsetsDirectional.only(start: 8),
+      padding: EdgeInsetsDirectional.only(start: badgeBusy == null ? 8 : 0),
       child: AppMenuButton<String>(
         fieldPicker: true,
-        icon: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (iconPath != null && iconPath.isNotEmpty)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: Image(
-                  image: ExtensionIconImage(
-                    FileImage(File(iconPath)),
-                    extent: (20 * MediaQuery.devicePixelRatioOf(context))
-                        .ceil(),
-                  ),
-                  width: 20,
-                  height: 20,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, e, st) => Icon(displayIcon, size: 20),
-                ),
+        icon: badgeBusy != null
+            ? _TurningBadge(
+                turning: badgeBusy,
+                color: colorScheme.secondaryContainer,
+                child: iconPath != null && iconPath.isNotEmpty
+                    ? ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: Image(
+                          image: ExtensionIconImage(
+                            FileImage(File(iconPath)),
+                            extent:
+                                (20 * MediaQuery.devicePixelRatioOf(context))
+                                    .ceil(),
+                          ),
+                          width: 20,
+                          height: 20,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, e, st) =>
+                              Icon(displayIcon, size: 20, color: badgeInk),
+                        ),
+                      )
+                    : Icon(displayIcon, size: 20, color: badgeInk),
               )
-            else if (desktopMornye)
-              AppIcon.adaptive(
-                displayIcon,
-                size: 16,
-                color: colorScheme.onSurfaceVariant,
-              )
-            else
-              Icon(displayIcon, size: 20),
-            // A computer marks the pop-up with a small chevron.
-            if (desktopMornye) ...[
-              const SizedBox(width: 3),
-              Icon(
-                CupertinoIcons.chevron_down,
-                size: 10,
-                color: colorScheme.onSurfaceVariant,
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (iconPath != null && iconPath.isNotEmpty)
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: Image(
+                        image: ExtensionIconImage(
+                          FileImage(File(iconPath)),
+                          extent: (20 * MediaQuery.devicePixelRatioOf(context))
+                              .ceil(),
+                        ),
+                        width: 20,
+                        height: 20,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, e, st) => Icon(displayIcon, size: 20),
+                      ),
+                    )
+                  else if (desktopMornye)
+                    AppIcon.adaptive(
+                      displayIcon,
+                      size: 16,
+                      color: colorScheme.onSurfaceVariant,
+                    )
+                  else
+                    Icon(displayIcon, size: 20),
+                  // A computer marks the pop-up with a small chevron.
+                  if (desktopMornye) ...[
+                    const SizedBox(width: 3),
+                    Icon(
+                      CupertinoIcons.chevron_down,
+                      size: 10,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ] else ...[
+                    const SizedBox(width: 2),
+                    Icon(
+                      Icons.arrow_drop_down,
+                      size: 16,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ],
+                ],
               ),
-            ] else ...[
-              const SizedBox(width: 2),
-              Icon(
-                Icons.arrow_drop_down,
-                size: 16,
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ],
-          ],
-        ),
         tooltip: context.l10n.homeChangeSearchProviderTooltip,
         offset: const Offset(0, 40),
         alignStart: true,
@@ -301,6 +329,136 @@ class _SearchProviderDropdown extends ConsumerWidget {
   }
 }
 
+/// A flower behind an extension's icon. It turns while the extension looks,
+/// and runs out to an upright petal when it is done.
+class _TurningBadge extends StatefulWidget {
+  const _TurningBadge({
+    required this.turning,
+    required this.color,
+    required this.child,
+  });
+
+  final bool turning;
+  final Color color;
+  final Widget child;
+
+  @override
+  State<_TurningBadge> createState() => _TurningBadgeState();
+}
+
+class _TurningBadgeState extends State<_TurningBadge>
+    with SingleTickerProviderStateMixin {
+  // Only the short ease out needs its own ticker. Loading can last as long
+  // as the request, so the turn shares the decorative clock.
+  late final _turn = DecorativePhase(
+    MotionPace.duration(const Duration(milliseconds: 4200)),
+  )..addListener(_rotate);
+  late final _angle = AnimationController(vsync: this);
+  double _offset = 0;
+  bool _visible = true;
+  bool _enabled = false;
+
+  void _rotate() => _angle.value = (_offset + _turn.value) % 1;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _enabled =
+        TickerMode.valuesOf(context).enabled &&
+        !MediaQuery.disableAnimationsOf(context);
+    _follow();
+  }
+
+  @override
+  void didUpdateWidget(_TurningBadge oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.turning != widget.turning) _follow();
+  }
+
+  void _follow() {
+    if (!_enabled || !_visible) {
+      _turn.stop();
+      _angle.value = 0;
+    } else if (widget.turning) {
+      if (_turn.isRunning) return;
+      _angle.stop();
+      _offset = _angle.value - _turn.value;
+      _turn.start();
+    } else if (_turn.isRunning) {
+      _turn.stop();
+      // Twelve petals: the next one is never far.
+      final next = ((_angle.value * 12).floor() + 2) / 12;
+      unawaited(
+        _angle.animateTo(
+          math.min(1, next),
+          duration: MotionPace.duration(const Duration(milliseconds: 520)),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _turn.dispose();
+    _angle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => OnScreenListener(
+    onChanged: (visible) {
+      _visible = visible;
+      _follow();
+    },
+    child: SizedBox.square(
+      dimension: 40,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned.fill(
+            child: RepaintBoundary(
+              child: RotationTransition(
+                turns: _angle,
+                child: AppShapeClip(
+                  kind: AppShapes.brand,
+                  child: ColoredBox(color: widget.color),
+                ),
+              ),
+            ),
+          ),
+          widget.child,
+        ],
+      ),
+    ),
+  );
+}
+
+({bool isInHistory, bool isQueued, bool isInLocalLibrary}) _watchSearchSong(
+  WidgetRef ref,
+  Track track,
+  ProviderListenable<bool> history,
+  bool showLocalLibraryIndicator,
+) => (
+  isInHistory: ref.watch(history),
+  isQueued: ref.watch(
+    downloadQueueLookupProvider.select(
+      (lookup) => lookup.byTrackId.containsKey(track.id),
+    ),
+  ),
+  isInLocalLibrary:
+      showLocalLibraryIndicator &&
+      ref.watch(
+        localLibraryProvider.select(
+          (state) => state.existsInLibrary(
+            isrc: track.isrc,
+            trackName: track.name,
+            artistName: track.artistName,
+          ),
+        ),
+      ),
+);
+
 class _TrackItemWithStatus extends ConsumerWidget {
   final Track track;
   final bool showDivider;
@@ -333,24 +491,12 @@ class _TrackItemWithStatus extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    final isInHistory = ref.watch(history);
-    final isQueued = ref.watch(
-      downloadQueueLookupProvider.select(
-        (lookup) => lookup.byTrackId.containsKey(track.id),
-      ),
+    final (:isInHistory, :isQueued, :isInLocalLibrary) = _watchSearchSong(
+      ref,
+      track,
+      history,
+      showLocalLibraryIndicator,
     );
-
-    final isInLocalLibrary = showLocalLibraryIndicator
-        ? ref.watch(
-            localLibraryProvider.select(
-              (state) => state.existsInLibrary(
-                isrc: track.isrc,
-                trackName: track.name,
-                artistName: track.artistName,
-              ),
-            ),
-          )
-        : false;
 
     double thumbWidth = 56;
     double thumbHeight = 56;
@@ -695,6 +841,11 @@ class _TrackItemWithStatus extends ConsumerWidget {
   }) async {
     if (isQueued) return;
 
+    void download({required bool another}) => LiftedCover.opening(
+      context,
+      () => onDownload(forceQualityPicker: another),
+    );
+
     final settings = ref.read(settingsProvider);
     final allowExistingDownload =
         settings.allowQualityVariants || !settings.deduplicateDownloads;
@@ -719,7 +870,9 @@ class _TrackItemWithStatus extends ConsumerWidget {
         historyLookupForTrack(track),
       );
       if (historyItem != null) {
-        final exists = await fileExists(historyItem.filePath);
+        final exists =
+            await fileExists(historyItem.filePath) ||
+            await historyNotifier.settleMissingDownload(historyItem) != null;
         if (exists) {
           if (context.mounted) {
             showAppSnackBar(
@@ -728,14 +881,12 @@ class _TrackItemWithStatus extends ConsumerWidget {
             );
           }
           return;
-        } else {
-          historyNotifier.removeFromHistory(historyItem.id);
         }
       }
     }
 
-    onDownload(
-      forceQualityPicker:
+    download(
+      another:
           settings.allowQualityVariants && (isInHistory || isInLocalLibrary),
     );
   }
@@ -773,6 +924,12 @@ class _CollectionItemWidget extends StatelessWidget {
       onContextMenu: (position) => showContextMenu(
         context,
         position: position,
+        subject: MenuSubject(
+          title: item.name,
+          subtitle: subtitleOf(context, item),
+          art: item.coverUrl,
+          round: item.isArtistItem,
+        ),
         groups: _openMenuGroups(
           context,
           onOpen: onTap,
@@ -950,12 +1107,17 @@ class _DownloadedCoverSource extends StatefulWidget {
     required this.downloadedFilePath,
     required this.builder,
     this.remoteUrl,
+    this.cacheWidth,
   });
 
   final String? downloadedFilePath;
 
   /// The cover's online address; a change of it asks the resolver again.
   final String? remoteUrl;
+
+  /// The width in pixels the cover is decoded at, when the builder decodes
+  /// it at one that is known.
+  final int? cacheWidth;
   final Widget Function(BuildContext context, String? embeddedCoverPath)
   builder;
 
@@ -1002,6 +1164,7 @@ class _DownloadedCoverSourceState extends State<_DownloadedCoverSource> {
     return DownloadedEmbeddedCoverResolver.resolve(
       filePath,
       onChanged: _onEmbeddedCoverChanged,
+      width: widget.cacheWidth,
     );
   }
 
@@ -1066,6 +1229,7 @@ class _DownloadedOrRemoteCover extends StatelessWidget {
     return _DownloadedCoverSource(
       downloadedFilePath: downloadedFilePath,
       remoteUrl: remote,
+      cacheWidth: cacheWidth,
       builder: (context, embeddedCoverPath) {
         Widget child;
         if (embeddedCoverPath != null) {
@@ -1129,17 +1293,12 @@ class _QuickPicksPageView extends StatefulWidget {
 }
 
 class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
-  int _currentPage = 0;
-  late PageController _pageController;
-
-  @override
-  void initState() {
-    super.initState();
-    _pageController = PageController();
-  }
+  final _currentPage = ValueNotifier(0);
+  final _pageController = PageController();
 
   @override
   void dispose() {
+    _currentPage.dispose();
     _pageController.dispose();
     super.dispose();
   }
@@ -1163,8 +1322,8 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
     final totalPages = (widget.totalPages / columns).ceil();
 
     // A pane grown past the breakpoint holds fewer pages.
-    if (totalPages > 0 && _currentPage >= totalPages) {
-      _currentPage = totalPages - 1;
+    if (totalPages > 0 && _currentPage.value >= totalPages) {
+      _currentPage.value = totalPages - 1;
     }
     // A phone page is one connected run: boxed rows 2 dp apart, 4 above.
     final rowHeight = MediaQuery.textScalerOf(context).scale(plain ? 68 : 64);
@@ -1195,54 +1354,12 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
                         ),
                 ),
               ),
-              if (isDesktopPlatform && totalPages > 1) ...[
-                AppIconButton(
-                  tooltip: MaterialLocalizations.of(
-                    context,
-                  ).previousPageTooltip,
-                  icon: const AppIcon.adaptive(Icons.chevron_left),
-                  onPressed: _currentPage > 0
-                      ? () => _pageController.previousPage(
-                          duration: AppMotion.spatial(
-                            context,
-                            const AppMotionSpec(
-                              Duration(milliseconds: 250),
-                              Curves.easeOut,
-                            ),
-                          ).duration,
-                          curve: AppMotion.spatial(
-                            context,
-                            const AppMotionSpec(
-                              Duration(milliseconds: 250),
-                              Curves.easeOut,
-                            ),
-                          ).curve,
-                        )
-                      : null,
+              if (isDesktopPlatform && totalPages > 1)
+                ValueListenableBuilder(
+                  valueListenable: _currentPage,
+                  builder: (context, page, _) =>
+                      _pageButtons(context, page, totalPages),
                 ),
-                AppIconButton(
-                  tooltip: MaterialLocalizations.of(context).nextPageTooltip,
-                  icon: const AppIcon.adaptive(Icons.chevron_right),
-                  onPressed: _currentPage < totalPages - 1
-                      ? () => _pageController.nextPage(
-                          duration: AppMotion.spatial(
-                            context,
-                            const AppMotionSpec(
-                              Duration(milliseconds: 250),
-                              Curves.easeOut,
-                            ),
-                          ).duration,
-                          curve: AppMotion.spatial(
-                            context,
-                            const AppMotionSpec(
-                              Duration(milliseconds: 250),
-                              Curves.easeOut,
-                            ),
-                          ).curve,
-                        )
-                      : null,
-                ),
-              ],
             ],
           ),
         ),
@@ -1251,9 +1368,8 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
           child: PageView.builder(
             controller: _pageController,
             itemCount: totalPages,
-            onPageChanged: (page) {
-              setState(() => _currentPage = page);
-            },
+            // Only the controls change as the drag crosses the midpoint.
+            onPageChanged: (page) => _currentPage.value = page,
             itemBuilder: (context, pageIndex) {
               Widget run(int runIndex) {
                 final startIndex = runIndex * widget.itemsPerPage;
@@ -1304,10 +1420,9 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
         if (totalPages > 1)
           Padding(
             padding: const EdgeInsets.only(top: 8, bottom: 4),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: List.generate(totalPages, (index) {
-                final isActive = index == _currentPage;
+            child: ValueListenableBuilder(
+              valueListenable: _currentPage,
+              builder: (context, page, _) {
                 final dot = AppMotion.spatialFast(
                   context,
                   const AppMotionSpec(Duration.zero, Curves.linear),
@@ -1315,24 +1430,63 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
                 );
                 // Plain dots stay small; the page is marked by the accent.
                 final activeSize = plain ? 6.0 : 8.0;
-                return AnimatedContainer(
-                  duration: dot.duration,
-                  curve: dot.curve,
-                  width: isActive ? activeSize : 6,
-                  height: isActive ? activeSize : 6,
-                  margin: const EdgeInsets.symmetric(horizontal: 3),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: isActive
-                        ? widget.colorScheme.primary
-                        : widget.colorScheme.onSurfaceVariant.withValues(
-                            alpha: 0.3,
-                          ),
-                  ),
+                return Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(totalPages, (index) {
+                    final isActive = index == page;
+                    return AnimatedContainer(
+                      duration: dot.duration,
+                      curve: dot.curve,
+                      width: isActive ? activeSize : 6,
+                      height: isActive ? activeSize : 6,
+                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: isActive
+                            ? widget.colorScheme.primary
+                            : widget.colorScheme.onSurfaceVariant.withValues(
+                                alpha: 0.3,
+                              ),
+                      ),
+                    );
+                  }),
                 );
-              }),
+              },
             ),
           ),
+      ],
+    );
+  }
+
+  Widget _pageButtons(BuildContext context, int page, int totalPages) {
+    final strings = MaterialLocalizations.of(context);
+    final motion = AppMotion.spatial(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 250), Curves.easeOut),
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AppIconButton(
+          tooltip: strings.previousPageTooltip,
+          icon: const AppIcon.adaptive(Icons.chevron_left),
+          onPressed: page > 0
+              ? () => _pageController.previousPage(
+                  duration: motion.duration,
+                  curve: motion.curve,
+                )
+              : null,
+        ),
+        AppIconButton(
+          tooltip: strings.nextPageTooltip,
+          icon: const AppIcon.adaptive(Icons.chevron_right),
+          onPressed: page < totalPages - 1
+              ? () => _pageController.nextPage(
+                  duration: motion.duration,
+                  curve: motion.curve,
+                )
+              : null,
+        ),
       ],
     );
   }

@@ -199,6 +199,7 @@ class _RadioBrowsePageState extends State<_RadioBrowsePage> {
         : double.infinity;
     return Scaffold(
       body: CustomScrollView(
+        keyboardDismissBehavior: searchedListKeyboard,
         slivers: [
           AppSliverHeader.page(title: widget.title),
           SliverPadding(

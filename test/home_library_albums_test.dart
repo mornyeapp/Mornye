@@ -196,8 +196,8 @@ void main() {
       expect(tester.takeException(), isNull);
 
       expect(_shelfTitles(), 0);
-      // Mornye's Top Picks offer them whatever is recorded.
-      expect(find.text('Album 0'), mornye ? findsOneWidget : findsNothing);
+      // Top Picks offer them whatever is recorded.
+      expect(find.text('Album 0'), findsOneWidget);
       expect(_picked('Album 0'), mornye ? findsOneWidget : findsNothing);
     });
   }

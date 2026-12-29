@@ -37,6 +37,7 @@ extension LocalizedErrorMessage on AppLocalizations {
       connectionErrorMessage => errorNoConnection,
       timedOutErrorMessage => networkErrorTimeout,
       cancelledErrorMessage => errorCancelled,
+      noPlayableAudioMessage => errorNoPlayableAudio,
       keyringErrorMessage => errorKeyringUnavailable,
       _ => message,
     };

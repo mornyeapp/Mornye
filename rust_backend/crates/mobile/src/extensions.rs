@@ -148,6 +148,10 @@ pub struct ExtensionEnvironment {
 
 #[cfg_attr(feature = "uniffi", uniffi::export)]
 impl ExtensionEnvironment {
+    pub fn set_optional_work_power(&self, paused: bool, constrained: bool) {
+        self.inner.set_optional_work_power(paused, constrained);
+    }
+
     pub fn log_buffer(&self) -> Arc<crate::logging::LogBuffer> {
         Arc::new(crate::logging::LogBuffer {
             inner: self.inner.log_buffer(),

@@ -75,15 +75,26 @@ void main() {
       tester,
     ) async {
       final ran = await _pump(tester, mornye: mornye);
-      final share = tester.getRect(findByTooltip('Share').first);
-      final more = tester.getRect(findByTooltip('Show menu').first);
+      // Material puts a 40 dp circle inside each 48 dp touch target.
+      Rect button(String label) => tester.getRect(
+        find.ancestor(
+          of: findByTooltip(label).first,
+          matching: find.byType(HeaderCircleButton),
+        ),
+      );
+      final share = button('Share');
+      final more = button('Show menu');
       expect(share.right, lessThanOrEqualTo(more.left));
       // One glass capsule in Mornye, two buttons apart in Material.
       expect(
         find.byType(MornyeActionCapsule),
         mornye ? findsOneWidget : findsNothing,
       );
-      if (!mornye) expect(more.left - share.right, 8);
+      if (!mornye) {
+        expect(share.width, 48);
+        expect(more.width, 48);
+        expect(more.left - share.right, 8);
+      }
 
       await tester.tap(findByTooltip('Share').first);
       await tester.pumpAndSettle();

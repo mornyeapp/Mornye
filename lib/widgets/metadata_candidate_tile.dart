@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoButton, CupertinoIcons;
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/services/metadata_autofill_service.dart';
 import 'package:mornye/services/metadata_cover_resources.dart';
@@ -64,8 +65,14 @@ class MetadataCandidateTile extends StatelessWidget {
       );
     }
     const padding = EdgeInsets.symmetric(horizontal: 16, vertical: 6);
-    final leading = _MetadataCandidateArtwork(
-      coverUrl: MetadataAutofillService().coverUrl(candidate),
+    // A row grants its picture less than the cover and its size line need.
+    final leading = OverflowBox(
+      fit: OverflowBoxFit.deferToChild,
+      alignment: Alignment.topCenter,
+      maxHeight: double.infinity,
+      child: _MetadataCandidateArtwork(
+        coverUrl: MetadataAutofillService().coverUrl(candidate),
+      ),
     );
     final titleText = Text(title, maxLines: 1, overflow: TextOverflow.ellipsis);
     final subtitleText = subtitle.isEmpty

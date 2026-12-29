@@ -5,7 +5,6 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import com.zarz.mornye.UsbCodecStream.Companion.integer
 import java.io.Closeable
-import java.io.FileInputStream
 import java.nio.ByteBuffer
 
 /**
@@ -53,7 +52,7 @@ internal class UsbPcmSource(
                 info = UsbSourceInfo("FLAC", rate, bits, channels)
             } else {
                 val media = MediaExtractor().also { extractor = it }
-                FileInputStream(path).use { media.setDataSource(it.fd) }
+                SongFile.open(path).use { media.setDataSource(it.fd) }
                 val index = audioTrack(media)
                 media.selectTrack(index)
                 val format = media.getTrackFormat(index)
@@ -82,7 +81,7 @@ internal class UsbPcmSource(
     companion object {
         private fun readHeader(path: String): ByteArray {
             val header = ByteArray(42)
-            FileInputStream(path).use { input ->
+            SongFile.open(path).use { input ->
                 var n = 0
                 while (n < header.size) {
                     val count = input.read(header, n, header.size - n)
@@ -139,7 +138,7 @@ internal class UsbPcmSource(
             }
             val media = MediaExtractor()
             try {
-                FileInputStream(path).use { media.setDataSource(it.fd) }
+                SongFile.open(path).use { media.setDataSource(it.fd) }
                 val format = media.getTrackFormat(audioTrack(media))
                 val mime = format.getString(MediaFormat.KEY_MIME).orEmpty()
                 if (mime == "audio/raw") {

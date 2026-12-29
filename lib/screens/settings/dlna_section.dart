@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/dlna_provider.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_reveal_group.dart';
 
 class DlnaSection extends ConsumerWidget {
   const DlnaSection({super.key});
@@ -41,17 +42,26 @@ class DlnaSection extends ConsumerWidget {
             ),
           ],
         ),
-        if (active)
-          SettingsInfoCard(
-            icon: Icons.info_outline,
-            message: sharing.count == 0 ? l10n.dlnaEmpty : l10n.dlnaActive,
-          ),
-        if (sharing.error case final message?)
-          SettingsInfoCard(
-            tone: SettingsInfoTone.error,
-            icon: Icons.error_outline,
-            message: message,
-          ),
+        SettingsRevealSlot(
+          child: active
+              ? SettingsInfoCard(
+                  icon: Icons.info_outline,
+                  message: sharing.count == 0
+                      ? l10n.dlnaEmpty
+                      : l10n.dlnaActive,
+                )
+              : null,
+        ),
+        SettingsRevealSlot(
+          child: switch (sharing.error) {
+            final message? => SettingsInfoCard(
+              tone: SettingsInfoTone.error,
+              icon: Icons.error_outline,
+              message: message,
+            ),
+            null => null,
+          },
+        ),
       ],
     );
   }

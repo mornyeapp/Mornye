@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +15,7 @@ import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/replaygain_service.dart';
 import 'package:mornye/utils/audio_conversion_utils.dart';
+import 'package:mornye/utils/conversion_size.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/int_utils.dart';
 import 'package:mornye/utils/lyrics_metadata_helper.dart';
@@ -21,10 +23,9 @@ import 'package:mornye/utils/logger.dart';
 import 'package:mornye/widgets/batch_convert_sheet.dart';
 import 'package:mornye/widgets/link/link_library_actions.dart';
 import 'package:mornye/services/link/link_library_jobs.dart';
-import 'package:mornye/widgets/app_alert_dialog.dart';
-import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/batch_progress_dialog.dart';
+import 'package:mornye/widgets/sheet_pages.dart' show SheetFlow;
 import 'package:mornye/utils/saf_display_path.dart';
 
 final _batchActionsLog = AppLogger('BatchActions');
@@ -132,138 +133,117 @@ Future<void> showBatchConvertSheet(
     return;
   }
 
-  var didStartConversion = false;
-
   // The queue launches this action from a temporary OverlayEntry. Its
   // onSheetOpen callback removes that entry, which deactivates [context]. Keep
   // the root Navigator's context before doing so; it remains mounted for the
-  // sheet, the confirmation dialog, progress updates, and the final snackbar.
+  // sheet, its question, progress updates, and the final snackbar.
   final modalContext = Navigator.of(context, rootNavigator: true).context;
-
-  // Resolve localized strings up front; the builder must not look up
-  // Localizations via a possibly deactivated context.
-  final sheetTitle = modalContext.l10n.selectionBatchConvertConfirmTitle;
-  final sheetConfirmLabel = modalContext.l10n.selectionConvertCount(
-    selectedItems.length,
-  );
+  final l10n = modalContext.l10n;
+  var started = false;
 
   onSheetOpen?.call();
-
-  await showAppModalBottomSheet<void>(
-    context: modalContext,
-    useRootNavigator: true,
-    isScrollControlled: true,
-    // The sheet draws its own glass.
-    mornyeGlass: false,
-    builder: (sheetContext) => BatchConvertSheet(
+  await SheetFlow.run(modalContext, (flow) async {
+    final convert = batchConvertStep(
+      flow,
+      modalContext,
       formats: formats,
-      title: sheetTitle,
-      confirmLabel: sheetConfirmLabel,
+      title: l10n.selectionBatchConvertConfirmTitle,
+      confirmLabel: l10n.selectionConvertCount(selectedItems.length),
       sourceBitDepth: conversionSourceMaximum(sourceBitDepths),
       sourceSampleRate: conversionSourceMaximum(sourceSampleRates),
-      onConvert:
-          (format, bitrate, losslessQuality, losslessProcessing, keepOriginal) {
-            didStartConversion = true;
-            Navigator.pop(sheetContext);
-            _performBatchConversion(
-              modalContext,
-              container,
-              selectedItems: selectedItems,
-              targetFormat: format,
-              bitrate: bitrate,
-              losslessQuality: losslessQuality,
-              losslessProcessing: losslessProcessing,
-              keepOriginal: keepOriginal,
-              onExitSelectionMode: () {
-                if (ref.context.mounted) onExitSelectionMode();
-              },
-            );
-          },
-    ),
-  );
-
-  await onSheetClosed?.call(didStartConversion);
+      sources: ConversionSource.allOf(selectedItems),
+    );
+    while (true) {
+      final choice = await convert.ask();
+      if (choice == null || !modalContext.mounted) return;
+      final items = [
+        for (final item in selectedItems)
+          if (_canConvert(item, choice.format)) item,
+      ];
+      if (items.isEmpty) {
+        flow.close();
+        showAppSnackBar(
+          modalContext,
+          content: Text(l10n.selectionConvertNoConvertible),
+        );
+        return;
+      }
+      final question = flow.question(
+        title: l10n.selectionBatchConvertConfirmTitle,
+        message: _convertQuestion(l10n, choice, items.length),
+        confirmLabel: l10n.trackConvertFormat,
+        confirmIsDefault: true,
+      );
+      if (await question.ask() ?? false) {
+        if (!modalContext.mounted) return;
+        started = true;
+        if (ref.context.mounted) onExitSelectionMode();
+        unawaited(onSheetClosed?.call(true));
+        return _convertAll(modalContext, container, flow, items, choice);
+      }
+      // A dialog has no page before it.
+      if (!flow.hasPages) return;
+    }
+  });
+  if (!started) await onSheetClosed?.call(false);
 }
 
-Future<void> _performBatchConversion(
-  BuildContext context,
-  ProviderContainer container, {
-  required List<UnifiedLibraryItem> selectedItems,
-  required String targetFormat,
-  required String bitrate,
-  LosslessConversionQuality losslessQuality = const LosslessConversionQuality(),
-  LosslessConversionProcessing losslessProcessing =
-      const LosslessConversionProcessing(),
-  bool keepOriginal = false,
-  required VoidCallback onExitSelectionMode,
-}) async {
-  final convertibleItems = <UnifiedLibraryItem>[];
-  for (final item in selectedItems) {
-    final sourceFormat = convertibleAudioSourceFormat(
-      storedFormat: item.localItem?.format ?? item.historyItem?.format,
-      filePath: item.filePath,
-      fileName: item.historyItem?.safFileName,
-    );
-    if (sourceFormat == null ||
-        !canConvertAudioFormat(
-          sourceFormat: sourceFormat,
-          targetFormat: targetFormat,
-        )) {
-      continue;
-    }
-    convertibleItems.add(item);
-  }
-
-  if (convertibleItems.isEmpty) {
-    if (context.mounted) {
-      showAppSnackBar(
-        context,
-        content: Text(context.l10n.selectionConvertNoConvertible),
-      );
-    }
-    return;
-  }
-
-  final isLossless = isLosslessConversionTarget(targetFormat);
-  final losslessLabels = context.l10n.losslessConversionLabels;
-  final confirmed = await showAppConfirmDialog(
-    context,
-    title: context.l10n.selectionBatchConvertConfirmTitle,
-    message: keepOriginal
-        ? context.l10n.selectionBatchConvertConfirmKeepOriginal(
-            convertibleItems.length,
-            targetFormat,
-          )
-        : isLossless && losslessQuality.hasCaps
-        ? context.l10n.selectionBatchConvertConfirmMessageLosslessCapped(
-            convertibleItems.length,
-            targetFormat,
-            losslessQualityLabel(
-              losslessQuality,
-              originalLabel: losslessLabels.original,
-              originalQualityLabel: losslessLabels.originalQuality,
-            ),
-          )
-        : isLossless
-        ? context.l10n.selectionBatchConvertConfirmMessageLossless(
-            convertibleItems.length,
-            targetFormat,
-          )
-        : context.l10n.selectionBatchConvertConfirmMessage(
-            convertibleItems.length,
-            targetFormat,
-            bitrate,
-          ),
-    confirmLabel: context.l10n.trackConvertFormat,
-    confirmIsDefault: true,
+bool _canConvert(UnifiedLibraryItem item, String targetFormat) {
+  final sourceFormat = convertibleAudioSourceFormat(
+    storedFormat: item.localItem?.format ?? item.historyItem?.format,
+    filePath: item.filePath,
+    fileName: item.historyItem?.safFileName,
   );
+  return sourceFormat != null &&
+      canConvertAudioFormat(
+        sourceFormat: sourceFormat,
+        targetFormat: targetFormat,
+      );
+}
 
-  if (!confirmed || !context.mounted) return;
+String _convertQuestion(
+  AppLocalizations l10n,
+  BatchConvertChoice choice,
+  int count,
+) {
+  final labels = l10n.losslessConversionLabels;
+  if (choice.keepOriginal) {
+    return l10n.selectionBatchConvertConfirmKeepOriginal(count, choice.format);
+  }
+  if (!isLosslessConversionTarget(choice.format)) {
+    return l10n.selectionBatchConvertConfirmMessage(
+      count,
+      choice.format,
+      choice.bitrate,
+    );
+  }
+  return choice.quality.hasCaps
+      ? l10n.selectionBatchConvertConfirmMessageLosslessCapped(
+          count,
+          choice.format,
+          losslessQualityLabel(
+            choice.quality,
+            originalLabel: labels.original,
+            originalQualityLabel: labels.originalQuality,
+          ),
+        )
+      : l10n.selectionBatchConvertConfirmMessageLossless(count, choice.format);
+}
 
+/// Converts [items] with its progress in [flow]; closing the sheet leaves it
+/// running.
+Future<void> _convertAll(
+  BuildContext context,
+  ProviderContainer container,
+  SheetFlow flow,
+  List<UnifiedLibraryItem> items,
+  BatchConvertChoice choice,
+) async {
   int successCount = 0;
   final failures = <String>[];
-  final total = convertibleItems.length;
+  final total = items.length;
   final settings = container.read(settingsProvider);
+  final losslessLabels = context.l10n.losslessConversionLabels;
   final shouldEmbedLyrics =
       settings.embedLyrics && settings.lyricsMode != 'external';
 
@@ -289,11 +269,11 @@ Future<void> _performBatchConversion(
           item.historyItem?.sampleRate ?? item.localItem?.sampleRate,
       historyItem: item.historyItem,
       localItem: item.localItem,
-      targetFormat: targetFormat,
-      bitrate: bitrate,
-      losslessQuality: losslessQuality,
-      losslessProcessing: losslessProcessing,
-      keepOriginal: keepOriginal,
+      targetFormat: choice.format,
+      bitrate: choice.bitrate,
+      losslessQuality: choice.quality,
+      losslessProcessing: choice.processing,
+      keepOriginal: choice.keepOriginal,
       shouldEmbedLyrics: shouldEmbedLyrics,
       readArtistTagMode: () => settings.artistTagMode,
       losslessLabels: losslessLabels,
@@ -316,17 +296,23 @@ Future<void> _performBatchConversion(
   }
 
   final l10n = context.l10n;
-  onExitSelectionMode();
+  var told = false;
   final message = await BatchProgressDialog.run(
     context: context,
+    flow: flow,
     title: l10n.trackConvertConverting,
     total: total,
     canMinimize: true,
     single: true,
+    onTold: () => told = true,
     action: (work) async {
-      for (final (index, item) in convertibleItems.indexed) {
+      for (final (index, item) in items.indexed) {
         if (work.cancelled) break;
-        work.update(current: index + 1, detail: item.trackName);
+        work.update(
+          current: index + 1,
+          detail: item.trackName,
+          cover: item.localCoverPath ?? item.coverUrl,
+        );
         await convert(item);
       }
       await container
@@ -334,17 +320,21 @@ Future<void> _performBatchConversion(
           .reloadFromStorage();
       await container.read(localLibraryProvider.notifier).reloadFromStorage();
       work.failed = successCount == 0;
+      work.incomplete = successCount < total;
       return work.summary = batchConvertResultMessage(
         l10n,
         successCount: successCount,
         total: total,
-        targetFormat: targetFormat,
+        targetFormat: choice.format,
         failures: failures,
         stopped: work.cancelled && successCount + failures.length < total,
       );
     },
   );
-  if (context.mounted) showAppSnackBar(context, content: Text(message));
+  flow.close();
+  if (!told && context.mounted) {
+    showAppSnackBar(context, content: Text(message));
+  }
 }
 
 /// The snackbar after a batch conversion. With nothing converted it leads
@@ -735,20 +725,38 @@ Future<void> runBatchReplayGain(
   final title = remove
       ? context.l10n.trackRemoveReplayGain
       : context.l10n.replayGainBatchConfirmTitle;
-  final confirmed = await showAppConfirmDialog(
-    context,
-    title: title,
-    message: remove
-        ? context.l10n.replayGainRemoveConfirmMessage(selectedItems.length)
-        : context.l10n.replayGainBatchConfirmMessage(selectedItems.length),
-    confirmLabel: title,
-    confirmIsDefault: true,
-  );
+  final confirmed = await SheetFlow.run(context, (flow) async {
+    final question = flow.question(
+      title: title,
+      message: remove
+          ? context.l10n.replayGainRemoveConfirmMessage(selectedItems.length)
+          : context.l10n.replayGainBatchConfirmMessage(selectedItems.length),
+      confirmLabel: title,
+      confirmIsDefault: true,
+    );
+    if (!(await question.ask() ?? false)) return false;
+    await onConfirmClosed?.call(true);
+    if (!context.mounted) return true;
+    if (sourceContext.mounted) onExitSelectionMode();
+    await _replayGainAll(
+      context,
+      container,
+      flow,
+      selectedItems,
+      remove: remove,
+    );
+    return true;
+  });
+  if (!confirmed) await onConfirmClosed?.call(false);
+}
 
-  await onConfirmClosed?.call(confirmed);
-
-  if (!confirmed || !context.mounted) return;
-
+Future<void> _replayGainAll(
+  BuildContext context,
+  ProviderContainer container,
+  SheetFlow flow,
+  List<UnifiedLibraryItem> selectedItems, {
+  required bool remove,
+}) async {
   int successCount = 0;
   var unsupportedDecoder = false;
   final total = selectedItems.length;
@@ -787,24 +795,31 @@ Future<void> runBatchReplayGain(
   }
 
   final l10n = context.l10n;
-  if (sourceContext.mounted) onExitSelectionMode();
+  var told = false;
   final message = await BatchProgressDialog.run(
     context: context,
+    flow: flow,
     title: remove ? l10n.replayGainRemoving : l10n.replayGainBatchAnalyzing,
     total: total,
     icon: Icons.graphic_eq,
     canMinimize: true,
     single: true,
+    onTold: () => told = true,
     action: (work) async {
       for (final (index, item) in selectedItems.indexed) {
         if (work.cancelled) break;
-        work.update(current: index + 1, detail: item.trackName);
+        work.update(
+          current: index + 1,
+          detail: item.trackName,
+          cover: item.localCoverPath ?? item.coverUrl,
+        );
         await process(item);
       }
       if (successCount > 0) {
         await container.read(localLibraryProvider.notifier).reloadFromStorage();
       }
       work.failed = successCount == 0;
+      work.incomplete = successCount < total;
       return work.summary = [
         remove
             ? l10n.replayGainRemoveBatchSuccess(successCount, total)
@@ -813,5 +828,8 @@ Future<void> runBatchReplayGain(
       ].join('\n');
     },
   );
-  if (context.mounted) showAppSnackBar(context, content: Text(message));
+  flow.close();
+  if (!told && context.mounted) {
+    showAppSnackBar(context, content: Text(message));
+  }
 }

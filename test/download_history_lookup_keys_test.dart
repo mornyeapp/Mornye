@@ -211,20 +211,20 @@ void main() {
           duration: 1,
         ),
     ];
-    final page = TrackHistorySnapshot()..update(tracks);
-    expect(page.lookupKeys, expected);
-    expect(identical(page.lookupKeys, page.request.lookupKeys), isTrue);
+    final page = TrackHistorySnapshot().pagedHistoryFor(tracks);
+    final container = ProviderContainer.test(
+      overrides: [
+        downloadHistoryVisibleBatchExistsProvider.overrideWith((_, request) {
+          expect(request.lookupKeys, expected);
+          expect(request.lookupKeys, same(request.lookupKeys));
+          return {expected.last};
+        }),
+      ],
+    );
+    expect(container.read(page(tracks.length - 1)), isTrue);
   });
 
   test('visible membership matches the per-track reference', () {
-    final container = ProviderContainer(
-      overrides: [
-        downloadHistoryBatchExistsProvider.overrideWith(
-          (ref, request) => <String>{},
-        ),
-      ],
-    );
-    addTearDown(container.dispose);
     final request = HistoryBatchLookupRequest.snapshot(_tricky);
     final states = [
       DownloadHistoryState(),
@@ -234,44 +234,30 @@ void main() {
         items: _trickyItems.sublist(4),
       ).copyWithPrependedLookup(_trickyItems.first, items: [], totalCount: 5),
     ];
-    for (final state in states) {
-      final expected = _referenceKeys(state, _tricky, const {});
-      expect(
-        mergeVisibleHistoryLookupKeys(
-          state: state,
-          request: request,
-          persistedKeys: const {},
-        ),
-        expected,
-      );
-    }
     // An empty title never matches by title; the last lookup repeats the first.
     expect(_referenceKeys(states[2], _tricky, const {}), {
       for (final index in [0, 1, 2, 3, 4, 5, 7]) _tricky[index].lookupKey,
     });
 
-    final history = _History();
-    final scoped = ProviderContainer(
-      overrides: [
-        downloadHistoryProvider.overrideWith(() => history),
-        downloadHistoryBatchExistsProvider(
-          request,
-        ).overrideWith((ref) => {_tricky.last.lookupKey, 'persisted-only'}),
-      ],
-    );
-    addTearDown(scoped.dispose);
     final provider = downloadHistoryVisibleBatchExistsProvider(request);
-    final subscription = scoped.listen(provider, (_, _) {});
-    addTearDown(subscription.close);
-    for (final state in states) {
-      history.publish((_) => state);
-      expect(
-        scoped.read(provider),
-        _referenceKeys(state, _tricky, {
-          _tricky.last.lookupKey,
-          'persisted-only',
-        }),
+    for (final persisted in [
+      const <String>{},
+      {_tricky.last.lookupKey, 'persisted-only'},
+    ]) {
+      final history = _History();
+      final container = ProviderContainer.test(
+        overrides: [
+          downloadHistoryProvider.overrideWith(() => history),
+          downloadHistoryBatchExistsProvider(
+            request,
+          ).overrideWith((_) => persisted),
+        ],
       );
+      final subscription = container.listen(provider, (_, _) {});
+      for (final state in states) {
+        history.publish((_) => state);
+        expect(subscription.read(), _referenceKeys(state, _tricky, persisted));
+      }
     }
   });
 
@@ -318,15 +304,24 @@ void main() {
       final persisted = {if (random.nextBool()) lookups.first.lookupKey};
       final expected = _referenceKeys(state, lookups, persisted);
       if (expected.difference(persisted).isNotEmpty) matchedInMemory++;
-      expect(
-        mergeVisibleHistoryLookupKeys(
-          state: state,
-          request: HistoryBatchLookupRequest.snapshot(lookups),
-          persistedKeys: persisted,
-        ),
-        expected,
-        reason: 'round $round',
+      final request = HistoryBatchLookupRequest.snapshot(lookups);
+      final container = ProviderContainer(
+        overrides: [
+          downloadHistoryProvider.overrideWithBuild((_, _) => state),
+          downloadHistoryBatchExistsProvider(
+            request,
+          ).overrideWith((_) => persisted),
+        ],
       );
+      try {
+        expect(
+          container.read(downloadHistoryVisibleBatchExistsProvider(request)),
+          expected,
+          reason: 'round $round',
+        );
+      } finally {
+        container.dispose();
+      }
     }
     expect(matchedInMemory, greaterThan(150));
   });

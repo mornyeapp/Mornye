@@ -1,6 +1,8 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
+import 'package:mornye/widgets/mornye_player_slider.dart'
+    show MornyeKnobTrack, MornyePillThumb;
 
 export 'package:mornye/widgets/desktop/desktop_push_button.dart';
 
@@ -294,10 +296,19 @@ class DesktopSlider extends StatelessWidget {
     this.semanticLabel,
     this.semanticFormatterCallback,
     this.centered = false,
+    this.controlHeight = height,
   });
 
   static const double height = 20;
   static const Size _knob = Size(20, 14.5);
+  static final _track = MornyeKnobTrack.desktop(
+    _knob.width / 2,
+    centered: false,
+  );
+  static final _centeredTrack = MornyeKnobTrack.desktop(
+    _knob.width / 2,
+    centered: true,
+  );
 
   final double value;
   final ValueChanged<double>? onChanged;
@@ -308,18 +319,19 @@ class DesktopSlider extends StatelessWidget {
   final String? semanticLabel;
   final SemanticFormatterCallback? semanticFormatterCallback;
   final bool centered;
+  final double controlHeight;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final slider = SizedBox(
-      height: height,
+      height: controlHeight,
       child: SliderTheme(
         data: SliderTheme.of(context).copyWith(
           trackHeight: 4,
           trackGap: 0,
-          trackShape: _ThinTrackShape(_knob.width / 2, centered: centered),
-          thumbShape: const _KnobShape(_knob),
+          trackShape: centered ? _centeredTrack : _track,
+          thumbShape: const MornyePillThumb.desktop(_knob),
           overlayShape: SliderComponentShape.noOverlay,
           tickMarkShape: SliderTickMarkShape.noTickMark,
           showValueIndicator: ShowValueIndicator.never,
@@ -344,134 +356,6 @@ class DesktopSlider extends StatelessWidget {
     if (label == null) return slider;
     return MergeSemantics(
       child: Semantics(label: label, child: slider),
-    );
-  }
-}
-
-/// A track across the whole width whose values map [reach] inside it, so
-/// the knob stays on the track at both ends.
-class _ThinTrackShape extends SliderTrackShape {
-  const _ThinTrackShape(this.reach, {required this.centered});
-
-  final double reach;
-  final bool centered;
-
-  @override
-  Rect getPreferredRect({
-    required RenderBox parentBox,
-    Offset offset = Offset.zero,
-    required SliderThemeData sliderTheme,
-    bool isEnabled = false,
-    bool isDiscrete = false,
-  }) {
-    final height = sliderTheme.trackHeight ?? 4;
-    return Rect.fromLTWH(
-      offset.dx + reach,
-      offset.dy + (parentBox.size.height - height) / 2,
-      (parentBox.size.width - 2 * reach).clamp(0.0, double.infinity),
-      height,
-    );
-  }
-
-  @override
-  void paint(
-    PaintingContext context,
-    Offset offset, {
-    required RenderBox parentBox,
-    required SliderThemeData sliderTheme,
-    required Animation<double> enableAnimation,
-    required Offset thumbCenter,
-    Offset? secondaryOffset,
-    bool isEnabled = false,
-    bool isDiscrete = false,
-    required TextDirection textDirection,
-  }) {
-    final mapped = getPreferredRect(
-      parentBox: parentBox,
-      offset: offset,
-      sliderTheme: sliderTheme,
-    );
-    final track = Rect.fromLTRB(
-      mapped.left - reach,
-      mapped.top,
-      mapped.right + reach,
-      mapped.bottom,
-    );
-    final radius = Radius.circular(track.height / 2);
-    final canvas = context.canvas;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(track, radius),
-      Paint()
-        ..color =
-            (isEnabled
-                ? sliderTheme.inactiveTrackColor
-                : sliderTheme.disabledInactiveTrackColor) ??
-            Colors.white24,
-    );
-    final start = centered
-        ? mapped.center.dx
-        : textDirection == TextDirection.rtl
-        ? track.right
-        : track.left;
-    final from = start < thumbCenter.dx ? start : thumbCenter.dx;
-    final to = start < thumbCenter.dx ? thumbCenter.dx : start;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTRB(from, track.top, to, track.bottom),
-        radius,
-      ),
-      Paint()
-        ..color =
-            (isEnabled
-                ? sliderTheme.activeTrackColor
-                : sliderTheme.disabledActiveTrackColor) ??
-            Colors.white,
-    );
-  }
-}
-
-class _KnobShape extends SliderComponentShape {
-  const _KnobShape(this.size);
-
-  final Size size;
-
-  @override
-  Size getPreferredSize(bool isEnabled, bool isDiscrete) => size;
-
-  @override
-  void paint(
-    PaintingContext context,
-    Offset center, {
-    required Animation<double> activationAnimation,
-    required Animation<double> enableAnimation,
-    required bool isDiscrete,
-    required TextPainter labelPainter,
-    required RenderBox parentBox,
-    required SliderThemeData sliderTheme,
-    required TextDirection textDirection,
-    required double value,
-    required double textScaleFactor,
-    required Size sizeWithOverflow,
-  }) {
-    final knob = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: center, width: size.width, height: size.height),
-      Radius.circular(size.height / 2),
-    );
-    final canvas = context.canvas;
-    canvas.drawRRect(
-      knob.shift(const Offset(0, 0.5)),
-      Paint()
-        ..color = const Color(0x40000000)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1),
-    );
-    canvas.drawRRect(
-      knob,
-      Paint()
-        ..color = Color.lerp(
-          const Color(0xff9a9a9a),
-          Colors.white,
-          enableAnimation.value,
-        )!,
     );
   }
 }

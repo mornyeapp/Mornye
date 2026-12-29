@@ -4,6 +4,7 @@
 #include <dwmapi.h>
 #include <flutter/method_result_functions.h>
 #include <flutter/standard_method_codec.h>
+#include <flutter_windows.h>
 #include <shellapi.h>
 #include <tlhelp32.h>
 #include <windowsx.h>
@@ -23,9 +24,10 @@
 
 namespace {
 
-// Smallest client area, in logical pixels, that the desktop layouts support.
-constexpr int kMinimumClientWidth = 800;
-constexpr int kMinimumClientHeight = 600;
+// Smallest client area, in logical pixels, that the desktop layouts support:
+// a phone's width, and the height of the player alone.
+constexpr int kMinimumClientWidth = 360;
+constexpr int kMinimumClientHeight = 180;
 
 // Gap, in logical pixels, between a new mini player and the screen corner.
 constexpr int kMiniPlayerScreenInset = 16;
@@ -35,6 +37,12 @@ constexpr UINT_PTR kStartupRedrawTimer = 0x4D52;
 constexpr UINT kStartupRedrawIntervalMs = 250;
 constexpr int kStartupRedraws = 8;
 constexpr UINT kTrayMessage = WM_APP + 0x0D49;
+constexpr UINT kTrayOpenMessage = WM_APP + 0x0D4A;
+
+// The tray menu opens without its card when the app takes longer to draw it.
+constexpr UINT_PTR kTrayCardTimer = 0x4D54;
+constexpr UINT kTrayCardPatienceMs = 400;
+constexpr int kTrayCardCommand = 100;
 const UINT kTaskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
 
 constexpr wchar_t kSettingsKey[] = L"Software\\Mornye";
@@ -544,13 +552,59 @@ void FlutterWindow::RemoveTrayIcon(HWND window) {
   tray_visible_ = false;
 }
 
+void FlutterWindow::OpenTrayMenu(HWND window) {
+  // The icon hands over the foreground now, not when the card arrives.
+  SetForegroundWindow(window);
+  GetCursorPos(&tray_point_);
+  tray_card_.reset();
+  if (!window_channel_ || !ContrastColors().IsNull() ||
+      RunningScreenReader() != nullptr) {
+    ShowTrayMenu(window);
+    return;
+  }
+  const int request = ++tray_request_;
+  const HMONITOR monitor =
+      MonitorFromPoint(tray_point_, MONITOR_DEFAULTTONEAREST);
+  tray_dpi_ = FlutterDesktopGetDpiForMonitor(monitor);
+  const double scale = tray_dpi_ / 96.0;
+  // The menu runs a loop of its own until it closes, so it opens from a
+  // message and not inside the answer.
+  const auto open = [this, window, request, scale](
+                        const flutter::EncodableValue* answer) {
+    if (request != tray_request_) return;
+    tray_card_ = TrayCard::From(answer, scale);
+    PostMessageW(window, kTrayOpenMessage, static_cast<WPARAM>(request), 0);
+  };
+  SetTimer(window, kTrayCardTimer, kTrayCardPatienceMs, nullptr);
+  window_channel_->InvokeMethod(
+      "trayCard", std::make_unique<flutter::EncodableValue>(scale),
+      std::make_unique<flutter::MethodResultFunctions<flutter::EncodableValue>>(
+          open,
+          [open](const std::string&, const std::string&,
+                 const flutter::EncodableValue*) { open(nullptr); },
+          [open]() { open(nullptr); }));
+}
+
 void FlutterWindow::ShowTrayMenu(HWND window) {
+  // Answers still on their way are for a menu that has opened.
+  ++tray_request_;
+  KillTimer(window, kTrayCardTimer);
+  if (!tray_menu_) return;
   HMENU menu = CreatePopupMenu();
   if (!menu) return;
-  static constexpr const char* keys[] = {"show", "title", "previous", "playPause",
-                                         "next", "stop", "downloads", "quit"};
+  static constexpr const char* keys[] = {
+      "show",      "title",     "previous", "playPause", "next",
+      "stop",      "downloads", "recognize", "quit"};
+  if (tray_card_) {
+    AppendMenuW(menu, MF_OWNERDRAW, kTrayCardCommand, nullptr);
+  }
   for (size_t i = 0; i < ARRAYSIZE(keys); ++i) {
     const std::string key = keys[i];
+    if (tray_card_ &&
+        (key == "title" || key == "previous" || key == "playPause" ||
+         key == "next" || tray_card_->Has(key))) {
+      continue;
+    }
     auto label = TaskbarLabel(&*tray_menu_, keys[i]);
     if (label.empty()) continue;
     // Track names and translations may contain literal ampersands.
@@ -558,28 +612,36 @@ void FlutterWindow::ShowTrayMenu(HWND window) {
          pos = label.find(L'&', pos + 2)) {
       label.insert(pos, 1, L'&');
     }
-    if (key == "title" || key == "downloads" || key == "quit") {
+    if (!tray_card_ &&
+        (key == "title" || key == "downloads" || key == "quit")) {
       AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     }
     AppendMenuW(menu, key == "title" ? MF_GRAYED : MF_STRING, i + 1,
                 label.c_str());
   }
-  POINT point = {};
-  GetCursorPos(&point);
-  SetForegroundWindow(window);
   const int command = TrackPopupMenu(
-      menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, point.x, point.y,
-      0, window, nullptr);
+      menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, tray_point_.x,
+      tray_point_.y, 0, window, nullptr);
+  POINT pressed = {};
+  GetCursorPos(&pressed);
   DestroyMenu(menu);
   PostMessageW(window, WM_NULL, 0, 0);
-  if (command <= 0 || static_cast<size_t>(command) > ARRAYSIZE(keys)) return;
-  const std::string action = keys[command - 1];
+  std::string action;
+  if (command == kTrayCardCommand && tray_card_) {
+    action = tray_card_->ActionAt(pressed);
+  } else if (command > 0 && static_cast<size_t>(command) <= ARRAYSIZE(keys)) {
+    action = keys[command - 1];
+  }
+  tray_card_.reset();
+  if (action.empty()) return;
   if (action == "quit") {
     tray_quitting_ = true;
     PostMessageW(window, WM_CLOSE, 0, 0);
     return;
   }
-  if (action == "show" || action == "downloads") RestoreTrayWindow(window);
+  if (action == "show" || action == "downloads" || action == "recognize") {
+    RestoreTrayWindow(window);
+  }
   if (action != "show" && window_channel_) {
     window_channel_->InvokeMethod(
         "trayAction", std::make_unique<flutter::EncodableValue>(action));
@@ -607,8 +669,25 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
   if (message == kTrayMessage && tray_menu_) {
     if (lparam == WM_LBUTTONUP) RestoreTrayWindow(hwnd);
-    if (lparam == WM_RBUTTONUP) ShowTrayMenu(hwnd);
+    if (lparam == WM_RBUTTONUP) OpenTrayMenu(hwnd);
     return 0;
+  }
+  if (message == kTrayOpenMessage) {
+    if (static_cast<int>(wparam) == tray_request_) ShowTrayMenu(hwnd);
+    return 0;
+  }
+  if (message == WM_TIMER && wparam == kTrayCardTimer) {
+    ShowTrayMenu(hwnd);
+    return 0;
+  }
+  if (message == WM_MEASUREITEM && wparam == 0 && tray_card_) {
+    tray_card_->Measure(reinterpret_cast<MEASUREITEMSTRUCT*>(lparam),
+                        tray_dpi_);
+    return TRUE;
+  }
+  if (message == WM_DRAWITEM && wparam == 0 && tray_card_) {
+    tray_card_->Draw(*reinterpret_cast<const DRAWITEMSTRUCT*>(lparam));
+    return TRUE;
   }
   if (message == WM_HOTKEY && window_channel_ &&
       hot_keys_.count(static_cast<int>(wparam))) {
@@ -852,6 +931,10 @@ void FlutterWindow::HandleWindowCall(
     result->Success(flutter::EncodableValue(window_mode_));
   } else if (method == "isFullScreen") {
     result->Success(flutter::EncodableValue(window_mode_ == "fullscreen"));
+  } else if (method == "conservePower") {
+    SYSTEM_POWER_STATUS power{};
+    result->Success(flutter::EncodableValue(
+        !GetSystemPowerStatus(&power) || power.SystemStatusFlag == 1));
   } else if (method == "setWindowMode") {
     result->Success(flutter::EncodableValue(
         SetWindowMode(StringArgument(call.arguments(), "mode"))));
@@ -1007,8 +1090,8 @@ void FlutterWindow::RestorePlacement() {
                    RRF_RT_REG_BINARY, nullptr, &saved,
                    &size) != ERROR_SUCCESS ||
       size != sizeof(saved) ||
-      saved.bounds.right - saved.bounds.left < kMinimumClientWidth / 2 ||
-      saved.bounds.bottom - saved.bounds.top < kMinimumClientHeight / 2 ||
+      saved.bounds.right - saved.bounds.left < kMinimumClientWidth ||
+      saved.bounds.bottom - saved.bounds.top < kMinimumClientHeight ||
       !TitleBarReachable(saved.bounds)) {
     return;
   }

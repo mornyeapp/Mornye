@@ -33,8 +33,7 @@ extension _QueueTabSelectionActions on _QueueTabState {
     _slideSelect.begin(item.id);
     if (!_slideSelect.isActive) return;
     _slideSelectFilter = filterMode;
-    _slideSelectItems = visibleItems;
-    _slideSelectItemIds = [for (final entry in visibleItems) entry.id];
+    _slideSelectItemIds = _songsFor(visibleItems).order;
     _slideSelectBase = before;
   }
 
@@ -65,6 +64,7 @@ extension _QueueTabSelectionActions on _QueueTabState {
 
   void _endLibraryTrackDrag() {
     if (!mounted) return;
+    _carriedSongs.value = null;
     _setState(() {
       _isDraggingLibraryTrack = false;
       _foldWaitsForDrag = false;
@@ -220,6 +220,10 @@ extension _QueueTabSelectionActions on _QueueTabState {
     final chosen = await showContextMenu(
       context,
       position: position,
+      subject: libraryTrackMenuSubject(
+        context,
+        _selectedItemsFromAll(libraryItems),
+      ),
       groups: libraryTrackMenuGroups(
         context,
         ref,
@@ -245,9 +249,7 @@ extension _QueueTabSelectionActions on _QueueTabState {
       _isSelectionMode = true;
       _selectionAnchorId = addOrderedSelectionRange(
         selected: _selectedIds,
-        visibleItems: visibleItems
-            .map((item) => item.id)
-            .toList(growable: false),
+        visibleItems: _songsFor(visibleItems).order,
         target: itemId,
         anchor: _selectionAnchorId,
       );
@@ -383,7 +385,7 @@ extension _QueueTabSelectionActions on _QueueTabState {
   Future<void> _downloadAllSelectedPlaylists(BuildContext context) async {
     final selectedIds = _shownSelectedPlaylistIds;
     final collectionsState = ref.read(libraryCollectionsProvider);
-    var selectedPlaylists = collectionsState.playlists
+    final selectedPlaylists = collectionsState.playlists
         .where((p) => selectedIds.contains(p.id))
         .toList();
 
@@ -400,25 +402,28 @@ extension _QueueTabSelectionActions on _QueueTabState {
       return;
     }
 
-    final confirmed = await showAppConfirmDialog(
+    await confirmDownloadAll(
       context,
-      title: context.l10n.dialogDownloadAllTitle,
+      ref,
+      totalTracks,
+      () => _queuePlaylists(context, selectedIds, totalTracks),
       message: context.l10n.dialogDownloadPlaylistsMessage(
         totalTracks,
         selectedPlaylists.length,
       ),
-      confirmLabel: context.l10n.dialogDownload,
     );
+  }
 
-    if (!confirmed || !context.mounted) return;
-
+  Future<void> _queuePlaylists(
+    BuildContext context,
+    Set<String> selectedIds,
+    int totalTracks,
+  ) async {
     await ref
         .read(libraryCollectionsProvider.notifier)
-        .ensurePlaylistsLoaded(
-          selectedPlaylists.map((playlist) => playlist.id),
-        );
+        .ensurePlaylistsLoaded(selectedIds);
     if (!context.mounted) return;
-    selectedPlaylists = ref
+    final selectedPlaylists = ref
         .read(libraryCollectionsProvider)
         .playlists
         .where((playlist) => selectedIds.contains(playlist.id))
@@ -464,6 +469,13 @@ extension _QueueTabSelectionActions on _QueueTabState {
         context,
         trackName: context.l10n.tracksCount(totalTracks),
         artistName: context.l10n.playlistsCount(selectedPlaylists.length),
+        // One of each playlist before a second one of the first.
+        covers: [
+          for (final playlist in selectedPlaylists)
+            playlist.tracks.firstOrNull?.track.coverUrl,
+          for (final playlist in selectedPlaylists)
+            for (final entry in playlist.tracks.take(20)) entry.track.coverUrl,
+        ],
         onSelect: (quality, service) {
           if (!enqueueAll(qualityOverride: quality, service: service)) return;
           if (!mounted) return;
@@ -639,9 +651,5 @@ extension _QueueTabSelectionActions on _QueueTabState {
 
   String _cleanFilePath(String? filePath) {
     return DownloadedEmbeddedCoverResolver.cleanFilePath(filePath);
-  }
-
-  Future<int?> _readFileModTimeMillis(String? filePath) async {
-    return DownloadedEmbeddedCoverResolver.readFileModTimeMillis(filePath);
   }
 }

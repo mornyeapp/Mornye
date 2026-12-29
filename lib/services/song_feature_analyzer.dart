@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -8,7 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:mornye/services/audio_analysis_jobs.dart';
 import 'package:mornye/services/ffmpeg_support.dart';
-import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/services/pcm_analysis.dart';
 import 'package:mornye/services/song_features.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/file_access.dart' show isContentUri;
@@ -38,13 +37,14 @@ class SongFeatureAnalyzer {
 
   final _log = AppLogger('SongAnalysis');
   final _jobs = AudioAnalysisJobs<bool>(
-    start: _start,
+    start: startWindow,
     cancel: FFmpegExecution.cancel,
   );
-  final _nativeRequests = <String>{};
+  final _nativeRequests = NativeAnalysisRequests();
   int _generation = 0;
 
-  static Future<({int id, Future<bool> completed})> _start(
+  /// Starts decoding a short window of a file or an Android document.
+  static Future<({int id, Future<bool> completed})> startWindow(
     List<String> arguments,
   ) async {
     final inputIndex = arguments.indexOf('-i') + 1;
@@ -61,16 +61,7 @@ class SongFeatureAnalyzer {
       }
       arguments = List.of(arguments)..[inputIndex] = input;
     }
-    final session = await FFmpegExecution.start(arguments);
-    final timeout = Timer(const Duration(seconds: 30), () {
-      unawaited(FFmpegExecution.cancel(session.id));
-    });
-    return (
-      id: session.id,
-      completed: session.completed
-          .then((result) => result.success)
-          .whenComplete(timeout.cancel),
-    );
+    return startPcmWindow(arguments, const Duration(seconds: 30));
   }
 
   /// Where the windows start, in seconds. Unknown durations start past most
@@ -91,17 +82,7 @@ class SongFeatureAnalyzer {
   void cancel() {
     _generation++;
     _jobs.invalidate();
-    for (final request in _nativeRequests) {
-      unawaited(_cancelNative(request));
-    }
-  }
-
-  Future<void> _cancelNative(String request) async {
-    try {
-      await PlatformBridge.cancelNativeDataJob(request);
-    } catch (_) {
-      // Completion still owns temp cleanup; unsupported hosts have no lease.
-    }
+    _nativeRequests.cancel();
   }
 
   void dispose() {
@@ -117,35 +98,13 @@ class SongFeatureAnalyzer {
       final windows = <String>[];
       for (final (index, offset) in windowOffsets(duration).indexed) {
         final output = File('${work.path}/window$index.pcm');
-        final decoded = await _jobs.run([
-          '-hide_banner',
-          '-loglevel',
-          'error',
-          '-nostdin',
-          '-y',
-          '-threads',
-          '1',
-          '-filter_threads',
-          '1',
-          '-ss',
-          offset.toStringAsFixed(3),
-          '-i',
+        final decoded = await _jobs.decodeMonoPcm(
           path,
-          '-t',
-          '$windowSeconds',
-          '-vn',
-          '-sn',
-          '-dn',
-          '-ac',
-          '1',
-          '-ar',
-          '$sampleRate',
-          '-c:a',
-          'pcm_s16le',
-          '-f',
-          's16le',
           output.path,
-        ]);
+          offset: offset.toStringAsFixed(3),
+          seconds: windowSeconds,
+          sampleRate: sampleRate,
+        );
         if (generation != _generation) {
           return const SongAnalysisResult.unavailable();
         }
@@ -154,24 +113,19 @@ class SongFeatureAnalyzer {
           if (windows.isEmpty) return const SongAnalysisResult.failed();
           break;
         }
-        if (!await output.exists()) continue;
-        final size = await output.length();
-        if (size > _maxWindowBytes) return const SongAnalysisResult.failed();
+        final stat = await output.stat();
+        if (stat.type != FileSystemEntityType.file) continue;
+        if (stat.size > _maxWindowBytes) {
+          return const SongAnalysisResult.failed();
+        }
         // A window past the end of a song of unknown length stays empty.
-        if (size >= sampleRate * 2) windows.add(output.path);
+        if (stat.size >= sampleRate * 2) windows.add(output.path);
       }
       if (windows.isEmpty) return const SongAnalysisResult.failed();
-      final request = 'song-analysis-${work.path}';
-      _nativeRequests.add(request);
-      final Map<String, dynamic> result;
-      try {
-        result = await PlatformBridge.runNativeDataJob({
-          'operation': 'audio_features',
-          'paths': windows,
-        }, requestId: request);
-      } finally {
-        _nativeRequests.remove(request);
-      }
+      final result = await _nativeRequests.run('song-analysis-${work.path}', {
+        'operation': 'audio_features',
+        'paths': windows,
+      });
       if (generation != _generation ||
           result['version'] != SongFeatures.version) {
         return const SongAnalysisResult.unavailable();

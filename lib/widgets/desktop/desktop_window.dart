@@ -36,6 +36,23 @@ bool get desktopOwnTitleBarPlatform =>
 /// title bar.
 final desktopOwnTitleBar = ValueNotifier<bool>(false);
 
+final _softwareRendering = ValueNotifier<bool>(false);
+
+/// Available above the window scope, where the app chooses theme motion.
+ValueListenable<bool>? get desktopSoftwareRendering =>
+    isDesktopPlatform && defaultTargetPlatform == TargetPlatform.linux
+    ? _softwareRendering
+    : null;
+
+/// The Linux runner reports CPU rendering once the Flutter view is ready.
+/// On other platforms and older runners keep the usual motion.
+bool desktopSoftwareRenderingFor(BuildContext context) {
+  final renderer = desktopSoftwareRendering;
+  if (renderer == null) return false;
+  context.dependOnInheritedWidgetOfExactType<DesktopWindowModeScope>();
+  return renderer.value;
+}
+
 /// Whether the page reaches the top edge of the window and the app draws
 /// the window buttons in the page's top row.
 bool get desktopHasOwnTitleBar =>
@@ -57,6 +74,7 @@ class DesktopWindowModeScope extends InheritedNotifier<Listenable> {
     desktopWindowMode,
     desktopOwnTitleBar,
     desktopWindowButtonsShown,
+    _softwareRendering,
   ]);
 
   @override
@@ -126,6 +144,10 @@ const _windowChannel = MethodChannel('com.zarz.mornye/window');
 
 void Function(int)? onDesktopHotKey;
 Future<void> Function(String)? onDesktopTrayAction;
+
+/// Draws the card above the tray menu's rows at a scale, asked for when the
+/// menu opens. Without one the menu is made of text alone.
+Future<Map<String, Object>?> Function(double)? onDesktopTrayCard;
 
 Future<void> setDesktopTrayMenu(Map<String, Object> menu) =>
     _invokeWindow('setTrayMenu', menu);
@@ -234,6 +256,7 @@ bool desktopWindowSnapLayouts = false;
 
 void _receiveWindowFrame(Object? value) {
   if (value is! Map) return;
+  _softwareRendering.value = value['softwareRendering'] == true;
   desktopWindowMaximized.value = value['maximized'] == true;
   desktopWindowContrast.value = DesktopWindowContrast._parse(value['contrast']);
   desktopWindowSnapLayouts = value['snapLayouts'] == true;
@@ -303,6 +326,8 @@ void listenDesktopWindowFullScreen() {
       onDesktopHotKey?.call(call.arguments as int);
     } else if (call.method == 'trayAction' && call.arguments is String) {
       await onDesktopTrayAction?.call(call.arguments as String);
+    } else if (call.method == 'trayCard' && call.arguments is num) {
+      return onDesktopTrayCard?.call((call.arguments as num).toDouble());
     } else if (call.method == 'windowFrameChanged') {
       _receiveWindowFrame(call.arguments);
     } else if (call.method == 'windowButtonsChanged') {
@@ -579,6 +604,47 @@ class _DesktopTitleBarColorState extends State<DesktopTitleBarColor> {
     DesktopTitleBarColor._mounted.remove(this);
     DesktopTitleBarColor._changed();
     super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// Tells a Mac's window whether the app is light or dark. Left alone it
+/// follows the system, and the rims of its three buttons fade into a page of
+/// the other kind, which makes them look flattened.
+class DesktopWindowBrightness extends StatefulWidget {
+  const DesktopWindowBrightness({
+    super.key,
+    required this.brightness,
+    required this.child,
+  });
+
+  final Brightness brightness;
+  final Widget child;
+
+  @override
+  State<DesktopWindowBrightness> createState() =>
+      _DesktopWindowBrightnessState();
+}
+
+class _DesktopWindowBrightnessState extends State<DesktopWindowBrightness> {
+  @override
+  void initState() {
+    super.initState();
+    _tell();
+  }
+
+  @override
+  void didUpdateWidget(DesktopWindowBrightness oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.brightness != widget.brightness) _tell();
+  }
+
+  void _tell() {
+    if (defaultTargetPlatform != TargetPlatform.macOS) return;
+    final dark = widget.brightness == Brightness.dark;
+    unawaited(_invokeWindow('setDark', dark));
   }
 
   @override

@@ -19,6 +19,7 @@ import com.mornye.backend.UsbDirectOutput
 import com.mornye.backend.UsbOutputFormat
 import com.mornye.backend.UsbHardwareVolume
 import com.mornye.backend.UsbResampler
+import com.ryanheise.audioservice.AudioService
 import io.flutter.plugin.common.MethodCall
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -46,6 +47,11 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
     private var pending: ByteBuffer? = null
     private var writeBuffer = ByteArray(0)
     private var playing = false
+        set(value) {
+            if (field == value) return
+            field = value
+            main.post { AudioService.setDirectUsbActive(value) }
+        }
     private var ended = false
     private var failed = false
     private var token = 0
@@ -264,6 +270,7 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
                 token = request.call.argument<Int>("token") ?: 0
                 allowFixedVolume = request.call.argument<Boolean>("allowFixedVolume") == true
                 val path = requireNotNull(request.call.argument<String>("path"))
+                val tuning = OutputTuning(request.call.argument("tuning"))
                 // Bounds priming a compressed decoder before the device opens.
                 val deadline = android.os.SystemClock.elapsedRealtime() + 5000
                 isDsd = DsdSource.isDsd(path)
@@ -294,6 +301,8 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
                 // channels of a stereo-only DAC, and a lossy source, which has
                 // no depth of its own, may go out at 16-bit.
                 val attempts = buildList {
+                    // A wider word the user asked for, then what the song needs.
+                    if (!isDsd && tuning.usbBits > bits) add(channels to tuning.usbBits)
                     add(channels to bits)
                     if (!isDsd && channels == 1) add(2 to bits)
                     if (!isDsd && info?.lossy == true && bits > 16) {
@@ -313,7 +322,9 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
                 rates@ for (outRate in rates) {
                     for ((outChannels, outBits) in attempts) {
                         try {
-                            opened = UsbDirectOutput.open(usb.fileDescriptor, descriptors, outRate.toUInt(), outChannels.toUByte(), outBits.toUByte(), isDsd, allowDop)
+                            opened = UsbDirectOutput.open(usb.fileDescriptor, descriptors, outRate.toUInt(),
+                                outChannels.toUByte(), outBits.toUByte(), isDsd, allowDop,
+                                tuning.usbQueueMs.toUInt(), tuning.usbTransferMs.toUInt())
                             requestedBits = outBits
                             upmixMono = outChannels != channels
                             break@rates
@@ -344,7 +355,7 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
                 if (!isDsd && outputRate.toInt() != rate) {
                     resampler = UsbResampler.create(rate.toUInt(), outputRate, channels.toUByte(),
                         audio.format().subslot, audio.format().bits,
-                        request.call.argument<Boolean>("ditherHighPass") ?: false)
+                        request.call.argument<Boolean>("ditherHighPass") ?: false, tuning.gentleFilter)
                     android.util.Log.i("UsbDirect", "Converting $rate Hz to $outputRate Hz for the DAC")
                 }
                 // What the DAC read when it was opened, for the log: a level
@@ -525,19 +536,29 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
 
     private fun positionUs(): Long {
         if (needsSeek) return pausedPositionUs
+        return recordPosition(output?.frames()?.toLong() ?: 0L)
+    }
+
+    private fun recordPosition(frames: Long): Long {
         val f = format ?: return 0
-        val position = baseUs + (output?.frames()?.toLong() ?: 0) * 1000000 / f.sampleRate.toLong()
+        val position = baseUs + frames * 1000000 / f.sampleRate.toLong()
         pausedPositionUs = if (durationUs > 0) position.coerceAtMost(durationUs) else position
         return pausedPositionUs
     }
 
     private fun pause() {
-        if (output != null && !needsSeek) pausedPositionUs = runCatching { positionUs() }.getOrDefault(pausedPositionUs.coerceAtLeast(baseUs))
-        playing = false
         worker.removeCallbacks(pump)
-        if (wakeLock.isHeld) wakeLock.release()
-        needsSeek = true
-        output?.flush()
+        try {
+            // The worker finishes PCM already on the bus. Resume after those
+            // frames, excluding the transition to silence. A second pause
+            // must not replace the saved position with an empty queue's zero.
+            val frames = output?.flush()
+            if (!needsSeek && frames != null) recordPosition(frames.toLong())
+        } finally {
+            playing = false
+            needsSeek = true
+            if (wakeLock.isHeld) wakeLock.release()
+        }
     }
 
     private fun resetSource(positionUs: Long) {
@@ -562,24 +583,39 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
 
     private fun fail(message: String, reason: String = "route_changed") {
         android.util.Log.w("UsbDirect", "$reason: $message")
-        runCatching { pause() }
+        releaseOutput()
         failed = true
-        output?.shutdown()
-        output?.destroy()
-        output = null
-        connection?.close()
-        connection = null
         emit(mapOf("token" to token, "event" to "paused", "reason" to reason, "detail" to message))
     }
 
-    private fun closeSource() {
-        runCatching { pause() }
-        output?.shutdown()
-        output?.destroy()
-        if (output != null) deviceId?.let { deviceReleases[it] = android.os.SystemClock.elapsedRealtime() }
+    private fun releaseOutput(originalDb: Double? = null) {
+        val flushed = runCatching { pause() }
+            .onFailure { android.util.Log.w("UsbDirect", "USB flush failed", it) }
+            .isSuccess
+        // Stop the libusb worker before Android closes its file descriptor.
+        // A failed transfer must still release both owners of the device.
+        output?.let { audio ->
+            val restore = if (flushed && !failed && originalDb != null) {
+                runCatching {
+                    val now = audio.volume()
+                    if (now.available) UsbDirectFormats.levelToHandBack(originalDb, now.currentDb) else null
+                }.getOrNull()
+            } else null
+            runCatching {
+                // Only the USB worker can stop the streaming interface before
+                // restoring the DAC level, even if playback was already paused.
+                if (restore != null) audio.shutdownRestoringVolume(restore) else audio.shutdown()
+            }.onFailure { android.util.Log.w("UsbDirect", "USB shutdown failed", it) }
+            runCatching { audio.destroy() }.onFailure { android.util.Log.w("UsbDirect", "USB destroy failed", it) }
+            deviceId?.let { deviceReleases[it] = SystemClock.elapsedRealtime() }
+        }
         output = null
-        connection?.close()
+        runCatching { connection?.close() }.onFailure { android.util.Log.w("UsbDirect", "USB close failed", it) }
         connection = null
+    }
+
+    private fun closeSource(originalDb: Double? = null) {
+        releaseOutput(originalDb)
         deviceId = null
         pcm?.close()
         pcm = null
@@ -606,23 +642,10 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
      * one could play through Android's mixer at that higher level.
      */
     private fun handBack() {
-        val audio = output
         val original = deviceId?.let { deviceOriginals[it] }
         // A session that ends without the DAC open learns its level afresh.
         deviceOriginals.clear()
-        if (audio != null && !failed) {
-            runCatching {
-                // Nothing is in flight when the level rises.
-                pause()
-                val now = audio.volume()
-                val level = if (now.available) UsbDirectFormats.levelToHandBack(original, now.currentDb) else null
-                if (level != null) {
-                    val set = audio.setVolume(level)
-                    android.util.Log.i("UsbDirect", "DAC handed back at ${set.currentDb} dB (played at ${now.currentDb} dB)")
-                }
-            }.onFailure { android.util.Log.w("UsbDirect", "DAC level not handed back: ${it.message}") }
-        }
-        closeSource()
+        closeSource(original)
     }
 
     fun dispose() {

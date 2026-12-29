@@ -1,8 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/motion/arriving_row.dart' show rowRoomMotion;
-import 'package:mornye/widgets/settings_group.dart'
-    show materialRefreshedLayout;
 
 /// Keeps the rows that just left a list on screen while they close up, so
 /// the rows after them slide into the room instead of jumping: the leaving
@@ -18,81 +16,84 @@ class LeavingRows<K> {
   final _built = <K, LeavingRow<K>>{};
   final _mounted = <K>{};
   final _leaving = <K>{};
+  final _gaps = <int>[];
+  final _moved = <K, int>{};
 
   /// The keys to lay out: [keys], with the rows that just left kept where
   /// they stood. Without [animate] it is [keys] as it is.
-  /// Pass [membership] only when both the list and its set are immutable
-  /// snapshots, replaced together whenever the rows or their order change.
+  /// Set [immutable] for snapshots replaced on every content or order change.
   List<K> slots(
     List<K> keys, {
     required bool animate,
     Object? identity,
-    Set<K>? membership,
+    bool immutable = false,
   }) {
     final previous = _slots;
     final sameList = identity == _identity;
     _identity = identity;
+    _moved.clear();
+    _gaps.clear();
     // Selection and layout rebuilds keep the same live rows. While a
     // removal is in progress, the slots also hold the departing rows.
-    if (membership != null && identical(previous, keys) && _leaving.isEmpty) {
-      return keys;
-    }
-    final now = membership ?? keys.toSet();
-    final departed = [
-      for (final key in previous)
-        if (!now.contains(key) &&
-            (_leaving.contains(key) || _mounted.contains(key)) &&
-            _built.containsKey(key))
-          key,
-    ];
-    if (!animate ||
-        !sameList ||
-        departed.isEmpty ||
-        !_onlyLeft(previous, keys)) {
-      _leaving.clear();
-      _built.removeWhere((key, _) => !now.contains(key));
+    if (_built.isEmpty ||
+        (immutable && identical(previous, keys) && _leaving.isEmpty)) {
       return _slots = keys;
     }
-    _leaving
-      ..retainAll(departed)
-      ..addAll(departed);
-    final result = [...keys];
-    final placed = {...now};
-    for (var i = 0; i < previous.length; i++) {
-      final key = previous[i];
-      if (!_leaving.contains(key)) continue;
-      // After the nearest row before it that is still laid out.
-      var at = 0;
-      for (var j = i - 1; j >= 0; j--) {
-        if (placed.contains(previous[j])) {
-          at = result.indexOf(previous[j]) + 1;
-          break;
-        }
-      }
-      result.insert(at, key);
-      placed.add(key);
-    }
-    _built.removeWhere((key, _) => !placed.contains(key));
-    return _slots = result;
-  }
-
-  /// Whether the rows that stayed kept their order and nothing new came in
-  /// between them: the list only lost rows.
-  static bool _onlyLeft<K>(List<K> previous, List<K> keys) {
-    final before = previous.toSet();
-    var j = 0;
+    // Only built rows can leave on screen. Stop once all are accounted for.
+    final missing = _built.keys.toSet();
     for (final key in keys) {
-      if (!before.contains(key)) return false;
-      while (j < previous.length && previous[j] != key) {
-        j++;
-      }
-      if (j == previous.length) return false;
-      j++;
+      missing.remove(key);
+      if (missing.isEmpty) break;
     }
-    return true;
+    for (final key in missing) {
+      if (!animate ||
+          !sameList ||
+          (!_mounted.contains(key) && !_leaving.contains(key))) {
+        _built.remove(key);
+      }
+    }
+    _leaving
+      ..clear()
+      ..addAll(missing.where(_built.containsKey));
+    if (_leaving.isEmpty) return _slots = keys;
+
+    // A removal preserves the order of every surviving row. Merge in one
+    // pass, dropping offscreen gaps and keeping the closing rows in place.
+    final result = <K>[];
+    var next = 0;
+    for (final key in previous) {
+      if (next < keys.length && key == keys[next]) {
+        result.add(keys[next++]);
+      } else if (_leaving.contains(key)) {
+        _gaps.add(result.length);
+        result.add(key);
+      }
+    }
+    if (next == keys.length && result.length == next + _leaving.length) {
+      return _slots = result;
+    }
+    // An insertion or reorder takes the new list immediately.
+    for (final key in _leaving) {
+      _built.remove(key);
+    }
+    _leaving.clear();
+    _gaps.clear();
+    return _slots = keys;
   }
 
   bool isLeaving(K key) => _leaving.contains(key);
+
+  /// Translate a displayed slot into its current song, skipping just the
+  /// visible rows still closing instead of indexing the entire playlist.
+  int? liveIndex(int slot) {
+    var index = slot;
+    for (final gap in _gaps) {
+      if (gap == slot) return null;
+      if (gap > slot) break;
+      index--;
+    }
+    return index;
+  }
 
   /// Where the row keyed [key] stands in [slots], for a sliver list's
   /// `findChildIndexCallback`: rows are found by key, so those after a row
@@ -101,12 +102,21 @@ class LeavingRows<K> {
     if (key is! ValueKey<K>) return null;
     // Slivers ask again for every mounted row even on a selection change.
     // Check the slot it just occupied before searching a reordered list.
-    final last = _built[key.value]?.slot;
+    final row = _built[key.value];
+    if (row == null) return null;
+    final last = row.slot;
     if (last != null && last < slots.length && slots[last] == key.value) {
       return last;
     }
-    final index = slots.indexOf(key.value);
-    return index < 0 ? null : index;
+    // A sliver asks about all its children together after reordering.
+    // Index only mounted keys, and only when the first one actually moved.
+    if (_moved.isEmpty) {
+      for (var i = 0; i < slots.length && _moved.length < _built.length; i++) {
+        final id = slots[i];
+        if (_built.containsKey(id)) _moved[id] = i;
+      }
+    }
+    return _moved[key.value];
   }
 
   /// The row [key] was last built as, shown while it closes up.
@@ -120,14 +130,10 @@ class LeavingRows<K> {
     if (!_leaving.contains(row.rowKey)) _built.remove(row.rowKey);
   }
 
-  /// Drops [key] once its row has closed; call inside `setState`.
+  /// Drop all finished rows together on the next build. Call in `setState`.
   void gone(K key) {
     _leaving.remove(key);
     _built.remove(key);
-    _slots = [
-      for (final slot in _slots)
-        if (slot != key) slot,
-    ];
   }
 }
 
@@ -192,8 +198,6 @@ class LeavingRow<K> extends StatefulWidget {
 
 class _LeavingRowState<K> extends State<LeavingRow<K>>
     with SingleTickerProviderStateMixin {
-  static const _still = AppMotionSpec(Duration.zero, Curves.linear);
-
   AnimationController? _controller;
   Animation<double>? _room;
   Animation<double>? _fade;
@@ -228,14 +232,15 @@ class _LeavingRowState<K> extends State<LeavingRow<K>>
   }
 
   void _leave() {
-    if (_room != null) return;
-    final room = materialRefreshedLayout(context)
-        ? rowRoomMotion(context)
-        : _still;
+    if (_room == kAlwaysDismissedAnimation) return;
+    final room = rowRoomMotion(context);
     if (room.duration == Duration.zero) {
+      _controller?.stop();
+      _room = _fade = kAlwaysDismissedAnimation;
       WidgetsBinding.instance.addPostFrameCallback((_) => _gone());
       return;
     }
+    if (_room != null) return;
     // The row fades over the first half, so it is seen going as it closes.
     final fade = AppMotionSpec(room.duration * 0.5, Curves.easeOut);
     final length = room.duration;

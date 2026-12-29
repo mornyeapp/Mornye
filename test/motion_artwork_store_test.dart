@@ -10,6 +10,35 @@ import 'package:mornye/providers/player_motion_artwork_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/motion_artwork_store.dart';
 
+class _TrackedVideo extends Fake implements File {
+  _TrackedVideo(this.file);
+
+  final File file;
+  int probes = 0;
+
+  @override
+  String get path => file.path;
+  @override
+  Uri get uri => file.uri;
+  @override
+  Future<bool> exists() {
+    probes++;
+    return file.exists();
+  }
+
+  @override
+  Future<int> length() {
+    probes++;
+    return file.length();
+  }
+
+  @override
+  Future<FileStat> stat() {
+    probes++;
+    return file.stat();
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const album = (album: 'An Album', artist: 'An Artist');
@@ -39,6 +68,25 @@ void main() {
     await info.writeAsString('{"aspectRatio":0.75}');
     return file;
   }
+
+  test('each lookup checks the saved video once and sees truncation', () async {
+    final video = _TrackedVideo(await seedLegacyVideo());
+    final store = MotionArtworkStore(
+      directory: () async => root,
+      validate: (_) async => true,
+    );
+    final zone = Zone.current;
+    Future<MotionArtwork?> find() => IOOverrides.runZoned(
+      () => store.find(album),
+      createFile: (path) =>
+          path.endsWith('.mp4') ? video : zone.run(() => File(path)),
+    );
+    expect((await find())?.source, video.uri.toString());
+    expect(video.probes, 1);
+    await video.file.writeAsBytes([]);
+    expect(await find(), isNull);
+    expect(video.probes, 2);
+  });
 
   test('an alias shows one saved video under another artist', () async {
     var downloads = 0;

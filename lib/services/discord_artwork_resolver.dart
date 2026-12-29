@@ -1,9 +1,11 @@
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:mornye/models/track.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/utils/artist_utils.dart' show splitArtistNames;
 
 /// Discord fetches images itself. Local artwork must never be sent as an asset
 /// key, and private/signed URLs must not be published as listening activity.
@@ -55,36 +57,53 @@ String? discordPublicArtwork(String? value) {
 String _normalized(String? text) =>
     (text ?? '').trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
 
-/// Strictly retain version/album qualifiers: a remix or reissue must not borrow
-/// a different track's cover merely because it ranked first in search.
+/// The credited artists, whichever separator a tag or a catalog writes.
+Set<String> _artists(String? text) => {
+  for (final name in splitArtistNames(text ?? '')) _normalized(name),
+};
+
+/// The cover of [item] among [candidates]: from its own album, else from
+/// another release of the same recording, such as the single. A remix must
+/// not borrow a cover merely because it ranked first in search, so title and
+/// artists always have to match, and another album also needs the length.
 String? discordMatchedArtwork(MediaItem item, Iterable<Track> candidates) {
+  final album = _normalized(item.album);
+  final length = item.duration?.inSeconds;
+  String? otherRelease;
   for (final track in candidates) {
     if (_normalized(track.name) != _normalized(item.title) ||
-        _normalized(track.artistName) != _normalized(item.artist) ||
-        (item.album?.trim().isNotEmpty == true &&
-            _normalized(track.albumName) != _normalized(item.album))) {
+        !setEquals(_artists(track.artistName), _artists(item.artist))) {
       continue;
     }
-    if (item.duration != null &&
-        track.duration > 0 &&
-        (item.duration!.inSeconds - track.duration).abs() > 5) {
-      continue;
-    }
+    final apart = length == null || track.duration <= 0
+        ? null
+        : (length - track.duration).abs();
+    if (apart != null && apart > 5) continue;
     final cover = discordPublicArtwork(track.coverUrl);
-    if (cover != null) return cover;
+    if (cover == null) continue;
+    if (album.isEmpty || _normalized(track.albumName) == album) return cover;
+    if (apart != null && apart <= 3) otherRelease ??= cover;
   }
-  return null;
+  return otherRelease;
 }
 
 class DiscordArtworkResolver {
   DiscordArtworkResolver({
     Future<String?> Function(MediaItem)? historyCover,
-    Future<List<Track>> Function(String)? search,
+    Future<List<String>> Function()? providers,
+    Future<List<Track>> Function(String provider, String query)? search,
   }) : _historyCover = historyCover ?? _fromHistory,
+       _providers = providers ?? PlatformBridge.getMetadataProviderPriority,
        _search = search ?? _searchCatalog;
 
+  static const _lookupTime = Duration(seconds: 20);
+
+  /// A provider that has not answered by then leaves time for the next.
+  static const _providerTime = Duration(seconds: 6);
+
   final Future<String?> Function(MediaItem) _historyCover;
-  final Future<List<Track>> Function(String) _search;
+  final Future<List<String>> Function() _providers;
+  final Future<List<Track>> Function(String provider, String query) _search;
   final _cache = <String, ({String? url, DateTime expires})>{};
   final _pending = <String, Future<String?>>{};
 
@@ -104,11 +123,11 @@ class DiscordArtworkResolver {
       return cached.url;
     }
     if (_pending[key] case final pending?) return pending;
-    final deadline = DateTime.now().add(const Duration(seconds: 8));
+    final deadline = DateTime.now().add(_lookupTime);
     final request = _lookup(
       item,
       deadline,
-    ).timeout(const Duration(seconds: 8), onTimeout: () => null);
+    ).timeout(_lookupTime, onTimeout: () => null);
     _pending[key] = request;
     try {
       final url = await request;
@@ -133,19 +152,27 @@ class DiscordArtworkResolver {
     } catch (_) {
       /* Library access must not block presence. */
     }
-    if (!DateTime.now().isBefore(deadline) ||
-        item.title.trim().isEmpty ||
-        (item.artist ?? '').trim().isEmpty) {
+    if (item.title.trim().isEmpty || (item.artist ?? '').trim().isEmpty) {
       return null;
     }
-    try {
-      return discordMatchedArtwork(
-        item,
-        await _search('${item.title} ${item.artist}'),
-      );
-    } catch (_) {
-      return null;
+    // One provider at a time: the combined search goes on until it has filled
+    // its list, long after the first provider named the right song.
+    for (final provider in await _providers()) {
+      if (!DateTime.now().isBefore(deadline)) break;
+      try {
+        final cover = discordMatchedArtwork(
+          item,
+          await _search(
+            provider,
+            '${item.title} ${item.artist}',
+          ).timeout(_providerTime),
+        );
+        if (cover != null) return cover;
+      } catch (_) {
+        /* The next provider may know the song. */
+      }
     }
+    return null;
   }
 
   static Future<String?> _fromHistory(MediaItem item) async {
@@ -156,11 +183,14 @@ class DiscordArtworkResolver {
     return row?['coverUrl'] as String?;
   }
 
-  static Future<List<Track>> _searchCatalog(String query) async => [
-    for (final row in await PlatformBridge.searchTracksWithMetadataProviders(
+  static Future<List<Track>> _searchCatalog(
+    String provider,
+    String query,
+  ) async => [
+    for (final row in await PlatformBridge.searchTracksWithMetadataProvider(
+      provider,
       query,
       limit: 8,
-      includeExtensions: true,
     ))
       Track.fromBackendMap(row),
   ];

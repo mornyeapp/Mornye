@@ -7,9 +7,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/providers/music_player_provider.dart'
     show queueAddedByHand;
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
-import 'package:mornye/widgets/animation_utils.dart' show SelectionCheckSwap;
+import 'package:mornye/widgets/animation_utils.dart'
+    show AnimatedSelectionCheckbox, SelectionCheckSwap;
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/motion/arriving_row.dart';
@@ -18,10 +20,9 @@ import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/motion/leaving_rows.dart';
 import 'package:mornye/widgets/motion/queue_added_nudge.dart';
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
+import 'package:mornye/widgets/motion/selected_row_morph.dart';
 import 'package:mornye/widgets/motion/turn_on_change.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
-import 'package:mornye/widgets/settings_group.dart'
-    show materialRefreshedLayout;
 
 import 'support/painted_objects.dart';
 
@@ -49,6 +50,7 @@ Future<ValueNotifier<bool>> _pump(
   WidgetTester tester,
   Widget Function(bool on) build, {
   _Look look = _Look.phone,
+  MaterialMotionTier tier = MaterialMotionTier.flagship,
   bool from = false,
 }) async {
   tester.view.devicePixelRatio = 2.75;
@@ -64,6 +66,7 @@ Future<ValueNotifier<bool>> _pump(
   final flag = ValueNotifier(from);
   await tester.pumpWidget(
     MaterialApp(
+      builder: (_, child) => MaterialMotionScope(tier: tier, child: child!),
       theme: look == _Look.mornye
           ? MornyeTheme.build(Brightness.dark)
           : AppTheme.dark(),
@@ -102,6 +105,186 @@ Widget _playGlyph(bool on) =>
 
 void main() {
   group('GlyphSwap', () {
+    testWidgets('a quick reversal keeps both play and pause in place', (
+      tester,
+    ) async {
+      final flag = await _pump(tester, _playGlyph);
+      final fades = find.descendant(
+        of: find.byType(GlyphSwap),
+        matching: find.byType(FadeTransition),
+      );
+      ({double opacity, double width}) face(IconData glyph) {
+        final icon = find.byIcon(glyph);
+        final fade = find.ancestor(of: icon, matching: fades);
+        return (
+          opacity: tester.widget<FadeTransition>(fade).opacity.value,
+          width: tester.getRect(icon).width,
+        );
+      }
+
+      flag.value = true;
+      await tester.pump();
+      for (final ms in [16, 32, 24]) {
+        await tester.pump(Duration(milliseconds: ms));
+        final play = face(Icons.play_arrow);
+        final pause = face(Icons.pause);
+        expect(play.opacity, inExclusiveRange(0, 1));
+        expect(pause.opacity, inExclusiveRange(0, 1));
+        flag.value = !flag.value;
+        // The same two glyphs should still be painted at this instant.
+        await tester.pump();
+        expect(find.byType(Icon), findsNWidgets(2));
+        expect(face(Icons.play_arrow), play);
+        expect(face(Icons.pause), pause);
+      }
+      await _settle(tester);
+      expect(find.byIcon(Icons.play_arrow), findsOneWidget);
+      expect(find.byIcon(Icons.pause), findsNothing);
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+
+    testWidgets('a third action continues both visible glyphs with one clock', (
+      tester,
+    ) async {
+      final state = ValueNotifier<IconData?>(Icons.play_arrow);
+      addTearDown(state.dispose);
+      await _pump(
+        tester,
+        (_) => ValueListenableBuilder(
+          valueListenable: state,
+          builder: (_, icon, _) => GlyphSwap(
+            value: icon,
+            child: Icon(icon ?? Icons.more_horiz, semanticLabel: 'Now $icon'),
+          ),
+        ),
+      );
+      final icons = find.descendant(
+        of: find.byType(GlyphSwap),
+        matching: find.byType(Icon),
+      );
+      List<(IconData?, double, Rect)> poses() => [
+        for (final icon in tester.widgetList<Icon>(icons))
+          (
+            icon.icon,
+            tester
+                .widget<FadeTransition>(
+                  find
+                      .ancestor(
+                        of: find.byWidget(icon),
+                        matching: find.byType(FadeTransition),
+                      )
+                      .first,
+                )
+                .opacity
+                .value,
+            tester.getRect(find.byWidget(icon)),
+          ),
+      ];
+
+      state.value = null;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      final before = poses();
+      expect(before, hasLength(2));
+      state.value = Icons.pause;
+      await tester.pump();
+      expect(poses().where((pose) => pose.$2 > 0), before);
+      for (final value in [
+        null,
+        Icons.pause,
+        Icons.play_arrow,
+        Icons.stop,
+        Icons.shuffle,
+        Icons.pause,
+      ]) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final was = poses();
+        state.value = value;
+        await tester.pump();
+        if (was.any((pose) => pose.$1 == (value ?? Icons.more_horiz))) {
+          expect(poses(), was);
+        }
+        expect(icons.evaluate().length, lessThanOrEqualTo(3));
+        expect(find.semantics.byLabel(RegExp('^Now ')), findsOne);
+        expect(find.semantics.byLabel('Now $value'), findsOne);
+        expect(tester.binding.transientCallbackCount, 1);
+      }
+      await _settle(tester);
+      expect(icons, findsOneWidget);
+      expect(find.byIcon(Icons.pause), findsOneWidget);
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+
+    testWidgets('a quick reversal announces only the current action', (
+      tester,
+    ) async {
+      final flag = await _pump(
+        tester,
+        (on) => GlyphSwap(
+          value: on,
+          child: Icon(
+            on ? Icons.pause : Icons.play_arrow,
+            semanticLabel: on ? 'Pause' : 'Play',
+          ),
+        ),
+      );
+      for (final on in [true, false, true]) {
+        flag.value = on;
+        await tester.pump();
+        expect(find.semantics.byLabel(on ? 'Pause' : 'Play'), findsOne);
+        expect(find.semantics.byLabel(on ? 'Play' : 'Pause'), findsNothing);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await _settle(tester);
+      expect(find.semantics.byLabel('Pause'), findsOne);
+    });
+
+    testWidgets('a low-tier play button still reacts to the tap', (
+      tester,
+    ) async {
+      final flag = await _pump(
+        tester,
+        _playGlyph,
+        tier: MaterialMotionTier.low,
+      );
+      flag.value = true;
+      await tester.pump();
+      expect(find.byIcon(Icons.play_arrow), findsOneWidget);
+      expect(find.byIcon(Icons.pause), findsOneWidget);
+      await _settle(tester);
+      expect(find.byIcon(Icons.pause), findsOneWidget);
+      expect(find.byIcon(Icons.play_arrow), findsNothing);
+    });
+
+    testWidgets('a glyph that becomes hidden finishes the old swap', (
+      tester,
+    ) async {
+      final active = ValueNotifier(true);
+      addTearDown(active.dispose);
+      final flag = await _pump(
+        tester,
+        (on) => ValueListenableBuilder(
+          valueListenable: active,
+          builder: (_, enabled, child) =>
+              TickerMode(enabled: enabled, child: child!),
+          child: _playGlyph(on),
+        ),
+      );
+      flag.value = true;
+      await tester.pump();
+      expect(find.byType(Icon), findsNWidgets(2));
+      active.value = false;
+      await tester.pump();
+      expect(find.byType(Icon), findsOneWidget);
+      flag.value = false;
+      await tester.pump();
+      active.value = true;
+      await tester.pump();
+      expect(find.byType(Icon), findsOneWidget);
+      expect(find.byIcon(Icons.play_arrow), findsOneWidget);
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+
     testWidgets('a phone shows both glyphs while one swaps for the other', (
       tester,
     ) async {
@@ -173,6 +356,16 @@ void main() {
     });
 
     Widget count(bool on) => RollingCountText(on ? '27 songs' : '26 songs');
+
+    testWidgets('a low tier updates the count without rolling any digits', (
+      tester,
+    ) async {
+      final flag = await _pump(tester, count, tier: MaterialMotionTier.low);
+      flag.value = true;
+      await tester.pump();
+      expect(find.text('27 songs'), findsOneWidget);
+      expect(tester.binding.transientCallbackCount, 0);
+    });
 
     testWidgets('a phone rolls a new count and rests as plain text', (
       tester,
@@ -323,12 +516,119 @@ void main() {
     });
   });
 
+  group('SelectedRowMorph', () {
+    Widget row(bool on) => SelectedRowMorph(
+      selected: on,
+      restShape: const RoundedRectangleBorder(),
+      selectedShape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+      ),
+      restColor: Colors.black,
+      selectedColor: Colors.white,
+      onTap: () {},
+      pressable: false,
+      builder: (_, value) => Text('$value'),
+    );
+
+    Material surface(WidgetTester tester) => tester.widget(
+      find.descendant(
+        of: find.byType(SelectedRowMorph),
+        matching: find.byType(Material),
+      ),
+    );
+
+    testWidgets('reversing a selection preserves both shape and fill', (
+      tester,
+    ) async {
+      final flag = await _pump(tester, row);
+      flag.value = true;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 64));
+      final before = surface(tester);
+      expect(before.shape, isNot(const RoundedRectangleBorder()));
+      flag.value = false;
+      await tester.pump();
+      expect(surface(tester).color, before.color);
+      expect(surface(tester).shape, before.shape);
+      await _settle(tester);
+      expect(surface(tester).shape, const RoundedRectangleBorder());
+      expect(surface(tester).color, Colors.black);
+    });
+
+    testWidgets('a low budget selects the current row immediately', (
+      tester,
+    ) async {
+      final flag = await _pump(tester, row, tier: MaterialMotionTier.low);
+      flag.value = true;
+      await tester.pump();
+      expect(surface(tester).color, Colors.white);
+      expect(find.text('1.0'), findsOneWidget);
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+  });
+
+  for (final stop in ['reduced motion', 'hidden']) {
+    testWidgets('a selection and a glyph turn settle on $stop', (tester) async {
+      final interrupt = ValueNotifier(false);
+      addTearDown(interrupt.dispose);
+      final flag = await _pump(
+        tester,
+        (on) => ValueListenableBuilder(
+          valueListenable: interrupt,
+          builder: (context, still, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(disableAnimations: still && stop == 'reduced motion'),
+            child: TickerMode(
+              enabled: !still || stop != 'hidden',
+              child: child!,
+            ),
+          ),
+          child: SelectedRowMorph(
+            selected: on,
+            restShape: const RoundedRectangleBorder(),
+            selectedShape: const StadiumBorder(),
+            restColor: Colors.black,
+            selectedColor: Colors.white,
+            onTap: () {},
+            pressable: false,
+            builder: (_, value) =>
+                TurnOnChange(value: on, child: Text('$value')),
+          ),
+        ),
+      );
+      flag.value = true;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      interrupt.value = true;
+      await tester.pump();
+      expect(find.text('1.0'), findsOneWidget);
+      expect(tester.binding.transientCallbackCount, 0);
+      interrupt.value = false;
+      await tester.pump();
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+  }
+
   group('TurnOnChange', () {
     Widget mode(bool on) => TurnOnChange(
       value: on,
       when: (_, to) => to == true,
       child: const Icon(Icons.repeat),
     );
+
+    testWidgets('turning the mode off ends an unfinished turn', (tester) async {
+      final flag = await _pump(tester, mode);
+      flag.value = true;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 64));
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      flag.value = false;
+      await tester.pump();
+      expect(tester.binding.transientCallbackCount, 0);
+      expect(tester.getSize(find.byIcon(Icons.repeat)).isEmpty, isFalse);
+    });
 
     testWidgets('a phone turns the glyph when the mode turns on only', (
       tester,
@@ -390,6 +690,16 @@ void main() {
       expect(find.byType(SizeTransition), findsNothing);
     });
 
+    testWidgets('a low budget inserts the whole row on arrival', (
+      tester,
+    ) async {
+      final flag = await _pump(tester, list, tier: MaterialMotionTier.low);
+      flag.value = true;
+      await tester.pump();
+      expect(tester.binding.transientCallbackCount, 0);
+      expect(room(tester), 64);
+    });
+
     for (final look in [_Look.reducedMotion, _Look.mornye, _Look.tv]) {
       testWidgets('${look.name} shows the row at once', (tester) async {
         final flag = await _pump(tester, list, look: look);
@@ -412,11 +722,11 @@ void main() {
       final keys = List<_RowKey>.unmodifiable(
         List.generate(1000, (_) => _RowKey()),
       );
-      final membership = Set<_RowKey>.unmodifiable(keys);
       List<_RowKey> update() =>
-          rows.slots(keys, animate: true, membership: membership);
-      _RowKey.hashes = 0;
+          rows.slots(keys, animate: true, immutable: true);
       update();
+      LeavingRow.live(rows, keys.last, const SizedBox(), slot: 999);
+      _RowKey.hashes = 0;
       final result = update();
       expect(_RowKey.hashes, 0);
       expect(result, same(keys));
@@ -426,8 +736,8 @@ void main() {
       tester,
     ) async {
       final rows = LeavingRows<String>();
-      List<String> update(List<String> keys, {bool animate = true}) => rows
-          .slots(keys, animate: animate, membership: Set.unmodifiable(keys));
+      List<String> update(List<String> keys, {bool animate = true}) =>
+          rows.slots(keys, animate: animate, immutable: true);
       const original = ['a', 'b', 'c'];
       const reordered = ['c', 'b', 'a'];
       const removed = ['c', 'a'];
@@ -447,10 +757,68 @@ void main() {
       expect(update(removed), reordered);
       expect(update(removed), reordered);
       expect(rows.isLeaving('b'), isTrue);
-      expect(update(removed, animate: false), same(removed));
+      // The next removal starts before the first animation has finished.
+      const last = ['a'];
+      expect(update(last), reordered);
+      expect(rows.liveIndex(2), 0);
+      rows.gone('c');
+      final closing = update(last);
+      expect(closing, ['b', 'a']);
+      expect(rows.liveIndex(0), isNull);
+      expect(rows.liveIndex(1), 0);
+      expect(rows.slotOf(closing, const ValueKey('a')), 1);
+      expect(update(last, animate: false), same(last));
       expect(rows.isLeaving('b'), isFalse);
       expect(update(added), same(added));
       expect(update(added), same(added));
+    });
+
+    testWidgets('one pass closes a group near the end of a long playlist', (
+      tester,
+    ) async {
+      final rows = LeavingRows<_RowKey>();
+      final keys = List.generate(3000, (_) => _RowKey());
+      rows.slots(keys, animate: true);
+      final visible = keys.sublist(2986);
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Column(
+            children: [
+              for (var i = 2986; i < keys.length; i++)
+                LeavingRow.live(
+                  rows,
+                  keys[i],
+                  const SizedBox(height: 20),
+                  slot: i,
+                ),
+            ],
+          ),
+        ),
+      );
+      // Offscreen removals vanish at once. The twelve rows on screen
+      // stay between their neighbours until their animations finish.
+      final remaining = [...keys.getRange(100, 2987), keys.last];
+      _RowKey.comparisons = 0;
+      final closing = rows.slots(remaining, animate: true);
+      final before = _RowKey.comparisons;
+      for (final (i, key) in visible.indexed) {
+        expect(rows.slotOf(closing, ValueKey(key)), 2886 + i);
+      }
+      final moved = _RowKey.comparisons - before;
+      expect(rows.liveIndex(2886), 2886);
+      expect(rows.liveIndex(2899), 2887);
+      expect(rows.liveIndex(2890), isNull);
+      for (final key in visible.getRange(1, 13)) {
+        expect(rows.isLeaving(key), isTrue);
+        rows.gone(key);
+      }
+      final settled = rows.slots(remaining, animate: true);
+      expect(rows.liveIndex(2887), 2887);
+      expect(moved, lessThan(keys.length));
+      expect(_RowKey.comparisons, lessThan(keys.length * 2));
+      expect(closing, keys.skip(100));
+      expect(settled, same(remaining));
     });
 
     test('a mutable list still discards removed rows', () {
@@ -511,7 +879,9 @@ void main() {
       }
       expect(_RowKey.comparisons, lessThan(50));
       final reordered = rows.slots(keys.reversed.toList(), animate: true);
+      _RowKey.hashes = 0;
       expect(rows.slotOf(reordered, ValueKey(keys.last)), 0);
+      expect(_RowKey.hashes, lessThan(50));
       expect(rows.slotOf(reordered, ValueKey(_RowKey())), isNull);
     });
 
@@ -551,6 +921,15 @@ void main() {
       expect(room(tester), 0);
     });
 
+    testWidgets('a low budget never retains a departing row', (tester) async {
+      final flag = await _pump(tester, list, tier: MaterialMotionTier.low);
+      flag.value = true;
+      await tester.pump();
+      expect(find.byKey(const ValueKey('row b')), findsNothing);
+      expect(room(tester), 0);
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+
     for (final look in [_Look.reducedMotion, _Look.mornye, _Look.tv]) {
       testWidgets('${look.name} drops the row at once', (tester) async {
         final flag = await _pump(tester, list, look: look);
@@ -564,6 +943,29 @@ void main() {
   });
 
   group('SelectionCheckSwap', () {
+    testWidgets('low shows every selected checkbox on the first frame', (
+      tester,
+    ) async {
+      final flag = await _pump(
+        tester,
+        (selected) => Column(
+          children: [
+            for (var i = 0; i < 12; i++)
+              AnimatedSelectionCheckbox(
+                selected: selected,
+                colorScheme: const ColorScheme.light(),
+              ),
+          ],
+        ),
+        tier: MaterialMotionTier.low,
+      );
+      flag.value = true;
+      await tester.pump();
+      expect(find.byIcon(Icons.check), findsNWidgets(12));
+      expect(find.byKey(const ValueKey('unchecked')), findsNothing);
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+
     Widget cell(bool selecting) => SizedBox.square(
       dimension: 120,
       child: Stack(
@@ -583,6 +985,51 @@ void main() {
         ],
       ),
     );
+
+    testWidgets('a low tier updates every visible check in one frame', (
+      tester,
+    ) async {
+      final flag = await _pump(
+        tester,
+        (on) => Wrap(children: [for (var i = 0; i < 18; i++) cell(on)]),
+        tier: MaterialMotionTier.low,
+      );
+      flag.value = true;
+      await tester.pump();
+      expect(find.byKey(const ValueKey('check')), findsNWidgets(18));
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+
+    testWidgets('a grid of checks grows in paint for the whole move', (
+      tester,
+    ) async {
+      final flag = await _pump(
+        tester,
+        (on) => Wrap(children: [for (var i = 0; i < 18; i++) cell(on)]),
+      );
+      flag.value = true;
+      await tester.pump();
+      final checks = find.byKey(const ValueKey('check'));
+      expect(checks, findsNWidgets(18));
+      final width = tester.getRect(checks.first).width;
+      var rebuilds = 0;
+      final saved = debugOnRebuildDirtyWidget;
+      debugOnRebuildDirtyWidget = (element, builtOnce) {
+        saved?.call(element, builtOnce);
+        rebuilds++;
+      };
+      try {
+        for (var frame = 0; frame < 12; frame++) {
+          await tester.pump(const Duration(microseconds: 8333));
+        }
+      } finally {
+        debugOnRebuildDirtyWidget = saved;
+      }
+      expect(tester.getRect(checks.first).width, greaterThan(width));
+      expect(rebuilds, 0);
+      await _settle(tester);
+      expect(tester.getRect(checks.last).width, closeTo(24, .001));
+    });
 
     testWidgets('a phone pops a grid cell\'s check in with the mode and '
         'out again', (tester) async {
@@ -658,6 +1105,39 @@ void main() {
     double rowTop(WidgetTester tester) =>
         tester.getTopLeft(find.byKey(const ValueKey('row'))).dy;
 
+    testWidgets('reversing a fold starts at the current height', (
+      tester,
+    ) async {
+      final flag = await _pump(tester, column);
+      final before = rowTop(tester);
+      flag.value = true;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      final part = find.byKey(const ValueKey('part'));
+      final interrupted = rowTop(tester);
+      expect(interrupted, lessThan(before));
+      expect(TickerMode.valuesOf(tester.element(part)).enabled, isFalse);
+      flag.value = false;
+      await tester.pump();
+      expect(rowTop(tester), closeTo(interrupted, .01));
+      expect(TickerMode.valuesOf(tester.element(part)).enabled, isTrue);
+      await _settle(tester);
+      expect(rowTop(tester), closeTo(before, .01));
+    });
+
+    testWidgets('low folds without a tick and mutes the retained header', (
+      tester,
+    ) async {
+      final flag = await _pump(tester, column, tier: MaterialMotionTier.low);
+      final shown = rowTop(tester);
+      flag.value = true;
+      await tester.pump();
+      expect(rowTop(tester), closeTo(shown - 60, .01));
+      final part = tester.element(find.byKey(const ValueKey('part')));
+      expect(TickerMode.valuesOf(part).enabled, isFalse);
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+
     testWidgets('a phone closes the room on the row clock and opens it '
         'again', (tester) async {
       taps = 0;
@@ -716,6 +1196,52 @@ void main() {
     Widget cover(bool on) => const QueueAddedNudge(
       child: SizedBox(key: ValueKey('cover'), width: 48, height: 48),
     );
+
+    testWidgets('a low budget keeps the queued cover in its slot', (
+      tester,
+    ) async {
+      await _pump(tester, cover, tier: MaterialMotionTier.low);
+      queueAddedByHand.value++;
+      await tester.pump();
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+
+    for (final stop in ['off screen', 'reduced motion']) {
+      testWidgets(
+        'a queued cover settles on $stop and skips hidden additions',
+        (tester) async {
+          final flag = await _pump(
+            tester,
+            (stopNow) => Builder(
+              builder: (context) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  disableAnimations: stopNow && stop == 'reduced motion',
+                ),
+                child: TickerMode(
+                  enabled: !stopNow || stop != 'off screen',
+                  child: cover(false),
+                ),
+              ),
+            ),
+          );
+          final art = find.byKey(const ValueKey('cover'));
+          final rest = tester.getRect(art);
+          queueAddedByHand.value++;
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 96));
+          expect(tester.getRect(art).width, greaterThan(rest.width));
+          flag.value = true;
+          await tester.pump();
+          expect(tester.getRect(art), rest);
+          queueAddedByHand.value++;
+          await tester.pump();
+          flag.value = false;
+          await tester.pump();
+          expect(tester.binding.transientCallbackCount, 0);
+          expect(tester.getRect(art), rest);
+        },
+      );
+    }
 
     testWidgets('a phone bumps the cover once for songs queued by hand', (
       tester,
@@ -924,12 +1450,7 @@ class _LeavingListState extends State<_LeavingList> {
   @override
   Widget build(BuildContext context) {
     final keys = ['a', if (!widget.removed) 'b', 'c'];
-    final slots = _rows.slots(
-      keys,
-      animate:
-          materialRefreshedLayout(context) &&
-          !MediaQuery.disableAnimationsOf(context),
-    );
+    final slots = _rows.slots(keys, animate: moveListRows(context));
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [

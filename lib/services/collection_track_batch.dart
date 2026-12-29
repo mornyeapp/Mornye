@@ -48,7 +48,7 @@ class PlaylistOccurrenceMatch {
 
   bool get needsProviderIds => _inspect.isNotEmpty;
   bool needsProviderId(String key) =>
-      _inspect.contains(playlistOccurrenceIdentity(key));
+      _inspect.contains(playlistEntrySongKey(key));
 
   void matchLocal(Track track) =>
       _match(trackCollectionKey(track), _providerId(track));
@@ -87,7 +87,7 @@ Future<PlaylistOccurrenceMatch?> matchPlaylistOccurrences(
     final result = PlaylistOccurrenceMatch();
     final local = result._remaining;
     for (final key in keys) {
-      final base = playlistOccurrenceIdentity(key);
+      final base = playlistEntrySongKey(key);
       local[base] = (local[base] ?? 0) + 1;
     }
     final demand = <String, int>{};
@@ -121,7 +121,7 @@ Future<PlaylistOccurrenceMatch?> matchPlaylistOccurrences(
       }
     }
     for (final key in keys) {
-      final base = playlistOccurrenceIdentity(key);
+      final base = playlistEntrySongKey(key);
       if (!base.startsWith('isrc:')) result._match(base, base);
     }
     return result;

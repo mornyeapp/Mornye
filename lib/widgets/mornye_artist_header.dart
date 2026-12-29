@@ -4,6 +4,8 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
+    show GlassBackdropGroup;
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/cover_palette.dart';
@@ -217,7 +219,10 @@ class _MornyeArtistSurfaceState extends State<MornyeArtistSurface> {
         }
         final page = HeaderPalette(
           scheme: _innerTheme.colorScheme,
-          child: widget.child,
+          // Album pages have a group in their scaffold.
+          child: widget.neutralActions
+              ? widget.child
+              : _SharedBackdrop(child: widget.child),
         );
         return Theme(
           data: _innerTheme,
@@ -264,6 +269,19 @@ class _MornyeArtistSurfaceState extends State<MornyeArtistSurface> {
             ),
     );
   }
+}
+
+/// Glass on an artist page reads what is behind it once, as an album page's
+/// does.
+class _SharedBackdrop extends StatelessWidget {
+  const _SharedBackdrop({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => isDesktopPlatform
+      ? child
+      : GlassBackdropGroup(child: BackdropGroup(child: child));
 }
 
 /// Portrait and centered identity from Mornye's MobileArtistView. Actions stay
@@ -459,10 +477,14 @@ class MornyeArtistHeader extends StatelessWidget {
                             const SizedBox(height: 16),
                             SizedBox(
                               height: 74,
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                spacing: 24,
-                                children: actions,
+                              // Apart from the toolbar, which they scroll
+                              // under and fade out behind.
+                              child: _SharedBackdrop(
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  spacing: 24,
+                                  children: actions,
+                                ),
                               ),
                             ),
                           ],

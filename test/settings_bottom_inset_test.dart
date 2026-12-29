@@ -81,6 +81,7 @@ void main() {
       scroll.position.jumpTo(scroll.position.maxScrollExtent);
       await tester.pumpAndSettle();
       if (mornye) {
+        // The filters fold out at the end of the page.
         final filters = find.byWidgetPredicate(
           (widget) =>
               widget is SettingsItem && widget.title == 'Artist Name Filters',
@@ -93,37 +94,16 @@ void main() {
         await tester.pumpAndSettle();
         scroll.position.jumpTo(scroll.position.maxScrollExtent);
         await tester.pumpAndSettle();
-      } else {
-        // Material ends the landing on Existing Files; the filters close
-        // the Folder Organization part.
-        final last = find.byWidgetPredicate(
-          (widget) =>
-              widget is SettingsSwitchItem &&
-              widget.title == 'Remove Empty Folders',
-        );
-        expect(tester.getBottomRight(last).dy, lessThanOrEqualTo(700 - inset));
-        scroll.position.jumpTo(0);
-        await tester.pumpAndSettle();
-        await tester.ensureVisible(find.text('Folder Organization'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Folder Organization'));
-
-        await tester.pumpAndSettle();
-        final part = tester.state<ScrollableState>(
-          find.byType(Scrollable).first,
-        );
-        part.position.jumpTo(part.position.maxScrollExtent);
-        await tester.pumpAndSettle();
       }
-      final contributing = find.byWidgetPredicate(
+      final last = find.byWidgetPredicate(
         (widget) =>
             widget is SettingsSwitchItem &&
-            widget.title == 'Filter Contributing Artists',
+            widget.title ==
+                (mornye
+                    ? 'Filter Contributing Artists'
+                    : 'Remove Empty Folders'),
       );
-      expect(
-        tester.getBottomRight(contributing).dy,
-        lessThanOrEqualTo(700 - inset),
-      );
+      expect(tester.getBottomRight(last).dy, lessThanOrEqualTo(700 - inset));
       expect(tester.takeException(), isNull);
     });
   }

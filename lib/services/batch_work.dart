@@ -33,6 +33,10 @@ class BatchWork {
   bool get _enabled => total > 1 || (single && total == 1);
   late final _progress = UpdateProgressNotifications(_show);
   String? _detail;
+  String _cover = '';
+
+  /// The covers of the last few songs, the newest at the end.
+  final _covers = <String>[];
   int _current = 0;
   int _percent = -1;
   bool _cancelled = false;
@@ -42,6 +46,9 @@ class BatchWork {
   /// Optional operation-specific outcome, including skipped or failed songs.
   String? summary;
   bool failed = false;
+
+  /// Some songs did not get through, as [summary] says.
+  bool incomplete = false;
 
   void cancel() {
     if (_cancelled || _finished) return;
@@ -54,7 +61,13 @@ class BatchWork {
 
   /// [current] is the one-based item being processed. Only completed work
   /// fills the bar, so the last file starting cannot signal completion.
-  void update({required int current, String? detail, double? fraction}) {
+  /// [cover] is the song's, for the notice.
+  void update({
+    required int current,
+    String? detail,
+    double? fraction,
+    String? cover,
+  }) {
     if (_finished || cancelled || total <= 0) return;
     final index = current.clamp(1, total);
     final percent = (100 * (fraction ?? (index - 1) / total)).floor().clamp(
@@ -65,6 +78,13 @@ class BatchWork {
     _current = index;
     _percent = percent;
     _detail = detail;
+    _cover = cover ?? '';
+    if (_cover.isNotEmpty) {
+      _covers
+        ..remove(_cover)
+        ..add(_cover);
+      if (_covers.length > 3) _covers.removeAt(0);
+    }
     onProgress?.call(index, detail);
     if (_enabled) _progress.update(index, percent);
   }
@@ -84,6 +104,7 @@ class BatchWork {
         if (detail != null && detail.isNotEmpty) detail,
       ].join(' • '),
       progress: percent,
+      step: (cover: _cover, done: current - 1, total: total),
     );
   }
 
@@ -136,6 +157,7 @@ class BatchWork {
                 cancelled || failed ? (_current - 1).clamp(0, total) : total,
                 total,
               ),
+          covers: _covers.reversed.toList(),
         );
       } catch (error) {
         debugPrint('Could not show batch result: $error');

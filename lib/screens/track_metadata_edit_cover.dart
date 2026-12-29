@@ -132,7 +132,7 @@ extension _EditMetadataSheetCover on _EditMetadataSheetState {
       icon: Icons.image_outlined,
       title: context.l10n.editMetadataFieldCover,
       children: [
-        if (_loadingCurrentCover)
+        if (_loadingCurrentCover && !hasCurrentCover)
           field(const AppLoadingIndicator(size: 14, strokeWidth: 2))
         else if (!hasCurrentCover && !hasSelectedCover)
           field(Text(context.l10n.trackCoverNoEmbeddedArt, style: note)),
@@ -244,6 +244,8 @@ extension _EditMetadataSheetCover on _EditMetadataSheetState {
                 cacheWidth: (side * dpr).round(),
                 cacheHeight: (side * dpr).round(),
                 filterQuality: FilterQuality.low,
+                // The editor's own copy takes over without a blink.
+                gaplessPlayback: true,
                 errorBuilder: (_, _, _) => SizedBox.square(
                   dimension: side,
                   child: ColoredBox(
@@ -303,7 +305,7 @@ extension _EditMetadataSheetCover on _EditMetadataSheetState {
       icon: Icons.image_outlined,
       title: context.l10n.editMetadataFieldCover,
       children: [
-        if (_loadingCurrentCover)
+        if (_loadingCurrentCover && !hasCurrentCover)
           const Padding(
             padding: EdgeInsets.only(bottom: 8),
             child: AppProgressIndicator.linear(minHeight: 2),
@@ -425,6 +427,7 @@ extension _EditMetadataSheetCover on _EditMetadataSheetState {
               cacheHeight: (160 * MediaQuery.devicePixelRatioOf(context))
                   .round(),
               filterQuality: FilterQuality.low,
+              gaplessPlayback: true,
               errorBuilder: (_, _, _) => Container(
                 width: 160,
                 height: 160,

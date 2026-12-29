@@ -72,16 +72,8 @@ final lyricsTranslationSongLanguagesProvider =
     );
 
 final pinyinDataLoaderProvider = Provider<PinyinDataLoader>(
-  (ref) => PinyinDataLoader(),
+  (ref) => PinyinDataLoader.shared,
 );
-
-/// The scripts of the app's language, or of the system's when the app
-/// follows it: the user reads them, so they are never romanized.
-Set<LyricsScript> lyricsReaderScriptsFor(AppSettings settings) =>
-    lyricsReaderScripts(
-      localeFromAppSetting(settings.locale) ??
-          PlatformDispatcher.instance.locale,
-    );
 
 /// Whether a translation of [lyrics] also asks for romanization: for the
 /// lines offline romanization cannot give, when the settings want both.
@@ -389,6 +381,27 @@ class LyricsTranslationController extends Notifier<LyricsTranslationState> {
       }
       return lyrics;
     }
+    return _apply(lyrics, source, result);
+  }
+
+  /// [lyrics] with the AI translation already made for the current settings,
+  /// here or on a linked device. Unlike [display] it never starts one, so
+  /// the lock screen can ask for every song.
+  Future<ParsedLyrics> saved(ParsedLyrics lyrics) async {
+    final source = LyricsTranslationSource.cached(lyrics);
+    if (source.isEmpty) return lyrics;
+    // The song's own language is part of the key.
+    await _songLanguages.load();
+    if (!ref.mounted) return lyrics;
+    var result = _sharing.receivedFor(source.hash)?.result;
+    if (result == null) {
+      final key = _cacheKey(source, ref.read(settingsProvider));
+      if (key == null) return lyrics;
+      result =
+          state.results[key] ??
+          await ref.read(lyricsTranslationCacheProvider).read(key);
+    }
+    if (result == null || !ref.mounted) return lyrics;
     return _apply(lyrics, source, result);
   }
 

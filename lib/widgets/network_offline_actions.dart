@@ -26,6 +26,8 @@ import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/link/link_library_actions.dart';
+import 'package:mornye/widgets/picture_sheet/picture_sheet.dart';
+import 'package:mornye/widgets/picture_sheet/songs_picture.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
 import 'package:mornye/services/link/link_library_jobs.dart';
@@ -226,7 +228,7 @@ Future<void> saveNetworkOffline(
   }
   if (!root.mounted) return;
   if (materialRefreshedLayout(root)) {
-    await showPromptSheet<void>(
+    await showPictureSheet<void>(
       context: root,
       builder: (_) => _OfflineProgress(alreadyRunning: running),
     );
@@ -240,43 +242,51 @@ Future<void> saveNetworkOffline(
   );
 }
 
-/// The refreshed Material progress sheet of a save or an upload: the
-/// badge, the title, the bar with the count and the song, then Cancel.
+/// The refreshed Material progress sheet of a save or an upload. Closing it
+/// leaves the work running.
 class NetworkProgressPrompt extends StatelessWidget {
   const NetworkProgressPrompt({
     super.key,
     required this.title,
     this.message,
-    required this.icon,
     required this.progress,
     required this.onCancel,
   });
 
   final String title;
   final String? message;
-  final IconData icon;
   final LinkOfflineProgress? progress;
   final VoidCallback onCancel;
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final progress = this.progress;
-    return PromptSheet(
-      title: title,
-      message: message,
-      icon: icon,
-      footer: PromptProgress(
-        value: progress?.fraction,
-        label: '${progress?.done ?? 0} / ${progress?.total ?? 0}',
-        detail: progress?.title,
-        semanticsLabel: title,
-      ),
-      actions: [
-        AppDialogAction(
-          onPressed: onCancel,
-          child: Text(context.l10n.dialogCancel),
+    final done = progress?.done ?? 0;
+    final total = progress?.total ?? 0;
+    final song = progress?.title ?? '';
+    return PictureSheet(
+      picture: SongsPicture(current: done, total: total),
+      moment: SheetMoment.working,
+      words: SheetWords(
+        id: title,
+        title: title,
+        text: message ?? (song.isEmpty ? ' ' : song),
+        textLines: message == null ? 1 : null,
+        body: SheetProgress(
+          value: progress?.fraction,
+          label: total > 1 ? l10n.liveActivityOf('$done', '$total') : null,
+          semanticsLabel: title,
         ),
-      ],
+        actions: [
+          SheetAction(
+            l10n.batchRunInBackground,
+            () => Navigator.of(context).pop(),
+            tone: SheetActionTone.tonal,
+          ),
+          SheetAction.quiet(l10n.actionStop, onCancel),
+        ],
+      ),
     );
   }
 }
@@ -313,7 +323,6 @@ class _OfflineProgressState extends ConsumerState<_OfflineProgress> {
       return NetworkProgressPrompt(
         title: context.l10n.offlineSaving,
         message: message,
-        icon: Icons.download_for_offline_outlined,
         progress: progress,
         onCancel: cancel,
       );
@@ -352,6 +361,7 @@ ContextMenuAction? networkOfflineItemsAction(
   return ContextMenuAction(
     icon: Icons.download_for_offline_outlined,
     label: context.l10n.offlineSave,
+    kind: MenuKind.asks,
     onSelected: () => saveNetworkOffline(context, ref, items),
   );
 }
@@ -363,6 +373,7 @@ ContextMenuAction networkOfflineTracksAction(
 ) => ContextMenuAction(
   icon: Icons.download_for_offline_outlined,
   label: context.l10n.offlineSave,
+  kind: MenuKind.asks,
   onSelected: () async {
     final items = await linkLibraryItemsFor(
       tracks,

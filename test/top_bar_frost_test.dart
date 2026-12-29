@@ -199,6 +199,45 @@ void main() {
     );
   });
 
+  // In a faded layer the filter would not see the page: it showed sharp under
+  // the bar until the last frame of the fade.
+  for (final (name, header) in <(String, Widget Function(Animation<double>))>[
+    ('page', (opacity) => AppSliverHeader.page(title: 'P', opacity: opacity)),
+    ('tab', (opacity) => AppSliverHeader.tabRoot(title: 'T', opacity: opacity)),
+  ]) {
+    testWidgets('a $name bar that fades keeps its frost', (tester) async {
+      _phone(tester);
+      final controller = ScrollController();
+      final opacity = AnimationController(vsync: tester, value: 1);
+      addTearDown(controller.dispose);
+      addTearDown(opacity.dispose);
+      await tester.pumpWidget(_app(header(opacity), controller: controller));
+      controller.jumpTo(400);
+      await tester.pumpAndSettle();
+      expect(_filters(tester), 1);
+      for (final shown in const [.7, .3, .01]) {
+        opacity.value = shown;
+        await tester.pump();
+        final frost = tester.layers.whereType<BackdropFilterLayer>().single;
+        for (Layer? above = frost.parent; above != null; above = above.parent) {
+          if (above is OpacityLayer) expect(above.alpha, 255);
+        }
+        final title = find.ancestor(
+          of: find.byType(Text).last,
+          matching: find.byType(FadeTransition),
+        );
+        expect(tester.widget<FadeTransition>(title.first).opacity.value, shown);
+      }
+      // The page is gone by then, and the filter rests.
+      opacity.value = 0;
+      await tester.pump();
+      expect(_filters(tester), 0);
+      opacity.value = 1;
+      await tester.pump();
+      expect(_filters(tester), 1);
+    });
+  }
+
   testWidgets('a bar outside the app\'s scope stays clear', (tester) async {
     _phone(tester);
     final controller = ScrollController();

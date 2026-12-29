@@ -1,10 +1,14 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:audio_service/audio_service.dart';
+import 'package:cached_network_image/cached_network_image.dart'
+    show MultiImageStreamCompleter;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart'
     show
@@ -13,12 +17,26 @@ import 'package:flutter/rendering.dart'
         RenderRepaintBoundary,
         ShaderMaskLayer,
         debugOnProfilePaint;
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/models/settings.dart';
+import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/runtime_profile_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/routes/now_playing_route.dart';
+import 'package:mornye/services/cover_cache_manager.dart';
+import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/material_player_backdrop.dart';
+import 'package:mornye/widgets/mornye_moving_backdrop.dart';
 import 'package:mornye/widgets/mornye_player_background.dart';
 import 'package:mornye/widgets/player_artwork.dart';
+
+import 'support/animated_cover.dart';
+import 'support/fixed_settings.dart';
 
 const _key = ValueKey('backdrop');
 final _cached = find.byWidgetPredicate(
@@ -27,6 +45,7 @@ final _cached = find.byWidgetPredicate(
 final _scheme = ColorScheme.fromSeed(seedColor: Colors.teal);
 
 late File _cover;
+late File _animated;
 late File _noise;
 late File _translucent;
 
@@ -164,7 +183,8 @@ Widget _bandMask(MediaItem item, bool showArtwork) => MaterialPlayerBackdrop(
 Widget _wholeBoxMask(MediaItem item, bool showArtwork) =>
     _WholeBoxMask(mediaItem: item, showArtwork: showArtwork);
 
-/// Waits until the blur is cached and every image on screen has decoded.
+/// Waits until the blur is cached and every image on screen has decoded and
+/// faded in.
 Future<void> _waitForImages(WidgetTester tester) async {
   bool ready() =>
       _cached.evaluate().isNotEmpty &&
@@ -178,6 +198,7 @@ Future<void> _waitForImages(WidgetTester tester) async {
     await tester.pump();
   }
   expect(ready(), isTrue);
+  await tester.pump(const Duration(milliseconds: 200));
 }
 
 /// The largest channel difference between two captures, and how many
@@ -230,6 +251,80 @@ Widget _backdrop({ColorScheme? scheme, File? cover}) => _app(
   ),
 );
 
+const _remote = 'https://covers.example.test/track';
+
+Widget _remoteBlur({bool visible = true, String url = _remote}) => _app(
+  TickerMode(
+    enabled: visible,
+    child: MaterialPlayerBackdrop(
+      mediaItem: MediaItem(id: 'track', title: 'Track', artUri: Uri.parse(url)),
+      colorScheme: _scheme,
+      showArtwork: false,
+    ),
+  ),
+);
+
+Widget _moving(String url, {bool visible = true}) => ProviderScope(
+  child: _app(
+    TickerMode(
+      enabled: visible,
+      child: MaterialMotionScope(
+        tier: MaterialMotionTier.low,
+        child: MaterialMovingBackdrop(artUri: url, surface: _scheme.surface),
+      ),
+    ),
+  ),
+);
+
+/// The moving backdrop draws a 192 px copy of the cover and two patches.
+List<ui.Image> _watchFields() {
+  final fields = <ui.Image>[];
+  final previous = ui.Image.onCreate;
+  ui.Image.onCreate = (image) {
+    previous?.call(image);
+    if (image.width == 192 && image.height == 192) fields.add(image);
+  };
+  addTearDown(() => ui.Image.onCreate = previous);
+  return fields;
+}
+
+Future<void> _pumpImage(WidgetTester tester, {bool animate = false}) async {
+  await tester.runAsync(
+    () => Future<void>.delayed(const Duration(milliseconds: 5)),
+  );
+  // Each frame of the test GIF lasts 100 ms.
+  await tester.pump(animate ? const Duration(milliseconds: 120) : null);
+}
+
+Future<void> _waitForDecode(WidgetTester tester, bool Function() ready) async {
+  for (var i = 0; i < 200 && !ready(); i++) {
+    await _pumpImage(tester);
+  }
+  expect(ready(), isTrue);
+}
+
+/// The mini player's HTTP cache entry. Each file is a separate response
+/// for the same URL, each with its own frame count and timings.
+Future<Future<void> Function(File)> _remoteCache(WidgetTester tester) async {
+  final provider = coverImageProvider(
+    _remote,
+    cacheWidth: PlayerArtwork.miniCacheWidth,
+  )!;
+  final files = StreamController<ui.Codec>();
+  addTearDown(files.close);
+  PaintingBinding.instance.imageCache.putIfAbsent(
+    await provider.obtainKey(ImageConfiguration.empty),
+    () => MultiImageStreamCompleter(codec: files.stream, scale: 1),
+  );
+  return (File file) async {
+    final codec = await tester.runAsync(
+      () => ui.instantiateImageCodec(file.readAsBytesSync()),
+    );
+    files.add(codec!);
+    await tester.pump();
+  };
+}
+
 /// The look before caching: the surface, the cover blurred live, the tint.
 Widget _liveBlur(double sigma) => _app(
   Stack(
@@ -252,12 +347,7 @@ Widget _liveBlur(double sigma) => _app(
 );
 
 Future<void> _waitForCover(WidgetTester tester, Finder done) async {
-  for (var i = 0; i < 200 && done.evaluate().isEmpty; i++) {
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 5)),
-    );
-    await tester.pump();
-  }
+  await _waitForDecode(tester, () => done.evaluate().isNotEmpty);
   expect(done, findsOneWidget);
 }
 
@@ -309,6 +399,8 @@ void main() {
     final dir = Directory.systemTemp.createTempSync('backdrop_test');
     _cover = File('${dir.path}/cover.png')
       ..writeAsBytesSync(png!.buffer.asUint8List());
+    _animated = File('${dir.path}/animated.gif')
+      ..writeAsBytesSync(base64Decode(animatedCoverGif));
     _noise = await _writeNoise(dir, translucent: false);
     _translucent = await _writeNoise(dir, translucent: true);
   });
@@ -428,7 +520,8 @@ void main() {
     addTearDown(song.dispose);
     final route = NowPlayingRoute(
       morph: AppMotion.materialPage,
-      miniPlayerCard: (radius: 20, fill: _scheme.surface, coverRadius: 12),
+      miniPlayerCard: () =>
+          (radius: 20, fill: _scheme.surface, coverRadius: 12),
       miniPlayerGeometry: () => (
         surface: const Rect.fromLTWH(12, 670, 336, 64),
         artwork: const Rect.fromLTWH(22, 680, 44, 44),
@@ -513,6 +606,355 @@ void main() {
     await tester.pump();
     await move();
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('a covered player stops decoding custom motion artwork', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final item = _item(
+      _cover,
+    ).copyWith(extras: {'trackArtworkAnimation': _animated.path});
+    Widget page(bool visible, {bool enabled = true}) => ProviderScope(
+      key: ValueKey(enabled),
+      overrides: [
+        lowEndDeviceProvider.overrideWithValue(false),
+        playbackPlayingProvider.overrideWithValue(true),
+        playbackLoadingProvider.overrideWithValue(false),
+        settingsProvider.overrideWith(
+          () =>
+              FixedSettingsNotifier(AppSettings(motionArtworkEnabled: enabled)),
+        ),
+      ],
+      child: _app(
+        MaterialMotionScope(
+          tier: MaterialMotionTier.high,
+          child: MaterialPlayerBackdrop(
+            mediaItem: item,
+            colorScheme: _scheme,
+            showArtwork: visible,
+            movingBackground: true,
+          ),
+        ),
+      ),
+    );
+    final animation = find.byKey(ValueKey(_animated.path));
+    bool drifting() => tester
+        .widget<MornyeMovingBackdrop>(find.byType(MornyeMovingBackdrop))
+        .moving;
+    await tester.pumpWidget(page(true));
+    expect(animation, findsWidgets);
+    expect(drifting(), isFalse);
+    await tester.pumpWidget(page(false));
+    expect(animation, findsNothing);
+    expect(drifting(), isTrue);
+    await tester.pumpWidget(page(true));
+    expect(animation, findsWidgets);
+    expect(drifting(), isFalse);
+    await tester.pumpWidget(page(true, enabled: false));
+    expect(animation, findsNothing);
+    expect(drifting(), isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a still blur freezes the first frame of a local GIF', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(200, 400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_backdrop(cover: _animated));
+    await _waitForCover(tester, _cached);
+    final blur = _blur(tester);
+    for (var frame = 0; frame < 5; frame++) {
+      await _pumpImage(tester, animate: true);
+      expect(_cached, findsOneWidget);
+      expect(_blur(tester), same(blur));
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  for (final style in ['Material', 'Mornye']) {
+    testWidgets(
+      'a low tier moving backdrop draws three fields per cover ($style)',
+      (tester) async {
+        final fields = _watchFields();
+        final url = _animated.uri.toString();
+        Widget backdrop(bool visible) => style == 'Material'
+            ? _moving(url, visible: visible)
+            : _app(
+                MornyeMovingBackdrop(
+                  artUri: url,
+                  visible: visible,
+                  moving: false,
+                ),
+              );
+        await tester.pumpWidget(backdrop(true));
+        await _waitForDecode(tester, () => fields.isNotEmpty);
+        expect(fields.length, 3);
+        for (final visible in [false, true]) {
+          await tester.pumpWidget(backdrop(visible));
+          for (var i = 0; i < 4; i++) {
+            await _pumpImage(tester, animate: true);
+          }
+          expect(fields.length, 3, reason: 'visible: $visible');
+          expect(DecorativePhase.debugClockRunning, isFalse);
+        }
+        await tester.pumpWidget(const SizedBox());
+        expect(fields.every((image) => image.debugDisposed), isTrue);
+      },
+    );
+  }
+
+  for (final change in ['reduce motion', 'cover the player']) {
+    testWidgets('moving fields release the previous cover on $change', (
+      tester,
+    ) async {
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final fields = _watchFields();
+      await tester.pumpWidget(_moving(_cover.path));
+      await _waitForDecode(tester, () => fields.length == 3);
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(_moving(_noise.path));
+      await _waitForDecode(tester, () => fields.length == 6);
+      expect(fields.first.debugDisposed, isFalse);
+      if (change == 'reduce motion') {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        await tester.pump();
+      } else {
+        await tester.pumpWidget(_moving(_noise.path, visible: false));
+      }
+      expect(fields.take(3).every((image) => image.debugDisposed), isTrue);
+      expect(fields.skip(3).any((image) => image.debugDisposed), isFalse);
+      await tester.pumpWidget(const SizedBox());
+      expect(fields.every((image) => image.debugDisposed), isTrue);
+    });
+  }
+
+  testWidgets('a covered Material backdrop defers its resume redraw', (
+    tester,
+  ) async {
+    final fields = _watchFields();
+    final url = _cover.uri.toString();
+    await tester.pumpWidget(_moving(url));
+    await _waitForDecode(tester, () => fields.isNotEmpty);
+    expect(fields.length, 3);
+    await tester.pumpWidget(_moving(url, visible: false));
+    final lifecycle = tester.binding.handleAppLifecycleStateChanged;
+    lifecycle(AppLifecycleState.hidden);
+    lifecycle(AppLifecycleState.paused);
+    lifecycle(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(fields.length, 3);
+    await tester.pumpWidget(_moving(url));
+    await tester.pumpAndSettle();
+    expect(fields.length, 6);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  group('cached covers', () {
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    setUpAll(() {
+      messenger.setMockMethodCallHandler(
+        paths,
+        (_) async => _cover.parent.path,
+      );
+      // Create the shared cache outside the widget tests' fake clocks.
+      addTearDown(CoverCacheManager.instance.dispose);
+    });
+    tearDownAll(() {
+      messenger.setMockMethodCallHandler(paths, null);
+    });
+
+    testWidgets('both backdrops read the still image kept by CoverStore', (
+      tester,
+    ) async {
+      const ref = 'network://example/track.flac#cover';
+      messenger.setMockMethodCallHandler(
+        paths,
+        (_) async => _cover.parent.path,
+      );
+      final stored = await tester.runAsync(
+        () => CoverStore.instance.adopt(ref, _animated.path),
+      );
+      expect(stored, isNotNull);
+      await tester.pumpWidget(_remoteBlur(url: ref));
+      await _waitForCover(tester, _cached);
+      final fields = _watchFields();
+      await tester.pumpWidget(_moving(ref));
+      await _waitForDecode(tester, () => fields.isNotEmpty);
+      await tester.pump(const Duration(milliseconds: 360));
+      expect(fields.length, 3);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets(
+      'a hidden moving backdrop waits to draw and follows a refresh',
+      (tester) async {
+        final fields = _watchFields();
+        final deliver = await _remoteCache(tester);
+        await tester.pumpWidget(_moving(_remote, visible: false));
+        await deliver(_cover);
+        final cache = PaintingBinding.instance.imageCache;
+        await _waitForDecode(tester, () => cache.pendingImageCount == 0);
+        expect(fields.length, 0);
+        await tester.pumpWidget(_moving(_remote));
+        await _waitForDecode(tester, () => fields.isNotEmpty);
+        expect(fields.length, 3);
+        await deliver(_noise);
+        await _waitForDecode(tester, () => fields.length > 3);
+        await tester.pumpAndSettle();
+        expect(fields.length, 6);
+        expect(fields.take(3).every((image) => image.debugDisposed), isTrue);
+        await tester.pumpWidget(const SizedBox());
+        expect(fields.every((image) => image.debugDisposed), isTrue);
+      },
+    );
+
+    for (final loaded in [false, true]) {
+      testWidgets('a cached HTTP animation keeps one blur (loaded: $loaded)', (
+        tester,
+      ) async {
+        final deliver = await _remoteCache(tester);
+        if (!loaded) await tester.pumpWidget(_remoteBlur());
+        await deliver(_animated);
+        if (loaded) {
+          final cache = PaintingBinding.instance.imageCache;
+          await _waitForDecode(tester, () => cache.pendingImageCount == 0);
+          await tester.pumpWidget(_remoteBlur());
+        }
+        await _waitForCover(tester, _cached);
+        final blur = _blur(tester);
+        for (final visible in [true, false, true]) {
+          await tester.pumpWidget(_remoteBlur(visible: visible));
+          for (var i = 0; i < 4; i++) {
+            await _pumpImage(tester, animate: true);
+            expect(_cached, findsOneWidget);
+            expect(_blur(tester), same(blur));
+          }
+          expect(tester.binding.hasScheduledFrame, isFalse);
+        }
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+
+    testWidgets('the sharp cover can keep playing the same cached GIF', (
+      tester,
+    ) async {
+      // The sharp cover and blur request the same 132 px decode.
+      tester.view.physicalSize = const Size(120, 200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final deliver = await _remoteCache(tester);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(
+              () => FixedSettingsNotifier(
+                AppSettings(motionArtworkEnabled: true),
+              ),
+            ),
+          ],
+          child: _app(
+            MaterialPlayerBackdrop(
+              mediaItem: MediaItem(
+                id: 'track',
+                title: 'Track',
+                artUri: Uri.parse(_remote),
+                extras: const {'trackArtworkAnimation': _remote},
+              ),
+              colorScheme: _scheme,
+              showArtwork: true,
+            ),
+          ),
+        ),
+      );
+      await deliver(_animated);
+      await _waitForCover(tester, _cached);
+      final blur = _blur(tester);
+      final sharp = find.descendant(
+        of: find.byKey(const ValueKey(_remote)),
+        matching: find.byType(RawImage),
+      );
+      ui.Image current() => tester.widget<RawImage>(sharp.first).image!;
+      final start = current().clone();
+      addTearDown(start.dispose);
+      for (var i = 0; i < 100 && current().isCloneOf(start); i++) {
+        await _pumpImage(tester, animate: true);
+      }
+      expect(current().isCloneOf(start), isFalse);
+      expect(_blur(tester), same(blur));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    // Animated replacements use the real cache in cover_effect_refresh_test.
+    for (final visible in [true, false]) {
+      testWidgets('a refreshed HTTP cover reaches the blur '
+          '(visible: $visible)', (tester) async {
+        final deliver = await _remoteCache(tester);
+        await tester.pumpWidget(_remoteBlur());
+        await deliver(_cover);
+        await _waitForCover(tester, _cached);
+        final first = _blur(tester);
+        if (!visible) await tester.pumpWidget(_remoteBlur(visible: false));
+        await deliver(_noise);
+        if (!visible) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump();
+          expect(_blur(tester), same(first));
+          await tester.pumpWidget(_remoteBlur());
+        }
+        final replacement = find.byWidgetPredicate(
+          (widget) =>
+              widget is RawImage &&
+              widget.fit == BoxFit.fill &&
+              widget.image != first,
+        );
+        await _waitForCover(tester, replacement);
+        await tester.pumpAndSettle();
+        expect(_blur(tester), isNot(same(first)));
+        expect(first.debugDisposed, isTrue);
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+  });
+
+  testWidgets('smaller Material blur buffers preserve the displayed radius', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    Uint8List? reference;
+    ui.Image? previous;
+    for (final (tier, width, height) in [
+      (MaterialMotionTier.high, 270, 585),
+      (MaterialMotionTier.mid, 180, 390),
+      (MaterialMotionTier.low, 135, 293),
+    ]) {
+      await tester.pumpWidget(
+        MaterialMotionScope(tier: tier, child: _backdrop()),
+      );
+      await _waitForCover(tester, _cached);
+      final blur = _blur(tester);
+      expect((blur.width, blur.height), (width, height));
+      if (previous != null) expect(previous.debugDisposed, isTrue);
+      previous = blur;
+      final image = await _capture(tester, 3);
+      reference ??= image;
+      expect(_meanDifference(image, reference), lessThan(1));
+    }
+    await tester.pumpWidget(const SizedBox());
+    expect(previous!.debugDisposed, isTrue);
   });
 
   testWidgets('blurs live until the cover decodes, then draws it once', (
@@ -878,6 +1320,30 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('reducing motion mid-fade releases the old blur immediately', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpWidget(_backdrop());
+    await _waitForCover(tester, _cached);
+    final first = _blur(tester);
+    await tester.pumpWidget(_backdrop(cover: _noise));
+    await _waitForDecode(tester, () => _cached.evaluate().length == 2);
+    final next = tester.widgetList<RawImage>(_cached).last.image!;
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(first.debugDisposed, isFalse);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    await tester.pump();
+    expect(_cached, findsOneWidget);
+    expect(_blur(tester), same(next));
+    expect(first.debugDisposed, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('reduced motion swaps the blur at once', (tester) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 2;
@@ -901,6 +1367,111 @@ void main() {
     expect(_blur(tester), isNot(same(first)));
     expect(first.debugDisposed, isTrue);
   });
+
+  testWidgets('Material prioritizes video over backdrop drift until flagship', (
+    tester,
+  ) async {
+    for (final (tier, video, loading, reduced, moves) in [
+      (MaterialMotionTier.low, false, false, false, false),
+      (MaterialMotionTier.mid, false, false, false, false),
+      (MaterialMotionTier.high, false, false, false, true),
+      (MaterialMotionTier.high, true, false, false, false),
+      (MaterialMotionTier.flagship, true, false, false, true),
+      (MaterialMotionTier.flagship, true, true, false, false),
+      (MaterialMotionTier.flagship, true, false, true, false),
+    ]) {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            lowEndDeviceProvider.overrideWithValue(false),
+            playbackPlayingProvider.overrideWithValue(true),
+            playbackLoadingProvider.overrideWithValue(loading),
+            settingsProvider.overrideWith(
+              () => FixedSettingsNotifier(
+                const AppSettings(motionArtworkEnabled: true),
+              ),
+            ),
+          ],
+          child: _app(
+            MediaQuery(
+              data: MediaQueryData(disableAnimations: reduced),
+              child: MaterialMotionScope(
+                tier: tier,
+                child: MaterialMovingBackdrop(
+                  artUri: _cover.uri.toString(),
+                  surface: _scheme.surface,
+                  behindMotionArtwork: video,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final backdrop = tester.widget<MornyeMovingBackdrop>(
+        find.byType(MornyeMovingBackdrop),
+      );
+      expect(backdrop.artUri, _cover.uri.toString());
+      expect(backdrop.moving, moves);
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  for (final surface in [Colors.black, Colors.white]) {
+    testWidgets('the moving background drifts while playing and stays as '
+        'close to $surface as the still blur', (tester) async {
+      tester.view.physicalSize = const Size(200, 400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      addTearDown(DecorativePhase.debugResetClock);
+      Widget page({required bool playing}) => ProviderScope(
+        key: ValueKey(playing),
+        overrides: [
+          playbackPlayingProvider.overrideWithValue(playing),
+          playbackLoadingProvider.overrideWithValue(false),
+        ],
+        child: _app(
+          MaterialPlayerBackdrop(
+            mediaItem: _item(_cover),
+            colorScheme: _scheme.copyWith(surface: surface),
+            showArtwork: false,
+            movingBackground: true,
+          ),
+        ),
+      );
+      Future<void> shown() async {
+        for (var i = 0; i < 40; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 5)),
+          );
+          await tester.pump(const Duration(milliseconds: 40));
+        }
+      }
+
+      await tester.pumpWidget(page(playing: true));
+      await shown();
+      expect(_cached, findsNothing, reason: 'it takes the still blur\'s place');
+      final start = await _capture(tester, 1);
+      await tester.pump(MornyeMovingBackdrop.loop ~/ 4);
+      final later = await _capture(tester, 1);
+      expect(_meanDifference(start, later), greaterThan(4));
+      // The surface keeps 72% of every pixel, whatever the cover.
+      final base = (surface.r * 255 * 0.72).round();
+      for (final page in [start, later]) {
+        for (var i = 0; i < page.length; i++) {
+          if (i % 4 == 3) continue;
+          expect(page[i], inInclusiveRange(base - 2, base + 73));
+        }
+      }
+
+      await tester.pumpWidget(page(playing: false));
+      await shown();
+      final paused = await _capture(tester, 1);
+      expect(DecorativePhase.debugClockRunning, isFalse);
+      await tester.pump(MornyeMovingBackdrop.loop ~/ 4);
+      expect(await _capture(tester, 1), paused);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   for (final dpr in [1.0, 3.0]) {
     for (final dragToClose in [false, true]) {

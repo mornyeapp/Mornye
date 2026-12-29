@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One of the next songs in the Covers layout. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="2dp"
+    android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="8dp" android:paddingEnd="14dp">
+    <ImageView android:id="@+id/widget_row_art" android:layout_width="40dp" android:layout_height="40dp" android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_weight="1" android:orientation="vertical">
+        <TextView android:id="@+id/widget_row_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:ellipsize="end" android:fontFamily="sans-serif" android:includeFontPadding="false" android:maxLines="1" android:textSize="14sp" android:textStyle="bold" />
+        <TextView android:id="@+id/widget_row_artist" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp"
+            android:ellipsize="end" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1" android:textSize="12sp" />
+    </LinearLayout>
+</LinearLayout>

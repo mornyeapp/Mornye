@@ -237,6 +237,36 @@ double wideInsetForWidth(
   double contentMaxWidth = defaultWideContentMaxWidth,
 }) => maxWidth > contentMaxWidth ? (maxWidth - contentMaxWidth) / 2 : 0;
 
+/// The column a list stands in on a page of two columns. While [active] the
+/// page has already given the list its place, and [wideListInset] is zero.
+class PageColumn extends InheritedWidget {
+  const PageColumn({
+    super.key,
+    required this.active,
+    this.margin = 16,
+    required super.child,
+  });
+
+  final bool active;
+
+  /// The side margin the lists here set themselves.
+  final double margin;
+
+  static bool placed(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PageColumn>()?.active ?? false;
+
+  /// Whether [context] is in a list of a collection page, in any form.
+  static bool within(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PageColumn>() != null;
+
+  static double marginOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PageColumn>()?.margin ?? 16;
+
+  @override
+  bool updateShouldNotify(PageColumn oldWidget) =>
+      active != oldWidget.active || margin != oldWidget.margin;
+}
+
 /// Horizontal inset that centers full-width list content on a very wide
 /// window; zero on phones and on most tablets, whose pages fill the screen.
 /// Mornye pages run across the whole content pane and center only past
@@ -246,6 +276,7 @@ double wideInsetForWidth(
 /// [WideContentPage] runs to [desktopContentMaxWidth]. In the Mornye desktop
 /// Settings form, content starts at the form column's edge.
 double wideListInset(BuildContext context, {double? contentMaxWidth}) {
+  if (PageColumn.placed(context)) return 0;
   // Width only, so a height change does not rebuild the caller.
   final width = MediaQuery.widthOf(context);
   if (contentMaxWidth == null && MornyeSettingsForm.of(context)) {

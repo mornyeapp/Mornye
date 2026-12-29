@@ -203,6 +203,70 @@ class NativeDownloadContainerTest {
     }
 
     @Test
+    fun singleQualityDownloadKeepsOpusAndLeavesAnExistingFlacAlone() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "container-test-${System.nanoTime()}").apply { mkdirs() }
+        try {
+            val input = File(root, "fixture.webm")
+            val fixture = NativeDownloadFinalizer.runFFmpegArguments(arrayOf(
+                "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+                "-t", "1", "-c:a", "libopus", input.path,
+            ))
+            assertTrue(fixture.second, fixture.first)
+            val data = android.util.Base64.encodeToString(input.readBytes(), android.util.Base64.NO_WRAP)
+            val sources = File(backendRoot, "sources")
+            val provider = File(sources, "example.audio").apply { mkdirs() }
+            File(provider, "manifest.json").writeText("""
+                {"name":"example.audio","version":"1","description":"Offline fixture",
+                 "type":["download_provider"],"permissions":{"file":true},"skipMetadataEnrichment":true,
+                 "qualityOptions":[{"id":"best","label":"Best audio"}],
+                 "capabilities":{"downloadFallbackTier":"low_res"}}
+            """.trimIndent())
+            File(provider, "index.js").writeText("""
+                registerExtension({
+                    checkAvailability() { return {available:true, track_id:'track'}; },
+                    download(id, quality, path) {
+                        const target = path.slice(0, path.lastIndexOf('.')) + '.opus';
+                        file.writeBytes(target, '$data');
+                        return {success:true, file_path:target, actual_extension:'.opus', audio_codec:'opus'};
+                    }
+                });
+            """.trimIndent())
+            backend.invokeApplication("loadExtensionsFromDir", mapOf("dir_path" to sources.path))
+            backend.invokeApplication("setExtensionEnabled", mapOf("extension_id" to "example.audio", "enabled" to true))
+            val existing = File(root, "Track.flac").apply { writeText("fLaCexisting audio") }
+            val request = JSONObject()
+                .put("contract_version", 1).put("item_id", "example-track")
+                .put("service", "example.audio").put("provider_track_id", "track")
+                .put("track_name", "Track").put("artist_name", "Artist").put("album_name", "Album")
+                .put("use_extensions", true).put("use_fallback", false).put("quality", "best")
+                .put("storage_mode", "app").put("output_dir", root.path).put("filename_format", "{title}")
+                .put("output_ext", ".flac").put("auto_convert_downloads", false)
+                .put("embed_metadata", true).put("embed_lyrics", false).toString()
+            val download = JSONObject(backend.downloadByStrategy(request))
+            assertTrue(download.toString(), download.getBoolean("success"))
+            assertFalse(download.optBoolean("already_exists"))
+            val result = NativeDownloadFinalizer.finalize(
+                context, "example-track", request, "{}", download, "{\"save_download_history\":false}",
+            )
+            assertTrue(result.toString(), result.getBoolean("success"))
+            val output = File(result.getString("file_path"))
+            assertEquals("Track.opus", output.name)
+            assertEquals(output.name, result.getString("file_name"))
+            assertEquals(output.name, result.getString("resolved_file_name"))
+            assertEquals(".opus", result.getString("actual_extension"))
+            assertEquals("opus", result.getString("audio_codec"))
+            assertEquals("opus", result.getString("format"))
+            assertEquals("opus", NativeDownloadFinalizer.probePrimaryAudioCodec(output.path))
+            assertEquals("Track", JSONObject(backend.readFileMetadata(output.path, output.name)).getString("title"))
+            val library = JSONObject(backend.readAudioMetadata(output.path, output.name, ""))
+            assertEquals("opus", library.getString("format"))
+            assertEquals("Track", library.getString("trackName"))
+            assertEquals("fLaCexisting audio", existing.readText())
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test
     fun requestedFlacUsesTheActualStreamDespiteM4aProviderAndDecryptionHints() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val root = File(context.cacheDir, "lossless-container-${System.nanoTime()}").apply { mkdirs() }

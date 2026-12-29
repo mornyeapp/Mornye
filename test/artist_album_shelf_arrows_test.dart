@@ -147,30 +147,30 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = 1.3;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       const name = 'An Example Album With a Rather Long Name (Edit) - Single';
+      // The albums themselves have no shelf in the Material style.
+      final shelf = ValueKey(mornye ? 'artist-albums' : 'artist-singles');
       await open(
         tester,
         mornye: mornye,
-        albums: const [
+        size: mornye ? const Size(430, 900) : const Size(800, 1280),
+        albums: [
           ArtistAlbum(
             id: 'long',
             name: name,
             releaseDate: '2020-01-01',
             totalTracks: 10,
-            albumType: 'album',
+            albumType: mornye ? 'album' : 'single',
             artists: 'Example Artist',
           ),
         ],
       );
       await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('artist-albums')),
+        find.byKey(shelf),
         200,
         scrollable: find.byType(Scrollable).first,
       );
       final title = tester.renderObject<RenderParagraph>(
-        find.descendant(
-          of: find.byKey(const ValueKey('artist-albums')),
-          matching: find.text(name),
-        ),
+        find.descendant(of: find.byKey(shelf), matching: find.text(name)),
       );
       expect(title.didExceedMaxLines, isTrue);
       expect(title.size.height, title.getMaxIntrinsicHeight(title.size.width));
@@ -187,7 +187,9 @@ void main() {
           album(0, 'single'),
         ],
       );
-      final albums = find.byKey(const ValueKey('artist-albums'));
+      final albums = find.byKey(
+        ValueKey(mornye ? 'artist-albums' : 'artist-album-carousel'),
+      );
       await tester.scrollUntilVisible(
         albums,
         200,
@@ -228,7 +230,7 @@ void main() {
       albums: [for (var i = 0; i < 2; i++) album(i, 'album')],
     );
     await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('artist-albums')),
+      find.byKey(const ValueKey('artist-album-carousel')),
       200,
       scrollable: find.byType(Scrollable).first,
     );
@@ -343,7 +345,7 @@ void main() {
       );
       expect(enabled(tester, back), isFalse);
       expect(enabled(tester, forward), isTrue);
-      expect(find.text('Song 10'), findsNothing);
+      expect(find.text('Song 5'), findsNothing);
 
       Future<void> click(Finder button) async {
         await tester.tap(button, kind: PointerDeviceKind.mouse);
@@ -352,26 +354,28 @@ void main() {
       }
 
       await click(forward);
-      expect(find.text('Song 10'), findsOneWidget);
+      expect(find.text('Song 5'), findsOneWidget);
       expect(find.text('Song 0'), findsNothing);
       expect(enabled(tester, back), isTrue);
 
-      await click(forward);
-      expect(find.text('Song 20'), findsOneWidget);
+      for (final first in [10, 15, 20]) {
+        await click(forward);
+        expect(find.text('Song $first'), findsOneWidget);
+      }
       expect(enabled(tester, forward), isFalse);
 
       await click(back);
-      expect(find.text('Song 10'), findsOneWidget);
+      expect(find.text('Song 15'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      // Ten songs fill one page and need no arrows.
+      // Five songs fill one page beside the portrait and need no arrows.
       await tester.pumpWidget(const SizedBox());
       await open(
         tester,
         mornye: false,
         size: const Size(1280, 1600),
         albums: [album(0, 'album')],
-        topTracks: songs(10),
+        topTracks: songs(5),
       );
       expect(forward, findsNothing);
       await tester.pumpWidget(const SizedBox());

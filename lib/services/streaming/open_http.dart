@@ -378,30 +378,6 @@ class OpenHttp {
     }
   }
 
-  Future<Uint8List> getBytes(
-    Uri url, {
-    int maxBytes = defaultMaxBytes,
-    Map<String, String> headers = const {},
-    Duration timeout = defaultTimeout,
-  }) async => (await fetch(
-    url,
-    headers: headers,
-    maxBytes: maxBytes,
-    timeout: timeout,
-  )).bytes;
-
-  Future<String> getText(
-    Uri url, {
-    int maxBytes = defaultMaxBytes,
-    Map<String, String> headers = const {},
-    Duration timeout = defaultTimeout,
-  }) async => (await fetch(
-    url,
-    headers: headers,
-    maxBytes: maxBytes,
-    timeout: timeout,
-  )).text;
-
   static bool _isWebUrl(Uri url) =>
       (url.scheme == 'http' || url.scheme == 'https') && url.host.isNotEmpty;
 

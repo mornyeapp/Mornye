@@ -1,11 +1,19 @@
 <resources>
     <string name="download_widget_name">Unduhan Mornye</string>
-    <string name="download_widget_description">Progres lagu yang sedang diunduh.</string>
+    <string name="download_widget_description">Lagu yang sedang diunduh dan yang baru saja selesai.</string>
     <string name="download_widget_downloading">Mengunduh…</string>
     <string name="download_widget_idle">Tidak ada unduhan aktif</string>
-    <string name="download_widget_idle_title">Semua beres</string>
-    <string name="download_widget_status_active">Mengunduh</string>
-    <string name="download_widget_status_idle">Selesai</string>
-    <string name="download_widget_percent">%1$d%%</string>
-    <string name="download_widget_queue">%1$d dalam antrean</string>
+    <string name="download_widget_paused">Dijeda</string>
+    <string name="download_widget_added">Baru ditambahkan</string>
+    <plurals name="download_widget_songs">
+        <item quantity="other">%1$d lagu</item>
+    </plurals>
+    <plurals name="download_widget_ready">
+        <item quantity="other">%1$d lagu, siap diputar</item>
+    </plurals>
+    <string name="download_widget_customize">Pilih tampilan widget unduhan di layar utama.</string>
+    <string name="download_widget_select">Pilih widget unduhan</string>
+    <string name="download_widget_new">Atur tampilan widget unduhan baru. Peluncur akan meminta konfirmasi sebelum menambahkannya.</string>
+    <string name="download_widget_manual">Untuk menambah unduhan, tekan lama area kosong di layar utama, lalu pilih Widget dan Unduhan Mornye.</string>
+    <string name="download_widget_colors_system">Warna wallpaper</string>
 </resources>

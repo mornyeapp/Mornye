@@ -6,7 +6,6 @@ use super::{
 };
 use crate::coalescer::{Coalescer, Flight, Waiter};
 use crate::deezer::MetadataLookup;
-use crate::lyrics::{LyricsError, builtin::TrackResolver};
 use crate::resolver::{Check, PlatformResolverService, Resolver, ResolverError};
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -276,24 +275,6 @@ impl AvailabilityService {
 impl Drop for AvailabilityService {
     fn drop(&mut self) {
         self.shutdown();
-    }
-}
-
-impl TrackResolver for AvailabilityService {
-    fn deezer_id_from_spotify(&self, id: &str, check: &Check<'_>) -> Result<String, LyricsError> {
-        let track = self
-            .check_track(id, "", check)
-            .map_err(|error| match error {
-                ResolverError::Cancelled(message) => LyricsError::Cancelled(message),
-                ResolverError::Closed => LyricsError::Cancelled(error.to_string()),
-                ResolverError::Transport(message) => LyricsError::Unavailable(message),
-                _ => LyricsError::Other(error.to_string()),
-            })?;
-        if track.deezer && !track.deezer_id.is_empty() {
-            Ok(track.deezer_id)
-        } else {
-            Err(LyricsError::Other("track not found on Deezer".into()))
-        }
     }
 }
 

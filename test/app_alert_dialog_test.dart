@@ -356,6 +356,97 @@ void main() {
     },
   );
 
+  testWidgets('Reduce Motion while a Material dialog is open removes it '
+      'before the next tap', (tester) async {
+    var pageTaps = 0;
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => pageTaps++,
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      ),
+    );
+    final result = showAppDialog<int>(
+      context: tester.element(find.byType(Scaffold)),
+      builder: (context) => AppAlertDialog(
+        title: const Text('Confirm'),
+        content: const TextField(),
+        actions: [
+          AppDialogAction(
+            onPressed: () => Navigator.pop(context, 42),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'New name');
+    await tester.pump();
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pump();
+    await tester.pump();
+    final field = tester.widget<EditableText>(find.byType(EditableText));
+    expect(field.controller.text, 'New name');
+    expect(field.focusNode.hasFocus, isTrue);
+    final close = find.text('Close');
+    final point = tester.getCenter(close);
+    await tester.tap(close);
+    await tester.pump();
+    await tester.pump();
+    // A reversing route already passes touches through to the page.
+    final stillVisible = close.evaluate().isNotEmpty;
+    await tester.tapAt(point);
+    expect((stillVisible, pageTaps), (false, 1));
+    expect(await result, 42);
+  });
+
+  testWidgets('Reduce Motion while a Material dialog enters or exits '
+      'finishes that transition', (tester) async {
+    await pumpOpener(
+      tester,
+      theme: ThemeData(),
+      open: (context) => showAppDialog<void>(
+        context: context,
+        builder: (context) => TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
+      ),
+    );
+    final close = find.text('Close');
+    const reduced = FakeAccessibilityFeatures(reduceMotion: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.tap(find.text('Open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    final animation = ModalRoute.of(tester.element(close))!.animation!;
+    expect(animation.value, inExclusiveRange(0, 1));
+    tester.platformDispatcher.accessibilityFeaturesTestValue = reduced;
+    await tester.pump();
+    await tester.pump();
+    expect(animation.isCompleted, isTrue);
+    expect(scaleAbove(tester, close), 1);
+
+    tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+    await tester.pump();
+    await tester.tap(close);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(animation.value, inExclusiveRange(0, 1));
+    tester.platformDispatcher.accessibilityFeaturesTestValue = reduced;
+    await tester.pump();
+    await tester.pump();
+    expect(close, findsNothing);
+  });
+
   testWidgets('glass confirmation keeps actions reachable with long text', (
     tester,
   ) async {

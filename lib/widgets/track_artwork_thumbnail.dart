@@ -49,6 +49,21 @@ class TrackArtworkThumbnail extends StatelessWidget {
                         .round()
                         .clamp(1, 1024),
                 fit: BoxFit.cover,
+                frameBuilder: (context, image, frame, inMemory) => inMemory
+                    ? image
+                    : AnimatedSwitcher(
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 150),
+                        // The normal cover stays whole under the new one.
+                        switchOutCurve: const Threshold(0),
+                        child: frame == null
+                            ? KeyedSubtree(
+                                key: const ValueKey('fallback'),
+                                child: fallback!,
+                              )
+                            : image,
+                      ),
                 errorBuilder: (_, _, _) => fallback!,
               ),
             );

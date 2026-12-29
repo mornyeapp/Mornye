@@ -27,7 +27,11 @@ class DesktopScrollArrows extends StatefulWidget {
     this.pageOf,
     this.edge = 8,
     this.centerAt,
+    this.initialOffset = 0,
   });
+
+  /// Where the list stands when it is first shown.
+  final double initialOffset;
 
   final DesktopScrollArrowsBuilder builder;
 
@@ -45,7 +49,9 @@ class DesktopScrollArrows extends StatefulWidget {
 }
 
 class _DesktopScrollArrowsState extends State<DesktopScrollArrows> {
-  final _controller = ScrollController();
+  late final _controller = ScrollController(
+    initialScrollOffset: widget.initialOffset,
+  );
   // Hovering shows the arrows alone; the list and its cards keep their build.
   final _hovered = ValueNotifier<bool>(false);
   final _edges = ValueNotifier<(bool, bool)>((false, false));

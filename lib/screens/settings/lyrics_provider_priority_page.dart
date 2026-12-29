@@ -14,7 +14,6 @@ import 'package:mornye/widgets/reorder_lift.dart';
 import 'package:mornye/widgets/reorderable_priority_item.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
-import 'package:mornye/constants/music_services.dart';
 
 class LyricsProviderPriorityPage extends ConsumerStatefulWidget {
   const LyricsProviderPriorityPage({super.key});
@@ -28,14 +27,9 @@ class _LyricsProviderPriorityPageState
     extends ConsumerState<LyricsProviderPriorityPage> {
   static const _builtInProviderIds = [
     'lrclib',
-    'netease',
-    'musixmatch',
     'apple_music',
     'mornye_lyrics',
     'qqmusic',
-    'spotify',
-    'deezer',
-    'youtube',
     'kugou',
     'genius',
     'lyricsplus',
@@ -226,22 +220,10 @@ class _LyricsProviderPriorityPageState
           description: context.l10n.lyricsProviderLrclibDesc,
           icon: Icons.subtitles_outlined,
         );
-      case 'netease':
-        return _LyricsProviderInfo(
-          name: 'Netease',
-          description: context.l10n.lyricsProviderNeteaseDesc,
-          icon: Icons.cloud_outlined,
-        );
-      case 'musixmatch':
-        return _LyricsProviderInfo(
-          name: 'Musixmatch',
-          description: context.l10n.lyricsProviderMusixmatchDesc,
-          icon: Icons.translate,
-        );
       case 'apple_music':
         return _LyricsProviderInfo(
-          name: 'Apple Music',
-          description: context.l10n.lyricsProviderAppleMusicDesc,
+          name: 'Paxsenix',
+          description: context.l10n.lyricsProviderPaxsenixDesc,
           icon: Icons.music_note,
         );
       case 'mornye_lyrics':
@@ -255,24 +237,6 @@ class _LyricsProviderPriorityPageState
           name: 'QQ Music',
           description: context.l10n.lyricsProviderQqMusicDesc,
           icon: Icons.queue_music,
-        );
-      case MusicServices.spotify:
-        return _LyricsProviderInfo(
-          name: 'Spotify',
-          description: context.l10n.lyricsProviderBuiltInProxyDesc,
-          icon: Icons.graphic_eq,
-        );
-      case MusicServices.deezer:
-        return _LyricsProviderInfo(
-          name: 'Deezer',
-          description: context.l10n.lyricsProviderBuiltInProxyDesc,
-          icon: Icons.album_outlined,
-        );
-      case 'youtube':
-        return _LyricsProviderInfo(
-          name: 'YouTube',
-          description: context.l10n.lyricsProviderBuiltInProxyDesc,
-          icon: Icons.smart_display_outlined,
         );
       case 'kugou':
         return _LyricsProviderInfo(

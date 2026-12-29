@@ -99,6 +99,17 @@ internal object NativeWorkerPolicy {
     fun isTerminalStatus(status: String): Boolean =
         status == "completed" || status == "failed" || status == "skipped"
 
+    fun acceptsCancel(
+        notificationRunId: String?,
+        runId: String,
+        active: Boolean,
+        cancelled: Boolean,
+    ): Boolean = active && !cancelled &&
+        (notificationRunId == null || (notificationRunId.isNotBlank() && notificationRunId == runId))
+
+    fun canCancelItem(status: String): Boolean =
+        status == "queued" || status == "preparing" || status == "downloading" || status == "finalizing"
+
     fun statusAfterWorkerStop(status: String): String = when (status) {
         "preparing", "downloading", "finalizing" -> "queued"
         else -> status

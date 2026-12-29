@@ -1,35 +1,31 @@
 part of 'queue_tab.dart';
 
-extension _QueueTabDownloadDialogs on _QueueTabState {
-  Future<void> _confirmCancelDownload(
-    BuildContext context,
-    DownloadItem item,
-  ) async {
-    final confirmed = await showAppDialog<bool>(
+bool _downloadNeedsConfirmation(DownloadItem item) =>
+    item.status == DownloadStatus.queued ||
+    item.status == DownloadStatus.downloading ||
+    item.status == DownloadStatus.finalizing;
+
+Future<bool?> _confirmCancelDownload(BuildContext context, DownloadItem item) =>
+    showAppDialog<bool>(
       context: context,
-      builder: (ctx) => AppAlertDialog(
+      builder: (context) => AppAlertDialog(
         title: Text(context.l10n.cancelDownloadTitle),
         content: Text(context.l10n.cancelDownloadContent(item.track.name)),
         actions: [
           AppDialogAction(
-            onPressed: () => Navigator.of(ctx).pop(false),
+            onPressed: () => Navigator.of(context).pop(false),
             child: Text(context.l10n.cancelDownloadKeep),
           ),
           AppDialogAction(
             isDestructive: true,
-            onPressed: () => Navigator.of(ctx).pop(true),
+            onPressed: () => Navigator.of(context).pop(true),
             child: Text(context.l10n.dialogCancel),
           ),
         ],
       ),
     );
-    if (confirmed == true) {
-      // cancelItem (not dismissItem): the item stays in the queue as
-      // cancelled so it can be retried without re-searching the track.
-      ref.read(downloadQueueProvider.notifier).cancelItem(item.id);
-    }
-  }
 
+extension _QueueTabDownloadDialogs on _QueueTabState {
   Future<void> _showDownloadErrorDialog(
     BuildContext context,
     DownloadItem item,

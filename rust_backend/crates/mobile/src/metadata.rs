@@ -58,11 +58,13 @@ impl ExtensionManager {
     pub fn get_extension_home_feed_json(
         &self,
         extension_id: String,
+        options_json: String,
         lease: Option<Arc<RequestLease>>,
     ) -> Result<String, ExtensionManagerError> {
         self.inner
             .get_extension_home_feed_json(
                 &extension_id,
+                &options_json,
                 lease.map(|lease| Arc::clone(&lease.inner)),
             )
             .map_err(ExtensionManagerError::Operation)

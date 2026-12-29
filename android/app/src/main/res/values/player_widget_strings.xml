@@ -21,6 +21,14 @@
     <string name="player_widget_customize">Choose how this widget looks on your home screen.</string>
     <string name="player_widget_style">Style</string>
     <string name="player_widget_layout">Layout</string>
+    <string name="player_widget_layout_covers">Covers</string>
+    <string name="player_widget_layout_covers_description">Your covers cut into shapes, with the songs that follow where there is room.</string>
+    <string name="player_widget_shape">Cover shape</string>
+    <string name="player_widget_shape_app">As in the app</string>
+    <string name="player_widget_shape_shapes">Soft shapes</string>
+    <string name="player_widget_shape_rounded">Rounded</string>
+    <string name="player_widget_shape_circle">Circles</string>
+    <string name="player_widget_show_next">Show the next songs</string>
     <string name="player_widget_layout_detailed">Detailed</string>
     <string name="player_widget_layout_classic">Classic</string>
     <string name="player_widget_layout_detailed_description">Adds the progress line, times and more buttons where the widget has room.</string>

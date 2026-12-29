@@ -60,6 +60,73 @@ class _OutputScope extends ConsumerWidget {
   }
 }
 
+/// Whether direct USB plays, which sends the music past the equalizer.
+bool _plainUsb(UsbAudioStatus usb) =>
+    usb.reason == 'active' && usb.driver == 'usb_direct';
+
+/// Asks for the listener's headphones, or says why none can be matched now.
+Future<HeadphoneCorrection?> _askHeadphones(
+  BuildContext context,
+  WidgetRef ref,
+) async {
+  final l10n = context.l10n;
+  void say(String message) => showAppSnackBar(context, content: Text(message));
+  if (_plainUsb(usbAudioStatus.value)) {
+    say(l10n.equalizerDirectUsb);
+    return null;
+  }
+  if (ref.read(equalizerProvider).headphonesKey == null) {
+    say(l10n.headphonesConnectFirst);
+    return null;
+  }
+  return showHeadphonesSheet(context);
+}
+
+/// The headphones evened out now, which opens their choice.
+class _HeadphonesRow extends ConsumerWidget {
+  const _HeadphonesRow({required this.gap});
+
+  /// The space above it in Mornye, where no header parts the groups.
+  final double gap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final correction = ref.watch(
+      equalizerProvider.select((state) => state.correction),
+    );
+    final l10n = context.l10n;
+    final mornye = context.isMornye;
+    final model = correction?.model ?? l10n.headphonesOnly;
+    final row = SettingsGroup(
+      children: [
+        SettingsItem(
+          icon: mornye ? null : Icons.hearing,
+          title: 'AutoEq',
+          subtitle: mornye ? null : model,
+          trailing: mornye
+              ? _DetailValue(
+                  correction == null || correction.enabled
+                      ? correction?.model ?? ''
+                      : l10n.audioInfoOff,
+                )
+              : null,
+          showDivider: false,
+          onTap: () => _askHeadphones(context, ref),
+        ),
+      ],
+    );
+    if (!mornye) return row;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(height: gap),
+        row,
+        _Footnote(l10n.headphonesTitle),
+      ],
+    );
+  }
+}
+
 /// The outputs with their own setting, newest first, as the lyrics timing
 /// per output is listed.
 class _OutputList extends ConsumerWidget {

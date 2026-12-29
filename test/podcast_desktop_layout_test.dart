@@ -27,6 +27,7 @@ import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
 import 'package:mornye/widgets/desktop/network_desktop_list.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/podcasts/podcast_episode_details.dart';
+import 'package:mornye/widgets/podcasts/show_episodes.dart' show ShowEpisodeRow;
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -104,7 +105,10 @@ final _views = [
 
 _Actions? _actions;
 
-List<Override> _overrides({List<PodcastDownloadEntry> entries = const []}) => [
+List<Override> _overrides({
+  List<PodcastDownloadEntry> entries = const [],
+  bool sizeKnown = true,
+}) => [
   settingsProvider.overrideWith(
     () => FixedSettingsNotifier(const AppSettings(localLibraryEnabled: false)),
   ),
@@ -115,13 +119,14 @@ List<Override> _overrides({List<PodcastDownloadEntry> entries = const []}) => [
   playbackStateProvider.overrideWith((_) => Stream.value(PlaybackState())),
   podcastsProvider.overrideWith(_Podcasts.new),
   podcastEpisodesProvider.overrideWith((ref, showId) async => _views),
-  podcastEpisodeListProvider.overrideWith((ref, query) async => _views),
   podcastDownloadStateProvider.overrideWith(
     (ref, id) => PodcastDownloadState.none,
   ),
   podcastActionsProvider.overrideWith((ref) => _actions = _Actions(ref)),
   podcastDownloadEntriesProvider.overrideWith((ref) async => entries),
-  podcastDownloadsSizeProvider.overrideWith((ref) async => 0),
+  podcastDownloadsSizeProvider.overrideWith(
+    (ref) => sizeKnown ? 0 : Completer<int>().future,
+  ),
   podcastChartProvider.overrideWith(
     (ref, genre) async => const [
       PodcastSearchResult(
@@ -143,6 +148,7 @@ Future<void> _pump(
   Widget home, {
   bool mornye = true,
   List<PodcastDownloadEntry> entries = const [],
+  bool sizeKnown = true,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(1200, 900);
@@ -150,7 +156,7 @@ Future<void> _pump(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: _overrides(entries: entries),
+      overrides: _overrides(entries: entries, sizeKnown: sizeKnown),
       child: MaterialApp(
         theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -240,6 +246,24 @@ void main() {
       expect(find.byType(TrackCard), findsNothing);
     });
 
+    testWidgets('the total of the downloads comes with their rows', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        const PodcastDownloadsScreen(),
+        entries: [
+          PodcastDownloadEntry(
+            view: _view(1),
+            downloading: false,
+            bytes: 1024 * 1024,
+          ),
+        ],
+        sizeKnown: false,
+      );
+      expect(find.textContaining('1.0 MB'), findsNWidgets(2));
+    });
+
     testWidgets('an empty downloads page is a gray line', (tester) async {
       await _pump(tester, const PodcastDownloadsScreen());
       expect(find.byType(EmptyState), findsNothing);
@@ -314,7 +338,7 @@ void main() {
     expect(find.byType(DesktopMediaRow), findsNothing);
   });
 
-  testWidgets('Material on a computer keeps its cards', (tester) async {
+  testWidgets('Material on a computer has rows of its own', (tester) async {
     debugDesktopPlatformOverride = true;
     addTearDown(() => debugDesktopPlatformOverride = null);
     await _pump(
@@ -322,7 +346,8 @@ void main() {
       const PodcastShowScreen(feedUrl: _feedUrl),
       mornye: false,
     );
-    expect(find.byType(TrackCard), findsNWidgets(3));
+    expect(find.byType(ShowEpisodeRow), findsNWidgets(3));
+    expect(find.byType(TrackCard), findsNothing);
     expect(find.byType(DesktopMediaRow), findsNothing);
   });
 }

@@ -20,9 +20,31 @@ extension _MainShellStartupPrompts on _MainShellState {
     if (!accessLost || !mounted) return;
 
     _safRepairDialogVisible = true;
-    // A Material phone asks from a sheet at the bottom edge.
-    final phone = materialPhoneLayout(context);
+    void useOwnFolder() {
+      ref.read(settingsProvider.notifier)
+        ..setStorageMode('app')
+        ..setDownloadTreeUri('')
+        ..setDownloadDirectory('');
+    }
+
     try {
+      if (materialRefreshedLayout(context)) {
+        final settings = ref.read(settingsProvider);
+        final saved = downloadFolderName(settings.downloadDirectory);
+        await showPictureSheet<void>(
+          context: context,
+          dismissible: false,
+          builder: (_) => FolderSheet(
+            lost: true,
+            folder: saved.isEmpty
+                ? downloadFolderName(settings.downloadTreeUri)
+                : saved,
+            onChoose: _chooseDownloadFolder,
+            onLetChoose: useOwnFolder,
+          ),
+        );
+        return;
+      }
       Widget prompt(BuildContext dialogContext) {
         var isPickingFolder = false;
         // Shown in the prompt: a page message would sit behind it.
@@ -34,10 +56,7 @@ extension _MainShellStartupPrompts on _MainShellState {
                 onPressed: isPickingFolder
                     ? null
                     : () {
-                        final notifier = ref.read(settingsProvider.notifier);
-                        notifier.setStorageMode('app');
-                        notifier.setDownloadTreeUri('');
-                        notifier.setDownloadDirectory('');
+                        useOwnFolder();
                         Navigator.of(dialogContext).pop();
                       },
                 child: Text(context.l10n.storageAutomaticFolder),
@@ -80,54 +99,45 @@ extension _MainShellStartupPrompts on _MainShellState {
             ];
             return PopScope(
               canPop: false,
-              child: phone
-                  ? PromptSheet(
-                      icon: Icons.folder_off_outlined,
-                      error: true,
-                      title: context.l10n.downloadFolderAccessLostTitle,
-                      message: context.l10n.downloadFolderAccessLostSubtitle,
-                      showHandle: false,
-                      footer: notice == null ? null : PromptNotice(notice!),
-                      actions: actions,
-                    )
-                  : AppAlertDialog(
-                      icon: AppIcon(
-                        Icons.folder_off_outlined,
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                      title: Text(context.l10n.downloadFolderAccessLostTitle),
-                      content: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(context.l10n.downloadFolderAccessLostSubtitle),
-                          if (notice != null) ...[
-                            const SizedBox(height: 12),
-                            PromptNotice(notice!),
-                          ],
-                        ],
-                      ),
-                      actions: actions,
-                    ),
+              child: AppAlertDialog(
+                icon: AppIcon(
+                  Icons.folder_off_outlined,
+                  color: Theme.of(context).colorScheme.error,
+                ),
+                title: Text(context.l10n.downloadFolderAccessLostTitle),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(context.l10n.downloadFolderAccessLostSubtitle),
+                    if (notice != null) ...[
+                      const SizedBox(height: 12),
+                      PromptNotice(notice!),
+                    ],
+                  ],
+                ),
+                actions: actions,
+              ),
             );
           },
         );
       }
 
-      await (phone
-          ? showPromptSheet<void>(
-              context: context,
-              dismissible: false,
-              builder: prompt,
-            )
-          : showAppDialog<void>(
-              context: context,
-              barrierDismissible: false,
-              builder: prompt,
-            ));
+      await showAppDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: prompt,
+      );
     } finally {
       _safRepairDialogVisible = false;
     }
+  }
+
+  /// Lets the person choose the download folder. Its name, or null when they
+  /// went back from it.
+  Future<String?> _chooseDownloadFolder() async {
+    if (!await pickAndStoreSafDownloadTree(ref) || !mounted) return null;
+    return downloadFolderName(ref.read(settingsProvider).downloadDirectory);
   }
 
   Future<bool> _checkForUpdates() async {
@@ -147,11 +157,18 @@ extension _MainShellStartupPrompts on _MainShellState {
     final forced =
         updateInfo.releasesBehind >= UpdateChecker.forceUpdateThreshold;
     if (!forced && !settings.checkForUpdates) return false;
+    if (!forced && await VersionMemory.skipped(updateInfo.version)) {
+      return false;
+    }
+    // The prompt itself has told of it, so no notice needs to.
+    unawaited(VersionMemory.tell(updateInfo.version));
+    if (!mounted) return false;
 
     showUpdateDialog(
       context,
       updateInfo: updateInfo,
       forced: forced,
+      quiet: true,
       onDisableUpdates: () {
         ref.read(settingsProvider.notifier).setCheckForUpdates(false);
       },
@@ -165,18 +182,45 @@ extension _MainShellStartupPrompts on _MainShellState {
 
     final locale = Localizations.localeOf(context).toLanguageTag();
     final remoteConfigService = AppRemoteConfigService();
-    final announcement = await remoteConfigService.fetchActiveAnnouncement(
+    final announcements = await remoteConfigService.fetchAnnouncements(
       locale: locale,
     );
-    if (announcement == null || !mounted) return;
+    if (announcements.isEmpty || !mounted) return;
 
     showAppAnnouncementDialog(
       context,
-      announcement: announcement,
-      onDismiss: () {
-        remoteConfigService.markAnnouncementDismissed(announcement.id);
-      },
+      announcements: announcements,
+      onDismiss: (message) =>
+          remoteConfigService.markAnnouncementDismissed(message.id),
+      pages: _announcementPages(),
     );
+  }
+
+  /// The pages a message of the server can open. Its texts use these names,
+  /// so a name stays once a version with it is out.
+  Map<String, VoidCallback> _announcementPages() {
+    VoidCallback open(Future<void> Function(BuildContext context) push) => () {
+      final navigator = _navigatorForTab(_currentIndex);
+      if (navigator != null) unawaited(push(navigator.context));
+    };
+    VoidCallback screen(Widget page) =>
+        open((context) => pushPage<void>(context, (_) => page));
+    VoidCallback settings(SettingsPart part) => open(
+      (context) => openSettingsPart(
+        context,
+        part,
+        page: (_) => MornyeSettingsTheme(child: settingsPartPage(part)),
+      ),
+    );
+    return {
+      'donate': screen(const DonatePage()),
+      'statistics': screen(const ListeningStatisticsScreen()),
+      'extensions': settings(SettingsPart.extensions),
+      'appearance': settings(SettingsPart.theme),
+      'downloads': settings(SettingsPart.quality),
+      'folders': settings(SettingsPart.folders),
+      'backup': settings(SettingsPart.backup),
+    };
   }
 
   static const _safMigrationPromptStore = SafMigrationPromptStore();
@@ -225,23 +269,12 @@ extension _MainShellStartupPrompts on _MainShellState {
       ),
     ];
 
-    // Awaited so the update dialog that follows does not open on top. A
-    // Material phone asks from a sheet at the bottom edge.
-    if (materialPhoneLayout(context)) {
-      await showPromptSheet<void>(
+    // Awaited so the update dialog that follows does not open on top.
+    if (materialRefreshedLayout(context)) {
+      await showPictureSheet<void>(
         context: context,
-        dismissible: false,
-        builder: (ctx) => PromptSheet(
-          icon: Icons.folder_special_outlined,
-          title: context.l10n.safMigrationTitle,
-          message: context.l10n.safMigrationMessage1,
-          body: Text(
-            context.l10n.safMigrationMessage2,
-            style: promptMessageStyle(ctx),
-          ),
-          showHandle: false,
-          actions: actions(ctx),
-        ),
+        builder: (_) =>
+            FolderSheet(lost: false, onChoose: _chooseDownloadFolder),
       );
       return;
     }

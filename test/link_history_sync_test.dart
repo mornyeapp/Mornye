@@ -48,57 +48,6 @@ LinkHistoryEvent _event(
 Future<List<Map<String, Object?>>> _listening(Database db) =>
     db.rawQuery('SELECT * FROM listening ORDER BY day, track_key');
 
-/// A database that counts the statements it reads.
-class _CountingDatabase implements Database {
-  _CountingDatabase(this._db);
-
-  final Database _db;
-  int reads = 0;
-
-  @override
-  Future<List<Map<String, Object?>>> rawQuery(
-    String sql, [
-    List<Object?>? arguments,
-  ]) {
-    reads++;
-    return _db.rawQuery(sql, arguments);
-  }
-
-  @override
-  Future<T> transaction<T>(
-    Future<T> Function(Transaction txn) action, {
-    bool? exclusive,
-  }) => _db.transaction(
-    (txn) => action(_CountingTransaction(txn, this)),
-    exclusive: exclusive,
-  );
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _CountingTransaction implements Transaction {
-  _CountingTransaction(this._txn, this._database);
-
-  final Transaction _txn;
-  final _CountingDatabase _database;
-
-  @override
-  Future<List<Map<String, Object?>>> rawQuery(
-    String sql, [
-    List<Object?>? arguments,
-  ]) {
-    _database.reads++;
-    return _txn.rawQuery(sql, arguments);
-  }
-
-  @override
-  Batch batch() => _txn.batch();
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
 void main() {
   test('v1 statistics migrate to v2 and seed this device totals', () async {
     final directory = await linkSyncTempDirectory();
@@ -130,7 +79,7 @@ void main() {
     addTearDown(db.close);
     expect((await db.rawQuery('PRAGMA user_version')).first.values.first, 2);
     final store = LinkHistorySyncStore(() async => db);
-    final page = await store.eventsSince(0);
+    final page = await store.changesSince(0);
     expect(page.items.map((event) => event.trackKey), ['/a.flac']);
     expect(page.items.single.origin, await store.deviceId());
     expect(page.items.single.milliseconds, 60000);
@@ -138,23 +87,54 @@ void main() {
     expect(await _listening(db), hasLength(2));
   });
 
+  test(
+    'concurrent identity reads share a lookup and recover after an open error',
+    () async {
+      final dir = await linkSyncTempDirectory();
+      final counted = CountingSyncDatabase(
+        await openLinkListeningDatabase(dir, 'phone'),
+      );
+      var opens = 0;
+      final store = LinkHistorySyncStore(() async {
+        if (++opens == 1) throw StateError('unavailable');
+        return counted;
+      });
+      await expectLater(store.deviceId(), throwsStateError);
+      final devices = await Future.wait(
+        List.generate(12, (_) => store.deviceId()),
+      );
+      expect(devices.toSet(), hasLength(1));
+      final reads = counted.reads;
+      final page = await store.changesSince(0);
+      expect(page.device, devices.first);
+      expect(page.items, isEmpty);
+      expect((reads, counted.reads - reads), (1, 1));
+    },
+  );
+
   test('local playback grows this device totals; peer writes do not', () async {
     final directory = await linkSyncTempDirectory();
     final db = await openLinkListeningDatabase(directory, 'phone');
     final store = LinkHistorySyncStore(() async => db);
     await writeListeningDeltas(db, [_delta('/a.flac', 1000)]);
     await writeListeningDeltas(db, [_delta('/a.flac', 30000, plays: 1)]);
-    final mine = await store.eventsSince(0, localOnly: true);
+    final mine = await store.changesSince(0, localOnly: true);
     expect(mine.items.single.milliseconds, 31000);
     expect(mine.items.single.plays, 1);
 
     await store.apply([_event('desk', '/desk/a.flac', 5000)]);
-    final local = await store.eventsSince(0, localOnly: true);
+    final local = await store.changesSince(0, localOnly: true);
     expect(local.items.single.milliseconds, 31000);
     // The peer's total is kept for relaying to other devices.
-    final relay = await store.eventsSince(0, excludeOrigin: 'phone2');
+    final relay = await store.changesSince(0, excludeOrigin: 'phone2');
     expect(relay.items.map((event) => event.origin).toSet(), hasLength(2));
-    final forDesk = await store.eventsSince(0, excludeOrigin: 'desk');
+    final forDesk = await store.changesSince(
+      0,
+      excludeOrigin: 'desk',
+      limit: 1,
+    );
+    expect(forDesk.more, isFalse);
+    expect(forDesk.cursor, forDesk.latest);
     expect(forDesk.items.map((event) => event.origin), [
       await store.deviceId(),
     ]);
@@ -206,12 +186,90 @@ void main() {
     expect(rows.first['milliseconds'], 10000);
     // Local playback after the merge still counts only this device's time.
     await writeListeningDeltas(db, [_delta('/desk/song.flac', 500)]);
-    final mine = await store.eventsSince(0, localOnly: true);
+    final mine = await store.changesSince(0, localOnly: true);
     expect(mine.items.map((event) => (event.day, event.milliseconds)).toSet(), {
       ('2026-10-19', 10000),
       ('2026-10-20', 500),
     });
   });
+
+  test(
+    'growth on two days reads only the relevant listening history',
+    () async {
+      final dir = await linkSyncTempDirectory();
+      final db = await openLinkListeningDatabase(dir, 'desk');
+      final counted = CountingSyncDatabase(db);
+      final store = LinkHistorySyncStore(() async => counted);
+      await writeListeningDeltas(db, [
+        _delta('local', 1000, day: '2024-12-31'),
+      ]);
+      await store.apply([
+        for (var i = 0; i < 365; i++)
+          _event(
+            'phone',
+            'remote',
+            100,
+            day: DateTime.utc(
+              2025,
+              1,
+              1 + i,
+            ).toIso8601String().substring(0, 10),
+          ),
+      ]);
+
+      counted.rowsRead = 0;
+      final changes = [
+        _event('phone', 'remote', 120, day: '2025-01-02', plays: 2),
+        _event('phone', 'remote', 300, day: '2026-01-01', title: 'Renamed'),
+      ];
+      expect((await store.apply(changes)).applied, 2);
+      final reads = counted.rowsRead;
+      expect((await store.apply(changes)).applied, 0);
+      final totals = await db.rawQuery(
+        "SELECT track_key, milliseconds, plays FROM listening "
+        "WHERE day IN ('2025-01-02','2026-01-01') ORDER BY day",
+      );
+      expect(
+        [
+          for (final row in totals)
+            (row['track_key'], row['milliseconds'], row['plays']),
+        ],
+        [('local', 120, 2), ('local', 300, 1)],
+      );
+      expect(reads, 3, reason: 'two matching rows and the latest sequence');
+    },
+  );
+
+  test(
+    'the same remote key on two devices keeps distinct local totals',
+    () async {
+      final dir = await linkSyncTempDirectory();
+      final db = await openLinkListeningDatabase(dir, 'desk');
+      final store = LinkHistorySyncStore(() async => db);
+      await store.record([
+        _delta('one', 10, title: 'One'),
+        _delta('two', 20, title: 'Two'),
+      ]);
+      await store.apply([
+        _event('phone', 'same', 100, title: 'One'),
+        _event('tablet', 'same', 30, title: 'Two'),
+      ]);
+      final changed = [
+        _event('tablet', 'same', 60, title: 'One'),
+        _event('phone', 'same', 150, title: 'Two'),
+        for (final origin in ['phone', 'tablet'])
+          _event(origin, 'same', 7, day: '2026-10-21', title: 'Renamed'),
+      ];
+      expect((await store.apply(changed)).applied, 4);
+      expect((await store.apply(changed)).applied, 0);
+      expect(
+        (await _listening(
+          db,
+        )).map((row) => (row['track_key'], row['milliseconds'])),
+        [('one', 160), ('two', 80), ('one', 7), ('two', 7)],
+      );
+    },
+  );
 
   test('songs new to this device are matched by title and artist in a few '
       'statements, on their newest day', () async {
@@ -255,7 +313,7 @@ void main() {
     expect(expected['/phone/case.flac'], '/desk/case.flac');
     expect(expected['/phone/new.flac'], '/phone/new.flac');
 
-    final counted = _CountingDatabase(db);
+    final counted = CountingSyncDatabase(db);
     final result = await LinkHistorySyncStore(
       () async => counted,
     ).apply(events);
@@ -270,10 +328,10 @@ void main() {
     }, expected);
     expect(
       counted.reads,
-      7,
+      5,
       reason:
-          'the device id, 2 pages of known keys, 3 lookups of up to 200 '
-          'songs and the sequence',
+          'the device id, 2 pages of known totals, a title and artist lookup '
+          'and the sequence',
     );
   });
 
@@ -285,15 +343,15 @@ void main() {
       _delta('/a.flac', 1000, artwork: '/data/cover.jpg'),
       _delta('/b.flac', 1000, artwork: 'https://example.com/b.jpg'),
     ]);
-    final page = await store.eventsSince(0, limit: 1);
+    final page = await store.changesSince(0, limit: 1);
     expect(page.more, isTrue);
-    final rest = await store.eventsSince(page.cursor);
+    final rest = await store.changesSince(page.cursor, limit: 1);
     expect(rest.more, isFalse);
-    final wire = linkJsonRoundTrip(rest.toJson('events', (e) => e.toJson()));
+    final wire = linkJsonRoundTrip(rest.toJson('events'));
     final decoded = LinkSyncPage.fromJson<LinkHistoryEvent>(
       wire,
       'events',
-      (item, origin) => LinkHistoryEvent.fromJson(item, fallbackOrigin: origin),
+      LinkHistoryEvent.fromJson,
     );
     expect(decoded!.items.single.artwork, 'https://example.com/b.jpg');
     expect(page.items.single.artwork, isNull);
@@ -318,7 +376,7 @@ void main() {
       'milliseconds': 1000,
       'plays': 0,
     });
-    final page = await store.eventsSince(0);
+    final page = await store.changesSince(0);
     expect(page.items.single.trackKey, '/a.flac');
     expect(page.items.single.artwork, isNull);
     final event = LinkHistoryEvent.fromJson({

@@ -1,12 +1,14 @@
 #include "my_application.h"
 
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
 #include <dlfcn.h>
 #include <flutter_linux/flutter_linux.h>
+#include <gio/gio.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #ifdef GDK_WINDOWING_WAYLAND
-#include <EGL/egl.h>
 #include <gdk/gdkwayland.h>
 #endif
 #ifdef GDK_WINDOWING_X11
@@ -14,11 +16,13 @@
 #endif
 
 #include "flutter/generated_plugin_registrant.h"
+#include "graphics_environment.h"
 #include "url_scheme.h"
 
-// Smallest window, in logical pixels, that the desktop layouts support.
-static constexpr gint kMinimumWidth = 800;
-static constexpr gint kMinimumHeight = 600;
+// Smallest window, in logical pixels, that the desktop layouts support: a
+// phone's width, and the height of the player alone.
+static constexpr gint kMinimumWidth = 360;
+static constexpr gint kMinimumHeight = 180;
 
 // Gap, in logical pixels, between a new mini player and the screen corner.
 static constexpr gint kMiniPlayerScreenInset = 16;
@@ -47,6 +51,7 @@ struct _MyApplication {
   // The page reaches the window's top edge and draws the window buttons
   // (lib/widgets/desktop/desktop_window_buttons.dart).
   gboolean own_title_bar;
+  gboolean software_rendering;
   gboolean borderless;
 
   gboolean mini_player;
@@ -132,7 +137,8 @@ static void tray_action_cb(GtkMenuItem* item, gpointer data) {
     gtk_window_close(self->window);
     return;
   }
-  if (strcmp(key, "show") == 0 || strcmp(key, "downloads") == 0) {
+  if (strcmp(key, "show") == 0 || strcmp(key, "downloads") == 0 ||
+      strcmp(key, "recognize") == 0) {
     restore_tray_window(self);
     if (strcmp(key, "show") == 0) return;
   }
@@ -162,7 +168,7 @@ static void set_tray_menu(MyApplication* self, FlValue* args) {
   }
   GtkWidget* menu = gtk_menu_new();
   const gchar* keys[] = {"show", "title", "previous", "playPause",
-                         "next", "stop", "downloads", "quit"};
+                         "next", "stop", "downloads", "recognize", "quit"};
   for (const auto* key : keys) {
     FlValue* value = fl_value_lookup_string(args, key);
     if (!value || fl_value_get_type(value) != FL_VALUE_TYPE_STRING) continue;
@@ -293,6 +299,37 @@ static void notify_window_mode(MyApplication* self) {
 static constexpr const gchar* kWindowButtons[] = {"minimize", "maximize",
                                                   "close"};
 
+// Query Flutter's initialized display once without binding a GL context.
+static bool uses_software_rendering(GdkDisplay* display) {
+  if (g_strcmp0(g_getenv("FLUTTER_LINUX_RENDERER"), "software") == 0) {
+    return true;
+  }
+  const auto get_display = reinterpret_cast<PFNEGLGETPLATFORMDISPLAYEXTPROC>(
+      eglGetProcAddress("eglGetPlatformDisplayEXT"));
+  if (!get_display) return false;
+  EGLDisplay egl = EGL_NO_DISPLAY;
+#ifdef GDK_WINDOWING_WAYLAND
+  if (GDK_IS_WAYLAND_DISPLAY(display)) {
+    egl = get_display(EGL_PLATFORM_WAYLAND_EXT,
+                      gdk_wayland_display_get_wl_display(display), nullptr);
+  }
+#endif
+#ifdef GDK_WINDOWING_X11
+  if (GDK_IS_X11_DISPLAY(display)) {
+    egl = get_display(EGL_PLATFORM_X11_EXT,
+                      gdk_x11_display_get_xdisplay(display), nullptr);
+  }
+#endif
+  if (egl == EGL_NO_DISPLAY) return false;
+  const char* extensions = eglQueryString(egl, EGL_EXTENSIONS);
+  if (!extensions) return false;
+  g_auto(GStrv) names = g_strsplit(extensions, " ", -1);
+  if (!g_strv_contains(names, "EGL_MESA_query_driver")) return false;
+  const auto driver = reinterpret_cast<PFNEGLGETDISPLAYDRIVERNAMEPROC>(
+      eglGetProcAddress("eglGetDisplayDriverName"));
+  return driver && is_software_driver(driver(egl));
+}
+
 // The frame as desktop_window.dart reads it, with the window buttons the
 // desktop shows on its windows (GNOME shows only close by default).
 static FlValue* window_frame(MyApplication* self) {
@@ -300,6 +337,8 @@ static FlValue* window_frame(MyApplication* self) {
   FlValue* frame = fl_value_new_map();
   fl_value_set_string_take(frame, "ownTitleBar",
                            fl_value_new_bool(self->own_title_bar));
+  fl_value_set_string_take(frame, "softwareRendering",
+                           fl_value_new_bool(self->software_rendering));
   fl_value_set_string_take(
       frame, "maximized",
       fl_value_new_bool(window != nullptr &&
@@ -360,19 +399,19 @@ static gboolean set_window_mode(MyApplication* self, const gchar* mode) {
 // trust to blit (NVIDIA among them) from that missing texture: the window
 // stays blank. Without Impeller the frame has a texture. MORNYE_IMPELLER=1
 // or =0 overrides the choice.
-static gboolean use_impeller() {
-  const gchar* forced = g_getenv("MORNYE_IMPELLER");
-  if (g_strcmp0(forced, "1") == 0) return TRUE;
-  if (g_strcmp0(forced, "0") == 0) return FALSE;
-  return !g_file_test("/proc/driver/nvidia/version", G_FILE_TEST_EXISTS);
+static WindowGraphics display_settings(bool software_rendering) {
+  std::ifstream release("/etc/os-release");
+  return window_graphics(
+      is_zorin_os(release),
+      g_file_test("/proc/driver/nvidia/version", G_FILE_TEST_EXISTS),
+      g_getenv("MORNYE_IMPELLER"), g_getenv("MORNYE_TITLE_BAR"),
+      software_rendering);
 }
 
 // Whether the page can take the title bar's place. GTK then draws the
 // window's shadow and resize edges, for which an X11 window manager has to
 // know GTK's frame; others, such as i3, keep their own title bar.
-// MORNYE_TITLE_BAR=system keeps the title bar everywhere.
 static gboolean supports_own_title_bar(GtkWindow* window) {
-  if (g_strcmp0(g_getenv("MORNYE_TITLE_BAR"), "system") == 0) return FALSE;
 #ifdef GDK_WINDOWING_X11
   GdkScreen* screen = gtk_window_get_screen(window);
   if (GDK_IS_X11_SCREEN(screen)) {
@@ -858,6 +897,14 @@ static void window_method_call_cb(FlMethodChannel* channel,
   } else if (strcmp(method, "getWindowMode") == 0) {
     g_autoptr(FlValue) value = fl_value_new_string(window_mode(self));
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(value));
+  } else if (strcmp(method, "conservePower") == 0) {
+    bool conserve = false;
+#if GLIB_CHECK_VERSION(2, 70, 0)
+    g_autoptr(GPowerProfileMonitor) monitor = g_power_profile_monitor_dup_default();
+    conserve = monitor && g_power_profile_monitor_get_power_saver_enabled(monitor);
+#endif
+    g_autoptr(FlValue) value = fl_value_new_bool(conserve);
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(value));
   } else if (strcmp(method, "isFullScreen") == 0) {
     g_autoptr(FlValue) value =
         fl_value_new_bool(strcmp(window_mode(self), "fullscreen") == 0);
@@ -1014,6 +1061,17 @@ static void my_application_activate(GApplication* application) {
   // engine to exit and stops propagation. Decide whether to hide first.
   g_signal_connect(window, "delete-event", G_CALLBACK(tray_close_cb), self);
 
+  g_autoptr(FlDartProject) project = fl_dart_project_new();
+  fl_dart_project_set_dart_entrypoint_arguments(
+      project, self->dart_entrypoint_arguments);
+  // Creating the view initializes EGL. The engine reads the Impeller
+  // setting when GTK realizes the view, so select it before showing it.
+  FlView* view = fl_view_new(project);
+  self->software_rendering =
+      uses_software_rendering(gtk_widget_get_display(GTK_WIDGET(view)));
+  const auto graphics = display_settings(self->software_rendering);
+  fl_dart_project_set_enable_impeller(project, graphics.impeller);
+
   // Without an own title bar, use a header bar when running in GNOME as this
   // is the common style used by applications and is the setup most users will
   // be using (e.g. Ubuntu desktop).
@@ -1021,7 +1079,8 @@ static void my_application_activate(GApplication* application) {
   // in case the window manager does more exotic layout, e.g. tiling.
   // If running on Wayland assume the header bar will work (may need changing
   // if future cases occur).
-  self->own_title_bar = supports_own_title_bar(window);
+  self->own_title_bar =
+      !graphics.system_title_bar && supports_own_title_bar(window);
   gboolean use_header_bar = !self->own_title_bar;
 #ifdef GDK_WINDOWING_X11
   GdkScreen* screen = gtk_window_get_screen(window);
@@ -1058,12 +1117,6 @@ static void my_application_activate(GApplication* application) {
     self->tray_icon = g_steal_pointer(&icon_path);
   }
 
-  g_autoptr(FlDartProject) project = fl_dart_project_new();
-  fl_dart_project_set_dart_entrypoint_arguments(
-      project, self->dart_entrypoint_arguments);
-  fl_dart_project_set_enable_impeller(project, use_impeller());
-
-  FlView* view = fl_view_new(project);
   GdkRGBA background_color;
   gdk_rgba_parse(&background_color, "#000000");
   fl_view_set_background_color(view, &background_color);

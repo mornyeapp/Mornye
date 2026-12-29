@@ -4,8 +4,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/synced_lyrics_scroll.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
+
+const _dotCount = 3;
+const _diameter = 10.0;
+const _spacing = _diameter + 8;
 
 /// Playback controls the fill; a gentle pulse accompanies instrumental gaps.
 class LyricGapIndicator extends ConsumerStatefulWidget {
@@ -70,7 +76,11 @@ class _LyricGapIndicatorState extends ConsumerState<LyricGapIndicator>
       start: widget.start,
       end: widget.end,
     );
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final pulses =
+        widget.position == null &&
+        !MediaQuery.disableAnimationsOf(context) &&
+        (context.isMornye ||
+            MaterialMotionScope.of(context).atLeast(MaterialMotionTier.mid));
     final playing = visible
         ? ref.watch(playbackPlayingProvider)
         : ref.read(playbackPlayingProvider);
@@ -80,8 +90,7 @@ class _LyricGapIndicatorState extends ConsumerState<LyricGapIndicator>
     final animate =
         playing &&
         !loading &&
-        !reduceMotion &&
-        widget.position == null &&
+        pulses &&
         position >= widget.start &&
         position < widget.end;
     // A hidden indicator holds its pulse, as a muted ticker did.
@@ -94,49 +103,70 @@ class _LyricGapIndicatorState extends ConsumerState<LyricGapIndicator>
         ? const Duration(milliseconds: 120)
         : Duration.zero;
     final dots = List<Widget>.generate(
-      3,
+      _dotCount,
       (index) => AnimatedContainer(
         key: ValueKey('lyric-gap-dot-$index'),
         duration: dotDuration,
-        width: 10,
-        height: 10,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           color: Color.lerp(
             widget.color.withValues(alpha: 0.25),
             widget.color,
-            (progress * 3 - index).clamp(0.0, 1.0),
+            (progress * _dotCount - index).clamp(0.0, 1.0),
           ),
         ),
       ),
       growable: false,
     );
-    return RepaintBoundary(
-      child: Semantics(
-        label: context.l10n.nowPlayingInstrumental,
-        value: '${(progress * 100).round()}%',
-        child: AnimatedBuilder(
-          animation: _pulse,
-          builder: (context, _) {
-            // All three dots breathe together; only their fill advances
-            // independently with the playback position.
-            final breath = math.sin(math.pi * _pulse.value);
-            final scale = reduceMotion || widget.position != null
-                ? 1.0
-                : 1 + 0.24 * breath * breath;
-            return Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Transform.scale(scale: scale, child: dots[0]),
-                const SizedBox(width: 8),
-                Transform.scale(scale: scale, child: dots[1]),
-                const SizedBox(width: 8),
-                Transform.scale(scale: scale, child: dots[2]),
-              ],
-            );
-          },
+    return Semantics(
+      label: context.l10n.nowPlayingInstrumental,
+      value: '${(progress * 100).round()}%',
+      child: Flow.unwrapped(
+        clipBehavior: Clip.none,
+        delegate: _PulseDots(
+          pulses ? _pulse : null,
+          Directionality.of(context),
         ),
+        children: dots,
       ),
     );
   }
+}
+
+/// The dots keep their centers and layout. Their fill follows playback,
+/// while the shared pulse needs only the paint step of the flow.
+class _PulseDots extends FlowDelegate {
+  _PulseDots(this.phase, this.direction) : super(repaint: phase);
+
+  final DecorativePhase? phase;
+  final TextDirection direction;
+
+  @override
+  Size getSize(BoxConstraints constraints) =>
+      const Size((_dotCount - 1) * _spacing + _diameter, _diameter);
+
+  @override
+  BoxConstraints getConstraintsForChild(int i, BoxConstraints constraints) =>
+      const BoxConstraints.tightFor(width: _diameter, height: _diameter);
+
+  @override
+  void paintChildren(FlowPaintingContext context) {
+    final breath = math.sin(math.pi * (phase?.value ?? 0));
+    final scale = 1 + 0.24 * breath * breath;
+    final inset = _diameter * (1 - scale) / 2;
+    for (var i = 0; i < context.childCount; i++) {
+      final slot = direction == TextDirection.ltr
+          ? i
+          : context.childCount - 1 - i;
+      context.paintChild(
+        i,
+        transform: Matrix4.diagonal3Values(scale, scale, 1)
+          ..setTranslationRaw(slot * _spacing + inset, inset, 0),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PulseDots oldDelegate) =>
+      phase != oldDelegate.phase || direction != oldDelegate.direction;
 }

@@ -425,6 +425,9 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
       borderRadius: BorderRadius.circular(12),
     );
     return base.copyWith(
+      cupertinoOverrideTheme: text.fontFamily == type.textStyle.fontFamily
+          ? null
+          : _cupertinoFont(text.fontFamily, accent),
       textTheme: typography,
       primaryTextTheme: typography.apply(
         bodyColor: scheme.onPrimary,
@@ -503,6 +506,23 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
           borderRadius: BorderRadius.circular(24),
           side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)),
         ),
+      ),
+    );
+  }
+
+  /// The app's font for text inside Cupertino widgets, which take nothing
+  /// from the Material text theme and would show the system's.
+  static CupertinoThemeData _cupertinoFont(String? family, Color accent) {
+    final type = CupertinoTextThemeData(primaryColor: accent);
+    TextStyle font(TextStyle style) => style.copyWith(fontFamily: family);
+    return CupertinoThemeData(
+      textTheme: type.copyWith(
+        textStyle: font(type.textStyle),
+        actionTextStyle: font(type.actionTextStyle),
+        actionSmallTextStyle: font(type.actionSmallTextStyle),
+        tabLabelTextStyle: font(type.tabLabelTextStyle),
+        pickerTextStyle: font(type.pickerTextStyle),
+        dateTimePickerTextStyle: font(type.dateTimePickerTextStyle),
       ),
     );
   }

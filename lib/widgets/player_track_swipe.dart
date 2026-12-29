@@ -3,11 +3,11 @@ import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/player_drag_region.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
 import 'package:mornye/widgets/swipe_commit_haptic.dart';
@@ -21,7 +21,8 @@ class PlayerTrackSwipe extends StatefulWidget {
     required this.currentIndex,
     required Future<void> Function(MediaItem) this.onSelected,
     required this.child,
-  }) : onRelease = null;
+  }) : onRelease = null,
+       trackId = null;
 
   /// The titles follow the finger without showing a neighbor and return
   /// to rest on release; [onRelease] decides what the swipe does, from the
@@ -31,6 +32,7 @@ class PlayerTrackSwipe extends StatefulWidget {
   /// there. Reduced motion keeps the titles still.
   const PlayerTrackSwipe.follow({
     super.key,
+    this.trackId,
     required bool Function(DragEndDetails details, double travel)
     this.onRelease,
     required this.child,
@@ -44,6 +46,9 @@ class PlayerTrackSwipe extends StatefulWidget {
 
   final List<MediaItem> queue;
   final int currentIndex;
+  final String? trackId;
+  String? get _currentId =>
+      currentIndex < 0 ? trackId : queue.elementAtOrNull(currentIndex)?.id;
   final Future<void> Function(MediaItem)? onSelected;
   final bool Function(DragEndDetails details, double travel)? onRelease;
   final Widget child;
@@ -62,6 +67,8 @@ class _PlayerTrackSwipeState extends State<PlayerTrackSwipe>
   double _drag = 0;
   bool _settling = false;
   int _generation = 0;
+  Object? _dragOwner;
+  Object _trackTarget = Object();
 
   MediaItem? _neighbor(double direction) {
     if (widget.currentIndex < 0) return null;
@@ -72,8 +79,17 @@ class _PlayerTrackSwipeState extends State<PlayerTrackSwipe>
   @override
   void didUpdateWidget(PlayerTrackSwipe oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.currentIndex != widget.currentIndex ||
-        !listEquals(oldWidget.queue, widget.queue)) {
+    // A replacement item cannot inherit a gesture. After release the old
+    // title can still finish handing off to the new one.
+    final moved = oldWidget.currentIndex != widget.currentIndex;
+    final changed = moved || oldWidget._currentId != widget._currentId;
+    if (changed) _trackTarget = Object();
+    if (_dragOwner != null && changed) {
+      _dragOwner = null;
+      _travel = 0;
+      _haptic.update(false);
+      _reset();
+    } else if (moved || !listEquals(oldWidget.queue, widget.queue)) {
       _reset();
     }
   }
@@ -159,7 +175,10 @@ class _PlayerTrackSwipeState extends State<PlayerTrackSwipe>
     return velocity * 0.18 / (stretch * stretch);
   }
 
-  void _start(DragStartDetails details) {
+  void _start(Object owner) {
+    // Cover and title are separate hit regions that share one offset.
+    if (_settling || _dragOwner != null) return;
+    _dragOwner = owner;
     if (_follows) {
       // A new swipe takes over a title that is still returning to rest.
       _travel = 0;
@@ -167,7 +186,6 @@ class _PlayerTrackSwipeState extends State<PlayerTrackSwipe>
     }
     // A swipe that commits runs to its end; one returning to rest is taken
     // over where it is.
-    if (_settling) return;
     _generation++;
     _offset.stop();
     _drag = _dragFor(_offset.value);
@@ -188,18 +206,19 @@ class _PlayerTrackSwipeState extends State<PlayerTrackSwipe>
     return room > 0 ? offset / room : offset;
   }
 
-  void _update(DragUpdateDetails details) {
-    if (_settling) return;
+  void _update(Object owner, DragUpdateDetails details) {
+    if (!identical(_dragOwner, owner)) return;
     final delta = details.primaryDelta ?? 0;
     _drag += delta;
     if (_follows) {
       _travel += delta;
       _offset.value = _followOffset(_drag);
-      return;
+    } else {
+      _offset.value = _neighbor(_drag) == null
+          ? _drag * 0.18 / (1 + _drag.abs() / _width)
+          : _drag.clamp(-_pageExtent, _pageExtent);
     }
-    _offset.value = _neighbor(_drag) == null
-        ? _drag * 0.18 / (1 + _drag.abs() / _width)
-        : _drag.clamp(-_pageExtent, _pageExtent);
+    _updateHaptic();
   }
 
   Future<void> _finishFollow(DragEndDetails? details) async {
@@ -324,7 +343,10 @@ class _PlayerTrackSwipeState extends State<PlayerTrackSwipe>
   double _offsetFor(String id) =>
       _heldId != null && id != _heldId ? 0 : _offset.value;
 
-  Future<void> _finish([DragEndDetails? details]) async {
+  Future<void> _finish(Object owner, [DragEndDetails? details]) async {
+    if (!mounted || !identical(_dragOwner, owner)) return;
+    _dragOwner = null;
+    _haptic.update(false);
     if (_follows) return _finishFollow(details);
     if (_settling) return;
     final offset = _offset.value;
@@ -377,12 +399,18 @@ class _PlayerTrackSwipeState extends State<PlayerTrackSwipe>
 }
 
 class _SwipeScope extends InheritedWidget {
-  const _SwipeScope({required this.state, required super.child});
+  const _SwipeScope({
+    required this.state,
+    this.region = false,
+    required super.child,
+  });
 
   final _PlayerTrackSwipeState state;
+  final bool region;
 
   @override
-  bool updateShouldNotify(_SwipeScope oldWidget) => state != oldWidget.state;
+  bool updateShouldNotify(_SwipeScope oldWidget) =>
+      state != oldWidget.state || region != oldWidget.region;
 }
 
 /// Multiple hit regions can drive the same titles without moving their child.
@@ -393,22 +421,20 @@ class PlayerTrackSwipeRegion extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final state = context
-        .dependOnInheritedWidgetOfExactType<_SwipeScope>()
-        ?.state;
-    if (state == null) return child;
-    return GestureDetector(
+    final scope = context.dependOnInheritedWidgetOfExactType<_SwipeScope>();
+    // The mini player already covers its titles. Competing recognizers here
+    // can cancel a swipe that is still running on the very same titles.
+    if (scope == null || scope.region) return child;
+    final state = scope.state;
+    return PlayerDragRegion(
+      axis: Axis.horizontal,
+      target: () => state._trackTarget,
       behavior: HitTestBehavior.translucent,
-      // Keep the initial movement when a cover/title tap competes with a swipe.
-      dragStartBehavior: DragStartBehavior.down,
-      onHorizontalDragStart: state._start,
-      onHorizontalDragUpdate: (details) {
-        state._update(details);
-        state._updateHaptic();
-      },
-      onHorizontalDragEnd: state._finish,
-      onHorizontalDragCancel: state._finish,
-      child: child,
+      onStart: (_) => state._start(context),
+      onUpdate: (details) => state._update(context, details),
+      onEnd: (details) => state._finish(context, details),
+      onCancel: () => state._finish(context),
+      child: _SwipeScope(state: state, region: true, child: child),
     );
   }
 }

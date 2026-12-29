@@ -99,6 +99,16 @@ Widget _homePinArtwork(
   );
 }
 
+/// Starts the page of [pin] early under a resting finger. An album and a
+/// folder open without a collage.
+Widget _homePinPress(HomePin pin, Widget child) => switch (pin.kind) {
+  HomePinKind.artist => CollectionPress.artist(pin.title, child: child),
+  HomePinKind.genre => CollectionPress.genre(pin.id, child: child),
+  HomePinKind.playlist => CollectionPress.playlist(pin.id, child: child),
+  HomePinKind.loved => CollectionPress.loved(child: child),
+  HomePinKind.album || HomePinKind.folder => child,
+};
+
 /// Opens the pinned album, playlist, artist, genre or folder as the Library
 /// does. A target that is gone says so and offers to unpin.
 Future<void> _openHomePin(BuildContext tile, HomePin pin) async {
@@ -154,6 +164,7 @@ Future<void> _openHomePin(BuildContext tile, HomePin pin) async {
         albumName: pin.title,
         artistName: pin.subtitle,
         coverUrl: pin.cover,
+        sampleFile: pin.coverFile,
       );
     case HomePinKind.playlist:
       screen = LibraryTracksFolderScreen(
@@ -213,6 +224,13 @@ Future<void> _showHomePinMenu(
     context,
     position: position,
     title: pin.title,
+    subject: MenuSubject(
+      title: pin.title,
+      art: pin.cover,
+      songFile: pin.coverFile,
+      round: pin.kind == HomePinKind.artist,
+      icon: Icons.push_pin_outlined,
+    ),
     groups: [
       [
         ContextMenuAction(
@@ -248,9 +266,17 @@ class _HomePinShortcutTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colorScheme = Theme.of(context).colorScheme;
     final shown = _homePinShown(context, ref, pin);
-    if (layout == _HomeShortcutsLayout.pills) return _pill(context, ref, shown);
+    return _homePinPress(
+      pin,
+      layout == _HomeShortcutsLayout.pills
+          ? _pill(context, ref, shown)
+          : _tile(context, ref, shown),
+    );
+  }
+
+  Widget _tile(BuildContext context, WidgetRef ref, HomePin shown) {
+    final colorScheme = Theme.of(context).colorScheme;
     final badge = _HomeIconBadge(
       icon: _homePinIcon(pin.kind),
       color: colorScheme.secondaryContainer,
@@ -280,8 +306,6 @@ class _HomePinShortcutTile extends ConsumerWidget {
         position,
         more: more?.call() ?? const [],
       ),
-      layout: layout,
-      position: (index: 0, count: 1),
     );
   }
 

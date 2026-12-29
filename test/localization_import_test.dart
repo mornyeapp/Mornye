@@ -59,6 +59,10 @@ void main() {
         ru.lyricsPickerLineCount(count),
         ru.linkDownloadQueuedOnDesktop(count, 'DEVICE'),
         ru.lyricsAiClearCacheSubtitle(count),
+        ru.listeningRewindPlays(count),
+        ru.listeningRewindNewArtistsBody(count),
+        uk.playlistsCount(count),
+        uk.queuePlaylistCount(count),
         uk.timeMinutesAgo(count),
         uk.lastfmPending(count),
         uk.libraryFindMovedDownloadsResult(count, 0),
@@ -67,6 +71,9 @@ void main() {
       }
     }
     for (final label in [
+      ru.linkSendSending,
+      ru.linkTransferPhoneReceiving,
+      ru.linkTransferPhoneOffered,
       uk.linkSendSending,
       uk.linkTransferPhoneReceiving,
       uk.linkTransferPhoneOffered,

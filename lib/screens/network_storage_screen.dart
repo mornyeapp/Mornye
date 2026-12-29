@@ -20,6 +20,7 @@ import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/page_transitions.dart';
@@ -29,6 +30,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/control_surface.dart';
 import 'package:mornye/widgets/desktop/desktop_info_section.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/network_desktop_list.dart';
@@ -37,6 +39,9 @@ import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/link/link_transfer_tile.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
+import 'package:mornye/widgets/motion/fold_away.dart' show foldedPart;
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/network_upload_actions.dart';
 import 'package:mornye/widgets/radio/radio_common.dart'
     show MediaRowColumns, mediaRowColumns, mediaSearchRowWidth;
@@ -44,6 +49,7 @@ import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart'
     show SettingsFormPopUp;
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_part_scope.dart';
 
 class NetworkStorageScreen extends ConsumerStatefulWidget {
   const NetworkStorageScreen({
@@ -68,22 +74,66 @@ class NetworkStorageScreen extends ConsumerStatefulWidget {
       _NetworkStorageScreenState();
 }
 
+/// One result from the server. Playback and rebuilds share the same file
+/// classification and order until another folder or search replaces it.
+class _NetworkListing {
+  _NetworkListing(List<NetworkEntry> entries) {
+    for (final entry in entries) {
+      if (entry.directory) {
+        folders.add(entry);
+      } else if (!entry.audio) {
+        if (cover == null &&
+            const {
+              'cover.jpg',
+              'folder.jpg',
+              'front.jpg',
+              'cover.png',
+              'folder.png',
+            }.contains(entry.name.toLowerCase())) {
+          cover = entry;
+        }
+        continue;
+      }
+      visible.add(entry);
+    }
+  }
+
+  final visible = <NetworkEntry>[];
+  final folders = <NetworkEntry>[];
+  NetworkEntry? cover;
+  late final tracks = folders.isEmpty
+      ? visible
+      : [
+          for (final entry in visible)
+            if (!entry.directory) entry,
+        ];
+  late final withArtist = visible.any((e) => e.song != null);
+  late final withSize = visible.any((e) => e.size != null);
+}
+
 class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
   NetworkStorageService get service =>
       widget.service ?? NetworkStorageService.instance;
   List<NetworkConnection> _connections = [];
-  List<NetworkEntry> _entries = [];
+  var _listing = _NetworkListing(const []);
   bool _loading = true;
+
+  /// Whether this place was read, so reading it again keeps its rows and
+  /// only the Refresh button shows it.
+  bool _loaded = false;
   bool _failed = false;
   NetworkStorageError _failure = NetworkStorageError.unknown;
   bool _starting = false;
+
+  /// The place is read again, or a song is about to play.
+  bool get _busy => _loading && _loaded || _starting;
   bool _adding = false;
   bool _added = false;
   bool _selectingDestination = false;
   int _loadGeneration = 0;
   final _search = TextEditingController();
 
-  /// Whether [_entries] are search results rather than a folder.
+  /// Whether [_listing] contains search results.
   bool _searched = false;
   bool get _subsonic => widget.connection?.protocol == NetworkProtocol.subsonic;
 
@@ -199,6 +249,13 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
   @override
   void initState() {
     super.initState();
+    final known = widget.connection == null ? service.knownConnections : null;
+    if (known != null) {
+      _connections = known;
+      _loading = false;
+      _loaded = true;
+      return;
+    }
     _load();
   }
 
@@ -209,6 +266,7 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
         oldWidget.path != widget.path ||
         oldWidget.service != widget.service) {
       _added = false;
+      _loaded = false;
       _load();
     }
   }
@@ -224,20 +282,25 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
       final connection = widget.connection;
       if (connection == null) {
         final connections = await service.connections();
-        if (isCurrent()) _connections = connections;
+        if (isCurrent()) {
+          _connections = connections;
+          _loaded = true;
+        }
       } else {
         final searching = _subsonic && _search.text.trim().isNotEmpty;
         final entries = searching
             ? await service.searchSubsonic(connection, _search.text)
             : await service.list(connection, widget.path);
         if (isCurrent()) {
-          _entries = entries;
+          _listing = _NetworkListing(entries);
           _searched = searching;
+          _loaded = true;
         }
       }
     } catch (error) {
       if (isCurrent()) {
         _failed = true;
+        _loaded = false;
         _failure = classifyNetworkStorageError(error);
       }
     } finally {
@@ -273,6 +336,8 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
     String path = '',
     String? displayName,
   ]) async {
+    // The rows keep their look while a song is about to play.
+    if (_starting) return;
     final picked = await Navigator.of(context).push(
       SteadyPageRoute<String>(
         builder: (_) => NetworkStorageScreen(
@@ -292,62 +357,45 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
     setState(() => _starting = true);
     try {
       final connection = widget.connection!;
-      final tracks = _entries.where((e) => e.audio).toList();
-      final cover = _entries
-          .where(
-            (e) =>
-                !e.directory &&
-                const {
-                  'cover.jpg',
-                  'folder.jpg',
-                  'front.jpg',
-                  'cover.png',
-                  'folder.png',
-                }.contains(e.name.toLowerCase()),
-          )
-          .firstOrNull;
+      final tracks = _listing.tracks;
+      final cover = _listing.cover;
+      final folder = widget.path;
+      late final album =
+          folder.split('/').where((p) => p.isNotEmpty).lastOrNull ?? '';
+      late final artwork = cover == null
+          ? null
+          : NetworkStorageService.source(connection.id, cover.path);
+      late final extension = RegExp(r'\.[^.]+$');
+
+      PlayableMedia media(NetworkEntry entry) {
+        final source = NetworkStorageService.source(connection.id, entry.path);
+        final song = entry.song;
+        final metadata = song?.metadata;
+        final duration = metadata?['duration'];
+        final image = song?.coverPath;
+        return PlayableMedia(
+          id: source,
+          source: source,
+          title: song?.title ?? entry.name.replaceFirst(extension, ''),
+          artist: song?.artist ?? connection.name,
+          album: song?.album ?? album,
+          networkArtworkSource: image == null
+              ? artwork
+              : NetworkStorageService.source(connection.id, image),
+          format: entry.extension,
+          duration: duration is int ? Duration(seconds: duration) : null,
+          bitDepth: metadata?['bit_depth'] as int?,
+          sampleRate: metadata?['sample_rate'] as int?,
+          bitrate: metadata?['bitrate'] as int?,
+          explicit: metadata?['explicit'] == true,
+        );
+      }
+
       await ref
           .read(playbackProvider.notifier)
-          .playMediaQueue(
-            [
-              for (final entry in tracks)
-                PlayableMedia(
-                  id: NetworkStorageService.source(connection.id, entry.path),
-                  source: NetworkStorageService.source(
-                    connection.id,
-                    entry.path,
-                  ),
-                  title:
-                      entry.song?.title ??
-                      entry.name.replaceFirst(RegExp(r'\.[^.]+$'), ''),
-                  artist: entry.song?.artist ?? connection.name,
-                  album:
-                      entry.song?.album ??
-                      widget.path
-                          .split('/')
-                          .where((p) => p.isNotEmpty)
-                          .lastOrNull ??
-                      '',
-                  networkArtworkSource: entry.song?.coverPath != null
-                      ? NetworkStorageService.source(
-                          connection.id,
-                          entry.song!.coverPath!,
-                        )
-                      : cover == null
-                      ? null
-                      : NetworkStorageService.source(connection.id, cover.path),
-                  format: entry.extension,
-                  duration: entry.song?.metadata['duration'] is int
-                      ? Duration(
-                          seconds: entry.song!.metadata['duration'] as int,
-                        )
-                      : null,
-                  bitDepth: entry.song?.metadata['bit_depth'] as int?,
-                  sampleRate: entry.song?.metadata['sample_rate'] as int?,
-                  bitrate: entry.song?.metadata['bitrate'] as int?,
-                  explicit: entry.song?.metadata['explicit'] == true,
-                ),
-            ],
+          .playMappedQueue(
+            tracks,
+            media,
             startIndex: tracks.indexOf(selected),
             externalPath: NetworkStorageService.source(
               connection.id,
@@ -375,24 +423,21 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
   @override
   Widget build(BuildContext context) {
     final connection = widget.connection;
+    final folder = connection == null
+        ? null
+        : NetworkStorageService.source(connection.id, widget.path);
     final isDownloadDestination =
-        connection != null &&
+        folder != null &&
         ref.watch(settingsProvider.select((s) => s.networkDownloadFolder)) ==
-            NetworkStorageService.source(connection.id, widget.path);
+            folder;
     // A folder added before, on an earlier visit, reads as added too.
     final added =
         _added ||
-        connection != null &&
+        folder != null &&
             ref.watch(
               localLibraryProvider.select(
                 (s) => s.sources.any(
-                  (source) =>
-                      source.enabled &&
-                      source.path ==
-                          NetworkStorageService.source(
-                            connection.id,
-                            widget.path,
-                          ),
+                  (source) => source.enabled && source.path == folder,
                 ),
               ),
             );
@@ -405,9 +450,12 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
     // Paired computers are served over Subsonic but are Mornye Link, which
     // manages them: they show as that, and only their quality is edited here.
     final links = ref.watch(linkSourceNamesProvider);
-    final visible = _entries
-        .where((e) => e.directory || (e.audio && !widget.pickUploadFolder))
-        .toList();
+    final visible = widget.pickUploadFolder
+        ? _listing.folders
+        : _listing.visible;
+    if (SettingsPartScope.maybeOf(context) != null) {
+      return _buildPart(context, links);
+    }
     if (context.isMornye && isDesktopPlatform) {
       return _buildDesktop(
         context,
@@ -440,6 +488,7 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
                   icon: Icons.refresh,
                   cupertinoIcon: CupertinoIcons.refresh,
                   onBar: true,
+                  busy: _busy,
                 ),
               ],
             ),
@@ -492,334 +541,352 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
                     ),
                   if (connection == null && !widget.pickUploadFolder)
                     const SliverToBoxAdapter(child: _NetworkUploadStatus()),
-                  if (_loading || _starting)
-                    SliverToBoxAdapter(child: _NetworkProgress()),
-                  if (!_loading &&
-                      !_failed &&
-                      widget.pickUploadFolder &&
-                      connection != null &&
-                      connection.writable)
-                    SliverToBoxAdapter(
-                      child: _readingWidth(
-                        context,
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              AppActionButton(
-                                onPressed: _selectingDestination
-                                    ? null
-                                    : _chooseUploadFolder,
-                                icon: const AppIcon.adaptive(
-                                  Icons.cloud_upload_outlined,
-                                ),
-                                label: Text(context.l10n.networkUploadHere),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                context.l10n.networkUploadDescription,
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                              if (_selectingDestination)
-                                const AppProgressIndicator.linear(),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  if (!_loading &&
-                      !_failed &&
-                      !widget.pickUploadFolder &&
-                      connection != null &&
-                      connection.protocol != NetworkProtocol.http &&
-                      (!_subsonic || widget.path.isEmpty))
-                    SliverToBoxAdapter(
-                      child: materialRefreshedLayout(context)
-                          ? _readingWidth(
-                              context,
-                              _buildPhoneFolderActions(
-                                context,
-                                connection,
-                                added: added,
-                                isDownloadDestination: isDownloadDestination,
-                              ),
-                            )
-                          : Padding(
+                  ...fadeLoadedState(
+                    context,
+                    loading: _loading && !_loaded,
+                    key: const ValueKey('network-state'),
+                    delayLoading: true,
+                    [
+                      if (_loading && !_loaded)
+                        SliverToBoxAdapter(child: _NetworkProgress()),
+                      if (_loaded &&
+                          !_failed &&
+                          widget.pickUploadFolder &&
+                          connection != null &&
+                          connection.writable)
+                        SliverToBoxAdapter(
+                          child: _readingWidth(
+                            context,
+                            Padding(
                               padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   AppActionButton(
-                                    onPressed: _adding || added
+                                    onPressed: _selectingDestination
                                         ? null
-                                        : _addToLibrary,
-                                    icon: Icon(
-                                      added
-                                          ? Icons.check
-                                          : Icons.library_add_outlined,
+                                        : _chooseUploadFolder,
+                                    icon: const AppIcon.adaptive(
+                                      Icons.cloud_upload_outlined,
                                     ),
-                                    label: Text(
-                                      added
-                                          ? (_subsonic
-                                                ? context
-                                                      .l10n
-                                                      .subsonicLibraryAdded
-                                                : context
-                                                      .l10n
-                                                      .networkLibraryAdded)
-                                          : (_subsonic
-                                                ? context
-                                                      .l10n
-                                                      .subsonicAddToLibrary
-                                                : context
-                                                      .l10n
-                                                      .networkAddToLibrary),
-                                    ),
-                                    tonal: true,
+                                    label: Text(context.l10n.networkUploadHere),
                                   ),
                                   const SizedBox(height: 8),
                                   Text(
-                                    _subsonic
-                                        ? context
-                                              .l10n
-                                              .subsonicLibraryDescription
-                                        : context
-                                              .l10n
-                                              .networkLibraryDescription,
+                                    context.l10n.networkUploadDescription,
                                     style: Theme.of(
                                       context,
                                     ).textTheme.bodySmall,
                                   ),
-                                  if (connection.writable) ...[
-                                    const SizedBox(height: 12),
-                                    AppActionButton(
-                                      onPressed:
-                                          _selectingDestination ||
-                                              isDownloadDestination
-                                          ? null
-                                          : _useForDownloads,
-                                      icon: Icon(
-                                        isDownloadDestination
-                                            ? Icons.check
-                                            : Icons.download_outlined,
-                                      ),
-                                      label: Text(
-                                        isDownloadDestination
-                                            ? context
-                                                  .l10n
-                                                  .networkDownloadSelected
-                                            : context
-                                                  .l10n
-                                                  .networkUseForDownloads,
-                                      ),
-                                      tonal: true,
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      context.l10n.networkDownloadDescription,
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.bodySmall,
-                                    ),
-                                    if (_selectingDestination)
-                                      const AppProgressIndicator.linear(),
-                                  ],
-                                  if (_adding)
-                                    const Padding(
-                                      padding: EdgeInsets.only(top: 8),
-                                      child: AppProgressIndicator.linear(),
-                                    ),
+                                  if (_selectingDestination)
+                                    const AppProgressIndicator.linear(),
                                 ],
                               ),
                             ),
-                    ),
-                  // Material says an open folder's failure where its rows
-                  // would be: what failed, why, and Retry.
-                  if (_failed &&
-                      connection != null &&
-                      materialRefreshedLayout(context))
-                    SliverToBoxAdapter(
-                      child: EmptyState(
-                        icon: Icons.cloud_off_outlined,
-                        title: context.l10n.audiobookNetworkLoadFailed,
-                        message: _networkErrorMessage(
-                          context,
-                          _failure,
-                          protocol: connection.protocol,
-                        ),
-                        action: AppActionButton(
-                          onPressed: _load,
-                          icon: const Icon(Icons.refresh),
-                          label: Text(context.l10n.dialogRetry),
-                          tonal: true,
-                        ),
-                      ),
-                    )
-                  else if (_failed)
-                    SliverToBoxAdapter(
-                      child: _NetworkMessage(
-                        icon: context.isMornye
-                            ? CupertinoIcons.wifi_exclamationmark
-                            : Icons.wifi_off_rounded,
-                        message: _networkErrorMessage(
-                          context,
-                          _failure,
-                          protocol: connection?.protocol,
-                        ),
-                        action: AppActionButton(
-                          onPressed: _load,
-                          icon: const Icon(Icons.refresh),
-                          label: Text(context.l10n.dialogRetry),
-                          tonal: true,
-                        ),
-                      ),
-                    ),
-                  if (!_loading && !_failed && connection == null) ...[
-                    SliverToBoxAdapter(
-                      child: _NetworkMessage(
-                        icon: context.isMornye
-                            ? CupertinoIcons.cloud
-                            : Icons.dns_outlined,
-                        message: context.l10n.networkStorageDescription,
-                        action: AppActionButton(
-                          onPressed: () => _edit(),
-                          icon: const Icon(Icons.add),
-                          label: Text(context.l10n.networkAddConnection),
-                        ),
-                      ),
-                    ),
-                    if (_connections.isNotEmpty)
-                      SliverToBoxAdapter(
-                        child: SettingsSectionHeader(
-                          title: context.l10n.networkConnections,
-                        ),
-                      ),
-                    if (_connections.isNotEmpty)
-                      SliverToBoxAdapter(
-                        child: _connectionGroups(context, links),
-                      ),
-                  ],
-                  if (!_loading && !_failed && connection != null) ...[
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        // Material lines the place up with the section labels.
-                        padding: materialRefreshedLayout(context)
-                            ? const EdgeInsets.fromLTRB(32, 12, 32, 12)
-                            : const EdgeInsets.fromLTRB(24, 4, 24, 20),
-                        child: Text(
-                          '${_kindLabel(connection, links)} · ${connection.root.host}'
-                          '${_subsonic ? '' : '\n/${widget.path}'}',
-                          style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurfaceVariant,
-                              ),
-                        ),
-                      ),
-                    ),
-                    if (visible.isEmpty && materialRefreshedLayout(context))
-                      SliverToBoxAdapter(
-                        child: EmptyState(
-                          icon: _searched
-                              ? Icons.search_off_rounded
-                              : Icons.folder_open_rounded,
-                          title: _searched
-                              ? context.l10n.searchNoResults
-                              : widget.pickUploadFolder
-                              ? context.l10n.networkUploadNoFolders
-                              : context.l10n.networkNoFiles,
-                        ),
-                      )
-                    else if (visible.isEmpty)
-                      SliverToBoxAdapter(
-                        child: _NetworkMessage(
-                          icon: switch ((_searched, context.isMornye)) {
-                            (true, true) => CupertinoIcons.search,
-                            (true, false) => Icons.search_off_rounded,
-                            (false, true) => CupertinoIcons.folder,
-                            (false, false) => Icons.folder_open_rounded,
-                          },
-                          message: _searched
-                              ? context.l10n.searchNoResults
-                              : widget.pickUploadFolder
-                              ? context.l10n.networkUploadNoFolders
-                              : context.l10n.networkNoFiles,
-                        ),
-                      ),
-                    SliverList.builder(
-                      itemCount: visible.length,
-                      itemBuilder: (context, index) {
-                        final entry = visible[index];
-                        final row = SettingsItem(
-                          icon: entry.directory
-                              ? Icons.folder_outlined
-                              : Icons.music_note,
-                          showIconInMornye: true,
-                          title: _entryName(entry),
-                          subtitle: entry.directory
-                              ? null
-                              : [
-                                  if (entry.song != null) entry.song!.artist,
-                                  entry.extension.toUpperCase(),
-                                ].join(' · '),
-                          showDivider: index != visible.length - 1,
-                          trailing: entry.directory
-                              ? null
-                              : _NetworkIconAction(
-                                  tooltip: context.l10n.tooltipPlay,
-                                  icon: Icons.play_arrow_rounded,
-                                  cupertinoIcon: CupertinoIcons.play_fill,
-                                  onPressed: _starting
-                                      ? null
-                                      : () => _play(entry),
-                                ),
-                          onTap: _starting
-                              ? null
-                              : () => entry.directory
-                                    ? _open(
-                                        connection,
-                                        entry.path,
-                                        _entryName(entry),
-                                      )
-                                    : _play(entry),
-                        );
-                        // A Material folder is a connected run of boxed rows.
-                        if (materialRefreshedLayout(context)) {
-                          return ConnectedGroupRow(
-                            index: index,
-                            count: visible.length,
-                            child: row,
-                          );
-                        }
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: Material(
-                            color: settingsGroupColor(context),
-                            borderRadius: BorderRadius.vertical(
-                              top: Radius.circular(
-                                index == 0
-                                    ? (context.isMornye
-                                          ? 28
-                                          : context.tokens.radiusCard)
-                                    : 0,
-                              ),
-                              bottom: Radius.circular(
-                                index == visible.length - 1
-                                    ? (context.isMornye
-                                          ? 28
-                                          : context.tokens.radiusCard)
-                                    : 0,
-                              ),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: row,
                           ),
-                        );
-                      },
-                    ),
-                  ],
+                        ),
+                      if (_loaded &&
+                          !_failed &&
+                          !widget.pickUploadFolder &&
+                          connection != null &&
+                          connection.protocol != NetworkProtocol.http &&
+                          (!_subsonic || widget.path.isEmpty))
+                        SliverToBoxAdapter(
+                          child: materialRefreshedLayout(context)
+                              ? _readingWidth(
+                                  context,
+                                  _buildPhoneFolderActions(
+                                    context,
+                                    connection,
+                                    added: added,
+                                    isDownloadDestination:
+                                        isDownloadDestination,
+                                  ),
+                                )
+                              : Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    8,
+                                    16,
+                                    16,
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      AppActionButton(
+                                        onPressed: _adding || added
+                                            ? null
+                                            : _addToLibrary,
+                                        icon: Icon(
+                                          added
+                                              ? Icons.check
+                                              : Icons.library_add_outlined,
+                                        ),
+                                        label: Text(
+                                          added
+                                              ? (_subsonic
+                                                    ? context
+                                                          .l10n
+                                                          .subsonicLibraryAdded
+                                                    : context
+                                                          .l10n
+                                                          .networkLibraryAdded)
+                                              : (_subsonic
+                                                    ? context
+                                                          .l10n
+                                                          .subsonicAddToLibrary
+                                                    : context
+                                                          .l10n
+                                                          .networkAddToLibrary),
+                                        ),
+                                        tonal: true,
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        _subsonic
+                                            ? context
+                                                  .l10n
+                                                  .subsonicLibraryDescription
+                                            : context
+                                                  .l10n
+                                                  .networkLibraryDescription,
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.bodySmall,
+                                      ),
+                                      if (connection.writable) ...[
+                                        const SizedBox(height: 12),
+                                        AppActionButton(
+                                          onPressed:
+                                              _selectingDestination ||
+                                                  isDownloadDestination
+                                              ? null
+                                              : _useForDownloads,
+                                          icon: Icon(
+                                            isDownloadDestination
+                                                ? Icons.check
+                                                : Icons.download_outlined,
+                                          ),
+                                          label: Text(
+                                            isDownloadDestination
+                                                ? context
+                                                      .l10n
+                                                      .networkDownloadSelected
+                                                : context
+                                                      .l10n
+                                                      .networkUseForDownloads,
+                                          ),
+                                          tonal: true,
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Text(
+                                          context
+                                              .l10n
+                                              .networkDownloadDescription,
+                                          style: Theme.of(
+                                            context,
+                                          ).textTheme.bodySmall,
+                                        ),
+                                        if (_selectingDestination)
+                                          const AppProgressIndicator.linear(),
+                                      ],
+                                      if (_adding)
+                                        const Padding(
+                                          padding: EdgeInsets.only(top: 8),
+                                          child: AppProgressIndicator.linear(),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                        ),
+                      // Material says an open folder's failure where its rows
+                      // would be: what failed, why, and Retry.
+                      if (_failed &&
+                          connection != null &&
+                          materialRefreshedLayout(context))
+                        SliverToBoxAdapter(
+                          child: EmptyState(
+                            icon: Icons.cloud_off_outlined,
+                            title: context.l10n.audiobookNetworkLoadFailed,
+                            message: _networkErrorMessage(
+                              context,
+                              _failure,
+                              protocol: connection.protocol,
+                            ),
+                            action: AppActionButton(
+                              onPressed: _load,
+                              icon: const Icon(Icons.refresh),
+                              label: Text(context.l10n.dialogRetry),
+                              tonal: true,
+                            ),
+                          ),
+                        )
+                      else if (_failed)
+                        SliverToBoxAdapter(
+                          child: _NetworkMessage(
+                            icon: context.isMornye
+                                ? CupertinoIcons.wifi_exclamationmark
+                                : Icons.wifi_off_rounded,
+                            message: _networkErrorMessage(
+                              context,
+                              _failure,
+                              protocol: connection?.protocol,
+                            ),
+                            action: AppActionButton(
+                              onPressed: _load,
+                              icon: const Icon(Icons.refresh),
+                              label: Text(context.l10n.dialogRetry),
+                              tonal: true,
+                            ),
+                          ),
+                        ),
+                      if (_loaded && !_failed && connection == null) ...[
+                        SliverToBoxAdapter(
+                          child: _NetworkMessage(
+                            icon: context.isMornye
+                                ? CupertinoIcons.cloud
+                                : Icons.dns_outlined,
+                            message: context.l10n.networkStorageDescription,
+                            action: AppActionButton(
+                              onPressed: () => _edit(),
+                              icon: const Icon(Icons.add),
+                              label: Text(context.l10n.networkAddConnection),
+                            ),
+                          ),
+                        ),
+                        if (_connections.isNotEmpty)
+                          SliverToBoxAdapter(
+                            child: SettingsSectionHeader(
+                              title: context.l10n.networkConnections,
+                            ),
+                          ),
+                        if (_connections.isNotEmpty)
+                          SliverToBoxAdapter(
+                            child: _connectionGroups(context, links),
+                          ),
+                      ],
+                      if (_loaded && !_failed && connection != null) ...[
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            // Material lines the place up with the section labels.
+                            padding: materialRefreshedLayout(context)
+                                ? const EdgeInsets.fromLTRB(32, 12, 32, 12)
+                                : const EdgeInsets.fromLTRB(24, 4, 24, 20),
+                            child: Text(
+                              '${_kindLabel(connection, links)} · ${connection.root.host}'
+                              '${_subsonic ? '' : '\n/${widget.path}'}',
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                                  ),
+                            ),
+                          ),
+                        ),
+                        if (visible.isEmpty && materialRefreshedLayout(context))
+                          SliverToBoxAdapter(
+                            child: EmptyState(
+                              icon: _searched
+                                  ? Icons.search_off_rounded
+                                  : Icons.folder_open_rounded,
+                              title: _searched
+                                  ? context.l10n.searchNoResults
+                                  : widget.pickUploadFolder
+                                  ? context.l10n.networkUploadNoFolders
+                                  : context.l10n.networkNoFiles,
+                            ),
+                          )
+                        else if (visible.isEmpty)
+                          SliverToBoxAdapter(
+                            child: _NetworkMessage(
+                              icon: switch ((_searched, context.isMornye)) {
+                                (true, true) => CupertinoIcons.search,
+                                (true, false) => Icons.search_off_rounded,
+                                (false, true) => CupertinoIcons.folder,
+                                (false, false) => Icons.folder_open_rounded,
+                              },
+                              message: _searched
+                                  ? context.l10n.searchNoResults
+                                  : widget.pickUploadFolder
+                                  ? context.l10n.networkUploadNoFolders
+                                  : context.l10n.networkNoFiles,
+                            ),
+                          ),
+                        SliverList.builder(
+                          itemCount: visible.length,
+                          itemBuilder: (context, index) {
+                            final entry = visible[index];
+                            final row = SettingsItem(
+                              icon: entry.directory
+                                  ? Icons.folder_outlined
+                                  : Icons.music_note,
+                              showIconInMornye: true,
+                              title: _entryName(entry),
+                              subtitle: entry.directory
+                                  ? null
+                                  : [
+                                      if (entry.song != null)
+                                        entry.song!.artist,
+                                      entry.extension.toUpperCase(),
+                                    ].join(' · '),
+                              showDivider: index != visible.length - 1,
+                              trailing: entry.directory
+                                  ? null
+                                  : _NetworkIconAction(
+                                      tooltip: context.l10n.tooltipPlay,
+                                      icon: Icons.play_arrow_rounded,
+                                      cupertinoIcon: CupertinoIcons.play_fill,
+                                      onPressed: () => _play(entry),
+                                    ),
+                              onTap: () => entry.directory
+                                  ? _open(
+                                      connection,
+                                      entry.path,
+                                      _entryName(entry),
+                                    )
+                                  : _play(entry),
+                            );
+                            // A Material folder is a connected run of boxed rows.
+                            if (materialRefreshedLayout(context)) {
+                              return ConnectedGroupRow(
+                                index: index,
+                                count: visible.length,
+                                child: row,
+                              );
+                            }
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                              child: Material(
+                                color: settingsGroupColor(context),
+                                borderRadius: BorderRadius.vertical(
+                                  top: Radius.circular(
+                                    index == 0
+                                        ? (context.isMornye
+                                              ? 28
+                                              : context.tokens.radiusCard)
+                                        : 0,
+                                  ),
+                                  bottom: Radius.circular(
+                                    index == visible.length - 1
+                                        ? (context.isMornye
+                                              ? 28
+                                              : context.tokens.radiusCard)
+                                        : 0,
+                                  ),
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: row,
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -827,6 +894,62 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  /// The saved connections as a part of Settings: every one, then the row
+  /// that adds one, with what a connection is for under it.
+  Widget _buildPart(BuildContext context, Map<String, String> links) {
+    final l10n = context.l10n;
+    return SliverMainAxisGroup(
+      slivers: [
+        const SliverToBoxAdapter(child: _NetworkUploadStatus()),
+        // The row that adds one stands under them, so it waits for them.
+        ...fadeLoadedState(
+          context,
+          loading: _loading && !_loaded,
+          key: const ValueKey('network-part-state'),
+          [
+            if (_failed)
+              SliverToBoxAdapter(
+                child: _NetworkMessage(
+                  icon: Icons.wifi_off_rounded,
+                  message: _networkErrorMessage(context, _failure),
+                  action: AppActionButton(
+                    onPressed: _load,
+                    icon: const Icon(Icons.refresh),
+                    label: Text(l10n.dialogRetry),
+                    tonal: true,
+                  ),
+                ),
+              )
+            else if (_loaded) ...[
+              if (_connections.isNotEmpty) ...[
+                SliverToBoxAdapter(
+                  child: SettingsSectionHeader(title: l10n.networkConnections),
+                ),
+                SliverToBoxAdapter(child: _connectionGroups(context, links)),
+                const SliverToBoxAdapter(child: SizedBox(height: 16)),
+              ],
+              SliverToBoxAdapter(
+                child: SettingsGroup(
+                  connected: true,
+                  children: [
+                    SettingsItem(
+                      key: const ValueKey('network-add'),
+                      icon: Icons.add,
+                      title: l10n.networkAddConnection,
+                      subtitle: l10n.networkStorageDescription,
+                      onTap: _edit,
+                      showDivider: false,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ],
     );
   }
 
@@ -958,7 +1081,7 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
     required bool isDownloadDestination,
   }) {
     final l10n = context.l10n;
-    final ready = !_loading && !_failed;
+    final ready = _loaded && !_failed;
     final busy = _adding || _selectingDestination;
     final spinner = busy ? const CupertinoActivityIndicator(radius: 8) : null;
     // The descriptions become the capsules' help tags.
@@ -1031,8 +1154,12 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
         color: scheme.onSurfaceVariant,
       ),
     );
-    final withArtist = visible.any((e) => e.song != null);
-    final withSize = visible.any((e) => e.size != null);
+    final withArtist = widget.pickUploadFolder
+        ? visible.any((e) => e.song != null)
+        : _listing.withArtist;
+    final withSize = widget.pickUploadFolder
+        ? visible.any((e) => e.size != null)
+        : _listing.withSize;
     List<NetworkDesktopColumn> fileColumns(NetworkEntry entry) => [
       if (withArtist)
         NetworkDesktopColumn(
@@ -1078,7 +1205,9 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
               IconButton(
                 tooltip: l10n.networkRefresh,
                 onPressed: _loading ? null : _load,
-                icon: const Icon(CupertinoIcons.refresh),
+                icon: _busy
+                    ? const AppLoadingIndicator(size: 16)
+                    : const Icon(CupertinoIcons.refresh),
               ),
             ],
           ),
@@ -1103,7 +1232,7 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
                 ),
                 if (connection == null && !widget.pickUploadFolder)
                   const SliverToBoxAdapter(child: _NetworkUploadStatus()),
-                if (_loading || _starting)
+                if (_loading && !_loaded)
                   SliverToBoxAdapter(child: _NetworkProgress()),
                 if (_failed)
                   SliverToBoxAdapter(
@@ -1190,17 +1319,13 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
                             : NetworkDesktopGlyphButton(
                                 tooltip: l10n.tooltipPlay,
                                 icon: CupertinoIcons.play_fill,
-                                onPressed: _starting
-                                    ? null
-                                    : () => _play(entry),
+                                onPressed: () => _play(entry),
                               ),
                         trailing: [if (entry.directory) chevron],
                         rule: index < visible.length - 1,
-                        onTap: _starting
-                            ? null
-                            : () => entry.directory
-                                  ? _open(connection, entry.path, name)
-                                  : _play(entry),
+                        onTap: () => entry.directory
+                            ? _open(connection, entry.path, name)
+                            : _play(entry),
                       );
                     },
                   ),
@@ -1519,38 +1644,36 @@ class _NetworkConnectionFormState
           ),
           Semantics(
             label: label,
-            child: TextFormField(
-              key: ValueKey(label),
-              controller: controller,
-              enabled: !_busy,
-              obscureText: secret,
-              autocorrect: false,
-              enableSuggestions: false,
-              cursorColor: colors.primary,
-              style: theme.textTheme.bodyLarge,
-              decoration: InputDecoration(
-                hintText: hint,
-                filled: true,
-                fillColor: theme.brightness == Brightness.dark
-                    ? Color.alphaBlend(
-                        Colors.white.withValues(alpha: 0.05),
-                        colors.surface,
-                      )
-                    : colors.surface,
-                isDense: true,
-                border: border,
-                enabledBorder: border,
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(color: colors.primary, width: 1.5),
+            // Built inside the group, so the fill is one that shows on it.
+            child: Builder(
+              builder: (context) => TextFormField(
+                key: ValueKey(label),
+                controller: controller,
+                enabled: !_busy,
+                obscureText: secret,
+                autocorrect: false,
+                enableSuggestions: false,
+                cursorColor: colors.primary,
+                style: theme.textTheme.bodyLarge,
+                decoration: InputDecoration(
+                  hintText: hint,
+                  filled: true,
+                  fillColor: restingFieldFill(context, strong: true),
+                  isDense: true,
+                  border: border,
+                  enabledBorder: border,
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(color: colors.primary, width: 1.5),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 15,
+                  ),
                 ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 15,
-                ),
+                validator: validate,
+                textInputAction: TextInputAction.next,
               ),
-              validator: validate,
-              textInputAction: TextInputAction.next,
             ),
           ),
         ],
@@ -1922,6 +2045,19 @@ class _NetworkConnectionFormState
     }
   }
 
+  /// Lets the sign-in fields of another protocol take their room gradually.
+  Widget _glides(Widget fields) {
+    final room = AppMotion.surface(context);
+    return !materialRefreshedLayout(context) || room.duration == Duration.zero
+        ? fields
+        : AnimatedSize(
+            alignment: Alignment.topCenter,
+            duration: room.duration,
+            curve: room.curve,
+            child: fields,
+          );
+  }
+
   @override
   Widget build(BuildContext context) {
     _changedShown = _changed;
@@ -2004,8 +2140,10 @@ class _NetworkConnectionFormState
                               ? context.l10n.subsonicAuthentication
                               : context.l10n.networkCredentials,
                         ),
-                        if (_protocol == NetworkProtocol.subsonic)
-                          Padding(
+                        ...foldedPart(
+                          context,
+                          shown: _protocol == NetworkProtocol.subsonic,
+                          part: () => Padding(
                             padding: EdgeInsets.symmetric(
                               horizontal: context.tokens.gapLg,
                             ),
@@ -2030,51 +2168,62 @@ class _NetworkConnectionFormState
                               ),
                             ),
                           ),
-                        SettingsGroup(
-                          children: [
-                            if (_protocol == NetworkProtocol.subsonic &&
-                                _auth == SubsonicAuth.apiKey)
-                              _field(
-                                _apiKey,
-                                context.l10n.subsonicApiKey,
-                                required: true,
-                                secret: true,
-                              )
-                            else ...[
-                              _field(
-                                _user,
-                                _protocol == NetworkProtocol.subsonic
-                                    ? context.l10n.subsonicUsername
-                                    : context.l10n.networkUsername,
-                                required: _protocol == NetworkProtocol.subsonic,
-                              ),
-                              _field(
-                                _password,
-                                _protocol == NetworkProtocol.subsonic
-                                    ? context.l10n.subsonicPassword
-                                    : context.l10n.networkPassword,
-                                secret: true,
-                                required: _protocol == NetworkProtocol.subsonic,
-                              ),
-                            ],
-                            if (_protocol == NetworkProtocol.smb)
-                              _field(_domain, context.l10n.networkDomain),
-                            const SizedBox(height: 12),
-                            if (_protocol == NetworkProtocol.smb)
-                              SettingsSwitchItem(
-                                title: context.l10n.networkSmbEncrypt,
-                                subtitle:
-                                    context.l10n.networkSmbEncryptDescription,
-                                value: _smbEncrypt,
-                                enabled: !_busy,
-                                showDivider: false,
-                                onChanged: (value) =>
-                                    setState(() => _smbEncrypt = value),
-                              ),
-                          ],
                         ),
-                        if (_protocol == NetworkProtocol.subsonic)
-                          ..._streamQualityChips(context),
+                        _glides(
+                          SettingsGroup(
+                            children: [
+                              if (_protocol == NetworkProtocol.subsonic &&
+                                  _auth == SubsonicAuth.apiKey)
+                                _field(
+                                  _apiKey,
+                                  context.l10n.subsonicApiKey,
+                                  required: true,
+                                  secret: true,
+                                )
+                              else ...[
+                                _field(
+                                  _user,
+                                  _protocol == NetworkProtocol.subsonic
+                                      ? context.l10n.subsonicUsername
+                                      : context.l10n.networkUsername,
+                                  required:
+                                      _protocol == NetworkProtocol.subsonic,
+                                ),
+                                _field(
+                                  _password,
+                                  _protocol == NetworkProtocol.subsonic
+                                      ? context.l10n.subsonicPassword
+                                      : context.l10n.networkPassword,
+                                  secret: true,
+                                  required:
+                                      _protocol == NetworkProtocol.subsonic,
+                                ),
+                              ],
+                              if (_protocol == NetworkProtocol.smb)
+                                _field(_domain, context.l10n.networkDomain),
+                              const SizedBox(height: 12),
+                              if (_protocol == NetworkProtocol.smb)
+                                SettingsSwitchItem(
+                                  title: context.l10n.networkSmbEncrypt,
+                                  subtitle:
+                                      context.l10n.networkSmbEncryptDescription,
+                                  value: _smbEncrypt,
+                                  enabled: !_busy,
+                                  showDivider: false,
+                                  onChanged: (value) =>
+                                      setState(() => _smbEncrypt = value),
+                                ),
+                            ],
+                          ),
+                        ),
+                        ...foldedPart(
+                          context,
+                          shown: _protocol == NetworkProtocol.subsonic,
+                          part: () => Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: _streamQualityChips(context),
+                          ),
+                        ),
                         Padding(
                           padding: const EdgeInsets.all(24),
                           child: Text(
@@ -2087,8 +2236,10 @@ class _NetworkConnectionFormState
                                 ),
                           ),
                         ),
-                        if (_failed)
-                          _NetworkMessage(
+                        ...foldedPart(
+                          context,
+                          shown: _failed,
+                          part: () => _NetworkMessage(
                             icon: context.isMornye
                                 ? CupertinoIcons.exclamationmark_circle
                                 : Icons.error_outline,
@@ -2104,8 +2255,11 @@ class _NetworkConnectionFormState
                               ),
                             },
                           ),
-                        if (_pendingCertificate != null)
-                          Padding(
+                        ),
+                        ...foldedPart(
+                          context,
+                          shown: _pendingCertificate != null,
+                          part: () => Padding(
                             padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
                             child: AppActionButton(
                               onPressed: _busy
@@ -2121,7 +2275,12 @@ class _NetworkConnectionFormState
                               label: Text(context.l10n.networkTrustCertificate),
                             ),
                           ),
-                        if (_busy) _NetworkProgress(),
+                        ),
+                        ...foldedPart(
+                          context,
+                          shown: _busy,
+                          part: _NetworkProgress.new,
+                        ),
                         Padding(
                           padding: const EdgeInsets.fromLTRB(24, 8, 24, 12),
                           child: AppActionButton(
@@ -2245,11 +2404,16 @@ class _NetworkIconAction extends StatelessWidget {
     required this.cupertinoIcon,
     required this.onPressed,
     this.onBar = false,
+    this.busy = false,
   });
   final String tooltip;
   final IconData icon;
   final IconData cupertinoIcon;
   final VoidCallback? onPressed;
+
+  /// Turns in the place of its glyph while the page's rows stay as they
+  /// are.
+  final bool busy;
 
   /// Sits on a toolbar's glass, where its glyph takes the text color.
   final bool onBar;
@@ -2260,7 +2424,9 @@ class _NetworkIconAction extends StatelessWidget {
       ? AppIconButton(
           tooltip: tooltip,
           onPressed: onPressed,
-          icon: AppIcon.adaptive(icon),
+          icon: busy
+              ? const AppLoadingIndicator(size: 14)
+              : AppIcon.adaptive(icon),
         )
       : context.isMornye
       ? Tooltip(
@@ -2268,16 +2434,21 @@ class _NetworkIconAction extends StatelessWidget {
           child: CupertinoButton(
             onPressed: onPressed,
             padding: const EdgeInsets.all(12),
-            child: Icon(
-              cupertinoIcon,
-              size: 24,
-              semanticLabel: tooltip,
-              color: onPressed == null
-                  ? Theme.of(context).disabledColor
-                  : onBar
-                  ? Theme.of(context).colorScheme.onSurface
-                  : Theme.of(context).colorScheme.primary,
-            ),
+            child: busy
+                ? const SizedBox.square(
+                    dimension: 24,
+                    child: Center(child: AppLoadingIndicator(size: 20)),
+                  )
+                : Icon(
+                    cupertinoIcon,
+                    size: 24,
+                    semanticLabel: tooltip,
+                    color: onPressed == null
+                        ? Theme.of(context).disabledColor
+                        : onBar
+                        ? Theme.of(context).colorScheme.onSurface
+                        : Theme.of(context).colorScheme.primary,
+                  ),
           ),
         )
       : onBar
@@ -2285,7 +2456,10 @@ class _NetworkIconAction extends StatelessWidget {
       ? AppIconButton(
           tooltip: tooltip,
           onPressed: onPressed,
-          icon: AppIcon(icon),
+          icon: GlyphSwap(
+            value: busy,
+            child: busy ? const AppLoadingIndicator(size: 24) : AppIcon(icon),
+          ),
         )
       : ExpressiveIconButton(
           icon: Icon(icon),

@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
@@ -175,9 +176,87 @@ void main() {
       expect(DecorativePhase.debugClockRunning, isTrue);
     });
 
+    testWidgets('a low tier holds the Material bars only', (tester) async {
+      for (final mornye in [false, true]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.light)
+                : AppTheme.light(),
+            home: const MaterialMotionScope(
+              tier: MaterialMotionTier.low,
+              child: Center(child: NowPlayingIndicator(playing: true)),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(DecorativePhase.debugClockRunning, mornye);
+      }
+    });
+
+    testWidgets('a cached Material row rests outside the screen', (
+      tester,
+    ) async {
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: SingleChildScrollView(
+            controller: scroll,
+            child: const Column(
+              children: [
+                NowPlayingIndicator(playing: true),
+                SizedBox(height: 1600),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(DecorativePhase.debugClockRunning, isTrue);
+      scroll.jumpTo(800);
+      await tester.pump();
+      expect(DecorativePhase.debugClockRunning, isFalse);
+      scroll.jumpTo(0);
+      await tester.pump();
+      expect(DecorativePhase.debugClockRunning, isTrue);
+    });
+
     testWidgets('stays still under reduced motion', (tester) async {
       await tester.pumpWidget(host(playing: true, reduceMotion: true));
       await tester.pump();
+      expect(DecorativePhase.debugClockRunning, isFalse);
+    });
+
+    testWidgets('restoring motion leaves a paused Material glyph at rest', (
+      tester,
+    ) async {
+      List<double> heights() {
+        final bars = find.descendant(
+          of: find.byType(NowPlayingIndicator),
+          matching: find.byType(CustomPaint),
+        );
+        final canvas = TestRecordingCanvas();
+        tester
+            .widget<CustomPaint>(bars)
+            .painter!
+            .paint(canvas, tester.getSize(bars));
+        return [
+          for (final call in canvas.invocations)
+            if (call.invocation.memberName == #drawRRect)
+              (call.invocation.positionalArguments.first as RRect).height,
+        ];
+      }
+
+      await tester.pumpWidget(host(playing: true));
+      await tester.pumpWidget(host(playing: false));
+      await tester.pumpAndSettle();
+      final rest = heights();
+      expect(rest, hasLength(3));
+      await tester.pumpWidget(host(playing: false, reduceMotion: true));
+      await tester.pumpWidget(host(playing: false));
+      await tester.pumpAndSettle();
+      expect(heights(), rest);
       expect(DecorativePhase.debugClockRunning, isFalse);
     });
 

@@ -9,6 +9,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/cover_cache_manager.dart';
 import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/cover_art_utils.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
@@ -36,8 +37,8 @@ class PlayerArtwork extends StatelessWidget {
   /// while it fades in.
   final AppMotionSpec? crossfadeScale;
 
-  /// A song file on this device whose own artwork shows when [artUri]
-  /// cannot load. Not read with [crossfade].
+  /// A song file on this device whose own artwork shows when [artUri] is
+  /// missing or cannot load. Not read with [crossfade].
   final String? songFile;
 
   const PlayerArtwork({
@@ -56,6 +57,10 @@ class PlayerArtwork extends StatelessWidget {
   static const _fullBleedHeight = 0.66;
   static const _transitionCacheMax = 2048;
 
+  /// Also the largest size covers are stored at: a larger decode reads the
+  /// original, often of 3000 pixels, for a barely sharper picture.
+  static const _transitionCacheMaxBelowHigh = 1280;
+
   /// Share one full-size decode while artwork moves between player panels.
   /// A full-bleed cover is scaled to its box's height and cropped at the
   /// sides, so the decode must cover that height, not only the width.
@@ -67,7 +72,9 @@ class PlayerArtwork extends StatelessWidget {
     );
     return (side * MediaQuery.devicePixelRatioOf(context)).round().clamp(
       1,
-      _transitionCacheMax,
+      MaterialMotionScope.of(context).atLeast(MaterialMotionTier.high)
+          ? _transitionCacheMax
+          : _transitionCacheMaxBelowHigh,
     );
   }
 
@@ -79,6 +86,24 @@ class PlayerArtwork extends StatelessWidget {
       color: colorScheme.onSurfaceVariant,
     ),
   );
+
+  /// The mini player's own small decode of [uri], where it is at hand, to
+  /// show until a large cover is decoded. Never fetched for this.
+  Widget? _small(String? uri) {
+    final width = cacheWidth;
+    if (width == null || width <= miniCacheWidth) return null;
+    final small = coverImageProvider(uri, cacheWidth: miniCacheWidth);
+    // The key of a cover in memory is known at once.
+    Object? key;
+    unawaited(
+      small
+          ?.obtainKey(ImageConfiguration.empty)
+          .then<void>((value) => key = value),
+    );
+    final cache = PaintingBinding.instance.imageCache;
+    if (key == null || !cache.containsKey(key!)) return null;
+    return Image(image: small!, fit: BoxFit.cover);
+  }
 
   /// What shows when the cover cannot load: the artwork inside [songFile]
   /// when there is one, otherwise the placeholder.
@@ -138,6 +163,7 @@ class PlayerArtwork extends StatelessWidget {
 
     final uri = artUri;
     if (isHttpCoverUrl(uri)) {
+      final fade = _LateCover.fadeOf(context);
       return CachedNetworkImage(
         imageUrl: uri!,
         cacheKey: coverCacheKey(uri, width: cacheWidth),
@@ -145,27 +171,45 @@ class PlayerArtwork extends StatelessWidget {
         cacheManager: CoverCacheManager.instance,
         memCacheWidth: cacheWidth,
         fadeInDuration: Duration.zero,
-        fadeOutDuration: const Duration(milliseconds: 0),
+        fadeOutDuration: fade.duration,
+        fadeOutCurve: fade.curve,
         useOldImageOnUrlChange: true,
-        placeholder: (_, _) => placeholder,
+        placeholder: (_, _) => _small(uri) ?? placeholder,
         errorWidget: (_, _, _) => _unavailable(placeholder),
       );
     }
     final image = coverImageProvider(uri, cacheWidth: cacheWidth);
     if (image == null) {
-      return pendingCover(uri, placeholder: placeholder, builder: build);
+      return CoverStore.fetches(uri)
+          ? pendingCover(uri, placeholder: placeholder, builder: build)
+          : _unavailable(placeholder);
     }
     return Image(
       image: image,
       fit: BoxFit.cover,
       gaplessPlayback: true,
+      // The previous cover stays over it where there is one.
+      frameBuilder: (_, child, frame, synchronous) {
+        final small = frame == null && !synchronous ? _small(uri) : null;
+        return _LateCover(
+          shown: frame != null || synchronous,
+          waiting: small,
+          child: child,
+        );
+      },
       errorBuilder: (_, _, _) => _unavailable(placeholder),
     );
   }
 
   /// One cover of a crossfade. [onShown] runs once it shows something final:
   /// its first frame, an error or the placeholder of a cover without image.
-  Widget _layer(BuildContext context, String? uri, VoidCallback onShown) {
+  /// The [first] one has no cover to fade over, only its own placeholder.
+  Widget _layer(
+    BuildContext context,
+    String? uri,
+    VoidCallback onShown, {
+    required bool first,
+  }) {
     final placeholder = _placeholder();
     final image = coverImageProvider(uri, cacheWidth: cacheWidth);
     if (image == null) {
@@ -173,7 +217,7 @@ class PlayerArtwork extends StatelessWidget {
       return pendingCover(
         uri,
         placeholder: placeholder,
-        builder: (context) => _layer(context, uri, onShown),
+        builder: (context) => _layer(context, uri, onShown, first: first),
       );
     }
     return Image(
@@ -181,9 +225,11 @@ class PlayerArtwork extends StatelessWidget {
       fit: BoxFit.cover,
       gaplessPlayback: true,
       frameBuilder: (_, child, frame, synchronous) {
-        if (frame == null && !synchronous) return placeholder;
-        onShown();
-        return child;
+        final shown = frame != null || synchronous;
+        if (shown) onShown();
+        final waiting = shown ? null : _small(uri) ?? placeholder;
+        if (!first) return waiting ?? child;
+        return _LateCover(shown: shown, waiting: waiting, child: child);
       },
       errorBuilder: (_, _, _) {
         onShown();
@@ -193,14 +239,95 @@ class PlayerArtwork extends StatelessWidget {
   }
 }
 
+/// Fades a cover in when it was not at hand in its first frame, over what
+/// stood in for it. Later covers in the same place are not faded.
+class _LateCover extends StatefulWidget {
+  const _LateCover({
+    required this.shown,
+    required this.waiting,
+    required this.child,
+  });
+
+  static AppMotionSpec fadeOf(BuildContext context) => AppMotion.effectsFast(
+    context,
+    const AppMotionSpec(Duration(milliseconds: 150), Curves.easeOut),
+  );
+
+  final bool shown;
+  final Widget? waiting;
+  final Widget child;
+
+  @override
+  State<_LateCover> createState() => _LateCoverState();
+}
+
+class _LateCoverState extends State<_LateCover>
+    with SingleTickerProviderStateMixin {
+  late final _fade = AnimationController(
+    vsync: this,
+    value: widget.shown ? 1 : 0,
+  );
+  late Widget? _waiting = widget.waiting;
+
+  @override
+  void didUpdateWidget(_LateCover oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _waiting = widget.waiting ?? _waiting;
+    if (!widget.shown || _fade.value > 0 || _fade.isAnimating) return;
+    final motion = _LateCover.fadeOf(context);
+    if (motion.duration == Duration.zero ||
+        !TickerMode.valuesOf(context).enabled) {
+      _fade.value = 1;
+    } else {
+      unawaited(
+        _fade
+            .animateTo(1, duration: motion.duration, curve: motion.curve)
+            .orCancel
+            .then((_) => setState(() => _waiting = null), onError: (_) {}),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _fade.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final done = _fade.isCompleted;
+    final waiting = widget.waiting ?? (done ? null : _waiting);
+    if (done && waiting == null) return widget.child;
+    return Stack(
+      alignment: Alignment.center,
+      fit: StackFit.passthrough,
+      children: [
+        ?waiting,
+        done
+            ? widget.child
+            : FadeTransition(opacity: _fade, child: widget.child),
+      ],
+    );
+  }
+}
+
 class _ArtworkLayer {
-  _ArtworkLayer(this.uri, this.opacity, {this.swaps = false});
+  _ArtworkLayer(
+    this.uri,
+    this.opacity, {
+    this.swaps = false,
+    this.first = false,
+  });
 
   final String? uri;
   final AnimationController opacity;
 
+  /// There was no cover before it.
+  final bool first;
+
   /// Arrived while the crossfade was hidden: shows at once when it can.
-  final bool swaps;
+  bool swaps;
   final key = UniqueKey();
   bool shown = false;
 }
@@ -218,7 +345,13 @@ class _ArtworkCrossfade extends StatefulWidget {
   final String? artUri;
   final AppMotionSpec motion;
   final AppMotionSpec? scale;
-  final Widget Function(BuildContext, String?, VoidCallback onShown) builder;
+  final Widget Function(
+    BuildContext,
+    String?,
+    VoidCallback onShown, {
+    required bool first,
+  })
+  builder;
 
   @override
   State<_ArtworkCrossfade> createState() => _ArtworkCrossfadeState();
@@ -229,7 +362,7 @@ class _ArtworkCrossfadeState extends State<_ArtworkCrossfade>
   /// Bottom to top; the last is the current cover. A cover still fading in
   /// when the next one arrives keeps fading from where it is, so a skip in
   /// the middle of a fade never jumps.
-  late final _layers = [_ArtworkLayer(widget.artUri, _opacity(1))];
+  late final _layers = [_ArtworkLayer(widget.artUri, _opacity(1), first: true)];
   _ArtworkLayer get _current => _layers.last;
 
   /// The opaque base, one cover still fading in and the newest one.
@@ -262,6 +395,9 @@ class _ArtworkCrossfadeState extends State<_ArtworkCrossfade>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _onScreen = TickerMode.valuesOf(context).enabled;
+    // Image stops listening while hidden. The first frame on return can be
+    // a decode started before the mini player went under the full player.
+    if (!_onScreen) _current.swaps = true;
   }
 
   @override
@@ -347,7 +483,12 @@ class _ArtworkCrossfadeState extends State<_ArtworkCrossfade>
   }
 
   Widget _build(BuildContext context, _ArtworkLayer layer) {
-    Widget child = widget.builder(context, layer.uri, () => _show(layer));
+    Widget child = widget.builder(
+      context,
+      layer.uri,
+      () => _show(layer),
+      first: layer.first,
+    );
     if (widget.scale case final scale?) {
       child = ScaleTransition(
         scale: _part(

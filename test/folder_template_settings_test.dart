@@ -11,6 +11,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/files_settings_page.dart';
+import 'package:mornye/screens/settings/places/settings_place.dart';
 import 'package:mornye/services/backend/native_backend_transport.dart';
 import 'package:mornye/services/backend/rust_ffi_backend.dart';
 import 'package:mornye/services/library_reorganizer.dart';
@@ -20,9 +21,13 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/settings_part_page.dart';
+
+const _files = SettingsPartPage(SettingsPart.files);
 
 Object? _result(String method, Object? args) {
   if (method != 'buildFilename') return null;
@@ -150,16 +155,11 @@ void main() {
                   : AppTheme.light(),
               localizationsDelegates: AppLocalizations.localizationsDelegates,
               supportedLocales: AppLocalizations.supportedLocales,
-              home: const FilesSettingsPage(),
+              home: mornye ? const FilesSettingsPage() : _files,
             ),
           ),
         );
         await tester.pumpAndSettle();
-        // Material keeps the row in the Folder Organization part.
-        if (!mornye) {
-          await tester.tap(find.text('Folder Organization'));
-          await tester.pumpAndSettle();
-        }
         // On a phone the row is below the part of the list that is built.
         await tester.scrollUntilVisible(
           find.text('Custom Folder Structure'),
@@ -240,7 +240,7 @@ void main() {
           theme: AppTheme.light(),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: const FilesSettingsPage(),
+          home: _files,
         ),
       ),
     );
@@ -393,21 +393,20 @@ void main() {
           locale: const Locale('id'),
           localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: const FilesSettingsPage(),
+          home: _files,
         ),
       ),
     );
     await tester.pumpAndSettle();
-    // A phone lists Atur Folder as a part of its own; open it.
-    await tester.tap(find.text('Atur Folder'));
+    // The group and its row share the title.
+    final row = find.widgetWithText(SettingsItem, 'Atur Folder');
+    await tester.scrollUntilVisible(
+      row,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
-    // The page and its row share the title; the row comes second.
-    final row = find.text('Atur Folder');
-    while (row.hitTestable().evaluate().length < 2) {
-      await tester.drag(find.byType(Scrollable).first, const Offset(0, -200));
-      await tester.pumpAndSettle();
-    }
-    await tester.tap(row.last);
+    await tester.tap(row);
     await tester.pumpAndSettle();
     expect(find.text('Mornye/Nama Artis/Lagu.flac'), findsOneWidget);
     expect(find.text('Mornye/Artis/Album/Lagu.flac'), findsOneWidget);
@@ -435,7 +434,7 @@ void main() {
                 : AppTheme.light(),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const FilesSettingsPage(),
+            home: mornye ? const FilesSettingsPage() : _files,
           ),
         ),
       );

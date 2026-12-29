@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:mornye/models/output_tuning.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 
 enum PlaybackDeckState { stopped, playing, paused, completed, disposed }
@@ -32,8 +33,23 @@ PlaybackEngine get playbackEngine {
 }
 
 /// In-app PCM gain on desktop and when fine player volume is enabled on mobile.
-/// Mixed decks multiply their own gain (normalization and fades) by this value.
+/// It reaches mixed decks as part of [playbackMixGain].
 final playbackOutputVolume = ValueNotifier<double>(1);
+
+/// The sleep timer's share of the volume: below 1 only in its last minute
+/// (see `SleepFade`). Kept apart from [playbackOutputVolume], which sliders
+/// show and the app remembers.
+final playbackSleepGain = ValueNotifier<double>(1);
+
+/// What mixed decks multiply their own gain by. [playbackMixGainChanges]
+/// tells when it moves.
+double get playbackMixGain =>
+    playbackOutputVolume.value * playbackSleepGain.value;
+
+final Listenable playbackMixGainChanges = Listenable.merge([
+  playbackOutputVolume,
+  playbackSleepGain,
+]);
 
 /// [playbackOutputVolume] as a stream: the current value, then each change.
 Stream<double> playbackOutputVolumeChanges() =>
@@ -129,6 +145,22 @@ final playbackTempoSupportRevision = ValueNotifier<int>(0);
 void notifyPlaybackTempoSupportChanged() =>
     playbackTempoSupportRevision.value++;
 
+/// What the output playing now can do with the listener's gain. The music
+/// player keeps it current for the deck that plays.
+enum PlaybackGainSupport {
+  full,
+
+  /// Quieter only: nothing on this output raises a song.
+  lowerOnly,
+
+  /// The song leaves the app unchanged, or another device plays it.
+  none,
+}
+
+final playbackGainSupport = ValueNotifier<PlaybackGainSupport>(
+  PlaybackGainSupport.full,
+);
+
 /// The `spatialAudio` setting. True lets the platform spatialize songs (its
 /// default on Android); false asks it never to. media3 decks and the
 /// audioplayers forks apply it; libmpv decks ignore it.
@@ -137,6 +169,11 @@ final playbackSpatialAudio = ValueNotifier<bool>(true);
 /// Linux: the ALSA device [playbackExclusiveOutput] opens, as an mpv device
 /// name. Empty until one is known; the output stays shared meanwhile.
 final playbackExclusiveDevice = ValueNotifier<String>('');
+
+/// The `outputTuning` setting: formats, rates and buffers set by hand.
+/// Android's outputs read it as each song loads; libmpv applies it at once
+/// while its output is exclusive.
+final playbackOutputTuning = ValueNotifier<OutputTuning>(const OutputTuning());
 
 /// Windows: Windows' id of the default output device, where libmpv and the
 /// Windows Dolby engine play. It changes when, for example, Bluetooth
@@ -225,7 +262,7 @@ abstract interface class QueuedPlaybackDeck implements PlaybackDeck {
 /// Every implementation also:
 /// - applies `playbackEqualizer` (`playback_equalizer.dart`) to its own output
 ///   and reports failures with `reportEqualizerError`, keyed by player id;
-/// - multiplies [setVolume] by [playbackOutputVolume];
+/// - multiplies [setVolume] by [playbackMixGain] and follows its changes;
 /// - multiplies [setPlaybackRate] by [playbackSpeed] and applies
 ///   [playbackPitch] at that effective rate, as far as [tempoSupport] says,
 ///   at once on every change, also mid-song and while paused (without
@@ -262,7 +299,7 @@ abstract interface class PlaybackDeck {
   /// keeping the source after completion). Called before each new source.
   Future<void> configureOutput();
 
-  /// Linear gain from 0 to 1, before [playbackOutputVolume].
+  /// Linear gain from 0 to 1, before [playbackMixGain].
   Future<void> setVolume(double volume);
   Future<void> setPlaybackRate(double rate);
 

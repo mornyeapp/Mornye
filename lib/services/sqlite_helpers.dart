@@ -100,16 +100,20 @@ Future<Database> openAppDatabase(
     onConfigure: (db) async {
       // Set this before any other PRAGMA so transient writer contention waits
       // instead of immediately surfacing SQLITE_BUSY during startup.
-      await db.rawQuery('PRAGMA busy_timeout = 5000');
+      var config = db.batch()..rawQuery('PRAGMA busy_timeout = 5000');
       if (foreignKeys) {
-        await db.execute('PRAGMA foreign_keys = ON');
+        config.execute('PRAGMA foreign_keys = ON');
       }
       // History/library use INSERT OR REPLACE extensively. SQLite only fires
       // delete triggers for REPLACE when recursive_triggers is enabled; the
       // FTS external-content delete trigger needs that event to remove the old
       // rowid instead of accumulating unreachable index entries.
-      await db.execute('PRAGMA recursive_triggers = ON');
+      config.execute('PRAGMA recursive_triggers = ON');
+      // apply() keeps connection settings outside a transaction. Only the
+      // empty-schema decision needs a round trip between the two groups.
       if (incrementalAutoVacuum) {
+        await config.apply(noResult: true);
+        config = db.batch();
         final tables = await db.rawQuery('''
           SELECT 1
           FROM sqlite_master
@@ -122,12 +126,14 @@ Future<Database> openAppDatabase(
         // first application table is created. Android may already have added
         // its internal android_metadata table at this point.
         if (tables.isEmpty) {
-          await db.execute('PRAGMA auto_vacuum = INCREMENTAL');
+          config.execute('PRAGMA auto_vacuum = INCREMENTAL');
         }
       }
-      await db.rawQuery('PRAGMA journal_mode = WAL');
-      await db.execute('PRAGMA synchronous = NORMAL');
-      await db.execute('PRAGMA temp_store = MEMORY');
+      config
+        ..rawQuery('PRAGMA journal_mode = WAL')
+        ..execute('PRAGMA synchronous = NORMAL')
+        ..execute('PRAGMA temp_store = MEMORY');
+      await config.apply(noResult: true);
     },
     onCreate: onCreate,
     onUpgrade: onUpgrade,
@@ -149,6 +155,17 @@ String albumLookupKey(String key, String? albumName) {
   final album = normalizeLookupText(albumName);
   return album.isEmpty ? key : '$key\u0000$album';
 }
+
+/// Match the album page's default AlbumTrackOrder, even when only a later
+/// song matched a filter. The history album_key index limits this to one album.
+String downloadedAlbumSampleSql(String albumKey) =>
+    '''
+    (SELECT song.file_path FROM history_db.history song
+     WHERE song.album_key = $albumKey AND song.file_path != ''
+     ORDER BY COALESCE(song.disc_number, 1), COALESCE(song.track_number, 999),
+              song.track_name, song.file_path
+     LIMIT 1)
+    ''';
 
 /// An empty or whitespace-only album artist uses the track credit. SQLite's
 /// one-argument TRIM only handles the ASCII space.
@@ -280,11 +297,30 @@ bool isTrigramFts5UnavailableError(Object error) {
 /// more reliable than PRAGMA compile_options because it also verifies that the
 /// trigram tokenizer is registered. All app databases use the same sqflite
 /// runtime, so subsequent history/library initialization can reuse the result.
-Future<bool> _supportsTrigramFts5(DatabaseExecutor db) {
-  return _trigramFts5Capability ??= _probeTrigramFts5(db);
-}
+Future<bool> _supportsTrigramFts5(DatabaseExecutor db) =>
+    _trigramFts5Capability ??= probeTrigramFts5(
+      db,
+      checkModules: Platform.isAndroid,
+    );
 
-Future<bool> _probeTrigramFts5(DatabaseExecutor db) async {
+@visibleForTesting
+Future<bool> probeTrigramFts5(
+  DatabaseExecutor db, {
+  required bool checkModules,
+}) async {
+  if (checkModules) {
+    // Avoid failed DDL inside Android's schema transaction when the system
+    // SQLite has no FTS5. A missing list says nothing about the tokenizer.
+    try {
+      final modules = await db.rawQuery('PRAGMA module_list');
+      final names = modules.map((row) => row['name']).whereType<String>();
+      if (names.isNotEmpty && !names.any((s) => s.toLowerCase() == 'fts5')) {
+        return false;
+      }
+    } on DatabaseException {
+      // Older runtimes can still answer the temporary table probe below.
+    }
+  }
   try {
     await db.execute('''
       CREATE VIRTUAL TABLE temp.$_trigramFts5ProbeTable USING fts5(

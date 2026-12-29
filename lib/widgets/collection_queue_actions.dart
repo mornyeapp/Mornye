@@ -49,15 +49,24 @@ List<ContextMenuAction> listQueueActions(
     );
   }
 
+  return queuePlacementActions(l10n, enqueue);
+}
+
+List<ContextMenuAction> queuePlacementActions(
+  AppLocalizations l10n,
+  void Function({required bool playNext}) enqueue,
+) {
   return [
     ContextMenuAction(
       icon: Icons.playlist_play,
       label: l10n.trackPlayNext,
+      kind: MenuKind.playNext,
       onSelected: () => enqueue(playNext: true),
     ),
     ContextMenuAction(
       icon: Icons.queue_music,
       label: l10n.trackAddToQueue,
+      kind: MenuKind.addToQueue,
       onSelected: () => enqueue(playNext: false),
     ),
   ];

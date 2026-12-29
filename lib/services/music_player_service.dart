@@ -4,7 +4,14 @@ import 'dart:math';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart'
-    show ValueListenable, ValueNotifier, compute, setEquals, visibleForTesting;
+    show
+        TargetPlatform,
+        ValueListenable,
+        ValueNotifier,
+        compute,
+        defaultTargetPlatform,
+        setEquals,
+        visibleForTesting;
 import 'package:flutter/widgets.dart'
     show AppLifecycleState, WidgetsBinding, WidgetsBindingObserver;
 import 'package:mornye/services/playback_notification.dart';
@@ -17,6 +24,7 @@ import 'package:audio_session/audio_session.dart'
 import 'package:mornye/services/listening_statistics.dart' show ListeningTrack;
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/app_state_database.dart';
+import 'package:mornye/services/audio_analysis_jobs.dart';
 import 'package:mornye/services/app_icon_service.dart' show AppIconService;
 import 'package:mornye/services/media_chapters.dart';
 import 'package:mornye/services/media_kind.dart';
@@ -40,7 +48,7 @@ import 'package:mornye/services/music_player_runtime.dart';
 import 'package:mornye/services/media3_playback_deck.dart'
     show Media3EngineDeck, Media3PlaybackDeck;
 import 'package:mornye/services/media_kit_playback_deck.dart'
-    show MediaKitPlaybackDeck;
+    show MediaKitFileException, MediaKitPlaybackDeck;
 import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/network_playback_cache.dart';
 import 'package:mornye/services/network_storage_service.dart'
@@ -48,6 +56,7 @@ import 'package:mornye/services/network_storage_service.dart'
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/playback_equalizer.dart';
 import 'package:mornye/services/queue_dedup.dart';
+import 'package:mornye/services/sleep_fade.dart';
 import 'package:mornye/services/switching_playback_deck.dart';
 import 'package:mornye/services/windows_media_playback_deck.dart'
     show WindowsMediaPlaybackDeck;
@@ -67,12 +76,14 @@ import 'package:mornye/utils/playback_artwork.dart';
 import 'package:mornye/utils/user_facing_error.dart';
 import 'package:mornye/utils/windows_path_identity.dart';
 import 'package:mornye/services/track_artwork_folder.dart';
+import 'package:mornye/services/usb_output.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/utils/file_access.dart'
     show fileExists, isCueVirtualPath;
 import 'package:mornye/services/playback_clip.dart';
+import 'package:mornye/services/song_gain_store.dart';
 import 'package:mornye/services/song_tempo_store.dart';
 
 export 'autoplay_signal.dart';
@@ -93,6 +104,10 @@ part 'music_player_prefetch.dart';
 part 'music_player_previous_queue.dart';
 
 final _log = AppLogger('MusicPlayer');
+
+/// Counts each time Next was asked for on the last song with nothing to
+/// follow it, so the button can answer.
+final queueEndReached = ValueNotifier<int>(0);
 
 /// The list containing a known song and its position in that list. A
 /// missing list leaves just the song playing. [cancelled] lets a loader
@@ -127,6 +142,7 @@ class PlaybackProcessing {
     required this.normalizationGain,
     required this.direct,
     required this.autoMixRate,
+    this.gain = 1,
     this.equalizerActive = false,
     this.normalizationBypassed = false,
     this.castDevice,
@@ -134,6 +150,9 @@ class PlaybackProcessing {
 
   /// Linear volume from ReplayGain normalization; 1 when none applies.
   final double normalizationGain;
+
+  /// Linear volume of the listener's gain, on top of [normalizationGain].
+  final double gain;
 
   /// A verified native direct path that bypasses the system mixer and DSP.
   /// Desktop exclusive output may still apply software processing.
@@ -149,7 +168,7 @@ class PlaybackProcessing {
 /// Refreshes gain tags after a successful file update, including SAF copies.
 void refreshPlaybackNormalization(String source) {
   final handler = musicPlayerRuntime.handler;
-  if (handler != null) unawaited(handler._refreshNormalizationSource(source));
+  if (handler != null) unawaited(handler.onReplayGainChanged(source));
 }
 
 Future<void> notifyPlaybackSourceRelocated(
@@ -218,7 +237,21 @@ class MusicPlayerHandler extends BaseAudioHandler
   final MusicPlayerRuntime _runtime;
   PlaybackDependencies get _dependencies => _runtime.dependencies;
   AppSettings get _settings => _runtime.settings;
-  late PlaybackDeck _player;
+  late PlaybackDeck _currentDeck;
+  PlaybackDeck get _player => _currentDeck;
+
+  // A prepared gapless or mix deck must not take over the picker until it
+  // actually becomes the playing deck. Cast has no local AVPlayer.
+  set _player(PlaybackDeck value) {
+    _currentDeck = value;
+    if (_dependencies.isMacOS) _runtime.refreshAirPlayPlayer(this);
+  }
+
+  String? get airPlayPlayerId => switch (_activeDeck) {
+    AudioplayersPlaybackDeck(:final playerId) => playerId,
+    _ => null,
+  };
+
   late final _MusicCast _cast;
   late final _MusicAutoMix _autoMix;
   late final _MusicGapless _gapless = _MusicGapless(this);
@@ -279,11 +312,14 @@ class MusicPlayerHandler extends BaseAudioHandler
   bool _reloadingAfterServerDied = false;
   Future<void>? _activePlayOperation;
   Future<void> _sourceChangeTail = Future<void>.value();
+  Future<void>? _usbRelease;
   Timer? _sleepTimer;
   Timer? _listeningTimer;
-  DateTime? _sleepTimerEndsAt;
+  final _sleepTimerEnd = ValueNotifier<DateTime?>(null);
+  final _sleepFade = SleepFade();
   bool _sleepAtEndOfSong = false;
   final _sleepMode = ValueNotifier<SleepTimerMode>(SleepTimerMode.off);
+  final _pausedBySleepTimer = ValueNotifier<bool>(false);
 
   /// The item and position the end-of-chapter sleep timer pauses at.
   ({String id, Duration at})? _sleepChapterEnd;
@@ -311,6 +347,10 @@ class MusicPlayerHandler extends BaseAudioHandler
   int _chapterGeneration = 0;
   final _collectionSpeed = ValueNotifier<double?>(null);
   final _songTempo = ValueNotifier<SongTempo?>(null);
+  final _ownGain = ValueNotifier<double?>(null);
+
+  /// The gain heard while its slider is held, in dB.
+  double? _gainPreview;
   String? _speedCollection;
   int _speedGeneration = 0;
   Future<void> _progressWrite = Future<void>.value();
@@ -324,6 +364,7 @@ class MusicPlayerHandler extends BaseAudioHandler
 
   bool _pausedByInterruption = false;
   bool _interruptionActive = false;
+  bool _androidFocusSuspended = false;
   int _usbFocusCheck = 0;
   int _usbNoisyCheck = 0;
   int _callWait = 0;
@@ -361,7 +402,14 @@ class MusicPlayerHandler extends BaseAudioHandler
   /// round trip later, which can carry it past an interval.
   static const Duration _positionQueryAllowance = Duration(milliseconds: 50);
 
-  DateTime? get sleepTimerEndsAt => _sleepTimerEndsAt;
+  DateTime? get sleepTimerEndsAt => _sleepTimerEnd.value;
+
+  /// When a [SleepTimerMode.timed] timer pauses playback; null otherwise.
+  ValueListenable<DateTime?> get sleepTimerEnd => _sleepTimerEnd;
+
+  /// Whether the sleep timer is what paused playback, until something plays
+  /// again or another timer is set.
+  ValueListenable<bool> get pausedBySleepTimer => _pausedBySleepTimer;
 
   /// Whether playback pauses when the current song ends.
   bool get sleepAtEndOfSong => _sleepAtEndOfSong;
@@ -384,9 +432,16 @@ class MusicPlayerHandler extends BaseAudioHandler
   /// follows the settings, or the item is no song.
   ValueListenable<SongTempo?> get songTempo => _songTempo;
 
+  /// The gain in dB the current song, show or book keeps for itself; null
+  /// while it follows the setting.
+  ValueListenable<double?> get ownGain => _ownGain;
+
   /// The current queue item, or null.
   PlayableMedia? get _current =>
       _index >= 0 && _index < _media.length ? _media[_index] : null;
+
+  /// The queue item playing or paused now, or null.
+  PlayableMedia? get currentMedia => _current;
 
   MediaKind get _currentKind => _current?.kind ?? MediaKind.song;
   bool get isDisposed => _disposed;
@@ -402,17 +457,29 @@ class MusicPlayerHandler extends BaseAudioHandler
   /// Reconcile only the playback fields affected by the new settings snapshot.
   void applySettings(AppSettings previous) {
     final settings = _settings;
+    if (settings.usbBitPerfect) watchUsbOutput();
+    final outputChanged =
+        previous.usbBitPerfect != settings.usbBitPerfect ||
+        _sawSongsUnchanged != _songsUnchanged;
+    _sawSongsUnchanged = _songsUnchanged;
     if (previous.autoplayPersonalization != settings.autoplayPersonalization ||
         previous.playerMode != settings.playerMode) {
       _configurePersonalization();
     }
+    if (!previous.playbackNormalization && settings.playbackNormalization) {
+      // Tags may have changed in another app while normalization was off.
+      final source = _current?.source;
+      if (source != null) _normalizationCache.invalidate(source);
+    }
     if (previous.playbackNormalization != settings.playbackNormalization ||
+        (settings.playbackNormalization && outputChanged) ||
         previous.playbackNormalizationPreamp !=
             settings.playbackNormalizationPreamp ||
         previous.playbackNormalizationMode !=
             settings.playbackNormalizationMode ||
         previous.playbackNormalizationBoost !=
-            settings.playbackNormalizationBoost) {
+            settings.playbackNormalizationBoost ||
+        previous.playbackGain != settings.playbackGain) {
       reapplyNormalization();
     }
     // A prepared or queued next song must not keep the engine it was
@@ -422,7 +489,7 @@ class MusicPlayerHandler extends BaseAudioHandler
         previous.windowsDolbyEngine != settings.windowsDolbyEngine;
     if (previous.autoMix != settings.autoMix ||
         previous.autoMixOptions != settings.autoMixOptions ||
-        previous.usbBitPerfect != settings.usbBitPerfect ||
+        outputChanged ||
         previous.exclusiveOutput != settings.exclusiveOutput ||
         engineChanged) {
       unawaited(_autoMix.cancel());
@@ -435,7 +502,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     if (previous.gaplessPlayback != settings.gaplessPlayback ||
         previous.autoMix != settings.autoMix ||
         previous.autoMixAlbumsStraight != settings.autoMixAlbumsStraight ||
-        previous.usbBitPerfect != settings.usbBitPerfect ||
+        outputChanged ||
         previous.exclusiveOutput != settings.exclusiveOutput ||
         engineChanged) {
       unawaited(_gapless.cancel());
@@ -445,19 +512,22 @@ class MusicPlayerHandler extends BaseAudioHandler
         previous.playbackPitch != settings.playbackPitch) {
       _dropMismatchedTransitions();
     }
-    // Turning the Direct USB driver on asks for USB access again after the
-    // user declined it.
-    if (settings.usbBitPerfect &&
-        settings.usbDirect &&
-        !(previous.usbBitPerfect && previous.usbDirect)) {
+    final wasDirect = previous.usbBitPerfect && previous.usbDirect;
+    final direct = settings.usbBitPerfect && settings.usbDirect;
+    if (direct && !wasDirect) {
       unawaited(AudioplayersPlaybackDeck.forgetUsbPermissionDenial());
+    } else if (wasDirect &&
+        !direct &&
+        _dependencies.isAndroid &&
+        directUsbHandover.holds &&
+        _usbRelease == null) {
+      _usbRelease = _releaseDirectUsb();
     }
-    // USB changes apply at the next source boundary, without raising volume.
     if ((previous.playerMode == 'internal') !=
             (settings.playerMode == 'internal') ||
         previous.pauseOnMute != settings.pauseOnMute ||
         previous.headphoneResume != settings.headphoneResume ||
-        previous.usbBitPerfect != settings.usbBitPerfect) {
+        outputChanged) {
       _refreshPlaybackAutomation();
     }
     if (previous.musicHaptics != settings.musicHaptics ||
@@ -471,6 +541,43 @@ class MusicPlayerHandler extends BaseAudioHandler
         previous.autoplayRandomness != settings.autoplayRandomness ||
         previous.localLibraryEnabled != settings.localLibraryEnabled) {
       _autoplay.updateMode();
+    }
+  }
+
+  // The DAC can return to a higher volume or Android can route to the
+  // speaker. Keep the queue paused until Play opens the new output.
+  Future<void> _releaseDirectUsb() async {
+    final generation = ++_playRequestGeneration;
+    final player = _player;
+    _switchingGeneration = generation;
+    _userPaused = true;
+    _pausedByInterruption = false;
+    _playbackAutomation.cancelPendingActions();
+    final position = _currentPositionForPersist();
+    _sourceReady = false;
+    // The native worker reads position, drains playback and restores gain
+    // in order. endSession also cancels an outstanding permission prompt.
+    final release = AudioplayersPlaybackDeck.endUsbSession();
+    try {
+      await _serializeSourceChange(() async {
+        await release;
+        final at = await position;
+        if (_disposed || !identical(player, _player)) return;
+        await player.stop();
+        safPlayerLyrics.release(player);
+        if (_disposed || generation != _playRequestGeneration) return;
+        _pendingRestorePosition = at;
+        _broadcastState(playerState: PlaybackDeckState.paused);
+        _broadcastPosition(at, force: true);
+        await _persistSession(position: at);
+      });
+    } catch (error, stack) {
+      if (generation == _playRequestGeneration) {
+        _reportPlaybackError(player, error, stack);
+      }
+    } finally {
+      if (_switchingGeneration == generation) _switchingGeneration = 0;
+      _usbRelease = null;
     }
   }
 
@@ -556,8 +663,13 @@ class MusicPlayerHandler extends BaseAudioHandler
   }
 
   /// A music deck that can play a CUE track's part of its audio file.
-  PlaybackDeck _createDeck(String playerId) =>
-      ClipPlaybackDeck(_dependencies.createDeck(playerId));
+  PlaybackDeck _createDeck(String playerId) {
+    final deck = _dependencies.createDeck(playerId);
+    if (_dependencies.isMacOS && deck is SwitchingPlaybackDeck) {
+      deck.onActiveDeckChanged = () => _runtime.refreshAirPlayPlayer(this);
+    }
+    return ClipPlaybackDeck(deck);
+  }
 
   /// Whether the current song is a CUE sheet track.
   bool get _playsCueTrack =>
@@ -680,7 +792,11 @@ class MusicPlayerHandler extends BaseAudioHandler
     playbackTempoSupportRevision.addListener(_tempoChanged);
     _dependencies.songTempoStore.addListener(_songTemposChanged);
     unawaited(_dependencies.songTempoStore.load());
+    _dependencies.songGainStore.addListener(_ownGainsChanged);
+    unawaited(_dependencies.songGainStore.load());
     usbAudioStatus.addListener(refreshPlaybackOutput);
+    usbOutput.addListener(_usbOutputChanged);
+    if (_settings.usbBitPerfect) watchUsbOutput();
     playbackExclusiveStatus.addListener(refreshPlaybackOutput);
     _watchGateway(_dependencies.streamGateway);
     playbackPlayedLoudnessChanges.addListener(_playedLoudnessChanged);
@@ -821,6 +937,23 @@ class MusicPlayerHandler extends BaseAudioHandler
     }
   }
 
+  /// Songs leave the app unchanged: AutoMix, gapless joins and
+  /// normalization rest. Not while the DAC they are meant for is away.
+  bool get _songsUnchanged => songsLeaveUnchanged(_settings, usbOutput.value);
+  late bool _sawSongsUnchanged = _songsUnchanged;
+
+  /// The DAC came or went.
+  void _usbOutputChanged() {
+    if (_disposed || _songsUnchanged == _sawSongsUnchanged) return;
+    _sawSongsUnchanged = _songsUnchanged;
+    unawaited(_autoMix.cancel());
+    unawaited(_gapless.cancel());
+    _refreshPlaybackAutomation();
+    // A song that plays on as a DAC comes keeps its level: without its
+    // normalization and gain it would jump. The next one leaves unchanged.
+    if (!_songsUnchanged) reapplyNormalization();
+  }
+
   /// Tells learning the kind of output music plays on now. Only the kind,
   /// never a device's name or address.
   void refreshPlaybackOutput() {
@@ -958,7 +1091,9 @@ class MusicPlayerHandler extends BaseAudioHandler
     if (_reloadAfterServerDied(error)) return;
     if (_reconnectLive(error)) return;
     _sourceReady = false;
-    _playbackError = error;
+    _playbackError = error is MediaKitFileException
+        ? noPlayableAudioMessage
+        : error;
     _userPaused = true;
     _pausedByInterruption = false;
     _playbackAutomation.cancelPendingActions();
@@ -1050,6 +1185,11 @@ class MusicPlayerHandler extends BaseAudioHandler
     return true;
   }
 
+  Future<void> _cancelPreparation() {
+    _formats.cancelPreparation();
+    return _player.cancelPreparation();
+  }
+
   /// Drops a prepared AutoMix or gapless transition.
   Future<void> _cancelTransitions() async {
     await _autoMix.cancel();
@@ -1101,6 +1241,7 @@ class MusicPlayerHandler extends BaseAudioHandler
             }
 
             _interruptionActive = true;
+            _androidFocusSuspended = _dependencies.isAndroid && !permanent;
             _pausedByInterruption =
                 _player.state == PlaybackDeckState.playing ||
                 playbackState.value.playing;
@@ -1115,6 +1256,7 @@ class MusicPlayerHandler extends BaseAudioHandler
             }
 
             _interruptionActive = false;
+            _androidFocusSuspended = false;
             if (_pausedByInterruption &&
                 event.type == AudioInterruptionType.pause &&
                 !_playbackAutomation.blocksPlayback) {
@@ -1164,7 +1306,7 @@ class MusicPlayerHandler extends BaseAudioHandler
         !isDesktopPlatform &&
         _settings.playerMode == 'internal' &&
         _settings.pauseOnMute &&
-        !_settings.usbBitPerfect;
+        !_songsUnchanged;
     // Android and iOS, Android TV included: TVs pair Bluetooth or USB
     // headphones too.
     final headphoneResume =
@@ -1365,16 +1507,39 @@ class MusicPlayerHandler extends BaseAudioHandler
     _sleepTimer?.cancel();
     _sleepAtEndOfSong = false;
     _sleepChapterEnd = null;
+    _pausedBySleepTimer.value = false;
     _sleepMode.value = SleepTimerMode.timed;
-    _sleepTimerEndsAt = DateTime.now().add(duration);
+    _sleepTimerEnd.value = DateTime.now().add(duration);
+    _sleepFade.follow(duration);
     _sleepTimer = Timer(duration, () {
       _sleepTimer = null;
-      _sleepTimerEndsAt = null;
+      _sleepTimerEnd.value = null;
       if (_disposed) return;
       _sleepMode.value = SleepTimerMode.off;
       _log.i('Sleep timer elapsed; pausing playback');
-      unawaited(pause());
+      unawaited(_pauseForSleep());
     });
+  }
+
+  /// Moves the end of a timer that is running by [more].
+  void extendSleepTimer(Duration more) {
+    final end = _sleepTimerEnd.value;
+    if (end == null) return;
+    setSleepTimer(end.difference(DateTime.now()) + more);
+  }
+
+  /// Pauses because the sleep timer ended, then returns the volume it took,
+  /// unless another timer was set meanwhile.
+  Future<void> _pauseForSleep() async {
+    _pausedBySleepTimer.value = playbackState.value.playing;
+    try {
+      await pause();
+    } catch (error) {
+      _pausedBySleepTimer.value = false;
+      _log.w('Failed to pause for the sleep timer: $error');
+    } finally {
+      if (_sleepMode.value == SleepTimerMode.off) _sleepFade.reset();
+    }
   }
 
   /// Pauses once the song playing ends, whichever song that is after skips.
@@ -1384,10 +1549,7 @@ class MusicPlayerHandler extends BaseAudioHandler
   /// crossfade already under way finishes, and the song it brought in is
   /// the one that ends the session.
   void setSleepTimerEndOfSong() {
-    _sleepTimer?.cancel();
-    _sleepTimer = null;
-    _sleepTimerEndsAt = null;
-    _sleepChapterEnd = null;
+    cancelSleepTimer();
     _sleepAtEndOfSong = true;
     _sleepMode.value = SleepTimerMode.endOfItem;
     unawaited(_gapless.cancel());
@@ -1435,15 +1597,17 @@ class MusicPlayerHandler extends BaseAudioHandler
     _sleepChapterEnd = null;
     _sleepMode.value = SleepTimerMode.off;
     _log.i('Chapter ended with the sleep timer; pausing');
-    unawaited(pause());
+    unawaited(_pauseForSleep());
   }
 
   void cancelSleepTimer() {
     _sleepTimer?.cancel();
     _sleepTimer = null;
-    _sleepTimerEndsAt = null;
+    _sleepTimerEnd.value = null;
     _sleepAtEndOfSong = false;
     _sleepChapterEnd = null;
+    _pausedBySleepTimer.value = false;
+    _sleepFade.release();
     _sleepMode.value = SleepTimerMode.off;
   }
 
@@ -1465,6 +1629,13 @@ class MusicPlayerHandler extends BaseAudioHandler
         await session.configure(const AudioSessionConfiguration.music());
       }
       if (generation != _playRequestGeneration || _disposed) return false;
+      // During a transient loss audio_session still holds the old request.
+      // An explicit Play before focus returns must ask Android again.
+      if (_androidFocusSuspended) {
+        await session.setActive(false);
+        _androidFocusSuspended = false;
+        if (generation != _playRequestGeneration || _disposed) return false;
+      }
       final granted = await session.setActive(true);
       if (!granted) {
         _log.w('Audio focus request was not granted');
@@ -1512,12 +1683,23 @@ class MusicPlayerHandler extends BaseAudioHandler
           ? 1
           : playbackSpeed.value);
 
-  /// Publishes [playbackTempoSupport] for the deck playing now.
+  /// Publishes [playbackTempoSupport] and [playbackGainSupport] for the deck
+  /// playing now.
   void _publishTempoSupport() {
     if (_disposed) return;
     final current = musicPlayerRuntime.handler;
     if (current != null && !identical(current, this)) return;
     playbackTempoSupport.value = _player.tempoSupport;
+    playbackGainSupport.value = _cast.active || !_gainApplies
+        ? PlaybackGainSupport.none
+        : switch (_activeDeck) {
+            final AudioplayersPlaybackDeck deck => deck.canRaiseVolume,
+            final Media3PlaybackDeck deck => deck.canRaiseVolume,
+            WindowsMediaPlaybackDeck() => false,
+            _ => true,
+          }
+        ? PlaybackGainSupport.full
+        : PlaybackGainSupport.lowerOnly;
   }
 
   /// A new speed, or a deck that now applies it differently: the session
@@ -1537,6 +1719,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     final state = playerState ?? _player.state;
     final failed = _playbackError != null;
     final playing = !failed && state == PlaybackDeckState.playing;
+    if (playing && !_userPaused) _pausedBySleepTimer.value = false;
     _publishTempoSupport();
 
     playbackState.add(
@@ -1816,14 +1999,21 @@ class MusicPlayerHandler extends BaseAudioHandler
   late final PlaybackNormalizationCache _normalizationCache;
   int _normalizationGeneration = 0;
 
-  Future<void> _refreshNormalizationSource(String source) async {
-    _normalizationGeneration++;
+  /// A batch can finish other songs while the playing song's gain is being
+  /// read. Only invalidate the volume request or transition using this file.
+  Future<void> onReplayGainChanged(String source) async {
     _normalizationCache.invalidate(source);
+    if (_settings.playbackNormalization) {
+      if (_current?.source == source) _normalizationGeneration++;
+      if (_gapless._next?.source == source) await _gapless.cancel();
+      if (_autoMix._next?.source == source && !_autoMix.crossfading) {
+        await _autoMix.cancel();
+      }
+    }
     await _retireTaggedCopies(source);
-    if (_disposed) return;
-    if (_index >= 0 &&
-        _index < _media.length &&
-        _media[_index].source == source) {
+    if (!_disposed &&
+        _settings.playbackNormalization &&
+        _current?.source == source) {
       reapplyNormalization();
     }
   }
@@ -1850,7 +2040,7 @@ class MusicPlayerHandler extends BaseAudioHandler
         // A network song keeps its loudness whether or not it is cached.
         _prefetch.owns(path) ||
         !_settings.playbackNormalization ||
-        _settings.usbBitPerfect ||
+        _songsUnchanged ||
         _player.isDirect) {
       return 1.0;
     }
@@ -1864,11 +2054,73 @@ class MusicPlayerHandler extends BaseAudioHandler
     );
   }
 
+  bool get _gainApplies => !_songsUnchanged && !_player.isDirect;
+
+  double? _ownGainOf(PlayableMedia media) =>
+      switch (SongGainStore.keyFor(media)) {
+        final key? => _dependencies.songGainStore.valueFor(key),
+        null => null,
+      };
+
+  /// The gain [media] plays at, in dB: the one its slider tries, its own,
+  /// else the setting.
+  double _gainFor(PlayableMedia media) =>
+      (identical(media, _current) ? _gainPreview : null) ??
+      _ownGainOf(media) ??
+      _settings.playbackGain;
+
+  /// The volume the song [media] starts at from [path]: normalization, then
+  /// the listener's gain. Each deck holds it to what it can raise.
+  Future<double> _volumeFor(
+    PlayableMedia media,
+    String path, {
+    String? cacheKey,
+    String? displayName,
+  }) async {
+    final normalized = await _normalizationVolumeFor(
+      path,
+      cacheKey: cacheKey,
+      displayName: displayName,
+    );
+    return _gainApplies
+        ? normalized * volumeOfGain(_gainFor(media))
+        : normalized;
+  }
+
+  /// Keeps [db] for the current song, show or book; null returns it to the
+  /// setting. Nothing happens for a station.
+  Future<void> setOwnGain(double? db) async {
+    final media = _current;
+    final key = media == null ? null : SongGainStore.keyFor(media);
+    if (key == null) return;
+    final store = _dependencies.songGainStore;
+    await (db == null
+        ? store.remove(key)
+        : store.save(key, playbackGainFromJson(db)));
+  }
+
+  /// Plays the current item at [db] without keeping it; null ends that.
+  void previewGain(double? db) {
+    if (_gainPreview == db) return;
+    _gainPreview = db;
+    _applyVolume();
+  }
+
+  /// A gain was kept, forgotten or loaded: the current item takes its own.
+  void _ownGainsChanged() {
+    final media = _current;
+    if (_disposed || media == null) return;
+    final own = _ownGainOf(media);
+    if (own == _ownGain.value) return;
+    _ownGain.value = own;
+    reapplyNormalization();
+  }
+
   /// What the active output path applies to the playing track, for the
   /// audio information sheet.
   PlaybackProcessing get processing {
     final player = _activeDeck;
-    final appliedGain = switch (player) {
+    final applied = switch (player) {
       AudioplayersPlaybackDeck() => min(
         _normalizationVolume,
         player.maximumAppliedGain,
@@ -1880,8 +2132,18 @@ class MusicPlayerHandler extends BaseAudioHandler
       WindowsMediaPlaybackDeck() => min(_normalizationVolume, 1.0),
       _ => _normalizationVolume,
     };
+    // Where the output cannot raise the song as asked, the gain falls short.
+    final current = _current;
+    final asked = current == null || !_gainApplies
+        ? 1.0
+        : volumeOfGain(_gainFor(current));
+    final normalization = min(
+      _normalizationVolume / asked,
+      applied / min(asked, 1.0),
+    );
     return PlaybackProcessing(
-      normalizationGain: appliedGain,
+      normalizationGain: normalization,
+      gain: normalization > 0 ? applied / normalization : 1,
       direct: _player.isDirect,
       autoMixRate: _autoMix.rate,
       equalizerActive:
@@ -1896,7 +2158,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       normalizationBypassed:
           _cast.active ||
           _player.isDirect ||
-          _settings.usbBitPerfect ||
+          _songsUnchanged ||
           _current?.isNetwork == true,
     );
   }
@@ -1925,58 +2187,40 @@ class MusicPlayerHandler extends BaseAudioHandler
     reapplyNormalization();
   }
 
-  /// Re-applies normalization to the playing track when the setting flips.
-  void reapplyNormalization() {
+  /// Re-applies normalization and gain to the playing track when a setting
+  /// flips; a prepared song prepares again at its new volume.
+  void reapplyNormalization() => _applyVolume(cancelTransitions: true);
+
+  void _applyVolume({bool cancelTransitions = false}) {
     final index = _index;
     final generation = _playRequestGeneration;
     final normalizationGeneration = ++_normalizationGeneration;
     if (index < 0 || index >= _media.length) return;
+    bool current() =>
+        !_disposed &&
+        _index == index &&
+        index < _media.length &&
+        generation == _playRequestGeneration &&
+        normalizationGeneration == _normalizationGeneration;
     unawaited(() async {
-      await _cancelTransitions();
-      if (generation != _playRequestGeneration ||
-          index != _index ||
-          index >= _media.length ||
-          _disposed) {
-        return;
-      }
-      var media = _media[index];
+      if (cancelTransitions) await _cancelTransitions();
+      if (!current()) return;
+      final item = _media[index];
+      var media = item;
       if (isCueVirtualPath(media.source)) {
         final cue = await _cue.resolve(media.source);
         if (cue == null) return;
         media = _cueAudio(media, cue);
       }
-      var resolved = media.isContentUri
-          ? _sourceCache.cachedPath(media.source)
-          : media.source;
-      ContentUriPlaybackLease? playbackLease;
-      if (resolved == null && media.isContentUri) {
-        try {
-          playbackLease = await PlatformBridge.openContentUriPlaybackLease(
-            media.source,
-          );
-          resolved = playbackLease?.path;
-        } catch (_) {}
-        resolved ??= await _resolveSource(media);
-      }
-      if (resolved == null) return;
-      final volume = await _normalizationVolumeFor(
-        resolved,
-        cacheKey: media.isContentUri ? media.source : null,
-        displayName: playbackLease?.displayName,
-      );
-      if (playbackLease != null) {
-        await PlatformBridge.closeContentUriPlaybackLease(playbackLease.token);
-      }
-      if (_index != index ||
-          generation != _playRequestGeneration ||
-          normalizationGeneration != _normalizationGeneration) {
-        return;
-      }
+      // The decoder may still hold a copy from before the edit. The native
+      // metadata reader opens the original document on a cache miss.
+      final volume = await _volumeFor(item, media.source);
+      if (!current()) return;
       try {
         await _player.setVolume(volume);
-        _normalizationVolume = volume;
+        if (current()) _normalizationVolume = volume;
       } catch (e) {
-        _log.w('Failed to apply normalization volume: $e');
+        _log.w('Failed to apply the song volume: $e');
       }
     }());
   }
@@ -2261,6 +2505,10 @@ class MusicPlayerHandler extends BaseAudioHandler
       _index = index.clamp(0, items.length - 1);
       _shuffle = shuffle;
       _originalQueueOrder = shuffle ? _orderFromRanks(originalOrder) : null;
+      // Resuming loads the source without recording a play. Keep the current
+      // queue entry as the way back from the first skip or manual jump.
+      _playHistory.clear();
+      if (_shuffle && _currentKind.isSong) _playHistory.add(_index);
       _repeatMode = repeatMode;
       _pendingRestorePosition = position > Duration.zero ? position : null;
       _sourceReady = false;
@@ -2314,6 +2562,8 @@ class MusicPlayerHandler extends BaseAudioHandler
       );
     }
     _applyItemSpeed(media);
+    _gainPreview = null;
+    _ownGain.value = _ownGainOf(media);
   }
 
   /// A song plays at its own speed and pitch when it keeps them, else the
@@ -2802,7 +3052,9 @@ class MusicPlayerHandler extends BaseAudioHandler
     return true;
   }
 
-  void moveQueueItem(int oldIndex, int newIndex) {
+  /// Moves one entry. With [chosen], a song Autoplay added counts as the
+  /// listener's own from then on.
+  void moveQueueItem(int oldIndex, int newIndex, {bool chosen = false}) {
     if (oldIndex < 0 ||
         oldIndex >= _media.length ||
         newIndex < 0 ||
@@ -2810,8 +3062,16 @@ class MusicPlayerHandler extends BaseAudioHandler
         oldIndex == newIndex) {
       return;
     }
-    final media = _media.removeAt(oldIndex);
-    final qi = _queueItems.removeAt(oldIndex);
+    var media = _media.removeAt(oldIndex);
+    var qi = _queueItems.removeAt(oldIndex);
+    if (chosen && media.autoplay) {
+      media = media.chosenByListener;
+      final entry = _toMediaItem(media);
+      final original = _originalQueueOrder;
+      final at = original?.indexWhere((item) => identical(item, qi)) ?? -1;
+      if (at >= 0) original![at] = entry;
+      qi = entry;
+    }
     _media.insert(newIndex, media);
     _queueItems.insert(newIndex, qi);
     _markSessionQueueChanged();
@@ -3096,7 +3356,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     unawaited(_autoplay.fill());
     final media = _media[index];
     _switchingGeneration = generation;
-    await _player.cancelPreparation();
+    await _cancelPreparation();
     await _serializeSourceChange(() async {
       final read = Object();
       try {
@@ -3137,7 +3397,8 @@ class MusicPlayerHandler extends BaseAudioHandler
       media.source.toLowerCase().endsWith('.dff');
 
   /// Starts [path] and returns what plays: [path], or a FLAC copy when
-  /// AVPlayer cannot open it. A CUE track passes its [audio] file and [clip].
+  /// the local engine cannot open it. A CUE track passes its [audio] file
+  /// and [clip].
   Future<String> _startResolvedSource(
     String path,
     int generation,
@@ -3165,10 +3426,13 @@ class MusicPlayerHandler extends BaseAudioHandler
         // goes through Android's mixer, at the level the DAC was left on.
         final scheme = Uri.tryParse(media.source)?.scheme ?? '';
         final kind = scheme.isEmpty ? 'file' : scheme;
+        final format = file.bitDepth != null && file.sampleRate != null
+            ? ', ${file.bitDepth}-bit ${file.sampleRate} Hz in library'
+            : '';
         _log.i(
           streams
-              ? 'USB output not used: this song streams ($kind source)'
-              : 'USB output requested ($kind source)',
+              ? 'USB output not used: this song streams ($kind source$format)'
+              : 'USB output requested ($kind source$format)',
         );
       }
       if (streams) {
@@ -3189,9 +3453,9 @@ class MusicPlayerHandler extends BaseAudioHandler
           requiresDsd: _requiresDsd(file),
         );
       }
-    } catch (_) {
+    } catch (error) {
       if (!_isCurrentPlayRequest(generation, media)) rethrow;
-      final copy = await _formats.afterFailure(file, path);
+      final copy = await _formats.afterFailure(file, path, error, generation);
       if (copy == null || !_isCurrentPlayRequest(generation, media)) rethrow;
       return _startResolvedSource(
         copy,
@@ -3233,6 +3497,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       directUsb: _settings.usbDirect,
       dapExclusive: _settings.dapExclusive,
     )) {
+      _log.i('USB output: no connected output before network playback');
       return;
     }
     if (!_isCurrentPlayRequest(generation, media)) return;
@@ -3316,8 +3581,6 @@ class MusicPlayerHandler extends BaseAudioHandler
           : PlaybackDeckState.playing,
       loading: true,
     );
-    await _claimHardwareMediaButtons();
-    if (!_isCurrentPlayRequest(generation, media)) return;
     // A CUE track plays its part of the sheet's audio file.
     CuePlayback? cue;
     var audio = media;
@@ -3447,7 +3710,8 @@ class MusicPlayerHandler extends BaseAudioHandler
       // Set before play() so the track never starts at the wrong loudness;
       // always set (1.0 when disabled/untagged) so a previous track's
       // attenuation can't leak into the next one.
-      var normalizationVolume = await _normalizationVolumeFor(
+      var normalizationVolume = await _volumeFor(
+        media,
         resolved,
         cacheKey: audio.isContentUri ? audio.source : null,
         displayName: playbackLease?.displayName,
@@ -3466,6 +3730,10 @@ class MusicPlayerHandler extends BaseAudioHandler
           _broadcastState(playerState: PlaybackDeckState.paused);
         }
         return;
+      }
+      if (!startPaused) {
+        await _claimHardwareMediaButtons();
+        if (!_isCurrentPlayRequest(generation, media)) return;
       }
       await _player.stop();
       _sourceReady = false;
@@ -3512,7 +3780,8 @@ class MusicPlayerHandler extends BaseAudioHandler
         }
         resolved = fallback;
         usingLocalSafCopy = true;
-        normalizationVolume = await _normalizationVolumeFor(
+        normalizationVolume = await _volumeFor(
+          media,
           fallback,
           cacheKey: audio.source,
         );
@@ -3814,6 +4083,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     if (sleep) {
       _sleepAtEndOfSong = false;
       _sleepMode.value = SleepTimerMode.off;
+      _pausedBySleepTimer.value = true;
       _log.i('Song ended with the end-of-song sleep timer; pausing');
     }
     if (_repeatMode == AudioServiceRepeatMode.one &&
@@ -3912,6 +4182,12 @@ class MusicPlayerHandler extends BaseAudioHandler
   }
 
   Future<void> _playInternal({required bool spoken}) async {
+    final release = _usbRelease;
+    if (release != null) {
+      final generation = _playRequestGeneration;
+      await release;
+      if (_disposed || generation != _playRequestGeneration) return;
+    }
     final afterInterruption = _pausedByInterruption;
     _pausedByInterruption = false;
     _interruptionActive = false;
@@ -4069,7 +4345,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     _userPaused = true;
     _playsAfterDeletion = false;
     if (_currentKind.isLive) _livePausedAt = _positionClock.elapsed;
-    await _player.cancelPreparation();
+    await _cancelPreparation();
     await _cancelTransitions();
     await _serializeSourceChange(() async {
       if (generation != _playRequestGeneration || _disposed) return;
@@ -4219,7 +4495,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     final generation = ++_playRequestGeneration;
     _switchingGeneration = 0;
     _userPaused = true;
-    await _player.cancelPreparation();
+    await _cancelPreparation();
     await _cancelTransitions();
     await _serializeSourceChange(
       () => _stopSession(generation, keepResume: keepResume),
@@ -4267,6 +4543,8 @@ class MusicPlayerHandler extends BaseAudioHandler
     _speedCollection = null;
     _collectionSpeed.value = null;
     _songTempo.value = null;
+    _ownGain.value = null;
+    _gainPreview = null;
     _runtime.itemSpeed = null;
     _runtime.songTempo = null;
     _runtime.naturalPitch = false;
@@ -4310,6 +4588,8 @@ class MusicPlayerHandler extends BaseAudioHandler
         _currentKind.isSong) {
       // As the song's own end does.
       await _playIndex(_beginRepeatPass(_repeatPassStart()), userSkip: true);
+    } else if (_index >= 0) {
+      queueEndReached.value++;
     }
   }
 
@@ -4339,19 +4619,8 @@ class MusicPlayerHandler extends BaseAudioHandler
       _runtime.personalization.replayed();
       return;
     }
-    if (_shuffle && _currentKind.isSong) {
-      if (_playHistory.length >= 2) {
-        _playHistory.removeLast();
-        final prev = _playHistory.last;
-        await _playIndex(prev, recordHistory: false, userSkip: true);
-      } else {
-        await seek(Duration.zero);
-      }
-      _runtime.personalization.replayed();
-      return;
-    }
-    if (_index > 0) {
-      await _playIndex(_index - 1, userSkip: true);
+    if ((_shuffle && _currentKind.isSong) || _index > 0) {
+      await _previousItem();
       _runtime.personalization.replayed();
     }
   }
@@ -4360,8 +4629,18 @@ class MusicPlayerHandler extends BaseAudioHandler
   /// first going back to the start of this one.
   Future<void> _previousItem() async {
     if (_shuffle && _currentKind.isSong) {
-      if (_playHistory.length < 2) return;
-      _playHistory.removeLast();
+      // Prefer actual visits, including jumps and the last repeat pass.
+      // A restored or transferred queue already has its play order, but
+      // no older visit history. Walk the rows shown in Played from there.
+      while (_playHistory.length > 1 && _playHistory.last == _index) {
+        _playHistory.removeLast();
+      }
+      if (_playHistory.isEmpty || _playHistory.last == _index) {
+        if (_index <= 0) return seek(Duration.zero);
+        _playHistory
+          ..clear()
+          ..add(_index - 1);
+      }
       await _playIndex(_playHistory.last, recordHistory: false, userSkip: true);
       return;
     }
@@ -4624,7 +4903,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       _userPaused = true;
       _pendingRestorePosition = playbackState.value.position;
       _playbackAutomation.cancelPendingActions();
-      await _player.cancelPreparation();
+      await _cancelPreparation();
     }
     await _serializeSourceChange(() async {
       if (_disposed || generation != _playRequestGeneration) return;
@@ -4764,7 +5043,9 @@ class MusicPlayerHandler extends BaseAudioHandler
     playbackSpeed.removeListener(_tempoChanged);
     playbackTempoSupportRevision.removeListener(_tempoChanged);
     _dependencies.songTempoStore.removeListener(_songTemposChanged);
+    _dependencies.songGainStore.removeListener(_ownGainsChanged);
     usbAudioStatus.removeListener(refreshPlaybackOutput);
+    usbOutput.removeListener(_usbOutputChanged);
     if (_dependencies.isAndroid) {
       usbHardwareVolume.removeListener(_updateAndroidVolume);
     }
@@ -4789,6 +5070,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     }
     _runtime.detach(this);
     cancelSleepTimer();
+    _sleepFade.reset();
     _listeningTimer?.cancel();
     _dependencies.recorder.update(null, playing: false, ended: true);
     await _dependencies.recorder.flush();
@@ -4799,7 +5081,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     _outputMonitoringRevision++;
     await _outputDevicesSubscription?.cancel();
     await _playbackAutomation.dispose();
-    await _player.cancelPreparation();
+    await _cancelPreparation();
     await _sourceChangeTail;
     await _progressWrite;
     await _autoMix.dispose();

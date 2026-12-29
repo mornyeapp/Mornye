@@ -293,7 +293,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a Delete in the bar ends the drawing in its own colour', (
+  testWidgets('a Delete put first is drawn first, in its own colour', (
     tester,
   ) async {
     await _open(
@@ -305,7 +305,7 @@ void main() {
       _name(_Id.convert),
       _name(_Id.playNext),
     ]);
-    expect(_barOf(tester), [_Id.convert, _Id.playNext, _Id.delete]);
+    expect(_barOf(tester), [_Id.delete, _Id.convert, _Id.playNext]);
     final drawing = find.byType(SelectionBarDrawing);
     final label = tester.widget<Text>(
       find.descendant(of: drawing, matching: find.text(_name(_Id.delete))),

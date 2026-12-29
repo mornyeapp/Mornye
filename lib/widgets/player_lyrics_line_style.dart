@@ -31,6 +31,10 @@ Iterable<(String, TextStyle, List<LyricWord>, bool)> _lyricSupplements(
   }
 }
 
+/// Keeps "ff" or "fj" apart in fonts that merge them, for held words that move
+/// letter by letter. Set on every row, so a line keeps its width at its turn.
+const lyricFontFeatures = [FontFeature.disable('liga')];
+
 TextStyle _primaryLyricStyle(BuildContext context, {bool background = false}) =>
     DefaultTextStyle.of(context).style.merge(
       (Theme.of(context).textTheme.headlineSmall ?? const TextStyle()).copyWith(
@@ -41,6 +45,7 @@ TextStyle _primaryLyricStyle(BuildContext context, {bool background = false}) =>
             : _materialLyricFontSize,
         height: context.tokens.lyricsLineHeight,
         fontWeight: FontWeight.bold,
+        fontFeatures: lyricFontFeatures,
       ),
     );
 

@@ -36,6 +36,7 @@ import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/library_playback_recorder.dart';
 import 'support/no_spoken_shelves.dart';
 import 'support/tooltip_finder.dart';
 
@@ -70,27 +71,6 @@ class _PendingPlayer extends MusicPlayerController {
 
   @override
   Future<bool> shuffleLibrary({String? artist}) => result.future;
-}
-
-class _PlaybackRecorder extends PlaybackController {
-  _PlaybackRecorder({this.pending});
-
-  final Future<void>? pending;
-  final paths = <String>[];
-  final queues = <List<String>>[];
-  final starts = <int>[];
-
-  @override
-  Future<void> playMediaQueue(
-    Iterable<PlayableMedia> queue, {
-    required int startIndex,
-    required String externalPath,
-  }) async {
-    paths.add(externalPath);
-    queues.add([for (final media in queue) media.source]);
-    starts.add(startIndex);
-    await pending;
-  }
 }
 
 List<Override> _overrides(
@@ -201,6 +181,18 @@ Future<void> _open(
 double _top(WidgetTester tester, String text) =>
     tester.getTopLeft(find.text(text)).dy;
 
+/// The fill of the grid's song `Quick [index]` at rest.
+ShapeDecoration _fill(WidgetTester tester, int index) => tester
+    .widgetList<DecoratedBox>(
+      find.descendant(
+        of: find.byKey(ValueKey('home-quick-play-local_Quick $index')),
+        matching: find.byType(DecoratedBox),
+      ),
+    )
+    .map((box) => box.decoration)
+    .whereType<ShapeDecoration>()
+    .first;
+
 /// The box of the grid's song `Quick [index]`.
 Rect _box(WidgetTester tester, int index) =>
     tester.getRect(find.byKey(ValueKey('home-quick-play-local_Quick $index')));
@@ -289,6 +281,38 @@ void main() {
       );
     });
 
+    test('songs already shown keep their tiles while the Library grows', () {
+      final shown = homeQuickSongPicks(
+        played: const [],
+        pool: pool.take(12).toList(),
+        day: '2026-11-23',
+      );
+      List<String> after(List<UnifiedLibraryItem> still) => names(
+        homeQuickSongPicks(
+          played: const [],
+          shown: still,
+          pool: pool.skip(12).toList(),
+          day: '2026-11-23',
+        ),
+      );
+      expect(after(shown), names(shown));
+      expect(after(shown.skip(1).toList()).take(8), names(shown).skip(1));
+    });
+
+    test('a shown second song of an album makes room for another album', () {
+      final picks = homeQuickSongPicks(
+        played: const [],
+        shown: [
+          _song('Same 1', album: 'One album', artist: 'One artist'),
+          _song('Same 2', album: 'One album', artist: 'One artist'),
+        ],
+        pool: pool,
+        day: '2026-11-23',
+      );
+      expect(names(picks).first, 'Same 1');
+      expect(names(picks), isNot(contains('Same 2')));
+    });
+
     test('a small Library gives what it has', () {
       final picks = homeQuickSongPicks(
         played: const [],
@@ -357,7 +381,7 @@ void main() {
             overrides: [
               musicPlayerControllerProvider.overrideWithValue(player),
               playbackProvider.overrideWith(
-                () => _PlaybackRecorder(pending: play.future),
+                () => LibraryPlaybackRecorder(pending: play.future),
               ),
               homeRecommendationsProvider.overrideWith(
                 (ref) async => [_song('Suggestion').toTrack()],
@@ -381,6 +405,8 @@ void main() {
         );
         final tile = tester.element(find.text(action));
         await tester.tap(find.text(action));
+        // The ripple keeps its row until it has gone.
+        await _settle(tester);
         await _scrollToEnd(tester, tile);
         expect(tile.mounted, isFalse);
         if (shuffle) {
@@ -576,7 +602,7 @@ void main() {
       await _open(tester, _home);
       expect(tester.takeException(), isNull);
       expect(
-        _top(tester, 'Continue listening'),
+        _top(tester, 'Saved song'),
         lessThan(_top(tester, 'Shuffle library')),
       );
       expect(
@@ -608,18 +634,11 @@ void main() {
       }
       expect(find.text('Artist of Quick 1'), findsNothing);
       // Quiet fills, rounded at 14.
-      final tile = tester.widget<Material>(
-        find
-            .descendant(
-              of: find.byKey(const ValueKey('home-quick-play-local_Quick 1')),
-              matching: find.byType(Material),
-            )
-            .first,
-      );
+      final tile = _fill(tester, 1);
       final scheme = Theme.of(tester.element(find.byKey(_grid))).colorScheme;
       expect(tile.color, scheme.surfaceContainerLow);
       expect(
-        (tile.shape! as RoundedRectangleBorder).borderRadius,
+        (tile.shape as RoundedRectangleBorder).borderRadius,
         BorderRadius.circular(14),
       );
     });
@@ -651,7 +670,7 @@ void main() {
     testWidgets('a tap plays that song with the others after it', (
       tester,
     ) async {
-      final player = _PlaybackRecorder();
+      final player = LibraryPlaybackRecorder();
       await _open(
         tester,
         _home,
@@ -768,18 +787,11 @@ void main() {
         // The phone's quiet tile, as tall as its cover, gains the artist.
         expect(_box(tester, 1).height, 56);
         expect(find.text('Artist of Quick 1'), findsOneWidget);
-        final tile = tester.widget<Material>(
-          find
-              .descendant(
-                of: find.byKey(const ValueKey('home-quick-play-local_Quick 1')),
-                matching: find.byType(Material),
-              )
-              .first,
-        );
+        final tile = _fill(tester, 1);
         final scheme = Theme.of(tester.element(find.byKey(_grid))).colorScheme;
         expect(tile.color, scheme.surfaceContainerLow);
         expect(
-          (tile.shape! as RoundedRectangleBorder).borderRadius,
+          (tile.shape as RoundedRectangleBorder).borderRadius,
           BorderRadius.circular(14),
         );
       });
@@ -803,14 +815,17 @@ void main() {
       await _open(tester, _home, width: 1280);
       expect(tester.takeException(), isNull);
       expect(
-        _top(tester, 'Continue listening'),
+        _top(tester, 'Saved song'),
+        lessThan(_top(tester, 'Shuffle library')),
+      );
+      expect(
+        _top(tester, 'Shuffle library'),
         lessThan(_top(tester, 'Quick play')),
       );
-      expect(_top(tester, 'Shortcuts'), lessThan(_top(tester, 'Quick play')));
     });
 
-    testWidgets('on a landscape tablet Shortcuts moved first take the top '
-        'with them', (tester) async {
+    testWidgets('on a landscape tablet each section keeps its own place in '
+        'the person\'s order', (tester) async {
       await _open(
         tester,
         _home,
@@ -821,14 +836,18 @@ void main() {
             HomeSection.quickPlay,
             HomeSection.shortcuts,
             HomeSection.continueListening,
+            HomeSection.mixes,
           ]),
         ),
       );
       expect(tester.takeException(), isNull);
-      expect(_top(tester, 'Quick play'), lessThan(_top(tester, 'Shortcuts')));
       expect(
-        _top(tester, 'Shortcuts'),
-        moreOrLessEquals(_top(tester, 'Continue listening')),
+        _top(tester, 'Quick play'),
+        lessThan(_top(tester, 'Shuffle library')),
+      );
+      expect(
+        _top(tester, 'Shuffle library'),
+        lessThan(_top(tester, 'Saved song')),
       );
     });
   });
@@ -924,7 +943,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        _top(tester, 'Continue listening'),
+        _top(tester, 'Top Picks for You'),
         lessThan(_top(tester, 'Shortcuts')),
       );
       expect(_top(tester, 'Shortcuts'), lessThan(_top(tester, 'Quick play')));

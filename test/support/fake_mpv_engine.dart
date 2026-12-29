@@ -17,6 +17,7 @@ class FakeMpvEngine implements MpvEngine, MpvPlaylistEngine {
 
   /// Duration reported when a source opens, or an error line instead.
   Duration? openDuration = const Duration(seconds: 90);
+  int? openSampleRate;
   MpvLogError? openError;
   Completer<void>? openBarrier;
   Completer<void>? reloadBarrier;
@@ -82,8 +83,9 @@ class FakeMpvEngine implements MpvEngine, MpvPlaylistEngine {
     scheduleMicrotask(() {
       if (openError case final error?) {
         errorEvents.add(error);
-      } else if (openDuration case final value?) {
-        durationEvents.add(value);
+      } else {
+        if (openDuration case final value?) durationEvents.add(value);
+        if (openSampleRate case final rate?) sampleRateEvents.add(rate);
       }
       if (refuseExclusive &&
           (properties['audio-exclusive'] == 'yes' ||

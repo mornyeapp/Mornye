@@ -7,10 +7,10 @@ import 'package:flutter/rendering.dart'
         OverflowBoxFit,
         RenderProxyBox,
         SemanticsConfiguration;
-import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/theme/status_icons.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -53,6 +53,10 @@ class AppSliverHeader extends StatelessWidget {
     this.markTitle,
     this.headingEnd,
     this.headingEndFills = false,
+    this.headingNote,
+    this.arrival = kAlwaysCompleteAnimation,
+    this.opacity = kAlwaysCompleteAnimation,
+    this.ground = kAlwaysCompleteAnimation,
   }) : leading = null,
        onBack = null,
        desktopBand = false,
@@ -68,13 +72,17 @@ class AppSliverHeader extends StatelessWidget {
     this.onBack,
     this.alignToContent = true,
     this.desktopBand = false,
+    this.headingEnd,
+    this.headingEndFills = false,
+    this.headingNote,
+    this.opacity = kAlwaysCompleteAnimation,
+    this.ground = kAlwaysCompleteAnimation,
   }) : contentInset = null,
        titleTrailing = null,
        titleTrailingWidth = null,
        desktopToolbar = null,
        markTitle = null,
-       headingEnd = null,
-       headingEndFills = false,
+       arrival = kAlwaysCompleteAnimation,
        _showLeading = true;
 
   final String title;
@@ -119,12 +127,30 @@ class AppSliverHeader extends StatelessWidget {
   /// leaves with the page. Other layouts show [title] as usual.
   final String? markTitle;
 
-  /// A refreshed Material tab root's controls at the end of the large
-  /// title's line. They leave with it, unlike [titleTrailing].
+  /// A refreshed Material page's controls at the end of the large title's
+  /// line. They leave with it, unlike [titleTrailing].
   final Widget? headingEnd;
 
   /// Gives [headingEnd] the whole line after the title, not just its end.
   final bool headingEndFills;
+
+  /// A few quiet words right after a refreshed Material page's large title,
+  /// on its baseline, such as how much the page holds. They leave with it.
+  /// Not shown when [headingEndFills].
+  final Widget? headingNote;
+
+  /// How far a refreshed Material tab's large line, with its controls, has
+  /// risen into its place.
+  final Animation<double> arrival;
+
+  /// How visible the title and the controls are while they leave with the
+  /// page. A refreshed bar's frost stays outside this fade: in a faded layer
+  /// it could not see the page, which would show sharp under the bar.
+  final Animation<double> opacity;
+
+  /// How solid the page's color is behind a refreshed Material page's large
+  /// title. Content that moves up over that room would be cut along its edge.
+  final Animation<double> ground;
 
   final bool _showLeading;
 
@@ -138,8 +164,8 @@ class AppSliverHeader extends StatelessWidget {
   /// Square slot for [titleTrailing]: a 44pt avatar in a 56pt touch target.
   static const double _titleTrailingExtent = 56;
 
-  /// The tallest [headingEnd].
-  static const double _headingEndExtent = 40;
+  /// The tallest [headingEnd]: a finger needs the whole target.
+  static double get _headingEndExtent => isDesktopPlatform ? 40 : 48;
 
   /// [titleTrailing]'s size beside [markTitle]'s word.
   static const double _trailingLatchedScale = 0.9;
@@ -590,7 +616,7 @@ class AppSliverHeader extends StatelessWidget {
         scrolledUnderElevation: seeThrough ? 0 : null,
         // A clear bar would read as dark: the icons follow the page instead.
         systemOverlayStyle: seeThrough
-            ? _statusIconsOver(colorScheme.surface)
+            ? statusIconsOver(colorScheme.surface)
             : null,
         automaticallyImplyLeading: false,
         flexibleSpace: toolbar != null
@@ -670,9 +696,11 @@ class AppSliverHeader extends StatelessWidget {
                     // A page's own control, as a selection's close, joins the
                     // bar's circles.
                     : refreshed
-                    ? AppIconButtonTone(
-                        style: barControlStyle(colorScheme),
-                        child: ownLeading,
+                    ? barLeadingCircle(
+                        AppIconButtonTone(
+                          style: barControlStyle(colorScheme),
+                          child: ownLeading,
+                        ),
                       )
                     : ownLeading,
               ),
@@ -688,7 +716,7 @@ class AppSliverHeader extends StatelessWidget {
         contentMargin: contentMargin,
         edgeInset: edgeInset,
         trailingInset: trailingInset,
-        leading: leadingButton,
+        leading: leadingButton == null ? null : _fading(leadingButton),
       );
     }
     final header = SliverAppBar(
@@ -705,14 +733,14 @@ class AppSliverHeader extends StatelessWidget {
           : barGlass
           ? tokens.gapLg + _barButton
           : kToolbarHeight + edgeInset,
-      leading: leadingButton,
+      leading: leadingButton == null ? null : _fading(leadingButton),
       actionsPadding: EdgeInsetsDirectional.only(
         end: barGlass ? tokens.gapLg : edgeInset,
       ),
       actions: barGlass
           ? _barActions(actions)
           : refreshed
-          ? barActions(context, actions)
+          ? barActions(context, actions)?.map(_fading).toList()
           : actions,
       flexibleSpace: LayoutBuilder(
         builder: (context, constraints) {
@@ -850,7 +878,13 @@ class AppSliverHeader extends StatelessWidget {
                     trailingButton(fontSize / expandedTitleSize),
                   ],
                 );
-          if (refreshed) return FrostedBarSpace(behind: true, child: bar);
+          if (refreshed) {
+            return FrostedBarSpace(
+              behind: true,
+              page: opacity,
+              child: _fading(bar),
+            );
+          }
           // A tablet's bar stays on the page colour when collapsed.
           if (context.isMornye || materialPhone) return bar;
           // Collapsed desktop bars sit on a container tone, like a
@@ -872,6 +906,37 @@ class AppSliverHeader extends StatelessWidget {
         ? BackdropGroup(child: header)
         : DesktopTopRow(trailing: edgeInset, child: header);
   }
+
+  Widget _fading(Widget child) => opacity == kAlwaysCompleteAnimation
+      ? child
+      : FadeTransition(opacity: opacity, child: child);
+
+  /// Out of reach, and unsaid, until it starts to come in.
+  Widget _rising(Widget child) => arrival == kAlwaysCompleteAnimation
+      ? child
+      : AnimatedBuilder(
+          animation: arrival,
+          child: child,
+          builder: (context, child) {
+            final hidden = arrival.value <= 0;
+            return ExcludeFocus(
+              excluding: hidden,
+              child: IgnorePointer(
+                ignoring: hidden,
+                child: ExcludeSemantics(
+                  excluding: hidden,
+                  child: Opacity(
+                    opacity: arrival.value.clamp(0.0, 1.0),
+                    child: Transform.translate(
+                      offset: Offset(0, 14 * (1 - arrival.value)),
+                      child: child,
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
 
   /// A Material phone's header: the large [title] leaves with the page,
   /// under the pinned row, and once its middle has passed under the row the
@@ -993,44 +1058,72 @@ class AppSliverHeader extends StatelessWidget {
       );
     }
 
+    final note = headingNote;
+    final notedHeading = note == null
+        ? fadingHeading
+        : Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Flexible(child: fadingHeading),
+              SizedBox(width: tokens.gapMd),
+              _FadesUnderRow(
+                row: bar,
+                line: lineHeight,
+                below: tokens.gapLg,
+                child: note,
+              ),
+            ],
+          );
+
     final flexibleSpace = FrostedBarSpace(
       lead: tokens.gapLg + lineHeight,
-      child: Stack(
-        children: [
-          Positioned(
-            top: bar,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: ColoredBox(color: colorScheme.surface),
-          ),
-          PositionedDirectional(
-            start: contentMargin,
-            end: headingEnd == null ? tokens.gapLg : _contentMargin,
-            bottom: tokens.gapLg - (headingRow - lineHeight) / 2,
-            height: headingEnd == null ? null : headingRow,
-            child: Row(
-              children: [
-                if (headingEndFills)
-                  fadingHeading
-                else
-                  Expanded(
-                    child: Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: fadingHeading,
+      page: opacity,
+      child: _fading(
+        Stack(
+          children: [
+            Positioned(
+              top: bar,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: ground == kAlwaysCompleteAnimation
+                  ? ColoredBox(color: colorScheme.surface)
+                  : FadeTransition(
+                      opacity: ground,
+                      child: ColoredBox(color: colorScheme.surface),
                     ),
-                  ),
-                if (headingEnd != null) ...[
-                  SizedBox(width: tokens.gapXl),
-                  if (headingEndFills)
-                    Expanded(child: Builder(builder: fadingHeadingEnd))
-                  else
-                    Builder(builder: fadingHeadingEnd),
-                ],
-              ],
             ),
-          ),
-        ],
+            PositionedDirectional(
+              start: contentMargin,
+              end: headingEnd == null ? tokens.gapLg : _contentMargin,
+              bottom: tokens.gapLg - (headingRow - lineHeight) / 2,
+              height: headingEnd == null ? null : headingRow,
+              child: _rising(
+                Row(
+                  children: [
+                    if (headingEndFills)
+                      fadingHeading
+                    else
+                      Expanded(
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: notedHeading,
+                        ),
+                      ),
+                    if (headingEnd != null) ...[
+                      SizedBox(width: tokens.gapXl),
+                      if (headingEndFills)
+                        Expanded(child: Builder(builder: fadingHeadingEnd))
+                      else
+                        Builder(builder: fadingHeadingEnd),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
     final barEnd = trailing == null ? edgeInset : trailingInset;
@@ -1053,37 +1146,41 @@ class AppSliverHeader extends StatelessWidget {
           leading: leading,
           centerTitle: false,
           titleSpacing: leading == null ? contentMargin : 0,
-          title: ExcludeSemantics(
-            child: _WordWhileLatching(
-              progress: progress,
-              // A wide window's rail or sidebar already carries the app;
-              // there the word arrives alone.
-              mark: markTitle != null && materialPhoneLayout(context),
-              word: Text(
-                markTitle ?? title,
-                style: wordStyle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+          title: _fading(
+            ExcludeSemantics(
+              child: _WordWhileLatching(
+                progress: progress,
+                // A wide window's rail or sidebar already carries the app;
+                // there the word arrives alone.
+                mark: markTitle != null && materialPhoneLayout(context),
+                word: Text(
+                  markTitle ?? title,
+                  style: wordStyle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ),
           ),
           actionsPadding: EdgeInsetsDirectional.only(end: barEnd),
           actions: [
-            ...?barActions(context, actions),
+            ...?barActions(context, actions)?.map(_fading),
             if (trailing != null)
               // A picture gives way slightly to the word.
-              ScaleTransition(
-                scale: progress.drive(
-                  Tween(begin: 1.0, end: _trailingLatchedScale),
-                ),
-                child: SizedBox(
-                  width: trailingWidth,
-                  height: _titleTrailingExtent,
-                  child: Align(
-                    alignment: titleTrailingWidth == null
-                        ? Alignment.center
-                        : AlignmentDirectional.centerEnd,
-                    child: RepaintBoundary(child: trailing),
+              _fading(
+                ScaleTransition(
+                  scale: progress.drive(
+                    Tween(begin: 1.0, end: _trailingLatchedScale),
+                  ),
+                  child: SizedBox(
+                    width: trailingWidth,
+                    height: _titleTrailingExtent,
+                    child: Align(
+                      alignment: titleTrailingWidth == null
+                          ? Alignment.center
+                          : AlignmentDirectional.centerEnd,
+                      child: RepaintBoundary(child: trailing),
+                    ),
                   ),
                 ),
               ),
@@ -1499,19 +1596,6 @@ class MornyeToolbarDisc extends StatelessWidget {
       icon: AppIcon.adaptive(icon),
       onPressed: onPressed,
     ),
-  );
-}
-
-/// Status bar icons legible over [page], as an app bar of that color sets.
-SystemUiOverlayStyle _statusIconsOver(Color page) {
-  final style = ThemeData.estimateBrightnessForColor(page) == Brightness.dark
-      ? SystemUiOverlayStyle.light
-      : SystemUiOverlayStyle.dark;
-  return SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarBrightness: style.statusBarBrightness,
-    statusBarIconBrightness: style.statusBarIconBrightness,
-    systemStatusBarContrastEnforced: style.systemStatusBarContrastEnforced,
   );
 }
 

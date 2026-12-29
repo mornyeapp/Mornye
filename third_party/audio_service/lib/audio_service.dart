@@ -1192,12 +1192,31 @@ class AudioService {
       sendingQueue = false;
     }
 
+    int? sentIosCount;
+    Future<void> sendIosCount(int count) async {
+      if (sentIosCount == count) return;
+      sentIosCount = count;
+      try {
+        await const MethodChannel('com.ryanheise.audio_service.client.methods')
+            .invokeMethod<void>('setQueueCount', count);
+      } on MissingPluginException {
+        // Older native plugins do not publish the queue count.
+      } catch (e) {
+        if (sentIosCount == count) sentIosCount = null;
+        _asyncError.add(e);
+      }
+    }
+
     _handler.queue.listen((queue) {
       if (_config.preloadArtwork) {
         _loadAllArtwork(queue);
       }
-      // Only the Android plugin reads the queue; the darwin and web plugins
-      // and the desktop sessions ignore it.
+      // iOS already receives the absolute index in the playback state.
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+        unawaited(sendIosCount(queue.length));
+        return;
+      }
+      // Only Android reads the queue entries.
       if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
       window.updateQueue(queue, _handler.playbackState.value.queueIndex);
       // A queued send already takes the newest window. The playing item

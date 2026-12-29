@@ -73,6 +73,11 @@ class DesktopBindings extends ChangeNotifier {
   SingleActivator? globalKey(DesktopCommand command) => _global[command]?.$1;
   bool customized(DesktopCommand command) => _local.containsKey(command);
 
+  // A new default must yield to shortcuts saved before the update.
+  bool _hasSavedKey(SingleActivator key) =>
+      _local.values.any((local) => _same(local, key)) ||
+      _global.values.any((binding) => _same(binding.$1, key));
+
   void _changed() {
     revision++;
     _shortcutBindings.clear();

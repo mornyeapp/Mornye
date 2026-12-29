@@ -16,9 +16,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:device_info_plus/device_info_plus.dart';
-import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/screens/network_storage_screen.dart';
+import 'package:mornye/screens/settings/places/settings_place.dart';
+import 'package:mornye/screens/settings/places/settings_place_route.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
@@ -34,15 +35,14 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/saf_download_tree.dart';
+import 'package:mornye/widgets/paged_sheet.dart';
 import 'package:mornye/widgets/settings_choice_item.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_group.dart';
-import 'package:mornye/widgets/settings_category_row.dart';
-import 'package:mornye/widgets/settings_previews.dart';
-import 'package:mornye/widgets/settings_previews_files.dart';
+import 'package:mornye/widgets/settings_page_frame.dart';
 import 'package:mornye/widgets/settings_reveal_group.dart';
-import 'package:mornye/models/track.dart';
+import 'package:mornye/widgets/sheet_pages.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/expressive_button.dart';
@@ -57,43 +57,19 @@ part 'files_settings_page_reorganize.dart';
 @visibleForTesting
 int? debugFilesAndroidSdkOverride;
 
-/// A part of Files & Folders that a phone shows as a page of its own.
-enum FilesSettingsSection { folders }
-
-/// The phone part holding the row a Settings search result names by
-/// [label], or null for a row on the Files & Folders list itself.
-FilesSettingsSection? filesSectionFor(AppLocalizations l10n, String label) {
-  const folders = FilesSettingsSection.folders;
-  return <String, FilesSettingsSection>{
-    l10n.downloadSeparateSinglesFolder: folders,
-    l10n.downloadAlbumFolderStructure: folders,
-    l10n.downloadFolderOrganization: folders,
-    l10n.downloadFolderTemplate: folders,
-    l10n.downloadCreatePlaylistSourceFolder: folders,
-    l10n.downloadSaveFolderCover: folders,
-    l10n.downloadFolderCoverSize: folders,
-    l10n.downloadSaveMotionArtwork: folders,
-    l10n.downloadUseAlbumArtistForFolders: folders,
-    l10n.downloadArtistNameFilters: folders,
-    l10n.downloadUsePrimaryArtistOnly: folders,
-    l10n.downloadFilterContributing: folders,
-  }[label];
-}
-
 class FilesSettingsPage extends ConsumerStatefulWidget {
-  const FilesSettingsPage({super.key, this.section});
-
-  /// The part the refreshed Material layout opens directly; null shows the
-  /// landing there and the whole page in Mornye and on a TV.
-  final FilesSettingsSection? section;
+  const FilesSettingsPage({super.key});
 
   @override
   ConsumerState<FilesSettingsPage> createState() => _FilesSettingsPageState();
 }
 
 class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
-  int _androidSdkVersion = 0;
-  bool _hasAllFilesAccess = false;
+  /// The last device read, so the page opens again with its last section.
+  static ({int sdk, bool allFiles})? _lastDevice;
+
+  int _androidSdkVersion = _lastDevice?.sdk ?? 0;
+  bool _hasAllFilesAccess = _lastDevice?.allFiles ?? false;
   bool _artistFolderFiltersExpanded = false;
   bool _safAccessLost = false;
 
@@ -104,26 +80,11 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
   bool get _android =>
       debugFilesAndroidSdkOverride != null || Platform.isAndroid;
 
-  /// The part a Settings search result lives in on a phone.
-  FilesSettingsSection? _searchSection;
-  bool _searchResolved = false;
-
   @override
   void initState() {
     super.initState();
     _initDeviceInfo();
     _checkSafAccess();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_searchResolved) return;
-    _searchResolved = true;
-    final target = settingsSearchTargetOf(context);
-    if (widget.section == null && target != null) {
-      _searchSection = filesSectionFor(context.l10n, target);
-    }
   }
 
   Future<void> _checkSafAccess() async {
@@ -153,6 +114,7 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
       final androidInfo = await deviceInfo.androidInfo;
       final sdkVersion = androidInfo.version.sdkInt;
       final hasAccess = await Permission.manageExternalStorage.isGranted;
+      _lastDevice = (sdk: sdkVersion, allFiles: hasAccess);
       if (mounted) {
         setState(() {
           _androidSdkVersion = sdkVersion;
@@ -166,6 +128,7 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
     final status = await Permission.manageExternalStorage.request();
     if (status.isGranted) {
       ref.read(settingsProvider.notifier).setUseAllFilesAccess(true);
+      _lastDevice = (sdk: _androidSdkVersion, allFiles: true);
       if (mounted) setState(() => _hasAllFilesAccess = true);
     } else if (status.isPermanentlyDenied && mounted) {
       final shouldOpen = await showAppConfirmDialog(
@@ -192,8 +155,12 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
   @override
   Widget build(BuildContext context) {
     _settings = ref.watch(settingsProvider);
-    // Material splits the page into a short list of smaller pages.
-    if (materialRefreshedLayout(context)) return _buildPhone(context);
+    if (materialRefreshedLayout(context)) {
+      return SettingsPageFrame(
+        title: context.l10n.settingsFiles,
+        slivers: _partSlivers(),
+      );
+    }
     return PopScope(
       canPop: true,
       child: Scaffold(
@@ -228,7 +195,11 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
     subtitle: settings.networkDownloadFolder.isEmpty
         ? context.l10n.networkDownloadDestinationUnset
         : settings.networkDownloadLabel,
-    onTap: () => pushPage<void>(context, (_) => const NetworkStorageScreen()),
+    onTap: () => openSettingsPart(
+      context,
+      SettingsPart.network,
+      page: (_) => const NetworkStorageScreen(),
+    ),
     showDivider: settings.networkDownloadFolder.isNotEmpty,
   );
 
@@ -247,6 +218,13 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
       _safAccessLost &&
       settings.storageMode == 'saf' &&
       settings.downloadTreeUri.isNotEmpty;
+
+  // Whether the folder still opens is known only after the page is up.
+  Widget _safAccessLostSliver() => SliverToBoxAdapter(
+    child: SettingsRevealSlot(
+      child: _safAccessLostShown ? _safAccessLostCard() : null,
+    ),
+  );
 
   Widget _safAccessLostCard() => SettingsInfoCard(
     icon: Icons.warning_amber_outlined,
@@ -332,7 +310,7 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
             _useLocalDownloadsRow(),
         ],
       ),
-      if (_safAccessLostShown) SliverToBoxAdapter(child: _safAccessLostCard()),
+      _safAccessLostSliver(),
 
       ...settingsSectionSlivers(
         title: context.l10n.sectionFileSettings,
@@ -370,43 +348,51 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
         children: [_reorganizeRow(), _removeEmptyFoldersRow()],
       ),
 
-      if (_android && _androidSdkVersion >= 33) ...[
-        ...settingsSectionSlivers(
-          title: context.l10n.sectionStorageAccess,
-          children: [_allFilesAccessRow()],
+      SliverToBoxAdapter(
+        child: SettingsRevealSlot(
+          child: _android && _androidSdkVersion >= 33
+              ? _storageAccess(colorScheme)
+              : null,
         ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              16 + wideListInset(context),
-              8,
-              16 + wideListInset(context),
-              0,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                AppIcon(
-                  Icons.info_outline,
-                  size: 16,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    context.l10n.allFilesAccessDescription,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
+      ),
     ];
   }
+
+  Widget _storageAccess(ColorScheme colorScheme) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SettingsSectionHeader(title: context.l10n.sectionStorageAccess),
+      SettingsGroup(children: [_allFilesAccessRow()]),
+      Padding(
+        padding: EdgeInsets.fromLTRB(
+          16 + wideListInset(context),
+          8,
+          16 + wideListInset(context),
+          0,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AppIcon(
+              Icons.info_outline,
+              size: 16,
+              color: colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                context.l10n.allFilesAccessDescription,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
 
   Widget _separateSinglesRow() => SettingsSwitchItem(
     icon: Icons.library_music_outlined,
@@ -560,53 +546,9 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
     );
   }
 
-  /// A phone's page: the short list, or one part with its own title.
-  Widget _buildPhone(BuildContext context) {
-    final section = widget.section ?? _searchSection;
-    final l10n = context.l10n;
-    return PopScope(
-      canPop: true,
-      child: Scaffold(
-        body: CustomScrollView(
-          slivers: [
-            AppSliverHeader.page(
-              title: switch (section) {
-                null => l10n.settingsFiles,
-                FilesSettingsSection.folders => l10n.downloadFolderOrganization,
-              },
-            ),
-            ...switch (section) {
-              null => _landingSlivers(),
-              FilesSettingsSection.folders => _folderSlivers(),
-            },
-            const SliverToBoxAdapter(child: SizedBox(height: 32)),
-            const NavBarSliverSpacer(),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _openSection(FilesSettingsSection section) => pushPage<void>(
-    context,
-    (_) => MornyeSettingsTheme(child: FilesSettingsPage(section: section)),
-  );
-
-  /// Where folders go now, in the words of the row that sets it.
-  String _folderSummary() {
-    if (settings.separateSingles) {
-      return _getAlbumFolderStructureLabel(
-        context,
-        settings.albumFolderStructure,
-      );
-    }
-    if (settings.folderOrganization == 'custom') {
-      return settings.folderPathTemplate;
-    }
-    return _getFolderOrganizationLabel(context, settings.folderOrganization);
-  }
-
-  List<Widget> _landingSlivers() {
+  /// Material's part: where downloads go and how they are named, then the
+  /// folders and what puts older downloads in the same order.
+  List<Widget> _partSlivers() {
     final l10n = context.l10n;
     return [
       SliverToBoxAdapter(
@@ -624,295 +566,43 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
           ],
         ),
       ),
-      if (_safAccessLostShown) SliverToBoxAdapter(child: _safAccessLostCard()),
-      ..._namesSlivers(),
-      SliverToBoxAdapter(
-        child: SettingsGroup(
-          connected: true,
-          children: [
-            SettingsCategoryRow(
-              icon: Icons.folder_copy_outlined,
-              title: l10n.downloadFolderOrganization,
-              description: _folderSummary(),
-              onTap: () => _openSection(FilesSettingsSection.folders),
-            ),
-          ],
-        ),
+      _safAccessLostSliver(),
+      ...settingsSectionSlivers(
+        title: l10n.filesNamesTitle,
+        connected: true,
+        children: [_filenameFormatRow(), _singleFilenameFormatRow()],
       ),
-      SliverToBoxAdapter(
-        child: SettingsSectionHeader(title: l10n.sectionExistingDownloads),
-      ),
-      SliverToBoxAdapter(
-        child: SettingsRevealGroup(
-          children: [
-            _reorganizeRow(subtitle: l10n.filesReorganizeHint),
-            _removeEmptyFoldersRow(),
-          ],
-        ),
+      ..._folderSlivers(),
+      ...settingsSectionSlivers(
+        title: l10n.sectionExistingDownloads,
+        connected: true,
+        children: [
+          _reorganizeRow(subtitle: l10n.filesReorganizeHint),
+          _removeEmptyFoldersRow(),
+        ],
       ),
       // Rarely needed, so last; Android 13 and later only.
-      if (_android && _androidSdkVersion >= 33) ...[
-        SliverToBoxAdapter(
-          child: SettingsSectionHeader(title: l10n.sectionStorageAccess),
-        ),
-        SliverToBoxAdapter(
-          child: SettingsGroup(
-            connected: true,
-            children: [_allFilesAccessRow(withNote: true)],
-          ),
-        ),
-      ],
-    ];
-  }
-
-  // The sample songs the previews show, named by the app's own formatter.
-  ({
-    String song,
-    String single,
-    List<String>? songFolders,
-    List<String>? singleFolders,
-    List<String>? markedFolders,
-  })?
-  _samples;
-
-  // Stands in for the album name to find the folder that names it.
-  static const _albumMarker = 'mornyealbumfolder';
-  String? _samplesKey;
-
-  String get _samplePlaylist => context.l10n.folderExamplePlaylistName;
-
-  Track get _sampleSong {
-    final l10n = context.l10n;
-    return Track(
-      id: 'preview-song',
-      name: l10n.folderExampleTrack,
-      artistName: l10n.folderExampleArtistName,
-      albumName: l10n.folderExampleAlbumName,
-      duration: 200,
-      trackNumber: 3,
-      discNumber: 1,
-      releaseDate: '2026-05-04',
-      albumType: 'album',
-      totalTracks: 10,
-    );
-  }
-
-  Track get _sampleSingle {
-    final l10n = context.l10n;
-    return Track(
-      id: 'preview-single',
-      name: l10n.filesPreviewSingle,
-      artistName: l10n.folderExampleArtistName,
-      albumName: l10n.filesPreviewSingle,
-      duration: 200,
-      trackNumber: 1,
-      discNumber: 1,
-      releaseDate: '2026-02-14',
-      albumType: 'single',
-      totalTracks: 1,
-    );
-  }
-
-  Map<String, dynamic> _sampleTags(Track track) => {
-    'title': track.name,
-    'artist': track.artistName,
-    'album': track.albumName,
-    'track': track.trackNumber ?? 0,
-    'disc': track.discNumber ?? 0,
-    'year': track.releaseDate?.substring(0, 4) ?? '',
-    'date': track.releaseDate ?? '',
-    'isrc': 'EXABC2600001',
-    'provider': 'example',
-    'provider_id': '123',
-    'playlist_position': 5,
-    'playlistPosition': 5,
-    'quality': 'LOSSLESS',
-    'quality_variant': '',
-  };
-
-  bool get _customFolders =>
-      !settings.separateSingles && settings.folderOrganization == 'custom';
-
-  /// Names the samples with the formats in use, as a download would, once
-  /// for each change of the formats or the custom folder template.
-  void _resolveSamples() {
-    final custom = _customFolders ? settings.folderPathTemplate : '';
-    final key = [
-      settings.filenameFormat,
-      settings.singleFilenameFormat,
-      custom,
-      settings.createPlaylistFolder,
-      settings.useAlbumArtistForFolders,
-      settings.usePrimaryArtistOnly,
-      settings.filterContributingArtistsInAlbumArtist,
-      Localizations.localeOf(context),
-    ].join('\n');
-    if (key == _samplesKey) return;
-    _samplesKey = key;
-    final song = _sampleSong;
-    final single = _sampleSingle;
-    final current = settings;
-    final playlist = _samplePlaylist;
-    Future<String> name(String format, Track track) async {
-      try {
-        final base = await PlatformBridge.buildFilename(
-          format,
-          _sampleTags(track),
-        );
-        return '${await PlatformBridge.sanitizeFilename(base)}.flac';
-      } catch (_) {
-        // Without the formatter the format itself is the honest answer.
-        return '$format.flac';
-      }
-    }
-
-    Future<List<String>?> folders(Track track) async {
-      if (custom.isEmpty) return null;
-      String path;
-      try {
-        path = await FolderPathTemplate.expand(custom, {
-          ..._sampleTags(track),
-          'artist': filesPreviewFolderArtist(track, current),
-          'album_artist': track.albumArtist ?? track.artistName,
-          'playlist': playlist,
-        });
-      } catch (_) {
-        path = custom;
-      }
-      return [
-        if (current.createPlaylistFolder) playlist,
-        ...path.split('/').where((part) => part.isNotEmpty),
-      ];
-    }
-
-    () async {
-      final result = (
-        song: await name(current.filenameFormat, song),
-        single: await name(current.singleFilenameFormat, single),
-        songFolders: await folders(song),
-        singleFolders: await folders(single),
-        markedFolders: await folders(song.copyWith(albumName: _albumMarker)),
-      );
-      if (mounted && _samplesKey == key) setState(() => _samples = result);
-    }();
-  }
-
-  List<Widget> _namesSlivers() {
-    _resolveSamples();
-    final samples = _samples;
-    return [
       SliverToBoxAdapter(
-        child: SettingsSectionHeader(title: context.l10n.filesNamesTitle),
-      ),
-      SliverToBoxAdapter(
-        child: SettingsRevealGroup(
-          children: [
-            _TreeDrawing(
-              child: FolderTreePreview(
-                ready: samples != null,
-                files: [
-                  FolderTreeFile(id: 'song', name: samples?.song ?? ''),
-                  FolderTreeFile(id: 'single', name: samples?.single ?? ''),
-                ],
-              ),
-            ),
-            _filenameFormatRow(),
-            _singleFilenameFormatRow(),
-          ],
+        child: SettingsRevealSlot.section(
+          visible: _android && _androidSdkVersion >= 33,
+          title: l10n.sectionStorageAccess,
+          connected: true,
+          children: [_allFilesAccessRow(withNote: true)],
         ),
-      ),
-    ];
-  }
-
-  /// The download folder's own name, the top of the tree.
-  String get _downloadFolderName {
-    final parts = settings.downloadDirectory
-        .split(RegExp(r'[/\\:]'))
-        .where((part) => part.trim().isNotEmpty);
-    return parts.isEmpty ? 'Mornye' : parts.last;
-  }
-
-  /// The samples where the current rules save them, cover files beside an
-  /// album with its own folder; nameless until the names are made.
-  List<FolderTreeFile> _treeFiles() {
-    final samples = _samples;
-    final song = _sampleSong;
-    final single = _sampleSingle;
-    final root = [_downloadFolderName];
-    final List<String> songFolders;
-    final List<String> singleFolders;
-    final List<String> marked;
-    if (_customFolders) {
-      songFolders = samples?.songFolders ?? const [];
-      singleFolders = samples?.singleFolders ?? const [];
-      marked = samples?.markedFolders ?? const [];
-    } else {
-      List<String> plan(Track track) =>
-          filesPreviewFolders(track, settings, playlistName: _samplePlaylist);
-      songFolders = plan(song);
-      singleFolders = plan(single);
-      marked = plan(song.copyWith(albumName: _albumMarker));
-    }
-    // The download rule: the album names the last folder and nothing else
-    // in the path moves with it.
-    bool named(String part) => part.toLowerCase().contains(_albumMarker);
-    final albumFolder =
-        marked.isNotEmpty &&
-        marked.length == songFolders.length &&
-        named(marked.last) &&
-        [
-          for (var i = 0; i < marked.length; i++)
-            named(marked[i]) || marked[i] == songFolders[i],
-        ].every((same) => same);
-    final album = [...root, ...songFolders];
-    return [
-      if (albumFolder && settings.saveFolderCover)
-        FolderTreeFile(
-          id: 'cover',
-          name: 'folder.jpg',
-          folders: album,
-          kind: FolderTreeKind.image,
-        ),
-      if (albumFolder && settings.saveMotionArtworkFile)
-        FolderTreeFile(
-          id: 'motion',
-          name: 'cover.mp4',
-          folders: album,
-          kind: FolderTreeKind.video,
-        ),
-      FolderTreeFile(id: 'song', name: samples?.song ?? '', folders: album),
-      FolderTreeFile(
-        id: 'single',
-        name: samples?.single ?? '',
-        folders: [...root, ...singleFolders],
       ),
     ];
   }
 
   List<Widget> _folderSlivers() {
-    _resolveSamples();
     final l10n = context.l10n;
     final separate = settings.separateSingles;
-    final guested =
-        '${l10n.folderExampleArtistName}, ${l10n.filesPreviewGuest}';
-    final featuring = Track(
-      id: 'preview-guest',
-      name: l10n.folderExampleTrack,
-      artistName: guested,
-      albumArtist: guested,
-      albumName: l10n.folderExampleAlbumName,
-      duration: 200,
-    );
     return [
+      SliverToBoxAdapter(
+        child: SettingsSectionHeader(title: l10n.downloadFolderOrganization),
+      ),
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
           children: [
-            _TreeDrawing(
-              child: FolderTreePreview(
-                files: _treeFiles(),
-                ready: _samples != null,
-              ),
-            ),
             _separateSinglesRow(),
             SettingsReveal(
               visible: separate,
@@ -922,12 +612,6 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
             SettingsReveal(visible: !separate, child: _folderOrganizationRow()),
             _folderTemplateRow(),
             _playlistFolderRow(),
-          ],
-        ),
-      ),
-      SliverToBoxAdapter(
-        child: SettingsRevealGroup(
-          children: [
             _saveFolderCoverRow(),
             SettingsReveal(
               visible: settings.saveFolderCover,
@@ -938,27 +622,14 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
           ],
         ),
       ),
-      SliverToBoxAdapter(
-        child: SettingsSearchTarget(
-          label: l10n.downloadArtistNameFilters,
-          child: SettingsSectionHeader(title: l10n.downloadArtistNameFilters),
-        ),
-      ),
-      SliverToBoxAdapter(
-        child: SettingsRevealGroup(
-          children: [
-            SettingsPreviewRow(
-              height: ArtistFolderPreview.height,
-              child: ArtistFolderPreview(
-                tag: guested,
-                folder: filesPreviewFolderArtist(featuring, settings),
-              ),
-            ),
-            _albumArtistFoldersRow(),
-            _primaryArtistOnlyRow(),
-            _filterContributingRow(),
-          ],
-        ),
+      ...settingsSectionSlivers(
+        title: l10n.downloadArtistNameFilters,
+        connected: true,
+        children: [
+          _albumArtistFoldersRow(),
+          _primaryArtistOnlyRow(),
+          _filterContributingRow(),
+        ],
       ),
     ];
   }
@@ -1294,19 +965,18 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
     );
   }
 
-  void _showFolderTemplateEditor(BuildContext context, WidgetRef ref) {
-    showAppScrollableBottomSheet<void>(
-      context: context,
-      title: context.l10n.downloadFolderTemplate,
-      subtitle: context.l10n.downloadFolderTemplateDescription,
-      builder: (context, controller) => _FilenameFormatEditorSheet(
-        initialText: ref.read(settingsProvider).folderPathTemplate,
-        onSave: ref.read(settingsProvider.notifier).setFolderPathTemplate,
-        scrollController: controller,
-        folderTemplate: true,
-      ),
-    );
-  }
+  Future<void> _showFolderTemplateEditor(BuildContext context, WidgetRef ref) =>
+      showAppScrollableBottomSheet<void>(
+        context: context,
+        title: context.l10n.downloadFolderTemplate,
+        subtitle: context.l10n.downloadFolderTemplateDescription,
+        builder: (context, controller) => _FilenameFormatEditorSheet(
+          initialText: ref.read(settingsProvider).folderPathTemplate,
+          onSave: ref.read(settingsProvider.notifier).setFolderPathTemplate,
+          scrollController: controller,
+          folderTemplate: true,
+        ),
+      );
 
   String _folderCoverSizeLabel(BuildContext context, int maxDimension) =>
       maxDimension <= 0
@@ -1395,7 +1065,7 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
   ) {
     final l10n = context.l10n;
     final track = '${l10n.folderExampleTrack}.flac';
-    showAppScrollableBottomSheet<void>(
+    showPagedScrollableBottomSheet<void>(
       context: context,
       title: context.l10n.downloadFolderOrganization,
       subtitle: context.l10n.folderOrganizationDescription,
@@ -1452,8 +1122,11 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
                     isSelected: current == option.$1,
                     onTap: () {
                       if (option.$1 == 'custom') {
-                        Navigator.pop(context);
-                        _showFolderTemplateEditor(this.context, ref);
+                        // Back from the template leads to these choices.
+                        continueInSheet(
+                          context,
+                          () => _showFolderTemplateEditor(this.context, ref),
+                        );
                         return;
                       }
                       ref

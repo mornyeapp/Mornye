@@ -82,8 +82,12 @@ SettingsItem linkPlayTogetherItem(
 
 /// Starts Play together from the Devices sheet at [context]. The sheet
 /// stays open for the timing slider; when the start fails it closes, so
-/// the reason shows.
-Future<void> linkStartPlayTogether(BuildContext context, WidgetRef ref) async {
+/// the reason shows. A page, not [inSheet], stays.
+Future<void> linkStartPlayTogether(
+  BuildContext context,
+  WidgetRef ref, {
+  bool inSheet = true,
+}) async {
   final client = ref.read(linkPhoneClientProvider);
   if (client == null) return;
   final together = ref.read(linkPlayTogetherProvider.notifier);
@@ -98,7 +102,7 @@ Future<void> linkStartPlayTogether(BuildContext context, WidgetRef ref) async {
     LinkTogetherStart.failed => l10n.linkPlayTogetherFailed(name),
   };
   if (message == null) return;
-  if (context.mounted) Navigator.pop(context);
+  if (inSheet && context.mounted) Navigator.pop(context);
   if (root.mounted) showAppSnackBar(root, content: Text(message));
 }
 

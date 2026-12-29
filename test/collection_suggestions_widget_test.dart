@@ -269,7 +269,6 @@ void main() {
               TrackListTable(
                 tracks: const [own],
                 ids: const ['own'],
-                isInHistory: const [false],
                 selectedIds: const {},
                 onSelect: (_, _, _) {},
                 onActivate: (_) {},
@@ -380,7 +379,6 @@ void main() {
               TrackListTable(
                 tracks: [own],
                 ids: const ['own'],
-                isInHistory: const [false],
                 selectedIds: const {},
                 onSelect: (_, _, _) {},
                 onActivate: (_) {},

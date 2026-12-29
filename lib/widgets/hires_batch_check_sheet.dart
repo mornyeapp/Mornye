@@ -30,6 +30,7 @@ import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show ConnectedGroupRow, materialRefreshedLayout;
+import 'package:mornye/widgets/sheet_pages.dart' show SheetFlow;
 import 'package:share_plus/share_plus.dart';
 
 /// The songs among [items] the check can read: FLAC, ALAC and WAV files.
@@ -46,22 +47,29 @@ List<UnifiedLibraryItem> hiResCheckableItems(List<UnifiedLibraryItem> items) =>
 
 /// Checks the FLAC, ALAC and WAV files among [items] one after another, each
 /// read whole, and lists every song with its outcome. Closing the sheet stops
-/// before the next song.
+/// before the next song. [onLeave] ends the selection once nothing leads
+/// back to it.
 Future<void> showHiResBatchCheckSheet(
   BuildContext context,
-  List<UnifiedLibraryItem> items,
-) {
+  List<UnifiedLibraryItem> items, {
+  VoidCallback? onLeave,
+}) async {
   final songs = hiResCheckableItems(items);
-  return showAppScrollableBottomSheet<void>(
-    context: context,
-    title: context.l10n.hiResCheckTitle,
-    dialogSize: AppDialogSize.wide,
-    builder: (context, controller) => HiResBatchCheck(
-      songs: songs,
-      skipped: items.length - songs.length,
-      controller: controller,
+  final paged = materialRefreshedLayout(context);
+  if (!paged) onLeave?.call();
+  final left = await SheetFlow.leavesMenu(
+    () => showAppScrollableBottomSheet<void>(
+      context: context,
+      title: context.l10n.hiResCheckTitle,
+      dialogSize: AppDialogSize.wide,
+      builder: (context, controller) => HiResBatchCheck(
+        songs: songs,
+        skipped: items.length - songs.length,
+        controller: controller,
+      ),
     ),
   );
+  if (paged && left) onLeave?.call();
 }
 
 class _Entry {
@@ -153,7 +161,11 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
         if (mounted) setState(() => _stopped = true);
         return;
       }
-      work.update(current: _current + 1, detail: entry.item.trackName);
+      work.update(
+        current: _current + 1,
+        detail: entry.item.trackName,
+        cover: entry.item.localCoverPath ?? entry.item.coverUrl,
+      );
       try {
         final result = await check(entry.item.filePath);
         final report = result.report;
@@ -222,7 +234,7 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
         l10n.hiResBatchMixedFormats(
           [
             for (final MapEntry(:key, :value) in formats.entries)
-              '$key ($value)',
+              '${spacedAudioUnits(key)} ($value)',
           ].join(', '),
         ),
     ];

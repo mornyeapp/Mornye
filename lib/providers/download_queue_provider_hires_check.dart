@@ -39,7 +39,6 @@ class _FakeHiResRunState {
       wasExisting = run.wasExisting,
       actualQuality = run.actualQuality,
       resultOutputExt = run.resultOutputExt,
-      shouldPreserveNativeM4a = run.shouldPreserveNativeM4a,
       probedFinalMetadata = run.probedFinalMetadata,
       externalLrcWritten = run.externalLrcWritten;
 
@@ -57,7 +56,6 @@ class _FakeHiResRunState {
   final bool wasExisting;
   final String actualQuality;
   final String? resultOutputExt;
-  final bool shouldPreserveNativeM4a;
   final Map<String, dynamic>? probedFinalMetadata;
   final bool externalLrcWritten;
 
@@ -76,7 +74,6 @@ class _FakeHiResRunState {
     run.wasExisting = wasExisting;
     run.actualQuality = actualQuality;
     run.resultOutputExt = resultOutputExt;
-    run.shouldPreserveNativeM4a = shouldPreserveNativeM4a;
     run.probedFinalMetadata = probedFinalMetadata;
     run.externalLrcWritten = externalLrcWritten;
   }

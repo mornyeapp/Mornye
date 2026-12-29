@@ -83,7 +83,7 @@ void main() {
           );
           // The small source-key lookup may evict a file while Flutter still
           // retains its decoded image. A later edit must stay fresh too.
-          for (var index = 0; index < 33; index++) {
+          for (var index = 0; index < 513; index++) {
             await CoverPalette.resolve(
               '${directory.path}/missing-$index.png',
               Brightness.light,
@@ -206,6 +206,42 @@ void main() {
       } finally {
         cache.clear();
         cache.clearLiveImages();
+        await directory.delete(recursive: true);
+      }
+    });
+  });
+
+  testWidgets('a page opened again after many others has its colours at once', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final directory = await Directory.systemTemp.createTemp('palette-kept-');
+      try {
+        Future<String> cover(int index) async {
+          final recorder = ui.PictureRecorder();
+          Canvas(recorder).drawColor(
+            HSVColor.fromAHSV(1, index * 9.0, 0.8, 0.8).toColor(),
+            BlendMode.src,
+          );
+          final picture = recorder.endRecording();
+          final image = await picture.toImage(16, 16);
+          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+          image.dispose();
+          picture.dispose();
+          final file = File('${directory.path}/$index.png');
+          await file.writeAsBytes(bytes!.buffer.asUint8List());
+          return file.path;
+        }
+
+        final first = await cover(0);
+        final scheme = await CoverPalette.resolve(first, Brightness.dark);
+        expect(scheme, isNotNull);
+        for (var index = 1; index < 36; index++) {
+          await CoverPalette.resolve(await cover(index), Brightness.dark);
+        }
+        expect(CoverPalette.peek(first, Brightness.dark), scheme);
+      } finally {
+        PaintingBinding.instance.imageCache.clear();
         await directory.delete(recursive: true);
       }
     });
@@ -413,7 +449,8 @@ void main() {
                 : same(CoverPalette.peek(path, Brightness.dark)),
             reason: name,
           );
-          expect(paletteJobs, 2, reason: name);
+          // The second brightness comes from the kept seed.
+          expect(paletteJobs, 1, reason: name);
           paletteJobs = 0;
         }
       } finally {
@@ -463,6 +500,57 @@ void main() {
       );
       expect(built?.toARGB32(), expected, reason: source);
     }
+  });
+
+  testWidgets('a player keeps the last colour until the next is read', (
+    tester,
+  ) async {
+    late Directory directory;
+    Future<String> cover(String name, Color color) async {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(color, BlendMode.src);
+      final image = await recorder.endRecording().toImage(16, 16);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      final file = File('${directory.path}/$name.png');
+      await file.writeAsBytes(bytes!.buffer.asUint8List());
+      return file.path;
+    }
+
+    late String green, blue;
+    await tester.runAsync(() async {
+      directory = await Directory.systemTemp.createTemp('kept-colour-');
+      green = await cover('green', Colors.green);
+      blue = await cover('blue', Colors.blue);
+      await CoverPalette.resolveSourceColor(green);
+    });
+    addTearDown(() => directory.deleteSync(recursive: true));
+    Color? built;
+    Future<void> show(String source) => tester.pumpWidget(
+      CoverSourceColorBuilder(
+        imageSource: source,
+        keepsLast: true,
+        builder: (context, color) {
+          built = color;
+          return const SizedBox();
+        },
+      ),
+    );
+    Future<void> read(String source, {required Color? before}) async {
+      await tester.runAsync(() async {
+        await show(source);
+        expect(built?.toARGB32(), before?.toARGB32());
+        await CoverPalette.resolveSourceColor(source);
+      });
+      await tester.pump();
+    }
+
+    await show(green);
+    expect(built?.toARGB32(), Colors.green.toARGB32());
+    await read(blue, before: Colors.green);
+    expect(built?.toARGB32(), Colors.blue.toARGB32());
+    // A cover that cannot be read has no colour to keep.
+    await read('${directory.path}/missing.png', before: Colors.blue);
+    expect(built, isNull);
   });
 
   testWidgets('white and near-black artwork keeps a neutral source colour', (

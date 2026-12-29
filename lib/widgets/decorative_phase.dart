@@ -73,6 +73,47 @@ class DecorativePhase extends ChangeNotifier
   }
 }
 
+/// For simulations that need one update before paint, with the frame time.
+/// Share the same timer as [DecorativePhase] rather than asking the display
+/// for every vsync and throwing most frames away. The owner controls visibility.
+class DecorativeFrameTicker {
+  DecorativeFrameTicker(this._tick);
+
+  final TickerCallback _tick;
+  int? _pending;
+  Duration? _start;
+  bool _active = false;
+
+  bool get isActive => _active;
+
+  void start() {
+    if (_active) return;
+    _active = true;
+    DecorativePhase._clock.addListener(_request);
+  }
+
+  void _request() {
+    _pending ??= SchedulerBinding.instance.scheduleFrameCallback((now) {
+      _pending = null;
+      _start ??= now;
+      _tick(now - _start!);
+    });
+  }
+
+  void stop() {
+    if (!_active) return;
+    _active = false;
+    DecorativePhase._clock.removeListener(_request);
+    if (_pending case final id?) {
+      SchedulerBinding.instance.cancelFrameCallbackWithId(id);
+      _pending = null;
+    }
+    _start = null;
+  }
+
+  void dispose() => stop();
+}
+
 class _DecorativeClock extends ChangeNotifier with WidgetsBindingObserver {
   Timer? _timer;
   bool _observing = false;

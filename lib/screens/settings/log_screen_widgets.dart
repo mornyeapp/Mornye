@@ -45,6 +45,7 @@ class _LogEntryTile extends StatelessWidget {
             excludeFromSemantics: true,
             onTap: selectionMode ? onTap : null,
             onLongPress: onLongPress,
+            onSecondaryTapUp: isDesktopPlatform ? (_) => onLongPress() : null,
             borderRadius: form ? BorderRadius.circular(6) : null,
             child: Container(
               width: double.infinity,

@@ -4,12 +4,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/radio_provider.dart';
 import 'package:mornye/theme/material_expressive.dart';
+import 'package:mornye/utils/page_choices.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/radio/radio_actions.dart';
 import 'package:mornye/widgets/radio/radio_services.dart';
 
-/// The chosen country's name: its code until the directory names it, null
-/// for worldwide.
+/// The chosen country's name: the one last heard, or its code, until the
+/// directory names it, null for worldwide.
 final _radioCountryNameProvider = Provider.autoDispose<String?>((ref) {
   final code = ref.watch(radioPopularCountryCodeProvider);
   if (code.isEmpty) return null;
@@ -21,7 +22,10 @@ final _radioCountryNameProvider = Provider.autoDispose<String?>((ref) {
       return null;
     }),
   );
-  return name ?? code;
+  final kept = PageChoices.radioCountryName(code);
+  if (name == null) return kept ?? code;
+  if (name != kept) PageChoices.setRadioCountryName(code, name);
+  return name;
 });
 
 /// What the country button reads.

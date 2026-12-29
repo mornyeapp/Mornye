@@ -206,7 +206,7 @@ void main() {
   });
 
   test('groups folders by source, named after the folder or source', () {
-    final folders = groupLibraryFolders(
+    final folders = groupLibraryFolderTree(
       [
         (id: '1', sourceId: 'music', filePath: _document('b/one.flac')),
         (id: '2', sourceId: 'music', filePath: _document('A/two.flac')),
@@ -219,13 +219,18 @@ void main() {
     expect(
       [
         for (final folder in folders)
-          (folder.name, folder.path, folder.ids.join(',')),
+          (
+            folder.sourceId,
+            folder.name,
+            folder.path,
+            (folder.ids.toList()..sort()).join(','),
+          ),
       ],
       [
-        ('A', 'A', '2'),
-        ('b', '/sd/b', '5'),
-        ('b', 'b', '1,3'),
-        ('Music', '', '4'),
+        ('music', 'A', 'A', '2'),
+        ('other', 'b', '/sd/b', '5'),
+        ('music', 'b', 'b', '1,3'),
+        ('music', 'Music', '', '1,2,3,4'),
       ],
     );
   });

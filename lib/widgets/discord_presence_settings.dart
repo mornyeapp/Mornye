@@ -7,6 +7,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/discord_presence_service.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/account_logo.dart';
 import 'package:mornye/widgets/scrobble_settings.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
@@ -31,7 +32,7 @@ class DiscordPresenceSettings extends ConsumerWidget {
       valueListenable: service.status,
       builder: (context, status, _) => accountRows(run: run, [
         SettingsSwitchItem(
-          icon: Icons.headphones_outlined,
+          leading: const AccountLogoTile(AccountLogo.discord),
           title: 'Discord Rich Presence',
           subtitle: brief
               ? l10n.discordPresenceBrief

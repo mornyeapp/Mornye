@@ -26,6 +26,7 @@ import 'package:mornye/providers/radio_provider.dart';
 import 'package:mornye/providers/recent_access_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/weekly_releases_provider.dart';
+import 'package:mornye/screens/home_first/home_first_view.dart';
 import 'package:mornye/screens/home_tab.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/services/weekly_releases.dart';
@@ -33,11 +34,26 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/home_feed/feed_preview.dart';
 import 'package:mornye/widgets/preview_button.dart';
 
 import 'support/fixed_settings.dart';
 
 const _title = 'Nothing here yet';
+
+/// What a Material phone says instead, over its first Home.
+const _firstTitle = 'Your music starts here';
+
+const _searching = Extension(
+  id: 'example',
+  name: 'example',
+  displayName: 'Example',
+  version: '1.0.0',
+  description: '',
+  enabled: true,
+  status: 'loaded',
+  searchBehavior: SearchBehavior(enabled: true),
+);
 
 const _album = LibraryBrowseEntry(
   source: 'downloaded',
@@ -61,6 +77,7 @@ Widget _home({
   List<String>? reads,
   Future<List<LibraryBrowseEntry>> Function()? libraryAlbums,
   bool player = true,
+  List<Extension> extensions = const [],
 }) => ProviderScope(
   overrides: [
     homeLinkDeviceProvider.overrideWith((ref) {
@@ -73,7 +90,7 @@ Widget _home({
       return Stream.value(const <WeeklyRelease>[]);
     }),
     settingsProvider.overrideWith(() => FixedSettingsNotifier(settings)),
-    extensionProvider.overrideWith(_Extensions.new),
+    extensionProvider.overrideWith(() => _Extensions(extensions)),
     exploreProvider.overrideWith(_Explore.new),
     downloadHistoryProvider.overrideWith(_History.new),
     recentAccessProvider.overrideWith(_Recent.new),
@@ -148,7 +165,31 @@ void main() {
       find.text('Songs you add to your Library or play show up here.'),
       findsOneWidget,
     );
-    expect(find.text('Find music'), findsOneWidget);
+    // Search needs an extension; a folder works without one.
+    expect(find.text('Find music'), findsNothing);
+    expect(find.text('Add a folder'), findsOneWidget);
+  });
+
+  testWidgets('with an extension that searches it leads to Search', (
+    tester,
+  ) async {
+    final requested = <ShellTab>[];
+    final owner = Object();
+    ShellNavigationService.registerTabSelectionHandler(
+      owner: owner,
+      handler: requested.add,
+    );
+    addTearDown(
+      () => ShellNavigationService.unregisterTabSelectionHandler(owner),
+    );
+    await _open(tester, _home(mornye: true, extensions: const [_searching]));
+    expect(tester.takeException(), isNull);
+
+    expect(find.text(_title), findsOneWidget);
+    await tester.ensureVisible(find.text('Find music'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Find music'));
+    expect(requested, [ShellTab.search]);
   });
 
   testWidgets('a Mornye Home with a shelf has no empty state', (tester) async {
@@ -176,30 +217,47 @@ void main() {
     expect(find.text(_title), findsNothing);
   });
 
-  testWidgets('the Material Home says so under its Shortcuts and leads to '
-      'Search', (tester) async {
-    final requested = <ShellTab>[];
-    final owner = Object();
-    ShellNavigationService.registerTabSelectionHandler(
-      owner: owner,
-      handler: requested.add,
+  testWidgets('the message of an empty Mornye Home fades as songs come', (
+    tester,
+  ) async {
+    final added = <UnifiedLibraryItem>[];
+    await _open(tester, _home(mornye: true, added: added));
+    expect(find.text(_title), findsOneWidget);
+
+    added.add(
+      UnifiedLibraryItem.fromLocalLibrary(
+        LocalLibraryItem(
+          id: 'song',
+          trackName: 'Example song',
+          artistName: 'Artist',
+          albumName: 'Album',
+          filePath: '/music/example.flac',
+          scannedAt: DateTime.utc(2026, 10, 1),
+        ),
+      ),
     );
-    addTearDown(
-      () => ShellNavigationService.unregisterTabSelectionHandler(owner),
-    );
+    ProviderScope.containerOf(
+      tester.element(find.byType(HomeTab)),
+    ).invalidate(homeRecentlyAddedProvider);
+    for (var frame = 0; frame < 5; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(find.text('Recently added'), findsOneWidget);
+    expect(find.text(_title), findsOneWidget);
+    for (var frame = 0; frame < 30; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(find.text(_title), findsNothing);
+    expect(find.text('Edit Home'), findsOneWidget);
+  });
+
+  testWidgets('the Material Home shows its first page instead', (tester) async {
     await _open(tester, _home(mornye: false));
     expect(tester.takeException(), isNull);
 
-    expect(find.text('Shuffle library'), findsOneWidget);
-    expect(find.text(_title), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.text(_title)).dy,
-      greaterThan(tester.getTopLeft(find.text('Shuffle library')).dy),
-    );
-    await tester.ensureVisible(find.text('Find music'));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.text('Find music'));
-    expect(requested, [ShellTab.search]);
+    expect(find.byType(HomeFirstView), findsOneWidget);
+    expect(find.text(_title), findsNothing);
+    expect(find.text('Shuffle library').hitTestable(), findsNothing);
   });
 
   testWidgets('a Material Home with a shelf has no empty state', (
@@ -262,14 +320,18 @@ void main() {
       expect(find.text('Example song'), findsOneWidget);
       expect(find.text('Example artist'), findsOneWidget);
       // Only a song with a preview offers one.
-      expect(find.byType(PreviewButton), findsNWidgets(2));
-      expect(
-        find.descendant(
-          of: find.byType(PreviewButton),
-          matching: find.byType(AppIconButton),
-        ),
-        findsOneWidget,
-      );
+      if (mornye) {
+        expect(find.byType(PreviewButton), findsNWidgets(2));
+        expect(
+          find.descendant(
+            of: find.byType(PreviewButton),
+            matching: find.byType(AppIconButton),
+          ),
+          findsOneWidget,
+        );
+      } else {
+        expect(find.byType(FeedPreviewMark), findsOneWidget);
+      }
     });
   }
 
@@ -310,8 +372,8 @@ void main() {
       expect(find.text('Recently added'), findsOneWidget);
       expect(reads, isNot(contains('onRepeat')));
       expect(reads, isNot(contains('unfinished')));
-      // Mornye's Top Picks still offer the day's albums.
-      expect(reads.contains('libraryAlbums'), mornye);
+      // Top Picks still offer the day's albums.
+      expect(reads, contains('libraryAlbums'));
     });
 
     testWidgets('sections the person hid load nothing ($style)', (
@@ -378,10 +440,15 @@ void main() {
 
     testWidgets('an empty Home with another app playing does not promise '
         'played songs ($style)', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
       await _open(tester, _home(mornye: mornye, player: false));
       expect(tester.takeException(), isNull);
 
-      expect(find.text(_title), findsOneWidget);
+      expect(find.text(mornye ? _title : _firstTitle), findsOneWidget);
       expect(
         find.text('Songs you add to your Library show up here.'),
         findsOneWidget,
@@ -431,7 +498,7 @@ void main() {
             homeFeedProvider: off,
             listeningStatisticsEnabled: false,
             homeLayout: const HomeLayout().withVisible(
-              HomeSection.topPicks,
+              mornye ? HomeSection.topPicks : HomeSection.mixes,
               false,
             ),
           ),
@@ -439,6 +506,7 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       expect(find.text(_title), findsNothing);
+      expect(find.text(_firstTitle), findsNothing);
       expect(find.text('Edit Home'), findsNothing);
 
       albums.complete(const []);
@@ -446,15 +514,19 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
       expect(tester.takeException(), isNull);
-      expect(find.text(_title), findsOneWidget);
+      expect(find.text(mornye ? _title : _firstTitle), findsOneWidget);
       expect(find.text('Edit Home'), findsNothing);
     });
   }
 }
 
 class _Extensions extends ExtensionNotifier {
+  _Extensions(this.extensions);
+
+  final List<Extension> extensions;
+
   @override
-  ExtensionState build() => const ExtensionState();
+  ExtensionState build() => ExtensionState(extensions: extensions);
 }
 
 class _Explore extends ExploreNotifier {

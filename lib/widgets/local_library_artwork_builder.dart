@@ -13,10 +13,15 @@ class LocalLibraryArtworkBuilder extends StatefulWidget {
     required this.coverPath,
     required this.filePath,
     required this.builder,
+    this.original = false,
   });
 
   final String? coverPath;
   final String? filePath;
+
+  /// Whether the audio's artwork is shown larger than [listCoverSize] pixels,
+  /// as in a page's header, and so not from the copy lists share.
+  final bool original;
   final Widget Function(BuildContext context, String? coverPath) builder;
 
   @override
@@ -141,6 +146,7 @@ class _LocalLibraryArtworkBuilderState
         DownloadedEmbeddedCoverResolver.resolve(
           widget.filePath,
           onChanged: _onCoverChanged,
+          width: widget.original ? null : listCoverSize,
         );
     return widget.builder(context, cover);
   }

@@ -9,6 +9,7 @@ import 'package:mornye/controllers/collapsing_header_scroll_mixin.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/audiobook_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/screens/audiobooks/audiobook_page.dart';
 import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/media_progress.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -24,10 +25,12 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
-import 'package:mornye/widgets/app_text_field.dart';
+import 'package:mornye/widgets/audiobooks/audiobook_bookmark_menu.dart';
 import 'package:mornye/widgets/audiobooks/audiobook_view_data.dart';
 import 'package:mornye/widgets/audiobooks/audiobook_widgets.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/collection_hero/collection_hero.dart'
+    show collectionHeroLayout;
 import 'package:mornye/widgets/collection_scaffold.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_media_row.dart';
@@ -42,9 +45,10 @@ import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/track_card.dart';
 
-/// One audiobook, built like an album page: cover, title, author, narrator,
-/// length and time left, one wide Start or Continue button, then the
-/// chapters across the whole book and the bookmarks.
+/// One audiobook: [AudiobookPage] in the Material style. In the Mornye style,
+/// on a phone on its side and on a television it is built like an album page:
+/// cover, title, author, narrator, length and time left, one wide Start or
+/// Continue button, then the chapters across the whole book and the bookmarks.
 class AudiobookScreen extends ConsumerStatefulWidget {
   const AudiobookScreen({super.key, required this.bookId});
 
@@ -56,6 +60,8 @@ class AudiobookScreen extends ConsumerStatefulWidget {
 
 class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
     with CollapsingHeaderScrollMixin<AudiobookScreen> {
+  final _backdrop = CollectionBackdrop();
+
   Audiobook? get _book => ref.read(audiobookProvider(widget.bookId));
 
   /// Plays the book from file [partIndex] at [position], or from where
@@ -148,6 +154,7 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
       [
         ContextMenuAction(
           icon: finished ? Icons.cancel_outlined : Icons.check_circle_outline,
+          kind: MenuKind.markPlayed,
           label: finished
               ? l10n.audiobookMarkNotFinished
               : l10n.audiobookMarkFinished,
@@ -156,7 +163,8 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
         ContextMenuAction(
           icon: Icons.restart_alt,
           label: l10n.audiobookStartOver,
-          onSelected: () => unawaited(_startOver(book)),
+          kind: MenuKind.asks,
+          onSelected: () => _startOver(book),
         ),
       ],
     ];
@@ -223,6 +231,23 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
         ref.watch(audiobookMissingPartsProvider(book.id)).value ?? const {};
     final outline = ref.watch(audiobookOutlineProvider(book.id));
     final rows = outline.value;
+    if (collectionHeroLayout(context)) {
+      return AudiobookPage(
+        book: book,
+        stored: stored ?? const {},
+        rows: rows,
+        missing: missing,
+        playingPart: playingPart,
+        playing: playing,
+        scrollController: scrollController,
+        showTitle: showTitleNotifier,
+        background: _background(context, book),
+        cover: _cover(context, book),
+        menu: (progress) => _menu(book, progress),
+        onPlay: _play,
+        missingNote: missing.isEmpty ? null : _missingCard(context, book),
+      );
+    }
     final inset = wideListInset(context);
     final desktop = context.isMornye && isDesktopPlatform;
     // On a computer the lists and titles start at the header's artwork edge.
@@ -250,21 +275,7 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.only(top: context.tokens.gapMd),
-              child: SettingsInfoCard(
-                tone: SettingsInfoTone.warning,
-                icon: Icons.warning_amber_outlined,
-                message: context.l10n.audiobookFilesMissing,
-                action: ExpressiveButton(
-                  text: true,
-                  icon: const AppIcon.adaptive(Icons.refresh),
-                  onPressed: () => unawaited(
-                    ref
-                        .read(audiobooksProvider.notifier)
-                        .rescan(folderId: book.folderId),
-                  ),
-                  child: Text(context.l10n.audiobookRescan),
-                ),
-              ),
+              child: _missingCard(context, book),
             ),
           ),
         SliverToBoxAdapter(
@@ -346,6 +357,74 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
     );
   }
 
+  Widget _missingCard(BuildContext context, Audiobook book) => SettingsInfoCard(
+    tone: SettingsInfoTone.warning,
+    icon: Icons.warning_amber_outlined,
+    message: context.l10n.audiobookFilesMissing,
+    action: ExpressiveButton(
+      text: true,
+      icon: const AppIcon.adaptive(Icons.refresh),
+      onPressed: () => unawaited(
+        ref.read(audiobooksProvider.notifier).rescan(folderId: book.folderId),
+      ),
+      child: Text(context.l10n.audiobookRescan),
+    ),
+  );
+
+  Widget _background(BuildContext context, Audiobook book) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final cover = book.coverPath;
+    // The refreshed look draws the neutral placeholder of the other covers.
+    final neutral = materialRefreshedLayout(context);
+    final backgroundWidth = context.isMornye
+        ? detailHeaderCoverCacheWidth(context)
+        : metadataBackdropCacheExtent(context);
+    return _backdrop.resolve(
+      context,
+      (cover, backgroundWidth, neutral, colorScheme, context.isMornye),
+      () => cover == null
+          ? ColoredBox(
+              color: neutral
+                  ? colorScheme.surfaceContainerHighest
+                  : colorScheme.secondaryContainer,
+              child: Center(
+                child: AppIcon.adaptive(
+                  audiobookIcon(mornye: context.isMornye),
+                  size: 80,
+                  color: neutral
+                      ? colorScheme.onSurfaceVariant
+                      : colorScheme.onSecondaryContainer,
+                ),
+              ),
+            )
+          : LocalOrNetworkCoverImage(
+              url: cover,
+              localCacheWidth: backgroundWidth,
+              placeholder: (_) => ColoredBox(color: colorScheme.surface),
+            ),
+    );
+  }
+
+  Widget Function(BuildContext context, double size) _cover(
+    BuildContext context,
+    Audiobook book,
+  ) {
+    final cover = book.coverPath;
+    final cacheWidth = detailHeaderCoverCacheWidth(context);
+    return (context, size) => cover == null
+        ? AudiobookTitleCover(book: book, size: size)
+        : Image.file(
+            File(cover),
+            fit: BoxFit.cover,
+            width: size,
+            height: size,
+            cacheWidth: cacheWidth,
+            gaplessPlayback: true,
+            errorBuilder: (_, _, _) =>
+                AudiobookTitleCover(book: book, size: size),
+          );
+  }
+
   Widget _header(
     BuildContext context,
     Audiobook book,
@@ -356,31 +435,6 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
     final colorScheme = Theme.of(context).colorScheme;
     final cover = book.coverPath;
     final l10n = context.l10n;
-    final cacheWidth = detailHeaderCoverCacheWidth(context);
-    // The refreshed look draws the neutral placeholder of the other covers.
-    final neutral = materialRefreshedLayout(context);
-    final background = cover == null
-        ? ColoredBox(
-            color: neutral
-                ? colorScheme.surfaceContainerHighest
-                : colorScheme.secondaryContainer,
-            child: Center(
-              child: AppIcon.adaptive(
-                audiobookIcon(mornye: context.isMornye),
-                size: 80,
-                color: neutral
-                    ? colorScheme.onSurfaceVariant
-                    : colorScheme.onSecondaryContainer,
-              ),
-            ),
-          )
-        : LocalOrNetworkCoverImage(
-            url: cover,
-            localCacheWidth: context.isMornye
-                ? cacheWidth
-                : metadataBackdropCacheExtent(context),
-            placeholder: (_) => ColoredBox(color: colorScheme.surface),
-          );
     final total = book.duration;
     final started = progress?.started ?? false;
     final finished = progress?.finished ?? false;
@@ -415,21 +469,10 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
       expandedHeight: calculateExpandedHeight(context),
       showTitleInAppBar: false,
       showTitleListenable: showTitleNotifier,
-      background: background,
+      background: _background(context, book),
       paletteSource: cover,
       blurAndScrimBackground: cover != null,
-      coverBuilder: (context, size) => cover == null
-          ? AudiobookTitleCover(book: book, size: size)
-          : Image.file(
-              File(cover),
-              fit: BoxFit.cover,
-              width: size,
-              height: size,
-              cacheWidth: cacheWidth,
-              gaplessPlayback: true,
-              errorBuilder: (_, _, _) =>
-                  AudiobookTitleCover(book: book, size: size),
-            ),
+      coverBuilder: _cover(context, book),
       subtitle: book.author.isEmpty
           ? null
           // Built inside the header, so desktop reads its artwork scheme.
@@ -484,31 +527,23 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
             ),
       appBarActions: isDesktopPlatform
           ? null
-          : [HeaderMoreButton(groups: menu)],
+          : [
+              HeaderMoreButton(
+                groups: menu,
+                subject: MenuSubject(
+                  title: book.title,
+                  subtitle: book.author,
+                  art: cover,
+                  picture: book.coverPath == null
+                      ? AudiobookCover(book: book, size: 84, radius: 0)
+                      : null,
+                  icon: Icons.menu_book_outlined,
+                ),
+              ),
+            ],
       moreMenu: isDesktopPlatform ? menu : null,
     );
   }
-}
-
-/// The row of [rows] at [position] in file [partIndex]: the last chapter
-/// started by then, or the file's first row.
-int? _rowAt(List<AudiobookOutlineRow> rows, int partIndex, Duration position) {
-  // The outline follows file order, then chapter start time within a file.
-  // Find the first row after the playhead on each position update.
-  var low = 0;
-  var high = rows.length;
-  while (low < high) {
-    final middle = low + (high - low) ~/ 2;
-    final row = rows[middle];
-    if (row.partIndex < partIndex ||
-        (row.partIndex == partIndex && row.start <= position)) {
-      low = middle + 1;
-    } else {
-      high = middle;
-    }
-  }
-  if (low > 0 && rows[low - 1].partIndex == partIndex) return low - 1;
-  return low < rows.length && rows[low].partIndex == partIndex ? low : null;
 }
 
 /// The sides of the chapter and bookmark lists: an album list's on a Mornye
@@ -593,12 +628,12 @@ class _ChapterList extends ConsumerWidget {
         ? null
         : ref.watch(
             playbackPositionProvider.select(
-              (position) => _rowAt(rows, part, position),
+              (position) => audiobookRowAt(rows, part, position),
             ),
           );
     final progress = this.progress;
     final stoppedAt = part == null && progress != null && progress.inProgress
-        ? _rowAt(rows, progress.currentPart, progress.position)
+        ? audiobookRowAt(rows, progress.currentPart, progress.position)
         : null;
     return SliverPadding(
       padding: _listPadding(context),
@@ -836,50 +871,6 @@ class _BookmarkList extends ConsumerWidget {
   final List<AudiobookOutlineRow> rows;
   final ValueChanged<AudiobookBookmark> onPlay;
 
-  /// Where [bookmark] is: its chapter, else its file, by name.
-  String _place(BuildContext context, AudiobookBookmark bookmark) {
-    final index = _rowAt(rows, bookmark.partIndex, bookmark.position);
-    if (index != null) {
-      final row = rows[index];
-      return row.title.isEmpty
-          ? context.l10n.audiobookChapterNumber(row.number)
-          : row.title;
-    }
-    final part = book.partAt(bookmark.partIndex);
-    return part == null || part.title.isEmpty
-        ? context.l10n.audiobookChapterNumber(bookmark.partIndex + 1)
-        : part.title;
-  }
-
-  Future<void> _editNote(
-    BuildContext context,
-    WidgetRef ref,
-    AudiobookBookmark bookmark,
-  ) async {
-    final notifier = ref.read(audiobooksProvider.notifier);
-    final note = await showAppDialog<String>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => _NoteDialog(initial: bookmark.note),
-    );
-    if (note == null) return;
-    await notifier.editBookmarkNote(bookmark, note);
-  }
-
-  Future<void> _delete(
-    BuildContext context,
-    WidgetRef ref,
-    AudiobookBookmark bookmark,
-  ) async {
-    await ref.read(audiobooksProvider.notifier).deleteBookmark(bookmark);
-    if (context.mounted) {
-      showAppSnackBar(
-        context,
-        content: Text(context.l10n.audiobookBookmarkDeleted),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bookmarks =
@@ -925,33 +916,15 @@ class _BookmarkList extends ConsumerWidget {
         itemCount: bookmarks.length,
         itemBuilder: (context, index) {
           final bookmark = bookmarks[index];
-          final place = _place(context, bookmark);
+          final place = audiobookBookmarkPlace(context, book, rows, bookmark);
           final at = audiobookClock(bookmark.position);
           void menu(Offset position) => unawaited(
-            showContextMenu(
+            showAudiobookBookmarkMenu(
               context,
+              ref,
+              bookmark,
               position: position,
-              title: bookmark.note.isEmpty ? place : bookmark.note,
-              subtitle: at,
-              groups: [
-                [
-                  ContextMenuAction(
-                    icon: Icons.edit_outlined,
-                    label: context.l10n.audiobookEditNote,
-                    onSelected: () =>
-                        unawaited(_editNote(context, ref, bookmark)),
-                  ),
-                ],
-                [
-                  ContextMenuAction(
-                    icon: Icons.delete_outline,
-                    label: context.l10n.audiobookDeleteBookmark,
-                    destructive: true,
-                    onSelected: () =>
-                        unawaited(_delete(context, ref, bookmark)),
-                  ),
-                ],
-              ],
+              place: place,
             ),
           );
           if (desktop) {
@@ -1009,51 +982,4 @@ class _BookmarkList extends ConsumerWidget {
       ),
     );
   }
-}
-
-/// Asks for a bookmark's note; an empty note is allowed and clears it.
-class _NoteDialog extends StatefulWidget {
-  const _NoteDialog({required this.initial});
-
-  final String initial;
-
-  @override
-  State<_NoteDialog> createState() => _NoteDialogState();
-}
-
-class _NoteDialogState extends State<_NoteDialog> {
-  late final _controller = TextEditingController(text: widget.initial);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _save() => Navigator.pop(context, _controller.text.trim());
-
-  @override
-  Widget build(BuildContext context) => AppAlertDialog(
-    title: Text(context.l10n.audiobookEditNote),
-    content: AppTextField(
-      controller: _controller,
-      label: context.l10n.audiobookNote,
-      hint: context.l10n.audiobookNoteHint,
-      maxLines: 3,
-      autofocus: true,
-      textInputAction: TextInputAction.done,
-      onSubmitted: (_) => _save(),
-    ),
-    actions: [
-      AppDialogAction(
-        onPressed: () => Navigator.pop(context),
-        child: Text(context.l10n.dialogCancel),
-      ),
-      AppDialogAction(
-        filled: true,
-        onPressed: _save,
-        child: Text(context.l10n.dialogSave),
-      ),
-    ],
-  );
 }

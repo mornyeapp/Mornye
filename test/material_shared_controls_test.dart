@@ -56,6 +56,95 @@ AppMenuButton<String> _menu({
 );
 
 void main() {
+  testWidgets('a row opens and closes the room of its footer', (tester) async {
+    _usePhoneView(tester);
+    double height() => tester.getSize(find.byType(SettingsItem)).height;
+    Future<void> show({required bool footer, ThemeData? theme}) =>
+        tester.pumpWidget(
+          _host(
+            SettingsItem(
+              title: 'Scan',
+              showChevron: false,
+              footer: footer ? const SizedBox(height: 4) : null,
+            ),
+            theme: theme,
+          ),
+        );
+    await show(footer: false);
+    final plain = height();
+    for (final footer in [true, false, true]) {
+      await show(footer: footer);
+      final from = height();
+      expect(from, footer ? plain : plain + 12);
+      final seen = <double>[];
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        seen.add(height());
+      }
+      expect(seen.any((at) => at > plain && at < plain + 12), isTrue);
+      await tester.pumpAndSettle();
+      expect(height(), footer ? plain + 12 : plain);
+    }
+  });
+
+  testWidgets('a hosted row of a menu button asks in the menu itself', (
+    tester,
+  ) async {
+    _usePhoneView(tester);
+    final done = <String>[];
+    await tester.pumpWidget(
+      _host(
+        Builder(
+          builder: (context) => AppMenuButton<String>(
+            icon: const Icon(Icons.more_vert),
+            tooltip: 'Options',
+            items: const [
+              AppMenuItem(value: 'clear', label: 'Clear', kind: MenuKind.asks),
+              AppMenuItem(value: 'share', label: 'Share'),
+            ],
+            onSelected: (value) async {
+              if (value == 'clear' &&
+                  !await showAppConfirmDialog(
+                    context,
+                    title: 'Clear it all?',
+                    confirmLabel: 'Clear now',
+                  )) {
+                return;
+              }
+              done.add(value);
+            },
+          ),
+        ),
+      ),
+    );
+    final sheets = find.byType(BottomSheet, skipOffstage: false);
+    await tester.tap(findByTooltip('Options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Clear'));
+    await tester.pumpAndSettle();
+    expect(find.text('Clear it all?'), findsOneWidget);
+    expect(sheets, findsOneWidget);
+
+    // Cancel leads to the rows, where another one closes the menu and runs.
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Clear it all?'), findsNothing);
+    expect(done, isEmpty);
+    await tester.tap(find.text('Share'));
+    await tester.pumpAndSettle();
+    expect(sheets, findsNothing);
+    expect(done, ['share']);
+
+    await tester.tap(findByTooltip('Options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Clear'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Clear now'));
+    await tester.pumpAndSettle();
+    expect(sheets, findsNothing);
+    expect(done, ['share', 'clear']);
+  });
+
   testWidgets('a scrolled Mornye settings group keeps its rows painted', (
     tester,
   ) async {
@@ -544,6 +633,38 @@ void main() {
       },
     );
   }
+
+  testWidgets('a list row fades its fill from the first change on', (
+    tester,
+  ) async {
+    Widget row(Color color) => _host(
+      AppContentCard(
+        color: color,
+        mornyeSurface: false,
+        expressiveSurface: false,
+        child: const SizedBox(height: 60, child: Text('Song')),
+      ),
+    );
+    Color? fill() => tester
+        .widgetList<DecoratedBox>(
+          find.ancestor(
+            of: find.text('Song'),
+            matching: find.byType(DecoratedBox),
+          ),
+        )
+        .map((box) => (box.decoration as BoxDecoration).color)
+        .nonNulls
+        .first;
+    const before = Color(0xFF000000);
+    const after = Color(0xFFFFFFFF);
+    await tester.pumpWidget(row(before));
+    expect(fill(), before);
+    await tester.pumpWidget(row(after));
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(fill()!.r, inExclusiveRange(0, 1));
+    await tester.pumpAndSettle();
+    expect(fill(), after);
+  });
 
   testWidgets('Mornye cards honor explicit margins and press callbacks', (
     tester,

@@ -245,7 +245,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(queue.added, isEmpty);
     expect(
-      find.text('All 2 tracks are already downloaded or queued'),
+      find.text('All 2 songs are already downloaded or queued'),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
@@ -265,7 +265,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(queue.added, isEmpty);
       expect(
-        find.text('All 3 tracks are already downloaded or queued'),
+        find.text('All 3 songs are already downloaded or queued'),
         findsOneWidget,
       );
     },
@@ -352,7 +352,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(queue.added, isEmpty);
         expect(
-          find.text('This track is already downloaded or queued'),
+          find.text('This song is already downloaded or queued'),
           findsOneWidget,
         );
       });
@@ -484,6 +484,89 @@ void main() {
 
     testWidgets('finds nothing when the lookup fails', (tester) async {
       expect(await matches(tester, _FailingDatabase()), isEmpty);
+    });
+  });
+
+  group('a whole list', () {
+    Future<List<Completer<void>>> tapped(
+      WidgetTester tester,
+      AppSettings settings,
+    ) async {
+      final started = <Completer<void>>[];
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(
+              () => FixedSettingsNotifier(settings),
+            ),
+          ],
+          child: MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Consumer(
+                builder: (context, ref, _) => TextButton(
+                  onPressed: () => confirmDownloadAll(context, ref, 20, () {
+                    started.add(Completer<void>());
+                    return started.last.future;
+                  }),
+                  child: const Text('Take all'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Take all'));
+      await tester.pumpAndSettle();
+      return started;
+    }
+
+    for (final settings in const [
+      AppSettings(askQualityBeforeDownload: true),
+      AppSettings(askQualityBeforeDownload: false, allowQualityVariants: true),
+    ]) {
+      testWidgets('needs no question where the picker follows: '
+          '${settings.allowQualityVariants}', (tester) async {
+        final started = await tapped(tester, settings);
+        expect(find.text('Download 20 songs?'), findsNothing);
+        expect(started, hasLength(1));
+
+        // The picker is still on its way.
+        await tester.tap(find.text('Take all'));
+        await tester.pumpAndSettle();
+        expect(started, hasLength(1));
+
+        started.single.complete();
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Take all'));
+        await tester.pumpAndSettle();
+        expect(started, hasLength(2));
+        started.last.complete();
+        await tester.pumpAndSettle();
+      });
+    }
+
+    testWidgets('is asked for where it downloads at once', (tester) async {
+      final started = await tapped(
+        tester,
+        const AppSettings(askQualityBeforeDownload: false),
+      );
+      expect(find.text('Download 20 songs?'), findsOneWidget);
+      expect(started, isEmpty);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(started, isEmpty);
+
+      await tester.tap(find.text('Take all'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Download'));
+      await tester.pumpAndSettle();
+      expect(started, hasLength(1));
+      started.single.complete();
+      await tester.pumpAndSettle();
     });
   });
 }

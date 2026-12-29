@@ -404,9 +404,11 @@ List<Widget> desktopDetailHeaderSlivers(
                       padding: EdgeInsetsDirectional.only(
                         start: detailHeaderEdgeInset(context),
                       ),
-                      child: AppIconButtonTone(
-                        style: barControlStyle(theme.colorScheme),
-                        child: back,
+                      child: barLeadingCircle(
+                        AppIconButtonTone(
+                          style: barControlStyle(theme.colorScheme),
+                          child: back,
+                        ),
                       ),
                     ),
               actionsPadding: EdgeInsetsDirectional.only(end: toolbarEnd),

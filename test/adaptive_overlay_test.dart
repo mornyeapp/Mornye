@@ -20,7 +20,9 @@ import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/update_dialog.dart';
+import 'package:mornye/widgets/update_sheet.dart';
 
+import 'support/reduced_motion.dart';
 import 'support/tooltip_finder.dart';
 
 Widget _app(ThemeData theme, Widget home) => ProviderScope(
@@ -150,28 +152,22 @@ void main() {
           final pageTheme = theme.copyWith(
             colorScheme: theme.colorScheme.copyWith(primary: Colors.green),
           );
-          // A Material phone splits the page: Converting holds the output
-          // choices and Network the concurrent downloads.
           final phone = !mornye;
-          Future<void> pumpPage(DownloadSettingsSection? section) async {
-            await tester.pumpWidget(
-              ProviderScope(
-                overrides: [settingsProvider.overrideWith(_ChoiceSettings.new)],
-                child: _app(
-                  theme,
-                  Theme(
-                    data: pageTheme,
-                    child: MornyeSettingsTheme(
-                      child: DownloadSettingsPage(section: section),
-                    ),
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [settingsProvider.overrideWith(_ChoiceSettings.new)],
+              child: _app(
+                theme,
+                Theme(
+                  data: pageTheme,
+                  child: const MornyeSettingsTheme(
+                    child: DownloadSettingsPage(),
                   ),
                 ),
               ),
-            );
-            await tester.pumpAndSettle();
-          }
-
-          await pumpPage(phone ? DownloadSettingsSection.converting : null);
+            ),
+          );
+          await tester.pumpAndSettle();
           final container = ProviderScope.containerOf(
             tester.element(find.byType(DownloadSettingsPage)),
           );
@@ -192,9 +188,6 @@ void main() {
               'Up to 3 tracks at once',
             ),
           ]) {
-            if (phone && picker == 'Concurrent downloads') {
-              await pumpPage(DownloadSettingsSection.network);
-            }
             Future<void> open() async {
               await tester.ensureVisible(find.text(picker));
               await tester.pumpAndSettle();
@@ -269,7 +262,6 @@ void main() {
             await tester.pumpAndSettle();
             expect(find.byType(AppBottomSheet), findsNothing);
           }
-          if (phone) await pumpPage(DownloadSettingsSection.converting);
           expect(
             container.read(settingsProvider).autoConvertSmartDither,
             isTrue,
@@ -625,6 +617,7 @@ void main() {
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
+        if (!mornye) reduceMotion(tester);
         await tester.pumpWidget(
           _app(
             theme,
@@ -655,7 +648,10 @@ void main() {
         await tester.tapAt(const Offset(5, 5));
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
-        expect(find.byType(UpdateDialog), findsOneWidget);
+        expect(
+          find.byType(mornye ? UpdateDialog : UpdateSheet),
+          findsOneWidget,
+        );
         expect(tester.takeException(), isNull);
       });
     }
@@ -663,6 +659,7 @@ void main() {
     testWidgets('announcement keeps explicit dismissal (Mornye: $mornye)', (
       tester,
     ) async {
+      if (!mornye) reduceMotion(tester);
       var dismissals = 0;
       await tester.pumpWidget(
         _app(
@@ -673,14 +670,16 @@ void main() {
                 child: const Text('Open notice'),
                 onPressed: () => showAppAnnouncementDialog(
                   context,
-                  announcement: const RemoteAnnouncement(
-                    id: 'notice',
-                    enabled: true,
-                    title: 'Service notice',
-                    message: 'An announcement without an external action.',
-                    dismissible: false,
-                  ),
-                  onDismiss: () => dismissals++,
+                  announcements: const [
+                    RemoteAnnouncement(
+                      id: 'notice',
+                      enabled: true,
+                      title: 'Service notice',
+                      message: 'An announcement without an external action.',
+                      dismissible: false,
+                    ),
+                  ],
+                  onDismiss: (_) => dismissals++,
                 ),
               ),
             ),
@@ -694,7 +693,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Service notice'), findsOneWidget);
       expect(dismissals, 0);
-      await tester.tap(findByTooltip('Close'));
+      await tester.tap(mornye ? findByTooltip('Close') : find.text('Got it'));
       await tester.pumpAndSettle();
       expect(find.text('Service notice'), findsNothing);
       expect(dismissals, 1);

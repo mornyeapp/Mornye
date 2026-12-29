@@ -90,6 +90,46 @@ void main() {
     );
   });
 
+  test('translations keep escapes, word order and English fallbacks', () {
+    Map<String, dynamic> arb(String code) =>
+        jsonDecode(File('lib/l10n/arb/app_$code.arb').readAsStringSync())
+            as Map<String, dynamic>;
+    final en = arb('en');
+    for (final locale in filteredSupportedLocales) {
+      final strings = lookupAppLocalizations(locale);
+      final values = cleanTranslation(en, arb(locale.toString()));
+      for (final (key, value) in [
+        ('settingsTitle', strings.settingsTitle),
+        ('deviceTransfer', strings.deviceTransfer),
+        (
+          'trackRedownloadConfirmMessage',
+          strings.trackRedownloadConfirmMessage,
+        ),
+        ('precisePlayerVolumeHint', strings.precisePlayerVolumeHint),
+      ]) {
+        expect(value, values[key] ?? en[key], reason: '$locale.$key');
+      }
+      // Some languages put the device first. An argument that resembles a
+      // second placeholder must pass through verbatim.
+      const args = {'action': r'Move {name}', 'name': r"Max's \$1"};
+      final template =
+          (values['linkFileActionOn'] ?? en['linkFileActionOn']) as String;
+      expect(
+        strings.linkFileActionOn(args['action']!, args['name']!),
+        template.replaceAllMapped(
+          RegExp(r'\{(action|name)\}'),
+          (m) => args[m[1]]!,
+        ),
+        reason: '$locale.linkFileActionOn',
+      );
+    }
+    // A formatting locale does not change the implementation being used.
+    final english = AppLocalizationsEn('fr');
+    expect(english.localeName, 'fr');
+    expect(english.settingsTitle, en['settingsTitle']);
+    expect(english.linkFileActionOn('Move', 'A'), 'Move on A');
+  });
+
   test('all active locales and language fallbacks resolve and inherit en', () {
     final en = lookupAppLocalizations(const Locale('en'));
     for (final locale in [

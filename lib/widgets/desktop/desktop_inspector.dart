@@ -5,6 +5,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -14,6 +15,7 @@ import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/widgets/app_icon.dart';
@@ -34,6 +36,7 @@ import 'package:mornye/widgets/player_kinds/player_transcript.dart';
 import 'package:mornye/widgets/player_lyrics_section.dart';
 import 'package:mornye/widgets/player_queue_sheet.dart';
 import 'package:mornye/widgets/no_scrollbars.dart';
+import 'package:mornye/widgets/repainting_slide_transition.dart';
 
 enum DesktopInspectorPanel { lyrics, upNext }
 
@@ -455,11 +458,16 @@ class DesktopInspectorTransition extends StatefulWidget {
   const DesktopInspectorTransition({
     super.key,
     required this.panel,
+    this.elsewhere,
     required this.builder,
     this.overlay = false,
   });
 
   final DesktopInspectorPanel? panel;
+
+  /// The panel while its other place, beside or over the page, shows it. A
+  /// panel that only changes places is there at once, never in both.
+  final DesktopInspectorPanel? elsewhere;
 
   /// Called once per panel shown; it must depend on nothing but the panel.
   final Widget Function(BuildContext context, DesktopInspectorPanel panel)
@@ -472,7 +480,7 @@ class DesktopInspectorTransition extends StatefulWidget {
 }
 
 class _DesktopInspectorTransitionState extends State<DesktopInspectorTransition>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   // Created up front: a lazy controller first read when the panel opens
   // would start at the open value and skip the first opening. Its value is
   // the pane's openness on screen, which the open spring may carry past 1,
@@ -480,9 +488,10 @@ class _DesktopInspectorTransitionState extends State<DesktopInspectorTransition>
   late final AnimationController _controller;
   late DesktopInspectorPanel? _shown = widget.panel;
 
-  /// The shown panel as last built, kept through the parent's rebuilds (a
-  /// resize frame) so the lyrics or queue are not built again for each.
-  Widget? _panelView;
+  // Keep each pane through resize frames. During a switch the two panes
+  // keep their paint order, even if the user switches back straight away.
+  final _views = <DesktopInspectorPanel, Widget>{};
+  AnimationController? _blend;
 
   @override
   void initState() {
@@ -493,21 +502,67 @@ class _DesktopInspectorTransitionState extends State<DesktopInspectorTransition>
     );
   }
 
+  // Now Playing can switch panels while the shell is hidden. Reveal the
+  // selected panel immediately when the shell returns.
+  bool get _still =>
+      MaterialMotionScope.reduced(context) ||
+      !TickerMode.valuesOf(context).enabled;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_still) {
+      _controller.value = widget.panel == null ? 0 : 1;
+      _shown = widget.panel;
+      _settlePanels();
+    }
+  }
+
+  void _settlePanels() {
+    _views.removeWhere((panel, _) => panel != _shown);
+    _blend?.value = 1;
+  }
+
+  void _show(DesktopInspectorPanel panel, {required bool immediate}) {
+    if (panel == _shown) return;
+    _shown = panel;
+    if (immediate || _views.isEmpty || _controller.value <= 0) {
+      return _settlePanels();
+    }
+    final fade = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+      mornye: MornyeMotion.effects,
+    );
+    if (fade.duration == Duration.zero) return _settlePanels();
+    final blend = _blend ??=
+        AnimationController(vsync: SteadyStartTicks(this, smoothGaps: true))
+          ..addStatusListener((status) {
+            if (status.isCompleted && _views.length > 1) {
+              setState(() => _views.removeWhere((key, _) => key != _shown));
+            }
+          });
+    // The outgoing opacity is exactly the complement of the incoming one.
+    // Reversing a cross-fade must never start a fresh transparent pane.
+    final from = _views.containsKey(panel) ? 1 - blend.value : 0.0;
+    blend.value = from;
+    blend.animateTo(1, duration: fade.duration * (1 - from), curve: fade.curve);
+  }
+
   @override
   void didUpdateWidget(DesktopInspectorTransition oldWidget) {
     super.didUpdateWidget(oldWidget);
     final panel = widget.panel;
-    if ((panel == null) == (oldWidget.panel == null)) {
-      if (panel != null) _shown = panel;
-      return;
-    }
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final moved =
+        (panel == null ? widget.elsewhere : oldWidget.elsewhere) != null;
+    final reduce = _still || moved;
+    if (panel != null) _show(panel, immediate: reduce);
+    if ((panel == null) == (oldWidget.panel == null)) return;
     // Mornye's pane takes its timed curve for the share of the way left.
     final mornye = desktopInspectorMotion(context);
     Duration mornyeTime(double distance) =>
         mornye.duration * distance.clamp(0.0, 1.0);
     if (panel != null) {
-      _shown = panel;
       if (reduce) {
         _controller.value = 1;
       } else if (context.isMornye) {
@@ -531,7 +586,10 @@ class _DesktopInspectorTransitionState extends State<DesktopInspectorTransition>
     } else {
       void finish() {
         if (mounted && widget.panel == null && _controller.value == 0) {
-          setState(() => _shown = null);
+          setState(() {
+            _shown = null;
+            _settlePanels();
+          });
         }
       }
 
@@ -562,12 +620,14 @@ class _DesktopInspectorTransitionState extends State<DesktopInspectorTransition>
   @override
   void reassemble() {
     super.reassemble();
-    _panelView = null;
+    _views.clear();
+    _settlePanels();
   }
 
   @override
   void dispose() {
     _controller.dispose();
+    _blend?.dispose();
     super.dispose();
   }
 
@@ -575,71 +635,104 @@ class _DesktopInspectorTransitionState extends State<DesktopInspectorTransition>
   Widget build(BuildContext context) {
     final shown = _shown;
     if (shown == null) return const SizedBox.shrink();
-    // Switching panels cross-fades on the effects spring of the style.
-    final crossFade = AppMotion.effects(
-      context,
-      const AppMotionSpec(Duration.zero, Curves.linear),
-      mornye: MornyeMotion.effects,
-    );
-    final content = AnimatedSwitcher(
-      duration: crossFade.duration,
-      switchInCurve: crossFade.curve,
-      switchOutCurve: crossFade.leaving,
-      // Panels keep their fixed width while they cross-fade.
-      layoutBuilder: (current, previous) => Stack(
-        alignment: AlignmentDirectional.topStart,
-        children: [...previous, ?current],
-      ),
-      child: _panelView?.key == ValueKey(shown)
-          ? _panelView
-          : _panelView = KeyedSubtree(
-              key: ValueKey(shown),
-              child: widget.builder(context, shown),
+    _views.putIfAbsent(shown, () => widget.builder(context, shown));
+    final opacity = _blend ?? kAlwaysCompleteAnimation;
+    // Until the pane has slid away it still shields the page beneath it,
+    // just as it does before the incoming controls become visible.
+    final input = widget.panel == null ? kAlwaysDismissedAnimation : opacity;
+    final content = Stack(
+      alignment: AlignmentDirectional.topStart,
+      children: [
+        for (final entry in _views.entries)
+          _PaneInput(
+            key: ValueKey(entry.key),
+            opacity: entry.key == shown ? input : null,
+            child: ExcludeFocus(
+              excluding: entry.key != widget.panel,
+              child: ExcludeSemantics(
+                excluding: entry.key != widget.panel,
+                child: FadeTransition(
+                  opacity: entry.key == shown
+                      ? opacity
+                      : ReverseAnimation(opacity),
+                  child: entry.value,
+                ),
+              ),
             ),
+          ),
+      ],
     );
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-    return AnimatedBuilder(
-      animation: _controller,
-      child: RepaintBoundary(child: content),
-      builder: (context, child) {
-        // The open spring may overshoot. A floating panel can slide a little
-        // past its place, but the pane beside the content stops at its
-        // width: growing past it would narrow the content below its final
-        // size, flip its layout breakpoints and flip them back.
-        final spring = _controller.value;
-        final value = widget.overlay
-            ? math.max(0.0, spring)
-            : spring.clamp(0.0, 1.0);
-        final mornye = context.isMornye;
-        final translation = Offset((1 - value) * (rtl ? -1 : 1), 0);
-        if (widget.overlay) {
-          // An opacity layer would hide the backdrop from Mornye's glass.
-          return FractionalTranslation(
-            translation: translation,
-            child: mornye
-                ? child
-                : Opacity(opacity: value.clamp(0.0, 1.0), child: child),
-          );
-        }
-        if (!mornye) {
-          // Material's pane takes its full width at once, so the page beside
-          // it lays out once, and the panel slides into it.
-          return ClipRect(
-            child: FractionalTranslation(
-              translation: translation,
-              child: Opacity(opacity: value, child: child),
-            ),
-          );
-        }
-        return ClipRect(
-          child: Align(
+    final pane = RepaintBoundary(child: content);
+    final mornye = context.isMornye;
+    if (!widget.overlay && mornye) {
+      // Only Mornye's split pane changes the layout of its neighbour.
+      return ClipRect(
+        child: AnimatedBuilder(
+          animation: _controller,
+          child: pane,
+          builder: (context, child) => Align(
             alignment: AlignmentDirectional.centerStart,
-            widthFactor: value,
+            widthFactor: _controller.value.clamp(0.0, 1.0),
             child: child,
           ),
-        );
-      },
+        ),
+      );
+    }
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final slide = RepaintingSlideTransition(
+      position: _controller.drive(
+        Animatable<Offset>.fromCallback((spring) {
+          // A floating pane can overshoot. The pane beside the content
+          // stops at its width so it cannot cross a layout breakpoint.
+          final value = widget.overlay
+              ? math.max(0.0, spring)
+              : spring.clamp(0.0, 1.0);
+          return Offset((1 - value) * (rtl ? -1 : 1), 0);
+        }),
+      ),
+      // An opacity layer would hide the backdrop from Mornye's glass.
+      child: mornye
+          ? pane
+          : FadeTransition(
+              opacity: _controller.drive(
+                Animatable<double>.fromCallback((t) => t.clamp(0.0, 1.0)),
+              ),
+              child: pane,
+            ),
     );
+    return widget.overlay ? slide : ClipRect(child: slide);
+  }
+}
+
+/// A departing pane is inert. While the incoming pane is still transparent,
+/// a click belongs to neither its controls nor the scrim underneath.
+class _PaneInput extends SingleChildRenderObjectWidget {
+  const _PaneInput({super.key, required this.opacity, required super.child});
+
+  final Animation<double>? opacity;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderPaneInput(opacity);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderPaneInput renderObject,
+  ) => renderObject.opacity = opacity;
+}
+
+class _RenderPaneInput extends RenderProxyBox {
+  _RenderPaneInput(this.opacity);
+
+  Animation<double>? opacity;
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    final alpha = opacity?.value;
+    if (alpha == null) return false;
+    if (alpha < 0.5 / 255) return size.contains(position);
+    return super.hitTest(result, position: position);
   }
 }
 
@@ -671,8 +764,26 @@ class _InspectorLyrics extends ConsumerStatefulWidget {
   ConsumerState<_InspectorLyrics> createState() => _InspectorLyricsState();
 }
 
+/// The tags and lyrics the inspector's views share, so a view that takes
+/// over from another has them from its first frame.
+class _InspectorMetadata {
+  static PlayerMetadataController? _shared;
+  static int _views = 0;
+
+  static PlayerMetadataController hold() {
+    _views++;
+    return _shared ??= PlayerMetadataController();
+  }
+
+  static void release() {
+    if (--_views > 0) return;
+    _shared?.dispose();
+    _shared = null;
+  }
+}
+
 class _InspectorLyricsState extends ConsumerState<_InspectorLyrics> {
-  final _metadata = PlayerMetadataController();
+  final _metadata = _InspectorMetadata.hold();
   final _seekPreview = PlaybackSeekPreview();
   ProviderSubscription<AsyncValue<MediaItem?>>? _mediaItemSub;
   late final LyricsTranslationController _lyricsTranslation;
@@ -700,7 +811,7 @@ class _InspectorLyricsState extends ConsumerState<_InspectorLyrics> {
   void dispose() {
     _mediaItemSub?.close();
     _lyricsTranslation.cancel(owner: this);
-    _metadata.dispose();
+    _InspectorMetadata.release();
     _seekPreview.dispose();
     super.dispose();
   }

@@ -3,11 +3,15 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/controllers/catalog_track_selection.dart';
+import 'package:mornye/controllers/track_history_snapshot.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/collection_hero/collection_collage.dart'
+    show collageTrackKey;
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/song_drag.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
@@ -27,7 +31,9 @@ class TrackListTable extends ConsumerStatefulWidget {
     super.key,
     required this.tracks,
     required this.ids,
-    required this.isInHistory,
+    this.historyForRow,
+    this.sourceIndexes,
+    this.historyAnchorId,
     required this.selectedIds,
     required this.onSelect,
     required this.onActivate,
@@ -48,13 +54,8 @@ class TrackListTable extends ConsumerStatefulWidget {
     this.showHeader = true,
     this.numbered = true,
     this.numberColumn = true,
-    this.numbers,
     this.showQuality,
   });
-
-  /// The number of each row with artwork where it is not its place in
-  /// [tracks], such as a found song's place in the whole list.
-  final List<int>? numbers;
 
   /// Whether the quality column shows. Null shows it when a song names a
   /// quality; a table that continues another passes that table's answer.
@@ -91,8 +92,17 @@ class TrackListTable extends ConsumerStatefulWidget {
   /// Selection id of each track, by index.
   final List<String> ids;
 
-  /// Whether each track, by index, is in the download history.
-  final List<bool> isInHistory;
+  /// Suggestions have no downloads to look up.
+  final TrackHistoryForRow? historyForRow;
+
+  /// Find keeps each row's original position for numbering, history and
+  /// the collection's full lists of covers and artwork sources.
+  final List<int>? sourceIndexes;
+
+  int _sourceIndex(int index) => sourceIndexes?[index] ?? index;
+
+  /// The selected row Enter activates even after scrolling it out of view.
+  final String? historyAnchorId;
   final Set<String> selectedIds;
   final void Function(String id, DesktopClick kind, List<String> orderedIds)
   onSelect;
@@ -132,12 +142,59 @@ class TrackListTable extends ConsumerStatefulWidget {
   ConsumerState<TrackListTable> createState() => _TrackListTableState();
 }
 
+/// Sorting only needs song metadata. Build the controls and playback lookup
+/// when a row comes into view and keep them for subsequent selections.
+class _TrackListRow extends TrackTableRow {
+  _TrackListRow(this._table, this._index, Track track, this._source)
+    : super(
+        id: _source.ids[_index],
+        number: !_source.numbered
+            ? null
+            : _source.showArtwork
+            ? _source._sourceIndex(_index) + 1
+            : track.trackNumber,
+        disc: track.discNumber,
+        title: track.name,
+        artist: track.artistName,
+        album: track.albumName,
+        quality: track.audioQuality,
+        duration: track.duration > 0 ? Duration(seconds: track.duration) : null,
+        cover: _source.showArtwork ? collageTrackKey(track) : null,
+      );
+
+  final _TrackListTableState _table;
+  final int _index;
+  // An outgoing row may still be laid out after the table has a shorter list.
+  final TrackListTable _source;
+  late final _cells = _table._buildCells(_source, _index);
+
+  @override
+  Widget? get leading => _cells.leading;
+  @override
+  Widget get titleTrailing => _cells.status;
+  @override
+  Widget? get titleEnd => _cells.preview;
+  @override
+  Widget? get pinned => _cells.pinned;
+  @override
+  Widget? get trailing => _cells.actions;
+  @override
+  Provider<MediaPlaybackUi> get playback => _cells.playback;
+}
+
 class _TrackListTableState extends ConsumerState<TrackListTable> {
-  // Rows depend only on the tracks, ids, history flags and artwork, so a
-  // selection change keeps the same list and the table keeps its order.
-  late List<TrackTableRow> _rows = _buildRows();
-  late Map<String, int> _indexById;
-  late bool _hasQuality;
+  // Selection changes keep the same rows and the table's sort order.
+  late TrackTableRows _rows = _buildRows();
+  Map<String, int> get _indexById => _rows.order.positions;
+  bool? _hasQuality;
+  late final _albumMark = ValueNotifier<String?>(null)
+    ..addListener(() => setState(() {}));
+
+  @override
+  void dispose() {
+    _albumMark.dispose();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(TrackListTable oldWidget) {
@@ -149,40 +206,70 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
         widget.rowActionPinned != oldWidget.rowActionPinned ||
         widget.showRowMenu != oldWidget.showRowMenu ||
         widget.numbered != oldWidget.numbered ||
-        !listEquals(widget.numbers, oldWidget.numbers) ||
+        !listEquals(widget.sourceIndexes, oldWidget.sourceIndexes) ||
         !listEquals(widget.covers, oldWidget.covers) ||
         !listEquals(widget.artworkSources, oldWidget.artworkSources) ||
         !listEquals(widget.tracks, oldWidget.tracks) ||
         !listEquals(widget.ids, oldWidget.ids) ||
-        !listEquals(widget.isInHistory, oldWidget.isInHistory)) {
-      _rows = _buildRows();
+        widget.historyForRow != oldWidget.historyForRow) {
+      _rows = _buildRows(
+        identical(widget.ids, oldWidget.ids) ? _rows.order : null,
+      );
     }
   }
 
-  List<TrackTableRow> _buildRows() {
-    final TrackListTable(
-      :tracks,
-      :ids,
-      :isInHistory,
-      :showArtwork,
-      :covers,
-      :showPreview,
-      :onSaveCover,
-    ) = widget;
-    Widget badges(int i) =>
-        TrackListTileBadges(track: tracks[i], isInHistory: isInHistory[i]);
-    Widget artwork(int i) {
-      final track = tracks[i];
+  TrackTableRows _buildRows([CatalogTrackOrder? order]) {
+    final table = widget;
+    assert(table.tracks.length == table.ids.length);
+    _hasQuality = null;
+    return TrackTableRows(
+      order ?? CatalogTrackOrder(table.ids),
+      (i) => _TrackListRow(this, i, table.tracks[i], table),
+      discAt: (i) => table.tracks[i].discNumber,
+      hasTrailing:
+          table.showRowMenu ||
+          table.rowAction != null ||
+          !table.rowActionPinned,
+    );
+  }
+
+  bool get _showQuality =>
+      widget.showQuality ??
+      (_hasQuality ??= widget.tracks.any(
+        (track) => track.audioQuality?.isNotEmpty ?? false,
+      ));
+
+  ({
+    Widget? leading,
+    Widget status,
+    Widget? preview,
+    Widget? pinned,
+    Widget? actions,
+    Provider<MediaPlaybackUi> playback,
+  })
+  _buildCells(TrackListTable table, int i) {
+    final track = table.tracks[i];
+    final source = table._sourceIndex(i);
+    Widget status({bool menu = false}) =>
+        _HistoryCell(track, table.historyForRow, source, menu: menu);
+
+    Widget artwork() {
+      final covers = table.covers;
+      final sources = table.artworkSources;
       final cover = _Artwork(
-        url: covers != null ? covers[i] : track.coverUrl,
-        songFile: widget.artworkSources?[i],
+        url: covers != null ? covers[source] : track.coverUrl,
+        songFile: sources?[source],
         title: track.name,
-        onSave: onSaveCover == null ? null : () => widget.onSaveCover?.call(i),
+        onSave: table.onSaveCover == null
+            ? null
+            : () {
+                final index = _indexById[table.ids[i]];
+                if (mounted && index != null) widget.onSaveCover?.call(index);
+              },
       );
-      final sources = widget.artworkSources;
       if (sources == null) return cover;
       return TrackArtworkThumbnail(
-        source: sources[i] ?? '',
+        source: sources[source] ?? '',
         title: track.name,
         artist: track.artistName,
         album: track.albumName,
@@ -192,56 +279,40 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
       );
     }
 
-    final rows = [
-      for (var i = 0; i < tracks.length; i++)
-        TrackTableRow(
-          id: ids[i],
-          number: !widget.numbered
-              ? null
-              : showArtwork
-              ? (widget.numbers?[i] ?? i + 1)
-              : tracks[i].trackNumber,
-          disc: tracks[i].discNumber,
-          title: tracks[i].name,
-          artist: tracks[i].artistName,
-          album: tracks[i].albumName,
-          quality: tracks[i].audioQuality,
-          duration: tracks[i].duration > 0
-              ? Duration(seconds: tracks[i].duration)
-              : null,
-          leading: showArtwork ? artwork(i) : null,
-          titleTrailing: badges(i),
-          // At the column's end, so the buttons line up whatever the title.
-          titleEnd: showPreview
-              ? PreviewButton(track: tracks[i], size: 20, dense: true)
-              : null,
-          // Reads the current callback, as the rows outlive it.
-          pinned: widget.rowActionPinned ? widget.rowAction?.call(i) : null,
-          trailing: !widget.showRowMenu && widget.rowActionPinned
-              ? null
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (!widget.rowActionPinned) ?widget.rowAction?.call(i),
-                    if (widget.showRowMenu)
-                      TrackCollectionQuickActions(
-                        track: tracks[i],
-                        hasLocalPlaybackCandidate: isInHistory[i],
-                        dense: true,
-                      ),
-                  ],
-                ),
-          playback: catalogTrackPlaybackUiProvider(catalogTrackKey(tracks[i])),
-        ),
-    ];
-    _indexById = {for (var i = 0; i < rows.length; i++) rows[i].id: i};
-    _hasQuality = rows.any((row) => row.quality?.isNotEmpty ?? false);
-    return rows;
+    final action = table.rowAction?.call(i);
+    return (
+      leading: table.showArtwork ? artwork() : null,
+      status: status(),
+      preview: table.showPreview
+          ? PreviewButton(track: track, size: 20, dense: true)
+          : null,
+      pinned: table.rowActionPinned ? action : null,
+      actions: !table.showRowMenu && table.rowActionPinned
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!table.rowActionPinned) ?action,
+                if (table.showRowMenu) status(menu: true),
+              ],
+            ),
+      playback: catalogTrackPlaybackUiProvider(catalogTrackKey(track)),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final rows = _rows;
+    // Keep the keyboard target's page subscribed when it leaves the
+    // viewport. Enter must still see its last database answer and updates.
+    final anchor = widget.albumLayout && widget.selectedIds.isEmpty
+        ? _albumMark.value
+        : widget.historyAnchorId;
+    final index = anchor == null ? null : _indexById[anchor];
+    final history = widget.historyForRow;
+    if (index != null && history != null) {
+      ref.listen(history(widget._sourceIndex(index)), (_, _) {});
+    }
     return SliverPadding(
       padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
       sliver: SliverTrackTable(
@@ -263,10 +334,11 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
           TrackTableColumn.artist,
           if (widget.showAlbum) TrackTableColumn.album,
           // Catalog pages often list no quality before a download.
-          if (widget.showQuality ?? _hasQuality) TrackTableColumn.quality,
+          if (!widget.albumLayout && _showQuality) TrackTableColumn.quality,
           TrackTableColumn.duration,
         ],
         selectedIds: widget.selectedIds,
+        markedRow: widget.albumLayout ? _albumMark : null,
         albumLayout: widget.albumLayout,
         albumArtist: widget.albumArtist,
         onSelect: widget.onSelect,
@@ -291,11 +363,40 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
             ref,
             widget.tracks[index],
             position: position,
-            hasLocalPlaybackCandidate: widget.isInHistory[index],
+            hasLocalPlaybackCandidate:
+                history != null &&
+                ref.read(history(widget._sourceIndex(index))),
           );
         },
       ),
     );
+  }
+}
+
+class _HistoryCell extends ConsumerWidget {
+  const _HistoryCell(
+    this.track,
+    this.history,
+    this.index, {
+    required this.menu,
+  });
+
+  final Track track;
+  final TrackHistoryForRow? history;
+  final int index;
+  final bool menu;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lookup = history;
+    final downloaded = lookup != null && ref.watch(lookup(index));
+    return menu
+        ? TrackCollectionQuickActions(
+            track: track,
+            hasLocalPlaybackCandidate: downloaded,
+            dense: true,
+          )
+        : TrackListTileBadges(track: track, isInHistory: downloaded);
   }
 }
 

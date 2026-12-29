@@ -26,6 +26,7 @@ void main() {
     );
     late StreamController<PlaybackState> playback;
     late ValueNotifier<Duration?> preview;
+    LyricLine? held;
 
     Future<void> pumpLyrics(
       WidgetTester tester,
@@ -60,6 +61,7 @@ void main() {
                 isActive: true,
                 showPronunciation: false,
                 showTranslation: false,
+                onLongPressLine: (line) => held = line,
               ),
             ),
           ),
@@ -196,6 +198,66 @@ void main() {
             .curve;
         expect(focus('Second phrase'), Curves.easeOutCubic);
         expect(focus('First phrase'), Curves.easeInOutCubic);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    });
+
+    testWidgets('a word-timed line comes in the pause before it', (
+      tester,
+    ) async {
+      final now = DateTime(2026);
+      await withClock(Clock(() => now), () async {
+        await pumpLyrics(
+          tester,
+          const ParsedLyrics(
+            synced: true,
+            wordSynced: true,
+            plainText: '',
+            lines: [
+              LyricLine(
+                time: Duration(seconds: 1),
+                end: Duration(seconds: 3),
+                text: 'First phrase',
+                words: [
+                  LyricWord(
+                    time: Duration(seconds: 1),
+                    end: Duration(seconds: 3),
+                    text: 'First phrase',
+                  ),
+                ],
+              ),
+              LyricLine(
+                time: Duration(seconds: 4),
+                end: Duration(seconds: 7),
+                text: 'Second phrase',
+                words: [
+                  LyricWord(
+                    time: Duration(seconds: 4),
+                    end: Duration(seconds: 7),
+                    text: 'Second phrase',
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+        await report(tester, 3700 - 33 - 5);
+        expect(emphasis(tester, 'First phrase'), 1);
+        expect(emphasis(tester, 'Second phrase'), lessThan(1));
+        await report(tester, 3700 - 33 + 1);
+        expect(emphasis(tester, 'Second phrase'), 1);
+        expect(emphasis(tester, 'First phrase'), lessThan(1));
+        // Sharing or tapping it still goes to where it is sung.
+        await tester.pump(const Duration(seconds: 1));
+        await tester.longPress(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is Semantics &&
+                widget.properties.label == 'Second phrase',
+          ),
+        );
+        expect(held?.time, const Duration(seconds: 4));
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
       });

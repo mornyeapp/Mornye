@@ -29,7 +29,7 @@ pub(crate) fn register<'js>(
                         "clear" => session
                             .clear_with_check(&check)
                             .map(|()| json!({"success":true})),
-                        "completeGrant" if session.device_bound() && !args.is_empty() => {
+                        "completeGrant" if session.host_managed() && !args.is_empty() => {
                             Err("verification must be completed by the host".into())
                         }
                         "completeGrant" => session

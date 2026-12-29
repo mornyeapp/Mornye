@@ -7,8 +7,11 @@ import 'package:mornye/providers/album_track_sort_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_track_sort_button.dart';
+import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/menu_flow.dart';
 
 const _album = (album: 'Example Album', artist: 'Example Artist');
 const _songs = ['First', 'Second', 'Third'];
@@ -61,12 +64,54 @@ void main() {
     });
   });
 
+  for (final form in MenuForm.values) {
+    testWidgets('the own order goes on in the menu (${form.name})', (
+      tester,
+    ) async {
+      await openMenuFlow(
+        tester,
+        form: form,
+        rows: (context, ref) => [
+          albumTrackSortAction(context, ref, albumKey: _album, songs: _songs),
+          ContextMenuAction(
+            icon: Icons.info_outline,
+            label: 'Details',
+            onSelected: () {},
+          ),
+        ],
+        choose: 'Sort Songs',
+      );
+      await tester.tap(find.text('Custom Order').hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('Second').hitTestable(), findsOneWidget);
+      expect(openSurfaces(), 1);
+
+      await tester.tap(backButton());
+      await tester.pumpAndSettle();
+      expect(find.text('Second').hitTestable(), findsNothing);
+      expect(openSurfaces(), 1);
+      if (form == MenuForm.phone) {
+        // The choices again, and then the menu.
+        expect(find.text('Most Played').hitTestable(), findsOneWidget);
+        await tester.tap(backButton());
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Details').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final mornye in [false, true]) {
     testWidgets('the button offers the sorts (Mornye: $mornye)', (
       tester,
     ) async {
       final container = ProviderContainer();
       addTearDown(container.dispose);
+      var reads = 0;
+      final titles = _songs.map((title) {
+        reads++;
+        return title;
+      });
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
@@ -74,9 +119,9 @@ void main() {
             theme: mornye ? MornyeTheme.build(Brightness.dark) : null,
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const Scaffold(
+            home: Scaffold(
               body: Center(
-                child: AlbumTrackSortButton(albumKey: _album, songs: _songs),
+                child: AlbumTrackSortButton(albumKey: _album, songs: titles),
               ),
             ),
           ),
@@ -94,6 +139,7 @@ void main() {
       await tester.tap(find.text('Most Played'));
       await tester.pumpAndSettle();
       expect(sort(), AlbumTrackSort.mostPlayed);
+      expect(reads, 0);
 
       await openMenu();
       await tester.tap(find.text('Custom Order'));
@@ -108,6 +154,7 @@ void main() {
       );
       list.onReorderItem?.call(0, 2);
       await tester.pump();
+      expect(reads, _songs.length);
       expect(
         container.read(albumTrackChoicesProvider.notifier).of(_album).custom,
         [

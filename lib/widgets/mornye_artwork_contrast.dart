@@ -63,12 +63,14 @@ class MornyeArtworkContrast extends StatefulWidget {
   const MornyeArtworkContrast({
     super.key,
     required this.enabled,
+    this.artUri,
     required this.targets,
     required this.onDim,
     required this.child,
   });
 
   final bool enabled;
+  final Uri? artUri;
   final Map<String, GlobalKey> targets;
 
   /// Called after every reading with the strength of the dark layer white
@@ -97,6 +99,7 @@ class _MornyeArtworkContrastState extends State<MornyeArtworkContrast>
   bool _sampling = false;
   bool _resamplePending = false;
   int _readbacks = 0;
+  int _coverRevision = 0;
   int? _sampledRevision;
   Map<String, Rect> _sampledTargets = {};
   Animation<double>? _deferredRouteAnimation;
@@ -145,7 +148,17 @@ class _MornyeArtworkContrastState extends State<MornyeArtworkContrast>
   @override
   void didUpdateWidget(MornyeArtworkContrast oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.enabled != widget.enabled) _schedule();
+    if (oldWidget.artUri != widget.artUri) _coverRevision++;
+    if (oldWidget.enabled != widget.enabled) {
+      _schedule();
+    } else if (oldWidget.artUri != widget.artUri) {
+      // Rapid skips can replace a cover before its fade has finished.
+      // Wait for the latest one instead of sampling each blend.
+      _timer?.cancel();
+      _timer = null;
+      _sampledRevision = null;
+      _queueSample();
+    }
   }
 
   void _schedule() {
@@ -215,6 +228,7 @@ class _MornyeArtworkContrastState extends State<MornyeArtworkContrast>
       return;
     }
     _sampling = true;
+    final cover = _coverRevision;
     ui.Image? image;
     try {
       final scale = (48 / boundary.size.width).clamp(0.01, 1.0);
@@ -222,8 +236,13 @@ class _MornyeArtworkContrastState extends State<MornyeArtworkContrast>
       image =
           await (MornyeArtworkContrast.debugReadback?.call(boundary, scale) ??
               boundary.toImage(pixelRatio: scale));
+      if (!mounted || cover != _coverRevision) return;
       final pixels = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
-      if (!mounted || !widget.enabled || !_tickersEnabled || pixels == null) {
+      if (!mounted ||
+          cover != _coverRevision ||
+          !widget.enabled ||
+          !_tickersEnabled ||
+          pixels == null) {
         return;
       }
       final currentLifecycle = WidgetsBinding.instance.lifecycleState;

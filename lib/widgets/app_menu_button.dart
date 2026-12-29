@@ -14,24 +14,35 @@ import 'package:mornye/widgets/desktop/context_menu.dart'
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialPhoneLayout, materialWideLayout;
+import 'package:mornye/widgets/song_menu/menu_kind.dart';
+import 'package:mornye/widgets/song_menu/song_menu_sheet.dart';
 
 /// One row of an [AppMenuButton].
 class AppMenuItem<T extends Object> {
   const AppMenuItem({
     required this.value,
     required this.label,
+    this.subtitle,
     this.leading,
     this.selected,
     this.destructive = false,
+    this.kind,
   });
 
   final T value;
   final String label;
+
+  /// A state under the label, in the menus of [showAppMenuPopup].
+  final String? subtitle;
   final Widget? leading;
 
   /// Non-null for single-select menus: the row shows a check when true.
   final bool? selected;
   final bool destructive;
+
+  /// Its place on a phone's menu that has a subject. A hosted one stays in
+  /// the sheet of any phone's menu with what it asks.
+  final MenuKind? kind;
 }
 
 /// Overflow and picker menus. A Material phone opens the rows as a bottom
@@ -51,6 +62,9 @@ class AppMenuButton<T extends Object> extends StatelessWidget {
 
   final Widget icon;
   final List<AppMenuItem<T>> items;
+
+  /// Runs once the menu has closed; for an item of a hosted [MenuKind], with
+  /// it open. That one returns its work, whose end closes the menu.
   final ValueChanged<T> onSelected;
   final String? tooltip;
 
@@ -114,6 +128,7 @@ class AppMenuButton<T extends Object> extends StatelessWidget {
                   final picked = await showAppMenuSheet<T>(
                     button,
                     items: items,
+                    onHosted: onSelected,
                   );
                   if (picked != null) onSelected(picked);
                 },
@@ -437,17 +452,26 @@ Widget menuScrollbar(
 
 /// Opens a Material 3 Expressive menu popup anchored to [context]'s render
 /// box, falling back to [showMenu] when expressive motion is off. A Material
-/// phone opens [items] as a bottom sheet instead.
+/// phone opens [items] as a bottom sheet instead, and with a [subject] they
+/// are the menu of it at every size.
 Future<T?> showAppMenuPopup<T extends Object>({
   required BuildContext context,
   required List<AppMenuItem<T>> items,
   bool preferAbove = false,
   bool alignStart = false,
   Rect? fallbackAnchor,
+  MenuSubject? subject,
 }) {
   if (items.isEmpty) return Future<T?>.value();
-  if (materialPhoneLayout(context)) {
-    return showAppMenuSheet<T>(context, items: items);
+  if (materialPhoneLayout(context) ||
+      subject != null && materialWideLayout(context)) {
+    return showAppMenuSheet<T>(
+      context,
+      items: items,
+      subject: subject,
+      preferAbove: preferAbove,
+      anchor: fallbackAnchor,
+    );
   }
   if (!materialExpressiveEnabled(context)) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -485,14 +509,26 @@ Future<T?> showAppMenuPopup<T extends Object>({
                   const SizedBox(width: 12),
                 ],
                 Flexible(
-                  child: Text(
-                    item.label,
-                    style: TextStyle(
-                      color: item.destructive ? colorScheme.error : null,
-                      fontWeight: item.selected == true
-                          ? FontWeight.w600
-                          : null,
-                    ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.label,
+                        style: TextStyle(
+                          color: item.destructive ? colorScheme.error : null,
+                          fontWeight: item.selected == true
+                              ? FontWeight.w600
+                              : null,
+                        ),
+                      ),
+                      if (item.subtitle case final subtitle?)
+                        Text(
+                          subtitle,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: colorScheme.onSurfaceVariant),
+                        ),
+                    ],
                   ),
                 ),
                 if (item.selected == true) ...[
@@ -560,8 +596,11 @@ Future<T?> showAppMenuPopup<T extends Object>({
     (false, false) => M3EMenuAnchorPosition.bottomEnd,
   };
   final fit = menuFittingLabels(context, [
-    for (final item in items)
+    for (final item in items) ...[
       (label: item.label, leading: item.leading != null),
+      if (item.subtitle case final subtitle?)
+        (label: subtitle, leading: item.leading != null),
+    ],
   ], anchor);
   final popupTheme = appMenuPopupTheme(context, fit.theme);
   final popup = M3EMenuPopup<T>(
@@ -584,7 +623,14 @@ Future<T?> showAppMenuPopup<T extends Object>({
           M3EMenuEntry(
             label: item.label,
             value: item.value,
-            leading: item.leading,
+            // A row is as low as its text, which needs room around two lines.
+            leading: item.subtitle == null
+                ? item.leading
+                : SizedBox(
+                    height: 48,
+                    child: Center(widthFactor: 1, child: item.leading),
+                  ),
+            supportingText: item.subtitle,
             isDestructive: item.destructive,
           ),
     ],

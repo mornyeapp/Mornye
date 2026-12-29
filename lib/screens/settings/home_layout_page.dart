@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -22,63 +21,51 @@ import 'package:mornye/widgets/settings_previews.dart';
 import 'package:mornye/widgets/settings_previews_appearance.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
+/// Brings back Home as it ships, once the person says so.
+Future<void> confirmHomeReset(BuildContext context, WidgetRef ref) async {
+  final l10n = context.l10n;
+  final confirmed = await showAppDialog<bool>(
+    context: context,
+    builder: (context) => AppAlertDialog(
+      title: Text(l10n.homeReset),
+      // Mornye's Home has no Shortcuts to bring back.
+      content: Text(
+        context.isMornye
+            ? l10n.homeResetMessageNoShortcuts
+            : l10n.homeResetMessage,
+      ),
+      actions: [
+        AppDialogAction(
+          onPressed: () => Navigator.pop(context, false),
+          child: Text(l10n.dialogCancel),
+        ),
+        AppDialogAction(
+          isDestructive: true,
+          onPressed: () => Navigator.pop(context, true),
+          child: Text(l10n.libraryFilterReset),
+        ),
+      ],
+    ),
+  );
+  if (confirmed == true) {
+    ref.read(settingsProvider.notifier).resetHomeLayout();
+  }
+}
+
 /// Where the person arranges Home: which sections show and in what order.
-/// Every change applies at once.
+/// Every change applies at once. The Material Home folds into the same list
+/// by itself; Settings, the Mornye style and TV open this page.
 class HomeLayoutPage extends ConsumerWidget {
   const HomeLayoutPage({super.key});
 
-  /// Moves a section among the ones this style has. The other style's
-  /// sections keep their places in the saved order.
-  void _reorder(
-    WidgetRef ref,
-    List<HomeSection> Function(HomeLayout) sectionsOf,
-    bool Function(HomeSection) movable,
-    int from,
-    int to,
-  ) {
+  /// Moves a section among the ones listed.
+  void _reorder(WidgetRef ref, HomeArrangement home, int from, int to) {
     final layout = ref.read(settingsProvider).homeLayout;
-    final all = sectionsOf(layout);
-    final listed = all.where(movable).toList();
+    final listed = home.listed(layout);
     listed.insert(to, listed.removeAt(from));
-    var next = 0;
     ref
         .read(settingsProvider.notifier)
-        .setHomeLayout(
-          layout.withOrder([
-            for (final section in all)
-              movable(section) ? listed[next++] : section,
-          ]),
-        );
-  }
-
-  Future<void> _reset(BuildContext context, WidgetRef ref) async {
-    final l10n = context.l10n;
-    final confirmed = await showAppDialog<bool>(
-      context: context,
-      builder: (context) => AppAlertDialog(
-        title: Text(l10n.homeReset),
-        // Mornye's Home has no Shortcuts to bring back.
-        content: Text(
-          context.isMornye
-              ? l10n.homeResetMessageNoShortcuts
-              : l10n.homeResetMessage,
-        ),
-        actions: [
-          AppDialogAction(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(l10n.dialogCancel),
-          ),
-          AppDialogAction(
-            isDestructive: true,
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(l10n.libraryFilterReset),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true) {
-      ref.read(settingsProvider.notifier).resetHomeLayout();
-    }
+        .setHomeLayout(home.arranged(layout, listed));
   }
 
   @override
@@ -86,29 +73,25 @@ class HomeLayoutPage extends ConsumerWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final mornye = context.isMornye;
-    // Visibility belongs to each row. Only the order and available sections
-    // change the list itself.
-    final (order, radio) = ref.watch(
-      settingsProvider.select((s) => (s.homeLayout.order, s.showRadioTab)),
+    // Visibility belongs to each row. Only the order, the available sections
+    // and the Top Picks, which take Continue listening in, change the list.
+    final (radio, _, _) = ref.watch(
+      settingsProvider.select(
+        (s) => (
+          s.showRadioTab,
+          s.homeLayout.order,
+          s.homeLayout.shows(HomeSection.mixes),
+        ),
+      ),
     );
-    final player = ref.watch(playerUiEnabledProvider);
-    bool available(HomeSection section) => section.availableIn(
+    final home = HomeArrangement(
       mornye: mornye,
-      player: player,
+      stage: materialRefreshedLayout(context),
+      player: ref.watch(playerUiEnabledProvider),
       radio: radio,
-      desktop: isDesktopPlatform,
-      ios: defaultTargetPlatform == TargetPlatform.iOS,
     );
-    final computer = isDesktopPlatform && !mornye;
-    // A computer keeps the Shortcuts beside the greeting, so they are only
-    // shown or hidden.
-    bool movable(HomeSection section) =>
-        available(section) && !(computer && section == HomeSection.shortcuts);
-    List<HomeSection> sectionsOf(HomeLayout layout) =>
-        computer ? layout.computerSections : layout.sections;
-    final sections = sectionsOf(
-      HomeLayout(order: order),
-    ).where(movable).toList();
+    final computer = home.keepsShortcuts;
+    final sections = home.listed(ref.read(settingsProvider).homeLayout);
     final side = wideListInset(context);
     final form = MornyeSettingsForm.of(context);
     _SectionRow row(HomeSection section, {int? index}) => _SectionRow(
@@ -118,13 +101,13 @@ class HomeLayoutPage extends ConsumerWidget {
       index: index,
       first: index == null || index == 0,
       last: index == null || index == sections.length - 1,
-      icon: homeSectionIcon(section, computer: computer),
-      title: homeSectionName(l10n, section, computer: computer),
+      icon: homeSectionIcon(section, stage: home.stage),
+      title: homeSectionName(l10n, section, stage: home.stage),
       subtitle: homeSectionAbout(
         l10n,
         section,
-        pinsApart: available(HomeSection.pins),
-        computer: computer,
+        pinsApart: home.available(HomeSection.pins),
+        stage: home.stage,
       ),
     );
     // The reorderable list asks for its rows again on pointer down and drag
@@ -134,7 +117,7 @@ class HomeLayoutPage extends ConsumerWidget {
       proxyDecorator: priorityDragProxy(context),
       onReorderStart: reorderPickUpTick(context),
       itemCount: sections.length,
-      onReorderItem: (from, to) => _reorder(ref, sectionsOf, movable, from, to),
+      onReorderItem: (from, to) => _reorder(ref, home, from, to),
       itemBuilder: (context, index) =>
           rows[index] ??= row(sections[index], index: index),
     );
@@ -214,7 +197,7 @@ class HomeLayoutPage extends ConsumerWidget {
                   titleColor: theme.colorScheme.error,
                   // An action, not a way to another page: no chevron.
                   trailing: const SizedBox.shrink(),
-                  onTap: () => _reset(context, ref),
+                  onTap: () => confirmHomeReset(context, ref),
                   showDivider: false,
                 ),
               ],

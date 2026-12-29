@@ -12,6 +12,7 @@ import 'package:mornye/screens/local_album_screen.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_row_mapper.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/widgets/library_album_rows.dart';
 
 import 'support/fixed_settings.dart';
 import 'support/pump_frames.dart';
@@ -62,6 +63,7 @@ void main() {
       for (final item in [song(1), song(3, 'New name')])
         LibraryRowMapper.encode(item.toJson()),
     ];
+    final columns = rows.first.keys.toList();
     messenger.setMockMethodCallHandler(sqlite, (call) async {
       if (call.method == 'openDatabase') return {'id': 1};
       if (call.method != 'query') return null;
@@ -76,7 +78,7 @@ void main() {
       }
       final album = sql.contains('album_key = ?');
       return {
-        'columns': album ? rows.first.keys.toList() : <String>[],
+        'columns': album ? columns : <String>[],
         'rows': [
           if (album)
             for (final row in rows) row.values.toList(),
@@ -105,18 +107,30 @@ void main() {
       ),
     );
     await pumpFrames(tester);
-    expect(find.text('3 tracks'), findsOneWidget);
+    expect(find.text('3 songs'), findsOneWidget);
 
     final container = ProviderScope.containerOf(
       tester.element(find.byType(LocalAlbumScreen)),
     );
-    (container.read(localLibraryIndexRevisionProvider.notifier) as _Revision)
-        .change();
+    final revision =
+        container.read(localLibraryIndexRevisionProvider.notifier) as _Revision;
+    revision.change();
     await pumpFrames(tester);
     expect(find.text('Song 1'), findsOneWidget);
     expect(find.text('Song 2'), findsNothing);
     expect(find.text('Song 3'), findsNothing);
     expect(find.text('New name'), findsOneWidget);
-    expect(find.text('2 tracks'), findsOneWidget);
+    expect(find.text('2 songs'), findsOneWidget);
+    final page = tester
+        .state<LibraryAlbumRows<LocalAlbumScreen, LocalLibraryItem>>(
+          find.byType(LocalAlbumScreen),
+        );
+    expect(page.albumActions.tracks, hasLength(2));
+    rows.clear();
+    revision.change();
+    await pumpFrames(tester);
+    expect(find.text('New name'), findsNothing);
+    expect(page.albumActions.tracks, isEmpty);
+    expect(page.slideSelectIds, isEmpty);
   });
 }

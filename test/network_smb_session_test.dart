@@ -6,6 +6,7 @@ import 'package:dart_smb2/dart_smb2.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/services/network_audio_analysis_input.dart';
 import 'package:mornye/services/network_library_scanner.dart';
+import 'package:mornye/services/network_playback_cache.dart';
 import 'package:mornye/services/network_smb_client.dart';
 import 'package:mornye/services/network_storage_service.dart';
 
@@ -40,6 +41,7 @@ class _FakeServer {
   int maxActive = 0;
   Object? refuse;
   Smb2Exception? failNext;
+  bool disconnectAfterFirstChunk = false;
 
   int get opened => logins.length;
   int get closed => shares.where((share) => share.disconnected).length;
@@ -143,6 +145,13 @@ class _FakeShare implements NetworkSmbShare {
   }) async {
     readLengths.add(length);
     final bytes = await _run('read', () {
+      if (offset > 0 && server.disconnectAfterFirstChunk) {
+        server.disconnectAfterFirstChunk = false;
+        throw const Smb2Exception(
+          'Disconnected',
+          type: Smb2ErrorType.connection,
+        );
+      }
       final file = _file((handle as _Handle).path);
       return Uint8List.fromList(
         file.sublist(offset, (offset + length).clamp(0, file.length)),
@@ -263,7 +272,7 @@ void main() {
   }
 
   test(
-    'SMB playback can seek while analysis of the same song stalls',
+    'SMB playback can seek and fetch a USB copy while analysis stalls',
     () async {
       setUpStorage();
       await storage.save(_connection());
@@ -293,9 +302,24 @@ void main() {
           ).timeout(const Duration(seconds: 3));
           expect(bytes, server.files[path]!.sublist(start, start + 4));
         }
+        var now = _date;
+        final cache = NetworkPlaybackCache(
+          storage: storage,
+          directory: () async => Directory('${directory.path}/usb'),
+          now: () => now,
+        )..want([source], forPlayback: true);
+        addTearDown(cache.flush);
+        expect(await cache.ready(source, const Duration(seconds: 3)), isTrue);
+        cache.finishPlaybackWait(source);
+        now = now.add(cache.verifiedFor + const Duration(seconds: 1));
+        final output = await cache
+            .lookup(source, forPlayback: true)
+            .timeout(const Duration(seconds: 2));
+        expect(await File(output!).readAsBytes(), server.files[path]);
         expect(server.opened, 2);
         expect(server.logins.first, server.logins.last);
         expect(background.handles, hasLength(1));
+        expect(server.openHandles, 1);
         await storage.save(_connection(password: 'changed'));
         await _until(() => server.closed == 1);
         expect(server.closed, 1);
@@ -306,6 +330,38 @@ void main() {
       }
       await _until(() => server.closed == 2);
       expect(server.closed, 2);
+      expect(server.openHandles, 0);
+    },
+  );
+
+  test(
+    'SMB playback replaces a broken session and discards the partial copy',
+    () async {
+      setUpStorage();
+      await storage.save(_connection());
+      const path = 'A/01.flac';
+      server.files[path] = _bytes(300 * 1024);
+      server.disconnectAfterFirstChunk = true;
+      final directory = await Directory.systemTemp.createTemp('smb-playback-');
+      addTearDown(() => directory.delete(recursive: true));
+      final source = NetworkStorageService.source('nas', path);
+      final cache = NetworkPlaybackCache(
+        storage: storage,
+        directory: () async => directory,
+      )..want([source], forPlayback: true);
+      addTearDown(cache.flush);
+
+      expect(await cache.ready(source, const Duration(seconds: 3)), isTrue);
+      cache.finishPlaybackWait(source);
+      final copy = File((await cache.lookup(source))!);
+      expect(await copy.readAsBytes(), server.files[path]);
+      expect(
+        await directory.list().any((f) => f.path.endsWith('.part')),
+        isFalse,
+      );
+      expect(server.opened, 2);
+      expect(server.count('open'), 2);
+      expect(server.closed, 1);
       expect(server.openHandles, 0);
     },
   );

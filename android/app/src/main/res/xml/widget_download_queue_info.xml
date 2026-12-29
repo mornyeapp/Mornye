@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="250dp" android:minHeight="56dp"
-    android:minResizeWidth="180dp" android:minResizeHeight="56dp"
+    android:minResizeWidth="110dp" android:minResizeHeight="56dp"
     android:targetCellWidth="4" android:targetCellHeight="1"
     android:resizeMode="horizontal|vertical" android:updatePeriodMillis="0"
-    android:initialLayout="@layout/widget_download_queue"
-    android:previewLayout="@layout/widget_download_queue"
+    android:initialLayout="@layout/widget_covers"
+    android:previewLayout="@layout/widget_download_preview"
     android:description="@string/download_widget_description"
+    android:configure="com.zarz.mornye.PlayerWidgetConfigurationActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional"
     android:widgetCategory="home_screen" />

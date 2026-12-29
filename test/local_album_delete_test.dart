@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/album_gap_fill_provider.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -15,6 +16,8 @@ import 'support/fixed_settings.dart';
 import 'support/selection_actions.dart';
 
 class _Library extends LocalLibraryNotifier {
+  final removed = <String>[];
+
   @override
   LocalLibraryState build() => LocalLibraryState();
 
@@ -22,7 +25,7 @@ class _Library extends LocalLibraryNotifier {
   Future<void> removePhysicalFiles(Iterable<String> filePaths) async {}
 
   @override
-  Future<void> removeItems(Iterable<String> ids) async {}
+  Future<void> removeItems(Iterable<String> ids) async => removed.addAll(ids);
 }
 
 class _History extends DownloadHistoryNotifier {
@@ -65,6 +68,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final leftovers = _Leftovers();
+    final library = _Library();
     final tracks = [
       for (final number in [1, 2, 3])
         LocalLibraryItem(
@@ -72,7 +76,9 @@ void main() {
           trackName: 'Song $number',
           artistName: 'Artist',
           albumName: 'Album',
-          filePath: '/music/Album/song-$number.flac',
+          filePath: number == 3
+              ? '/music/Album/disc.cue#track03'
+              : '/music/Album/song-$number.flac',
           trackNumber: number,
           scannedAt: DateTime(2026),
         ),
@@ -81,7 +87,8 @@ void main() {
       ProviderScope(
         overrides: [
           settingsProvider.overrideWith(FixedSettingsNotifier.new),
-          localLibraryProvider.overrideWith(_Library.new),
+          libraryAlbumGapProvider.overrideWith((_, _) async => null),
+          localLibraryProvider.overrideWith(() => library),
           downloadHistoryProvider.overrideWith(_History.new),
           songLeftoversProvider.overrideWithValue(leftovers),
         ],
@@ -98,19 +105,29 @@ void main() {
       ),
     );
     await _settle(tester);
-    expect(find.text('3 tracks'), findsOneWidget);
+    expect(find.text('3 songs'), findsOneWidget);
 
-    await tester.longPress(find.text('Song 2'));
-    await _settle(tester);
-    await tapSelectionAction(tester, 'Delete');
-    await _settle(tester);
-    await tester.tap(find.text('Delete').last);
-    await _settle(tester);
+    Future<void> delete(String title) async {
+      await tester.longPress(find.text(title));
+      await _settle(tester);
+      await tapSelectionAction(tester, 'Delete');
+      await _settle(tester);
+      await tester.tap(find.text('Delete').last);
+      await _settle(tester);
+    }
 
+    await delete('Song 2');
     expect(leftovers.deleted, ['/music/Album/song-2.flac']);
     expect(find.text('Song 2'), findsNothing);
     expect(find.text('Song 1'), findsOneWidget);
     expect(find.text('Song 3'), findsOneWidget);
-    expect(find.text('2 tracks'), findsOneWidget);
+    expect(find.text('2 songs'), findsOneWidget);
+
+    // The new row order must target the virtual entry, never its shared file.
+    await delete('Song 3');
+    expect(leftovers.deleted, ['/music/Album/song-2.flac']);
+    expect(library.removed, ['3']);
+    expect(find.text('Song 3'), findsNothing);
+    expect(find.text('Song 1'), findsOneWidget);
   });
 }
