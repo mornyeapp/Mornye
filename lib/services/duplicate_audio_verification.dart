@@ -59,6 +59,13 @@ Future<bool> _distinct(String kept, String removed) async {
     return !await FileSystemEntity.identical(kept, removed);
   }
   if (isContentUri(kept) && isContentUri(removed)) {
+    // Some providers use case-insensitive storage. Keep both rows when
+    // names differ in case, but never rely on case alone to delete audio.
+    final keptFile = androidFileKey(kept);
+    if (keptFile != null &&
+        keptFile.toLowerCase() == androidFileKey(removed)?.toLowerCase()) {
+      return false;
+    }
     // Different providers may expose the same document with unrelated IDs.
     return Uri.parse(kept).authority == Uri.parse(removed).authority;
   }

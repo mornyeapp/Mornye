@@ -747,14 +747,14 @@ class LibraryDatabase {
     ];
   }
 
-  /// Decoded rows for [ids] in the same order; ids no longer visible are
-  /// left out.
+  /// Keep saved IDs in order, even when Songs displays another path for
+  /// the same file. Inactive sources and split CUE sheets are excluded.
   Future<List<Map<String, dynamic>>> getByIds(List<String> ids) async {
     if (ids.isEmpty) return const [];
     final byId = <String, Map<String, dynamic>>{};
     await sqlite.loadRowsByColumn(
       await database,
-      table: visibleLibraryView,
+      table: LibrarySchema.activeView,
       column: 'id',
       rawValues: ids,
       destination: byId,
@@ -766,7 +766,7 @@ class LibraryDatabase {
   Future<Map<String, dynamic>?> getById(String id) async {
     final db = await database;
     final rows = await db.query(
-      visibleLibraryView,
+      LibrarySchema.activeView,
       where: 'id = ?',
       whereArgs: [id],
       limit: 1,
@@ -858,7 +858,7 @@ class LibraryDatabase {
     ) {
       return sqlite.loadRowsByColumn(
         db,
-        table: visibleLibraryView,
+        table: column == 'id' ? LibrarySchema.activeView : visibleLibraryView,
         column: column,
         rawValues: rawValues,
         destination: destination,
@@ -990,8 +990,12 @@ class LibraryDatabase {
 
   Future<Map<String, String>> getPhysicalFileIdsByPath(
     Iterable<String> filePaths,
-  ) async =>
-      sqlite.findPhysicalFileRowIdsByPath(await database, 'library', filePaths);
+  ) async => sqlite.findPhysicalFileRowIdsByPath(
+    await database,
+    'library',
+    filePaths,
+    visibleView: visibleLibraryView,
+  );
 
   Future<void> deleteByPath(String filePath) async {
     final db = await database;

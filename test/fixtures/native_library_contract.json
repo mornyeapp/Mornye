@@ -737,6 +737,7 @@
     {
       "input": "content://nas.provider/document/Ab%252FC.flac",
       "expected": [
+        "android-file:saf-document:bmFzLnByb3ZpZGVy:Ab%2FC.flac",
         "content://nas.provider/document/Ab%252FC",
         "content://nas.provider/document/Ab%252FC.flac",
         "content://nas.provider/document/Ab%2FC",
@@ -756,6 +757,7 @@
     {
       "input": "content://nas.provider/tree/root/document/Ab%252FC.flac",
       "expected": [
+        "android-file:saf-document:bmFzLnByb3ZpZGVy:Ab%2FC.flac",
         "content://nas.provider/tree/root/document/Ab%252FC",
         "content://nas.provider/tree/root/document/Ab%252FC.flac",
         "content://nas.provider/tree/root/document/Ab%2FC",
@@ -788,6 +790,7 @@
     {
       "input": "content://nas.provider/document/AB%20C.flac",
       "expected": [
+        "android-file:saf-document:bmFzLnByb3ZpZGVy:AB C.flac",
         "content://nas.provider/document/AB C",
         "content://nas.provider/document/AB C.flac",
         "content://nas.provider/document/AB%20C",
@@ -823,6 +826,7 @@
         "/storage/self/primary/Music/Café.flac",
         "/storage/self/primary/music/café",
         "/storage/self/primary/music/café.flac",
+        "android-file:/storage/emulated/0/Music/Café.flac",
         "content://com.android.externalstorage.documents/tree/primary%3AMusic/document/primary%3AMusic%2FCaf%C3%A9",
         "content://com.android.externalstorage.documents/tree/primary%3AMusic/document/primary%3AMusic%2FCaf%C3%A9.flac",
         "content://com.android.externalstorage.documents/tree/primary%3amusic/document/primary%3amusic%2fcaf%c3%a9",
@@ -882,6 +886,7 @@
         "/storage/self/primary/Music/song.opus",
         "/storage/self/primary/music/song",
         "/storage/self/primary/music/song.opus",
+        "android-file:/storage/emulated/0/Music/song.opus",
         "content://COM.ANDROID.EXTERNALSTORAGE.DOCUMENTS/document/primary%3AMusic%2Fsong",
         "content://COM.ANDROID.EXTERNALSTORAGE.DOCUMENTS/document/primary%3AMusic%2Fsong.opus",
         "content://COM.ANDROID.EXTERNALSTORAGE.DOCUMENTS/document/primary:Music/song",
@@ -944,6 +949,7 @@
     {
       "input": "content://provider/document/💫.flac",
       "expected": [
+        "android-file:saf-document:cHJvdmlkZXI=:💫.flac",
         "content://provider/document/%F0%9F%92%AB",
         "content://provider/document/%F0%9F%92%AB.flac",
         "content://provider/document/%f0%9f%92%ab",
@@ -957,6 +963,7 @@
     {
       "input": "content://provider/document/a%zz.flac",
       "expected": [
+        "android-file:saf-document:cHJvdmlkZXI=:a%zz.flac",
         "content://provider/document/a%25zz",
         "content://provider/document/a%25zz.flac",
         "content://provider/document/a%zz",
@@ -972,6 +979,7 @@
         "/sdcard/Music/song.flac",
         "/sdcard/music/song",
         "/sdcard/music/song.flac",
+        "android-file:/storage/emulated/0/Music/song.flac",
         "file:///sdcard/Music/song",
         "file:///sdcard/Music/song.flac",
         "file:///sdcard/music/song",
@@ -985,6 +993,7 @@
         "/storage/emulated/0/Music/song.opus",
         "/storage/emulated/0/music/song",
         "/storage/emulated/0/music/song.opus",
+        "android-file:/storage/emulated/0/Music/song.opus",
         "file:///storage/emulated/0/Music/song",
         "file:///storage/emulated/0/Music/song.opus",
         "file:///storage/emulated/0/music/song",

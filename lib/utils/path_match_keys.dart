@@ -10,6 +10,8 @@ const _androidStoragePathAliases = <String>[
   '/sdcard',
   '/mnt/sdcard',
 ];
+const _externalStorageAuthority = 'com.android.externalstorage.documents';
+final _cardVolume = RegExp(r'^[0-9a-fA-F]{4}-[0-9a-fA-F]{4}$');
 
 /// Audio file extensions that the app commonly produces or converts between.
 /// Used to generate extension-stripped match keys so that a file converted from
@@ -78,7 +80,7 @@ Set<String> folderPathKeyPrefixes(String folder) {
 
   // Opaque documents keep the tree grant in the URI. Hierarchical IDs
   // (such as an SD card's) may be accessed through another tree as well.
-  final segments = uri.pathSegments;
+  final segments = _documentSegments(uri);
   final tag = segments.contains('document') ? 'document' : 'tree';
   final index = segments.indexOf(tag);
   if (index < 0 || index + 1 >= segments.length) return const {};
@@ -99,14 +101,16 @@ bool physicalFilePathsMatch(String? first, String? second) {
   ).any((key) => firstKeys.contains(key));
 }
 
+String _cleanPath(String? filePath) {
+  final raw = filePath?.trim() ?? '';
+  return raw.startsWith('EXISTS:') ? raw.substring(7).trim() : raw;
+}
+
 Set<String> _buildPathMatchKeys(
   String? filePath, {
   required bool includeExtensionless,
 }) {
-  final raw = filePath?.trim() ?? '';
-  if (raw.isEmpty) return const {};
-
-  final cleaned = raw.startsWith('EXISTS:') ? raw.substring(7).trim() : raw;
+  final cleaned = _cleanPath(filePath);
   if (cleaned.isEmpty) return const {};
   final cacheKey =
       '${includeExtensionless ? 'track' : 'physical'}\u0000$cleaned';
@@ -126,8 +130,7 @@ Set<String> _buildPathMatchKeys(
   // the selected tree, without guessing from a filename or lowercasing the
   // provider's opaque document ID. Parse only the original URI: decoding it
   // repeatedly would change IDs containing literal percent escapes.
-  final documentKey = _androidDocumentMatchKey(Uri.tryParse(cleaned));
-  if (documentKey != null) keys.add(documentKey);
+  final android = _androidKeys(cleaned);
 
   void addNormalized(String value) {
     final trimmed = value.trim();
@@ -199,7 +202,32 @@ Set<String> _buildPathMatchKeys(
     }
   }
 
-  addNormalized(cleaned);
+  final file = android.file;
+  if (!includeExtensionless && file != null) {
+    // The general lookup also tries lowercase and repeatedly decoded paths.
+    // Neither is safe for removing a file with an opaque or escaped name.
+    keys.add(cleaned);
+    if (file.startsWith('/')) {
+      keys.add(file);
+      final primary = _androidStoragePathAliases.first;
+      if (file.startsWith('$primary/')) {
+        final suffix = file.substring(primary.length);
+        for (final prefix in _androidStoragePathAliases) {
+          keys.add('$prefix$suffix');
+        }
+      }
+    }
+  } else if (!includeExtensionless &&
+      cleaned.startsWith('content://') &&
+      cleaned.contains('#')) {
+    // Virtual CUE tracks share the sheet's document ID.
+    keys.add(cleaned);
+  } else {
+    addNormalized(cleaned);
+  }
+  if (android.document != null && (file != null || includeExtensionless)) {
+    keys.add(android.document!);
+  }
   if (windowsPath != null) addNormalized(windowsPath);
 
   // NAS downloads are converted before upload. Files in two formats can
@@ -216,6 +244,8 @@ Set<String> _buildPathMatchKeys(
     keys.addAll(extensionStrippedKeys);
   }
 
+  // Index exactly one physical identity, never its conversion aliases.
+  if (file != null) keys.add('android-file:$file');
   final result = Set<String>.unmodifiable(keys);
   _pathMatchKeyCache[cacheKey] = result;
   while (_pathMatchKeyCache.length > _maxPathMatchKeyCacheSize) {
@@ -248,11 +278,87 @@ String? withoutWindowsVerbatimPrefix(String path) {
   return null;
 }
 
-String? _androidDocumentMatchKey(Uri? uri) {
-  if (uri == null || uri.scheme != 'content' || uri.authority.isEmpty) {
-    return null;
+/// Same identity for the native scanner and for existing Library rows.
+String? androidFileKey(String path) {
+  final file = _androidKeys(_cleanPath(path)).file;
+  return file == null ? null : 'android-file:$file';
+}
+
+({String? file, String? document}) _androidKeys(String path) {
+  const none = (file: null, document: null);
+  if (path.startsWith('content://')) {
+    final uri = Uri.tryParse(path);
+    if (uri == null || uri.authority.isEmpty) return none;
+    final id = _androidDocumentId(uri);
+    if (id == null) return none;
+    final document = _documentKey(uri, id);
+    if (uri.hasFragment) return (file: null, document: document);
+    if (uri.authority == _externalStorageAuthority) {
+      final separator = id.indexOf(':');
+      if (separator > 0 && separator < id.length - 1) {
+        final volume = id.substring(0, separator);
+        final name = id.substring(separator + 1);
+        if (volume.toLowerCase() == 'primary') {
+          return (
+            file: '${_androidStoragePathAliases.first}/$name',
+            document: document,
+          );
+        }
+        if (_cardVolume.hasMatch(volume)) {
+          return (
+            file: '/storage/${volume.toUpperCase()}/$name',
+            document: document,
+          );
+        }
+      }
+    }
+    return (file: document, document: document);
   }
-  final segments = uri.pathSegments;
+
+  if (path.startsWith('file:///')) {
+    final uri = Uri.tryParse(path);
+    if (uri == null || uri.hasFragment || uri.hasQuery) return none;
+    try {
+      path = uri.toFilePath(windows: false);
+    } on FormatException {
+      return none;
+    } on UnsupportedError {
+      return none;
+    }
+  }
+  if (!path.startsWith('/')) return none;
+  for (final prefix in _androidStoragePathAliases) {
+    if (path.startsWith('$prefix/') && path.length > prefix.length + 1) {
+      final name = path.substring(prefix.length);
+      return (file: '${_androidStoragePathAliases.first}$name', document: null);
+    }
+  }
+  if (path.startsWith('/storage/')) {
+    final slash = path.indexOf('/', '/storage/'.length);
+    if (slash > 0 && slash < path.length - 1) {
+      final volume = path.substring('/storage/'.length, slash);
+      if (_cardVolume.hasMatch(volume)) {
+        return (
+          file: '/storage/${volume.toUpperCase()}${path.substring(slash)}',
+          document: null,
+        );
+      }
+    }
+  }
+  return none;
+}
+
+List<String> _documentSegments(Uri uri) {
+  try {
+    return uri.pathSegments;
+  } on FormatException {
+    // Malformed UTF-8 in a saved URI must not block opening the Library.
+    return const [];
+  }
+}
+
+String? _androidDocumentId(Uri uri) {
+  final segments = _documentSegments(uri);
   final isDirect = segments.length == 2 && segments[0] == 'document';
   final isTreeDocument =
       segments.length == 4 &&
@@ -260,7 +366,7 @@ String? _androidDocumentMatchKey(Uri? uri) {
       segments[1].isNotEmpty &&
       segments[2] == 'document';
   if ((!isDirect && !isTreeDocument) || segments.last.isEmpty) return null;
-  return _documentKey(uri, segments.last);
+  return segments.last;
 }
 
 String _documentKey(Uri uri, String id) {
@@ -272,11 +378,11 @@ String _documentKey(Uri uri, String id) {
 
 Iterable<String> _androidExternalStorageDocumentPaths(Uri uri) {
   if (uri.scheme.toLowerCase() != 'content' ||
-      uri.host.toLowerCase() != 'com.android.externalstorage.documents') {
+      uri.host.toLowerCase() != _externalStorageAuthority) {
     return const [];
   }
 
-  final segments = uri.pathSegments;
+  final segments = _documentSegments(uri);
   final documentIndex = segments.lastIndexOf('document');
   final treeIndex = segments.lastIndexOf('tree');
   final idIndex = documentIndex >= 0 ? documentIndex + 1 : treeIndex + 1;

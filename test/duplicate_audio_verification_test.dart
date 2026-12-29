@@ -65,15 +65,22 @@ void main() {
     'replaced survivor',
     'replaced target',
     'duration mismatch',
+    'case-only change',
     'changed while decoding',
     'delete refused',
     'valid',
   ]) {
     test('Keep best after moving the download folder: $reason', () async {
+      final candidate = reason == 'case-only change'
+          ? original.replaceFirst('Track.flac', 'track.flac')
+          : moved;
+      if (candidate != moved) {
+        await db.update('library', {'file_path': candidate});
+      }
       final groups = await readIsrcDuplicateGroups(db, supportsDocuments: true);
       final plan = buildKeepBestAllDuplicatePlan(groups);
       expect(plan.retainedEntries.single.filePath, original);
-      expect(plan.entriesToDelete.single.filePath, moved);
+      expect(plan.entriesToDelete.single.filePath, candidate);
       final calls = <String>[];
       final deletes = <String>[];
       var decoded = false;

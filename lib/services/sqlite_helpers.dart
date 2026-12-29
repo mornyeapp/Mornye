@@ -701,13 +701,15 @@ Future<List<String>> findPhysicalFileRowIds(
   return ids.toList();
 }
 
-/// Maps each matched input path in [filePaths] to its first matching row id in
-/// [table] using chunked indexed lookups on `${table}_path_keys`.
+/// Prefer the ID displayed in Songs for playlist and recent-file lookups.
+/// Keep an inactive match when no alias is visible, so callers can still
+/// distinguish a disabled Library item from a file outside the Library.
 Future<Map<String, String>> findPhysicalFileRowIdsByPath(
   DatabaseExecutor db,
   String table,
-  Iterable<String> filePaths,
-) async {
+  Iterable<String> filePaths, {
+  required String visibleView,
+}) async {
   final paths = filePaths.toSet().toList(growable: false);
   if (paths.isEmpty) return const {};
   final keyToPaths = <String, List<String>>{};
@@ -719,6 +721,7 @@ Future<Map<String, String>> findPhysicalFileRowIdsByPath(
   if (keyToPaths.isEmpty) return const {};
   final values = keyToPaths.keys.toList(growable: false);
   final matched = <String, String>{};
+  final inactive = <String, String>{};
   const chunkSize = 450;
   for (var start = 0; start < values.length; start += chunkSize) {
     final chunk = values.sublist(
@@ -727,25 +730,28 @@ Future<Map<String, String>> findPhysicalFileRowIdsByPath(
     );
     final placeholders = List.filled(chunk.length, '?').join(',');
     final rows = await db.rawQuery('''
-      SELECT DISTINCT item.id, item.file_path
+      SELECT item.id, item.file_path,
+             EXISTS (SELECT 1 FROM $visibleView v WHERE v.id = item.id) AS visible
       FROM $table item
-      JOIN ${table}_path_keys keys ON keys.item_id = item.id
-      WHERE keys.path_key IN ($placeholders)
+      WHERE item.id IN (
+        SELECT item_id FROM ${table}_path_keys WHERE path_key IN ($placeholders)
+      )
     ''', chunk);
     for (final row in rows) {
       final id = row['id'] as String;
+      final destination = row['visible'] == 1 ? matched : inactive;
       for (final key in buildPhysicalPathMatchKeys(
         row['file_path'] as String?,
       )) {
         final targets = keyToPaths[key];
         if (targets == null) continue;
         for (final path in targets) {
-          matched.putIfAbsent(path, () => id);
+          destination.putIfAbsent(path, () => id);
         }
       }
     }
   }
-  return matched;
+  return inactive.isEmpty ? matched : {...inactive, ...matched};
 }
 
 Future<void> backfillPathKeys(

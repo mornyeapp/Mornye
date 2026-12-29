@@ -11,6 +11,7 @@ const ALIASES: &[&str] = &[
     "/sdcard",
     "/mnt/sdcard",
 ];
+const EXTERNAL_STORAGE: &str = "com.android.externalstorage.documents";
 const EXTENSIONS: &[&str] = &[
     ".flac", ".m4a", ".mp3", ".opus", ".ogg", ".wav", ".aiff", ".aif", ".aac",
 ];
@@ -88,7 +89,24 @@ fn segments(uri: &Url) -> Option<Vec<String>> {
     uri.path_segments()?.map(decode).collect()
 }
 
-fn document_key(uri: &Url) -> Option<String> {
+fn storage_file(volume: &str, name: &str) -> Option<String> {
+    if name.is_empty() {
+        return None;
+    }
+    if volume.eq_ignore_ascii_case("primary") {
+        return Some(format!("{}/{name}", ALIASES[0]));
+    }
+    let (left, right) = volume.split_once('-')?;
+    (left.len() == 4
+        && right.len() == 4
+        && left
+            .bytes()
+            .chain(right.bytes())
+            .all(|b| b.is_ascii_hexdigit()))
+    .then(|| format!("/storage/{}/{name}", volume.to_ascii_uppercase()))
+}
+
+fn document_keys(uri: &Url) -> Option<(String, String)> {
     if uri.scheme() != "content" {
         return None;
     }
@@ -104,17 +122,64 @@ fn document_key(uri: &Url) -> Option<String> {
     if !(direct || tree) || id.is_empty() {
         return None;
     }
-    Some(format!(
+    let document = format!(
         "saf-document:{}:{id}",
         URL_SAFE.encode(dart_lower(authority))
-    ))
+    );
+    let file = if authority.eq_ignore_ascii_case(EXTERNAL_STORAGE)
+        && let Some((volume, name)) = id.split_once(':')
+        && let Some(file) = storage_file(volume, name)
+    {
+        file
+    } else {
+        document.clone()
+    };
+    Some((document, file))
+}
+
+// Only use the original path. Recursively decoded, lowercased and extensionless
+// search keys can refer to other physical files.
+fn android_file(path: &str, keys: &mut BTreeSet<String>) -> Option<String> {
+    if path.starts_with("content://") {
+        let uri = dart_uri(path).ok()?;
+        let (document, file) = document_keys(&uri)?;
+        keys.insert(document);
+        return uri.fragment().is_none().then_some(file);
+    }
+    let local;
+    let path = if path.starts_with("file:///") {
+        let uri = dart_uri(path).ok()?;
+        if uri.query().is_some()
+            || uri.fragment().is_some()
+            || uri.path().to_ascii_lowercase().contains("%2f")
+        {
+            return None;
+        }
+        local = decode(uri.path())?;
+        &local
+    } else {
+        path
+    };
+    for prefix in ALIASES {
+        if let Some(name) = path
+            .strip_prefix(prefix)
+            .and_then(|value| value.strip_prefix('/'))
+        {
+            return storage_file("primary", name);
+        }
+    }
+    let (volume, name) = path.strip_prefix("/storage/")?.split_once('/')?;
+    if volume.eq_ignore_ascii_case("primary") {
+        return None;
+    }
+    storage_file(volume, name)
 }
 
 fn storage_documents(uri: &Url) -> Vec<String> {
     if uri.scheme() != "content"
         || !uri
             .host_str()
-            .is_some_and(|host| host.eq_ignore_ascii_case("com.android.externalstorage.documents"))
+            .is_some_and(|host| host.eq_ignore_ascii_case(EXTERNAL_STORAGE))
     {
         return Vec::new();
     }
@@ -243,11 +308,7 @@ pub(crate) fn build(path: &str, android: bool) -> Result<BTreeSet<String>, Strin
         keys.insert(format!("windows-file:{path}"));
         pending.push_back(path);
     }
-    if let Ok(uri) = dart_uri(cleaned)
-        && let Some(key) = document_key(&uri)
-    {
-        keys.insert(key);
-    }
+    let physical_file = android_file(cleaned, &mut keys);
     while let Some(value) = pending.pop_front() {
         let trimmed = dart_trim(&value);
         if trimmed.is_empty() || !visited.insert(trimmed.to_string()) {
@@ -335,6 +396,9 @@ pub(crate) fn build(path: &str, android: bool) -> Result<BTreeSet<String>, Strin
         })
         .collect::<Vec<_>>();
     keys.extend(extensionless);
+    if let Some(file) = physical_file {
+        keys.insert(format!("android-file:{file}"));
+    }
     Ok(keys)
 }
 
@@ -350,6 +414,36 @@ mod tests {
         assert!(!extended.contains("windows-file:C:/Music/song"));
     }
     #[test]
+    fn android_file_identity_keeps_only_an_exact_original_file() {
+        let primary = "android-file:/storage/emulated/0/Music/Album/777.mp3";
+        for path in [
+            "content://com.android.externalstorage.documents/tree/primary%3AMusic/document/primary%3AMusic%2FAlbum%2F777.mp3",
+            "content://com.android.externalstorage.documents/document/primary%3AMusic%2FAlbum%2F777.mp3",
+            "/sdcard/Music/Album/777.mp3",
+            "/storage/emulated/0/Music/Album/777.mp3",
+            "file:///storage/self/primary/Music/Album/%3777.mp3",
+        ] {
+            let keys = build(path, true).unwrap();
+            assert_eq!(
+                keys.iter()
+                    .filter(|key| key.starts_with("android-file:"))
+                    .map(String::as_str)
+                    .collect::<Vec<_>>(),
+                [primary]
+            );
+        }
+        for path in [
+            "/storage/abcd-1234/Music/Album/777.mp3",
+            "content://com.android.externalstorage.documents/document/ABCD-1234%3AMusic%2FAlbum%2F777.mp3",
+        ] {
+            let keys = build(path, true).unwrap();
+            assert!(keys.contains("android-file:/storage/ABCD-1234/Music/Album/777.mp3"));
+            assert!(!keys.contains(primary));
+        }
+        let cue = build("content://nas.provider/document/song.cue#track1", true).unwrap();
+        assert!(!cue.iter().any(|key| key.starts_with("android-file:")));
+    }
+    #[test]
     fn saf_document_aliases_keep_opaque_case_and_escape_identity() {
         let direct = build("content://nas.provider/document/Ab%252FC.flac", false).unwrap();
         let tree = build(
@@ -363,6 +457,8 @@ mod tests {
         );
         assert!(direct.contains(&expected));
         assert!(tree.contains(&expected));
+        assert!(direct.contains(&format!("android-file:{expected}")));
+        assert!(tree.contains(&format!("android-file:{expected}")));
         assert!(!direct.contains(&expected.replace("Ab%2FC", "ab%2fc")));
     }
     #[test]

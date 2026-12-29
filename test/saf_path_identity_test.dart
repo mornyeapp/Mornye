@@ -27,6 +27,73 @@ void main() {
     expect(physicalFilePathsMatch(parent, album), isTrue);
     expect(physicalFilePathsMatch(parent, direct), isTrue);
     expect(physicalFilePathsMatch(album, direct), isTrue);
+    expect(
+      androidFileKey(album),
+      'android-file:saf-document:b3JnLmV4YW1wbGUuZG9jdW1lbnRz:$documentId',
+    );
+  });
+
+  test(
+    'the exact file key spans primary and card aliases without mixing them',
+    () {
+      const external = 'com.android.externalstorage.documents';
+      const name = 'Music/Album/777.mp3';
+      const primary = 'android-file:/storage/emulated/0/$name';
+      const card = 'android-file:/storage/ABCD-1234/$name';
+      for (final (path, expected) in [
+        (_document(external, 'primary:$name', tree: 'primary:Music'), primary),
+        ('file:///storage/self/primary/Music/Album/%3777.mp3', primary),
+        ('/storage/emulated/0/$name', primary),
+        ('/mnt/sdcard/$name', primary),
+        ('EXISTS: /sdcard/$name', primary),
+        (_document(external, 'ABCD-1234:$name'), card),
+        ('/storage/abcd-1234/$name', card),
+      ]) {
+        expect(androidFileKey(path), expected);
+        expect(
+          buildPathMatchKeys(
+            path,
+          ).where((key) => key.startsWith('android-file:')),
+          [expected],
+        );
+      }
+    },
+  );
+
+  test('physical matching keeps names literal in the same tree', () {
+    const external = 'com.android.externalstorage.documents';
+    for (final (a, b) in [
+      ('Music/A%20B.mp3', 'Music/A B.mp3'),
+      ('Music/777.mp3', 'Music/777.MP3'),
+      ('Music/a%2Fb.mp3', 'Music/a/b.mp3'),
+    ]) {
+      final document = _document(external, 'primary:$a', tree: 'primary:Music');
+      expect(physicalFilePathsMatch(document, '/sdcard/$a'), isTrue);
+      expect(physicalFilePathsMatch(document, '/sdcard/$b'), isFalse);
+      expect(
+        physicalFilePathsMatch(
+          document,
+          _document(external, 'primary:$b', tree: 'primary:Music'),
+        ),
+        isFalse,
+      );
+    }
+    expect(physicalFilePathsMatch('$album#track1', '$album#track2'), isFalse);
+    expect(physicalFilePathsMatch(album, '$album#track1'), isFalse);
+  });
+
+  test('a broken or unrelated URI cannot stop index repair', () {
+    for (final path in [
+      'content://$provider/document/%FF',
+      'content://$provider/tree/only',
+      'file:///sdcard/%FF.mp3',
+      'file:///storage/emulated/0/Music%2F777.mp3',
+      'file://localhost/sdcard/777.mp3',
+      'network://server/Music/777.mp3',
+      '/storage/emulated/01/Music/777.mp3',
+    ]) {
+      expect(androidFileKey(path), isNull, reason: path);
+    }
   });
 
   test('document identities preserve literal percent signs and Unicode', () {

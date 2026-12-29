@@ -100,6 +100,55 @@ void main() {
     },
   );
 
+  test('Songs pages and counts include one row per physical file', () async {
+    final library = LibraryDatabase.instance;
+    const documents = 'content://com.android.externalstorage.documents';
+    const song = 'primary%3AMusic%2F2000.flac';
+    const paths = [
+      '$documents/tree/primary%3A/document/$song',
+      '$documents/tree/primary%3AMusic/document/$song',
+      '$documents/document/$song',
+      '$_folder/copy/2000.flac',
+    ];
+    await library.upsertBatchExcludingHistory([
+      for (final (i, path) in paths.indexed)
+        LocalLibraryItem(
+          id: 'alias-$i',
+          trackName: _title(2000),
+          artistName: 'Artist',
+          albumName: 'Album ${2000 ~/ 12}',
+          filePath: path,
+          scannedAt: _date(2000),
+        ).toJson(),
+    ], sourceId: 'music');
+    final songs = await readLibrarySongs(includeLocal: true);
+    expect(songs, hasLength(_total + 1));
+    expect(songs.where((s) => s.trackName == _title(2000)), hasLength(2));
+    final counts = await library.getQueueCounts(const QueueLibraryDbQuery());
+    expect(counts.allTrackCount, songs.length);
+    final saved = await library.findExistingBatch([
+      LocalLibraryBatchLookupRequest(
+        id: 's-2000',
+        trackName: _title(2000),
+        artistName: 'Artist',
+      ),
+    ]);
+    expect(saved.single?['id'], 's-2000');
+
+    final removed = await library.getPhysicalFileIds([paths.first]);
+    expect(
+      removed,
+      unorderedEquals(['s-2000', 'alias-0', 'alias-1', 'alias-2']),
+    );
+    await library.deleteByIds(removed);
+    final remaining = await readLibrarySongs(includeLocal: true);
+    expect(remaining, hasLength(_total));
+    expect(
+      remaining.singleWhere((s) => s.trackName == _title(2000)).filePath,
+      paths.last,
+    );
+  });
+
   for (final view in ['list', 'grid']) {
     testWidgets('Material Songs reaches the last of $_total files in $view', (
       tester,

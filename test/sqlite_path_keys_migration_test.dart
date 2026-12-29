@@ -127,7 +127,9 @@ void main() {
       addTearDown(db.close);
       await db.execute(
         'CREATE TABLE $table(id TEXT PRIMARY KEY, file_path TEXT, album_key TEXT, '
-        'album_name_norm TEXT, match_key TEXT, track_name_norm TEXT)',
+        'album_name_norm TEXT, match_key TEXT, track_name_norm TEXT, '
+        'audio_metadata_scan_version INTEGER, network_file_version TEXT, '
+        'artist_name TEXT, album_artist TEXT, track_name TEXT, album_name TEXT)',
       );
       final keys = '${table}_path_keys';
       await createPathKeyTable(db, keys);

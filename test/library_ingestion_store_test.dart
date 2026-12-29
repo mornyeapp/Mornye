@@ -1,5 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_ingestion_store.dart';
+import 'package:mornye/services/library_schema.dart';
+import 'package:mornye/services/sqlite_helpers.dart' as sqlite;
 
 import 'support/library_native_fixture.dart';
 import 'support/sqlite_process_database.dart';
@@ -172,4 +175,153 @@ void main() {
       hasLength(1),
     );
   });
+
+  const documents = 'content://com.android.externalstorage.documents';
+  const song = 'primary%3AMusic%2FAlbum%2F777.mp3';
+  const aliases = [
+    '$documents/tree/primary%3AMusic/document/$song',
+    '$documents/tree/primary%3AMusic%2FAlbum/document/$song',
+    '$documents/document/$song',
+    '/storage/emulated/0/Music/Album/777.mp3',
+  ];
+
+  Future<void> addAliases() async {
+    for (final (i, path) in aliases.indexed) {
+      await addNativeLibraryTrack(database, {
+        ...nativeLibraryTrack('alias-$i', path: path),
+        'trackName': '777',
+      }, source: i.isEven ? 'source' : 'other');
+    }
+  }
+
+  Future<List<String>> visible() async => [
+    for (final row in await database.rawQuery(
+      "SELECT id FROM library_visible WHERE id LIKE 'alias-%' ORDER BY id",
+    ))
+      row['id'] as String,
+  ];
+
+  test(
+    'Songs shows one file across four paths and keeps playlist IDs',
+    () async {
+      await addAliases();
+      final library = LibraryDatabase.withDatabase(
+        database,
+        historyAttached: true,
+      );
+      expect(await visible(), ['alias-0']);
+      final ids = [for (var i = 0; i < aliases.length; i++) 'alias-$i'];
+      expect((await library.getByIds(ids)).map((row) => row['id']), ids);
+      expect((await library.getById('alias-3'))?['filePath'], aliases.last);
+      await database.execute(
+        "UPDATE library_sources SET enabled = 0 WHERE id = 'source'",
+      );
+      expect(await visible(), ['alias-1']);
+      expect(await library.getById('alias-0'), isNull);
+      expect(await library.getPhysicalFileIdsByPath(aliases), {
+        for (final path in aliases) path: 'alias-1',
+      });
+      await database.execute(
+        "UPDATE library_sources SET available = 0 WHERE id = 'other'",
+      );
+      expect(await visible(), isEmpty);
+      expect(await library.getByIds(ids), isEmpty);
+      expect(
+        (await library.getPhysicalFileIdsByPath(aliases)).keys,
+        unorderedEquals(aliases),
+      );
+      await database.execute(
+        "UPDATE library_sources SET enabled = 1 WHERE id = 'source'",
+      );
+      expect(await visible(), ['alias-0']);
+    },
+  );
+
+  test('opening an existing Library repairs visibility without a scan', () async {
+    await addAliases();
+    await database.execute('DROP VIEW library_visible');
+    await database.execute('DROP VIEW library_active');
+    await database.execute('DROP INDEX idx_library_physical_file');
+    await database.execute('''
+      CREATE VIEW library_visible AS SELECT l.* FROM library l
+      WHERE NOT EXISTS (
+        SELECT 1 FROM library_path_keys own
+        CROSS JOIN library_path_keys other ON other.path_key = own.path_key
+        WHERE own.item_id = l.id AND own.path_key GLOB 'windows-file:*'
+          AND other.item_id < own.item_id
+      )
+    ''');
+    await database.execute(
+      "DELETE FROM library_path_keys WHERE path_key GLOB 'android-file:*'",
+    );
+    await database.execute('''
+      WITH RECURSIVE files(n) AS (
+        SELECT 1 UNION ALL SELECT n + 1 FROM files WHERE n < 260
+      )
+      INSERT INTO library (id, source_id, file_path, track_name, artist_name,
+                           album_name, scanned_at)
+      SELECT printf('old-%03d', n), 'source', '/sdcard/Music/' || n || '.flac',
+        'Track', 'Artist', 'Album', '2026-01-01' FROM files
+    ''');
+    await database.execute('''
+      CREATE TRIGGER fail_second_page BEFORE INSERT ON library_path_keys
+      WHEN NEW.item_id = 'old-259'
+      BEGIN SELECT RAISE(ABORT, 'interrupted repair'); END
+    ''');
+    await expectLater(LibrarySchema.onOpen(database), throwsStateError);
+    expect(
+      await database.rawQuery(
+        "SELECT 1 FROM library_path_keys WHERE path_key GLOB 'android-file:*'",
+      ),
+      isEmpty,
+    );
+    expect(await visible(), hasLength(4));
+    await database.execute('DROP TRIGGER fail_second_page');
+    await LibrarySchema.onOpen(database);
+    expect(await visible(), ['alias-0']);
+    expect(
+      await database.rawQuery(
+        "SELECT 1 FROM library_path_keys WHERE path_key GLOB 'android-file:*'",
+      ),
+      hasLength(264),
+    );
+    await LibrarySchema.onOpen(database);
+    expect(await visible(), ['alias-0']);
+  });
+
+  test(
+    'separate copies, formats and virtual tracks remain independent',
+    () async {
+      await addAliases();
+      final paths = [
+        '/storage/emulated/0/Music/Other/777.mp3',
+        '/storage/emulated/0/Music/Album/777.flac',
+        '/storage/ABCD-1234/Music/Album/777.mp3',
+        'content://other.documents/document/$song',
+        'content://other.documents/document/$song#track1',
+        'content://other.documents/document/$song#track2',
+        'content://other.documents/document/primary%3AMusic%2Falbum%2F777.mp3',
+        '/storage/emulated/0/Music/Album/777.MP3',
+        '/storage/emulated/0/Music/Album/%3777.mp3',
+      ];
+      await store.upsertBatchExcludingHistory([
+        for (final (i, path) in paths.indexed)
+          {...nativeLibraryTrack('alias-b$i', path: path), 'trackName': '777'},
+      ], sourceId: 'source');
+      expect(await visible(), [
+        'alias-0',
+        for (var i = 0; i < paths.length; i++) 'alias-b$i',
+      ]);
+      expect(
+        await sqlite.findPhysicalFileRowIds(database, 'library', [
+          aliases.first,
+        ]),
+        unorderedEquals(['alias-0', 'alias-1', 'alias-2', 'alias-3']),
+      );
+      expect(
+        await sqlite.findPhysicalFileRowIds(database, 'library', [paths[3]]),
+        ['alias-b3'],
+      );
+    },
+  );
 }
