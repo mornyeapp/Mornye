@@ -24,9 +24,10 @@ public class AudioplayersDarwinPlugin: NSObject, FlutterPlugin {
   var globalContext = AudioContext()
   var players = [String: WrappedMediaPlayer]()
   #if os(macOS)
-    private lazy var routePickers = AirPlayPickerFactory(messenger: binaryMessenger) {
-      [weak self] id in self?.players[id]?.routePlayer
-    }
+    private lazy var routePickers = AirPlayPickerFactory(
+      messenger: binaryMessenger,
+      presented: { [weak self] id in self?.players[id]?.keepsPlayer = true },
+      player: { [weak self] id in self?.players[id]?.routePlayer })
   #endif
 
   init(
@@ -125,6 +126,10 @@ public class AudioplayersDarwinPlugin: NSObject, FlutterPlugin {
     // global handlers (no playerId)
     if method == "init" {
       await disposePlayers()
+    } else if method == "vocalsSupported" {
+      // Making the unit takes a tenth of a second.
+      result(await Task.detached { VocalSeparator.supported }.value)
+      return
     } else if method == "setAudioContext" {
       #if os(iOS)
         do {
@@ -254,6 +259,24 @@ public class AudioplayersDarwinPlugin: NSObject, FlutterPlugin {
         result(FlutterError(code: "DarwinAudioError", message: "Pitch shift is unavailable for this source", details: detail))
         return
       }
+    } else if method == "setVocals" {
+      guard let voice = (args["voice"] as? NSNumber)?.doubleValue,
+        let music = (args["music"] as? NSNumber)?.doubleValue, voice.isFinite, music.isFinite,
+        let armed = args["armed"] as? Bool
+      else {
+        result(FlutterError(code: "DarwinAudioError", message: "Missing vocals values", details: nil))
+        return
+      }
+      do { try await player.setVocals(VocalLevels(voice: voice, music: music), armed: armed) }
+      catch {
+        let detail: String
+        if case AudioPlayerError.error(let message) = error { detail = message } else { detail = "\(error)" }
+        result(FlutterError(code: "DarwinAudioError", message: "Vocals are unavailable for this source", details: detail))
+        return
+      }
+    } else if method == "getVocals" {
+      result(player.vocals())
+      return
     } else if method == "setNextPlayer" {
       let nextId = args["nextPlayerId"] as? String
       player.next = nextId.flatMap { self.getPlayer(playerId: $0) }
@@ -432,6 +455,7 @@ public class AudioplayersDarwinPlugin: NSObject, FlutterPlugin {
     )
     players[playerId] = newPlayer
     #if os(macOS)
+      newPlayer.onPlayerReplaced = { [weak self] in self?.routePickers.refresh() }
       routePickers.refresh()
     #endif
   }

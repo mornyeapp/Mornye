@@ -7,10 +7,16 @@
   final class AirPlayPickerFactory: NSObject, FlutterPlatformViewFactory {
     private let messenger: FlutterBinaryMessenger
     private let player: @MainActor (String) -> AVPlayer?
+    private let presented: @MainActor (String) -> Void
     private let pickers = NSHashTable<MusicRoutePicker>.weakObjects()
 
-    init(messenger: FlutterBinaryMessenger, player: @escaping @MainActor (String) -> AVPlayer?) {
+    /// `presented` hears for which player the list of routes opened.
+    init(
+      messenger: FlutterBinaryMessenger, presented: @escaping @MainActor (String) -> Void,
+      player: @escaping @MainActor (String) -> AVPlayer?
+    ) {
       self.messenger = messenger
+      self.presented = presented
       self.player = player
     }
 
@@ -42,6 +48,7 @@
         }
         picker.channel = channel
         picker.delegate = picker
+        picker.presented = presented
         pickers.add(picker)
         apply(args, to: picker)
         return picker
@@ -62,6 +69,7 @@
 
   private final class MusicRoutePicker: AVRoutePickerView, AVRoutePickerViewDelegate {
     var playerId = ""
+    var presented: (@MainActor (String) -> Void)?
     var channel: FlutterMethodChannel?
 
     /// The app draws a button of its own around the glyph and opens the menu
@@ -107,6 +115,7 @@
     }
 
     func routePickerViewWillBeginPresentingRoutes(_ routePickerView: AVRoutePickerView) {
+      MainActor.assumeIsolated { presented?(playerId) }
       channel?.invokeMethod("presenting", arguments: true)
     }
 
