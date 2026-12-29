@@ -4,10 +4,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/models/player_look.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/utils/look_layout.dart';
+import 'package:mornye/utils/look_text.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/player_look/look_ground.dart';
 import 'package:mornye/widgets/player_look/look_playback.dart';
 import 'package:mornye/widgets/player_look/look_player.dart';
+import 'package:mornye/widgets/player_look/look_timeline.dart';
 import 'package:mornye/widgets/player_look/look_title.dart';
 
 /// The docked player of [LookLayout.panel]: along the bottom of a phone, as
@@ -69,12 +71,15 @@ class _LookPanelState extends State<LookPanel> {
     final scale = phone ? constraints.maxWidth / LookForm.phone.width : 1.0;
     final page = look.page(widget.form);
     final width = constraints.maxWidth / scale;
+    final letters = LookTextScaler.of(context).letters;
+    final outer = MediaQuery.of(context);
     final (:layout, :height) = layOutPanel(
       look,
       widget.form,
       width: width,
       room: phone ? null : constraints.maxHeight,
       small: widget.inside != null,
+      letters: letters,
       lyrics: false,
       upcoming: widget.touches
           ? playback.next.length
@@ -112,7 +117,7 @@ class _LookPanelState extends State<LookPanel> {
         color: scheme.surfaceContainerLow,
         borderRadius: corners,
         clipBehavior: Clip.antiAlias,
-        child: MediaQuery.withNoTextScaling(
+        child: LookTextScale(
           child: Stack(
             children: [
               Positioned.fill(
@@ -126,7 +131,12 @@ class _LookPanelState extends State<LookPanel> {
                             LookSlot.line,
                             LookSlot.volume,
                           ])
-                            if (items[slot] case final item?)
+                            if (switch (items[slot]) {
+                                  final item? when slot == LookSlot.line =>
+                                    LookTimeline.withTimes(item, letters),
+                                  final item => item,
+                                }
+                                case final item?)
                               Rect.fromLTWH(
                                 item.left * scale,
                                 item.top * scale,
@@ -184,20 +194,25 @@ class _LookPanelState extends State<LookPanel> {
                           Positioned(
                             left: 12,
                             right: 12,
-                            top: standingPanelHead + 92,
+                            top: standingPanelInside,
                             height: math.max(
                               0,
-                              line.top - standingPanelHead - 104,
+                              line.top - standingPanelInside - 12,
                             ),
                             child: AnimatedSwitcher(
                               duration: fade.duration,
-                              child: widget.inside ?? const SizedBox(),
+                              // A list has room for every text size.
+                              child: MediaQuery(
+                                key: widget.inside?.key,
+                                data: outer,
+                                child: widget.inside ?? const SizedBox(),
+                              ),
                             ),
                           ),
                         if (widget.onClose case final close?)
                           Positioned(
                             left: 6,
-                            top: 2,
+                            top: 8,
                             child: IconButton(
                               key: const ValueKey('look-panel-close'),
                               tooltip: MaterialLocalizations.of(
@@ -211,7 +226,7 @@ class _LookPanelState extends State<LookPanel> {
                         if (widget.onMore case final more?)
                           Positioned(
                             right: phone ? 8 : 6,
-                            top: phone ? 54 : 2,
+                            top: phone ? 54 : 8,
                             child: Builder(
                               builder: (button) => IconButton(
                                 tooltip: MaterialLocalizations.of(
@@ -232,6 +247,7 @@ class _LookPanelState extends State<LookPanel> {
                                 items: items,
                                 order: layout.order,
                                 shift: Offset.zero,
+                                letters: letters,
                               ),
                             ),
                           ),

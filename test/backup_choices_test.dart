@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/models/equalizer_settings.dart';
 import 'package:mornye/models/home_pin.dart';
+import 'package:mornye/models/player_look.dart';
 import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/providers/album_track_sort_provider.dart';
 import 'package:mornye/providers/app_backup_provider.dart';
@@ -13,12 +14,14 @@ import 'package:mornye/providers/collection_track_sort_provider.dart';
 import 'package:mornye/providers/equalizer_provider.dart';
 import 'package:mornye/providers/home_pins_provider.dart';
 import 'package:mornye/providers/lyrics_output_offset_provider.dart';
+import 'package:mornye/providers/player_look_provider.dart';
 import 'package:mornye/providers/playlist_order_provider.dart';
 import 'package:mornye/providers/podcast_episode_sort_provider.dart';
 import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/services/backup_service.dart';
+import 'package:mornye/services/look_pictures.dart';
 import 'package:mornye/services/lyrics_output.dart';
 import 'package:mornye/services/song_tempo_store.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
@@ -79,7 +82,10 @@ void _expectChosen(ProviderContainer container) {
 Future<Map<String, dynamic>> _exportAll() =>
     exportChoicesBackup(settings: true, collections: true, listening: true);
 
-Future<BackupBundle> _roundTrip(Map<String, dynamic> choices) async {
+Future<BackupBundle> _roundTrip(
+  Map<String, dynamic> choices, {
+  Map<String, String> playerPictures = const {},
+}) async {
   final root = await Directory.systemTemp.createTemp('choices-backup-');
   addTearDown(() => root.delete(recursive: true));
   final file = await BackupService.writeBackupArchive(
@@ -90,6 +96,7 @@ Future<BackupBundle> _roundTrip(Map<String, dynamic> choices) async {
     playlistCoverFiles: const {},
     extensions: const {},
     choices: choices,
+    playerPictures: playerPictures,
     outputDirectory: root,
     temporaryDirectory: root,
   );
@@ -130,6 +137,58 @@ void main() {
       ..read(playlistOrderProvider);
     await pumpEventQueue();
     _expectChosen(restarted);
+  });
+
+  test('a player people made returns with its own pictures', () async {
+    final before = LookPictures.instance;
+    addTearDown(() => LookPictures.instance = before);
+    Future<LookPictures> pictures() async {
+      final root = await Directory.systemTemp.createTemp('player-pictures-');
+      addTearDown(() => root.delete(recursive: true));
+      return LookPictures.instance = LookPictures(
+        directory: () async => Directory('${root.path}/pictures'),
+      );
+    }
+
+    final asset = await rootBundle.load('assets/player/rain.webp');
+    final bytes = asset.buffer.asUint8List(
+      asset.offsetInBytes,
+      asset.lengthInBytes,
+    );
+    final first = await pictures();
+    final shown = await first.add(bytes);
+    final spare = await first.add(bytes);
+    final container = _container();
+    final looks = container.read(playerLooksProvider.notifier);
+    await pumpEventQueue();
+    final own = looks
+        .copyOf(container.read(playerLooksProvider).all[1])
+        .copyWith(background: () => LookBackground(picture: shown));
+    looks
+      ..keep(own)
+      ..choose(own.id);
+    await pumpEventQueue();
+
+    final files = await exportPlayerPictures(container.read);
+    expect(files.keys, [shown, spare]);
+    final bundle = await _roundTrip(await _exportAll(), playerPictures: files);
+
+    SharedPreferences.setMockInitialValues({});
+    final second = await pictures();
+    final restored = _container();
+    expect(restored.read(playerLooksProvider).look.isClassic, isTrue);
+    await restoreChoicesBackup(restored.read, bundle);
+    expect(restored.read(playerLooksProvider).look, own);
+    expect(await second.added(), [spare, shown]);
+    expect((await second.load(shown))!.image.width, greaterThan(0));
+
+    // A picture that is here already is not written again.
+    final kept = (await second.files())[shown]!;
+    final stamp = DateTime(2020);
+    await File(kept).setLastModified(stamp);
+    await restoreChoicesBackup(restored.read, bundle);
+    expect(await File(kept).lastModified(), stamp);
+    await bundle.cleanup();
   });
 
   test('the look, equalizer and lyrics timing return', () async {

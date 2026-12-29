@@ -47,6 +47,9 @@ class PlayerLookEditor extends ChangeNotifier {
   /// Where everything stands now, with full heights, and what lies over what.
   Map<String, LookItem> items = const {};
 
+  /// The text size [items] stand in, see [layOutLook].
+  double letters = 1;
+
   /// The way of a timeline around the cover, as it is drawn.
   LookCurve? curve;
 
@@ -183,7 +186,11 @@ class PlayerLookEditor extends ChangeNotifier {
                 for (final slot in LookSlot.all)
                   if (!around || slot != LookSlot.line)
                     if (items[slot] case final item?)
-                      slot: slot == LookSlot.cover ? item.copyWith(h: 0) : item,
+                      slot: switch (slot) {
+                        LookSlot.cover => item.copyWith(h: 0),
+                        LookSlot.next => lookPlainRows(item, letters),
+                        _ => item,
+                      },
             },
             order: lookOrder(page),
           ),

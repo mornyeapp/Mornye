@@ -1,11 +1,28 @@
 import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:ui' show Offset, Rect;
+import 'dart:ui'
+    show
+        Canvas,
+        Color,
+        ImageByteFormat,
+        Offset,
+        Paint,
+        PictureRecorder,
+        Rect,
+        Size;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart' show Brightness, ColorScheme;
+import 'package:material_ui/material_ui.dart'
+    show
+        Brightness,
+        Center,
+        ColorScheme,
+        MaterialApp,
+        Text,
+        TextScaler,
+        TextStyle;
 import 'package:mornye/controllers/player_look_editor.dart';
 import 'package:mornye/models/player_look.dart';
 import 'package:mornye/models/player_look_ready.dart';
@@ -14,23 +31,34 @@ import 'package:mornye/providers/player_look_provider.dart';
 import 'package:mornye/services/look_pictures.dart';
 import 'package:mornye/theme/look_colors.dart';
 import 'package:mornye/utils/look_layout.dart';
+import 'package:mornye/utils/look_text.dart';
+import 'package:mornye/widgets/player_look/look_ground.dart';
+import 'package:mornye/widgets/player_look/look_timeline.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 double _titleHeight(double width, double size, int lines) => size * 2.1;
 
-LookLayoutResult _layOut(PlayerLook look, LookForm form, {int upcoming = 4}) =>
-    layOutLook(
-      look,
-      LookStage.fit(
-        form,
-        Rect.fromLTWH(0, 0, form.width, form.height).size,
-        top: LookStage.headerOf(form),
-        bottom: LookStage.footOf(form),
-      ),
-      titleHeight: _titleHeight,
-      lyrics: true,
-      upcoming: upcoming,
-    );
+LookStage _stageOf(LookForm form) => LookStage.fit(
+  form,
+  Size(form.width, form.height),
+  top: LookStage.headerOf(form),
+  bottom: LookStage.footOf(form),
+);
+
+LookLayoutResult _layOut(
+  PlayerLook look,
+  LookForm form, {
+  int upcoming = 4,
+  double letters = 1,
+  LookTitleHeight titleHeight = _titleHeight,
+}) => layOutLook(
+  look,
+  _stageOf(form),
+  titleHeight: titleHeight,
+  lyrics: true,
+  upcoming: upcoming,
+  letters: letters,
+);
 
 Future<ProviderContainer> _container({
   String? saved,
@@ -166,6 +194,96 @@ void main() {
     });
   });
 
+  test('large system text grows small letters more than large ones', () {
+    const usual = LookTextScaler(TextScaler.noScaling);
+    expect(usual.scale(13), 13);
+    expect(usual.letters, 1);
+    const large = LookTextScaler(TextScaler.linear(2));
+    expect(large.letters, moreOrLessEquals(1.5));
+    expect(large.scale(40), moreOrLessEquals(48));
+    expect(large.scale(100), moreOrLessEquals(120));
+    expect(const LookTextScaler(TextScaler.linear(.5)).letters, 1);
+  });
+
+  testWidgets('text on the screen follows a change of the system text size', (
+    tester,
+  ) async {
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: LookTextScale(
+          child: Center(child: Text('0:36', style: TextStyle(fontSize: 13))),
+        ),
+      ),
+    );
+    double tall() => tester.getSize(find.text('0:36')).height;
+    final before = tall();
+    for (final (system, drawn) in const [(1.3, 1.3), (2.0, 1.5), (1.0, 1.0)]) {
+      tester.platformDispatcher.textScaleFactorTestValue = system;
+      await tester.pump();
+      expect(tall(), moreOrLessEquals(before * drawn, epsilon: 1));
+    }
+  });
+
+  test('small text can be read on a picture of any lightness', () async {
+    const at = Rect.fromLTWH(0, 0, 100, 40);
+    for (var step = 0; step <= 10; step++) {
+      final gray = Color.from(
+        alpha: 1,
+        red: step / 10,
+        green: step / 10,
+        blue: step / 10,
+      );
+      final recorder = PictureRecorder();
+      Canvas(recorder).drawPaint(Paint()..color = gray);
+      final image = await recorder.endRecording().toImage(48, 48);
+      final bytes = await image.toByteData(format: ImageByteFormat.png);
+      final picture = await LookPicture.read(bytes!.buffer.asUint8List());
+      for (final app in const [ColorScheme.light(), ColorScheme.dark()]) {
+        for (final color in LookColor.values) {
+          final scheme = lookScheme(color, cover: app, app: app, behind: true);
+          final strength = lookShadeFor(
+            picture,
+            at,
+            at,
+            fade: .1,
+            page: scheme.surface,
+            text: scheme.onSurfaceVariant,
+          );
+          var under = gray;
+          for (final alpha in [.1, strength]) {
+            under = Color.alphaBlend(
+              scheme.surface.withValues(alpha: alpha),
+              under,
+            );
+          }
+          final lights = [
+            under.computeLuminance() + .05,
+            scheme.onSurfaceVariant.computeLuminance() + .05,
+          ]..sort();
+          expect(
+            lights.last / lights.first,
+            greaterThan(4.5),
+            reason: '$color, ${app.brightness}, $gray, $strength',
+          );
+        }
+      }
+    }
+  });
+
+  test('the ground of a timeline reaches under its times', () {
+    const line = LookItem.box(24, 100, 300, 44);
+    for (final letters in const [1.0, 1.5]) {
+      final text = LookTimeline.withTimes(line, letters);
+      expect(text.top, 100);
+      // Its times start 20 below the middle.
+      expect(text.top + text.h, 100 + 22 + 20 + 24 + (letters - 1) * 16);
+    }
+    // The largest has them inside.
+    const bar = LookItem.box(24, 100, 300, 88);
+    expect(LookTimeline.withTimes(bar, 1), bar);
+  });
+
   test('a dark picture keeps its text light in the light mode', () async {
     final rain = (await LookPictures().load('asset:rain'))!;
     expect(rain.darkUnder(.16), isTrue);
@@ -180,8 +298,10 @@ void main() {
       picture: rain.color,
       dark: rain.darkUnder(.16),
     ).brightness;
-    expect(on(LookColor.picture), Brightness.dark);
-    expect(on(LookColor.cover), Brightness.light);
+    for (final color in LookColor.values) {
+      expect(on(color), Brightness.dark, reason: color.name);
+    }
+    expect(lookScheme(LookColor.cover, cover: app, app: app), app);
   });
 
   group('every layout', () {
@@ -207,6 +327,67 @@ void main() {
         }
       });
     }
+
+    for (final form in LookForm.values) {
+      test('keeps its parts apart with large text on a ${form.name}', () {
+        for (final look in readyPlayerLooks) {
+          if (look.isClassic || look.layout == LookLayout.queue) continue;
+          // As tall as it gets on so many lines, with its artist.
+          double titleHeight(double width, double size, int lines) =>
+              size * (1.3 * math.min(lines, 2) + 1.2);
+          final panel = look.layout == LookLayout.panel;
+          final layout = panel
+              ? layOutPanel(
+                  look,
+                  form,
+                  width: 400,
+                  titleHeight: titleHeight,
+                  lyrics: false,
+                  upcoming: 4,
+                  letters: 1.5,
+                ).layout
+              : _layOut(look, form, letters: 1.5, titleHeight: titleHeight);
+          final page = panel ? 400.0 : _stageOf(form).page.width;
+          final parts = [
+            for (final slot in LookSlot.flat)
+              if (layout.items[slot] case final item?)
+                if (!layout.curved || slot != LookSlot.line)
+                  (slot, Rect.fromLTWH(item.left, item.top, item.w, item.h)),
+          ];
+          for (final (i, (slot, at)) in parts.indexed) {
+            final name = '${look.id}: $slot $at';
+            expect(at.left, greaterThanOrEqualTo(-1), reason: name);
+            expect(at.right, lessThanOrEqualTo(page + 1), reason: name);
+            for (final (other, below) in parts.skip(i + 1)) {
+              expect(
+                at.deflate(1).overlaps(below.deflate(1)),
+                isFalse,
+                reason: '$name, $other $below',
+              );
+            }
+          }
+        }
+      });
+    }
+
+    test('gives a longer title less size, not the place of the next part', () {
+      for (final id in const ['mixtape', 'giant']) {
+        final look = ready(id);
+        final items = _layOut(
+          look,
+          LookForm.phone,
+          titleHeight: (width, size, lines) => size * (1.1 * lines + .8),
+        ).items;
+        final title = items[LookSlot.title]!;
+        final line = items[LookSlot.line]!;
+        expect(title.size, greaterThan(15), reason: id);
+        expect(
+          title.top + title.h,
+          lessThanOrEqualTo(line.top + 1),
+          reason: id,
+        );
+      }
+    });
 
     test('fills a phone also with no song to follow', () {
       const form = LookForm.phone;
@@ -267,6 +448,30 @@ void main() {
         }
       }
     });
+
+    test('of the standing panel leaves room for the list in it', () {
+      double room({required bool small, double height = 720}) {
+        final items = layOutPanel(
+          ready('panel'),
+          LookForm.tablet,
+          width: 400,
+          titleHeight: _titleHeight,
+          lyrics: false,
+          upcoming: 4,
+          small: small,
+          room: height,
+        ).layout.items;
+        expect(items[LookSlot.cover]!.w, small ? 48 : greaterThan(140));
+        final title = items[LookSlot.title]!;
+        return items[LookSlot.line]!.top -
+            math.max(standingPanelInside, title.top + title.h);
+      }
+
+      expect(room(small: true), greaterThan(380));
+      expect(room(small: true), greaterThan(room(small: false)));
+      // A tablet of 800 high, with its interface a fifth larger.
+      expect(room(small: true, height: 571), greaterThan(300));
+    });
   });
 
   group('the editor', () {
@@ -290,6 +495,28 @@ void main() {
       addTearDown(editor.dispose);
       return editor;
     }
+
+    test('keeps places for the usual text size', () {
+      final look = ready('turntable');
+      double tall(double letters) => _layOut(
+        look,
+        LookForm.computer,
+        letters: letters,
+      ).items[LookSlot.next]!.h;
+      expect(tall(1.5), greaterThan(tall(1)));
+
+      open(look, LookForm.computer)
+        ..letters = 1.5
+        ..items = _layOut(look, LookForm.computer, letters: 1.5).items;
+      final title = editor.items[LookSlot.title]!;
+      final at = Offset(title.cx, title.cy);
+      editor
+        ..begin(LookSlot.title, LookGrip.move, at)
+        ..pull(at + const Offset(0, -40), near: 0)
+        ..letGo();
+      expect(editor.look.layout, LookLayout.free);
+      expect(editor.page.items[LookSlot.next]!.h, tall(1));
+    });
 
     test('changes a copy and takes every step back', () {
       final turntable = ready('turntable');

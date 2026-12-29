@@ -903,6 +903,11 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
                     opacity: shown,
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(radius),
+                      // Seen on OpenGL: parts beside a narrow card escaped
+                      // the clip alone. A layer ends at the card's edge.
+                      clipBehavior: me
+                          ? Clip.antiAlias
+                          : Clip.antiAliasWithSaveLayer,
                       child: cards[id],
                     ),
                   ),

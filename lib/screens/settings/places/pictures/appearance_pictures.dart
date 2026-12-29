@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/models/player_look.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
+import 'package:mornye/screens/settings/places/pictures/own_player_picture.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_canvas.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_facts.dart';
 import 'package:mornye/screens/settings/places/pictures/small_app.dart';
@@ -15,6 +17,14 @@ class AppearancePictures {
   final PictureCanvas kit;
 
   PictureFacts get _facts => kit.facts;
+
+  // ---- the player in use, and the one that leaves for it
+
+  late final _own = OwnPlayerPicture(kit);
+  late PlayerLook? _player = _facts.player;
+  PlayerLook? _playerBefore;
+
+  void clear() => _own.clear();
 
   // ---- theme
 
@@ -262,23 +272,40 @@ class AppearancePictures {
 
   // ---- the player
 
-  /// The player with its cover as a card or over the whole screen, in
-  /// colours that go with the cover.
+  /// The player people chose, which fades in over the one before it.
   void player(Rect room, double open) {
     final app = SmallApp.of(kit, room, open, above: true);
+    const share = 'player look';
+    if (_facts.player != _player) {
+      _playerBefore = _player;
+      _player = _facts.player;
+      kit.nudge(share, 0);
+    }
+    final here = clamped(kit.spring(share, 1));
+    app.show(kit.scheme.surface, () {
+      if (here < .99) _show(app, _playerBefore, 1);
+      _show(app, _player, here < .99 ? here : 1);
+    });
+  }
+
+  void _show(SmallApp app, PlayerLook? look, double strength) => look == null
+      ? kit.faded(strength, () => _classic(app))
+      : _own.paint(look, app.box, strength);
+
+  /// The cover as a card or over the whole screen, in colours that go with it.
+  void _classic(SmallApp app) {
     final scheme = kit.scheme;
     final page = Color.lerp(scheme.surface, scheme.primaryContainer, .55)!;
     final full = clamped(kit.flag('player full', _facts.fullScreenCover));
     final moving = clamped(kit.flag('player moving', _facts.movingBackground));
-    app.show(page, () {
-      if (moving > .01) _drift(app, scheme, moving);
-      final behind = moving > .01 ? null : page;
-      if (kit.look.computer) {
-        _windowPlayer(app, scheme, behind, full);
-      } else {
-        _phonePlayer(app, scheme, behind, full);
-      }
-    });
+    kit.canvas.drawRect(app.box, kit.fillPaint(page));
+    if (moving > .01) _drift(app, scheme, moving);
+    final behind = moving > .01 ? null : page;
+    if (kit.look.computer) {
+      _windowPlayer(app, scheme, behind, full);
+    } else {
+      _phonePlayer(app, scheme, behind, full);
+    }
   }
 
   void _drift(SmallApp app, ColorScheme scheme, double strength) {

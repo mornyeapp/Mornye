@@ -313,3 +313,36 @@ fn learning_entry_is_staged_only_when_the_backup_has_it() {
     assert!(result["learning_path"].is_null());
     fs::remove_dir_all(result["temporary_directory_path"].as_str().unwrap()).unwrap();
 }
+
+#[test]
+fn listed_player_pictures_are_staged_and_anything_else_is_left_out() {
+    let meta = metadata(
+        3,
+        json!({"player_pictures": ["p2", "p1", "p2", "p404", "../p3", "p", "px", 7]}),
+    );
+    let (dir, request) = fixture(&[
+        ("metadata.json", &meta),
+        ("pictures/p1", b"first"),
+        ("pictures/p2", b"second"),
+        ("pictures/p5", b"not listed"),
+        ("pictures/../p3", b"foreign"),
+        ("pictures/px", b"foreign"),
+    ]);
+    let result = read(&request, &|| Ok(())).unwrap();
+    let pictures = result["player_pictures"].as_object().unwrap();
+    assert_eq!(pictures.len(), 2);
+    for (id, bytes) in [("p1", b"first".as_slice()), ("p2", b"second")] {
+        assert_eq!(fs::read(pictures[id].as_str().unwrap()).unwrap(), bytes);
+    }
+    assert!(!dir.path().join("p3").exists());
+    let staged = result["temporary_directory_path"].as_str().unwrap();
+    // The metadata and the two pictures.
+    assert_eq!(fs::read_dir(staged).unwrap().count(), 3);
+    fs::remove_dir_all(staged).unwrap();
+
+    let meta = metadata(3, json!({"player_pictures": {"p1": "p1"}}));
+    let (_other, request) = fixture(&[("metadata.json", &meta), ("pictures/p1", b"first")]);
+    let result = read(&request, &|| Ok(())).unwrap();
+    assert!(result["player_pictures"].as_object().unwrap().is_empty());
+    fs::remove_dir_all(result["temporary_directory_path"].as_str().unwrap()).unwrap();
+}

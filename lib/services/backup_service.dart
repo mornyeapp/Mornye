@@ -12,6 +12,7 @@ import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/history_row_mapper.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_schema.dart';
+import 'package:mornye/services/look_pictures.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/sqlite_helpers.dart' as sqlite;
 import 'package:mornye/services/sqlite_native_snapshot.dart';
@@ -115,6 +116,9 @@ class BackupBundle {
   /// them; empty in a backup without them.
   final Map<String, dynamic> choices;
 
+  /// The extracted pictures people added to a player, by their ids.
+  final Map<String, String> playerPictures;
+
   /// The extracted listening statistics and learning, as
   /// `writeLearningFile` wrote them; null in a backup without them.
   final String? learningPath;
@@ -136,6 +140,7 @@ class BackupBundle {
     this.podcasts = const {},
     this.audiobooks = const {},
     this.choices = const {},
+    this.playerPictures = const {},
     this.learningPath,
     this.profile,
     this.hasHistory = true,
@@ -227,12 +232,16 @@ class BackupService {
   static const int _maxProfilePhotoBytes = 2 << 20;
   static const String _profilePhotoEntry = 'profile/avatar.png';
   static const int _maxLearningBytes = 256 << 20;
+  static const int _maxAllPicturesBytes = 256 << 20;
+
+  static String _pictureEntry(String id) => 'pictures/$id';
 
   /// The entry with listening statistics and what recommendations learned.
   static const String learningEntry = 'learning.ndjson';
 
   /// [writeLearning] writes the learning entry to the path it is given; null
-  /// leaves the entry out.
+  /// leaves the entry out. [playerPictures] are files by their ids, the most
+  /// important first: what no longer fits is left out.
   static Future<File> writeBackupArchive({
     required Map<String, dynamic>? settings,
     required BackupHistoryPageLoader loadHistoryPage,
@@ -248,6 +257,7 @@ class BackupService {
     Map<String, dynamic> podcasts = const {},
     Map<String, dynamic> audiobooks = const {},
     Map<String, dynamic> choices = const {},
+    Map<String, String> playerPictures = const {},
     Future<void> Function(String path)? writeLearning,
   }) async {
     if (collectionsJson != null && collections.isNotEmpty) {
@@ -303,6 +313,19 @@ class BackupService {
         coverManifest[entry.key] = {'ext': ext, 'file': archiveName};
       }
 
+      final pictures = <String, String>{};
+      var pictureBytes = 0;
+      for (final MapEntry(key: id, value: path) in playerPictures.entries) {
+        final stat = await FileStat.stat(path);
+        if (stat.type != FileSystemEntityType.file ||
+            stat.size > LookPictures.largestFile ||
+            pictureBytes + stat.size > _maxAllPicturesBytes) {
+          continue;
+        }
+        pictureBytes += stat.size;
+        pictures[id] = path;
+      }
+
       final photoPath = profile?.photoPath;
       if (photoPath != null &&
           await File(photoPath).length() > _maxProfilePhotoBytes) {
@@ -331,6 +354,8 @@ class BackupService {
           if (podcasts.isNotEmpty) 'podcasts': podcasts,
           if (audiobooks.isNotEmpty) 'audiobooks': audiobooks,
           if (choices.isNotEmpty) 'choices': choices,
+          if (pictures.isNotEmpty)
+            'player_pictures': pictures.keys.toList(growable: false),
         },
       };
       await writeBackupMetadata(
@@ -359,6 +384,10 @@ class BackupService {
           name: entry.value['file']!,
           store: true,
         ));
+      }
+      // Pictures are packed already.
+      for (final MapEntry(key: id, value: path) in pictures.entries) {
+        archiveFiles.add((path: path, name: _pictureEntry(id), store: true));
       }
       if (PlatformBridge.supportsCoreBackend) {
         final result = await PlatformBridge.runNativeDataJob({
@@ -776,6 +805,12 @@ class BackupService {
           podcasts: _mapOrEmpty(data['podcasts']),
           audiobooks: _mapOrEmpty(data['audiobooks']),
           choices: _mapOrEmpty(data['choices']),
+          playerPictures: {
+            for (final MapEntry(:key, :value) in _mapOrEmpty(
+              result['player_pictures'],
+            ).entries)
+              if (value is String) key: value,
+          },
           learningPath: result['learning_path'] as String?,
           temporaryDirectoryPath: stagingPath,
         );
@@ -891,6 +926,25 @@ class BackupService {
         }
       }
 
+      final restoredPictures = <String, String>{};
+      if (data['player_pictures'] case final List<Object?> ids) {
+        var bytes = 0;
+        for (final id in ids.whereType<String>().toSet()) {
+          if (!LookPictures.isOwn(id)) continue;
+          final entry = archive.find(_pictureEntry(id));
+          if (entry == null ||
+              !entry.isFile ||
+              entry.size > LookPictures.largestFile ||
+              bytes + entry.size > _maxAllPicturesBytes) {
+            continue;
+          }
+          bytes += entry.size;
+          final path = p.join(extractionDir.path, id);
+          writeArchiveEntry(entry, OutputFileStream(path));
+          restoredPictures[id] = path;
+        }
+      }
+
       UserProfile? profile;
       if (data.containsKey('profile')) {
         final rawProfile = data['profile'];
@@ -938,6 +992,7 @@ class BackupService {
         podcasts: _mapOrEmpty(data['podcasts']),
         audiobooks: _mapOrEmpty(data['audiobooks']),
         choices: _mapOrEmpty(data['choices']),
+        playerPictures: restoredPictures,
         learningPath: learningPath,
         temporaryDirectoryPath: extractionDir.path,
       );

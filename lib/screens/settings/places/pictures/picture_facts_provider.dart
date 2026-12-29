@@ -34,6 +34,8 @@ import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_source_names.dart';
+import 'package:mornye/services/look_pictures.dart';
+import 'package:mornye/services/look_textures.dart';
 import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/playback_deck.dart';
@@ -385,6 +387,29 @@ List<PictureSource> _downloadSources(
   ];
 }
 
+/// Counts the pictures and textures that have come in: the ones the player in
+/// use shows are read here.
+final _playerArtProvider = NotifierProvider.autoDispose<_PlayerArt, int>(
+  _PlayerArt.new,
+);
+
+class _PlayerArt extends Notifier<int> {
+  @override
+  int build() {
+    final look = ref.watch(playerLooksProvider.select((looks) => looks.look));
+    final art = Listenable.merge([LookPictures.instance, LookTextures.ready]);
+    void came() => state++;
+    art.addListener(came);
+    ref.onDispose(() => art.removeListener(came));
+    if (!look.isClassic) {
+      for (final id in look.pictures) {
+        unawaited(LookPictures.instance.load(id));
+      }
+    }
+    return 0;
+  }
+}
+
 /// How the app is set now. The words come from the page, which knows the
 /// language.
 final pictureFactsProvider = Provider.autoDispose<PictureFacts>((ref) {
@@ -444,6 +469,7 @@ final pictureFactsProvider = Provider.autoDispose<PictureFacts>((ref) {
     coverFade: 1 - playerCoverFadeStart(.5, settings.playerCoverFade),
     movingBackground: settings.playerMovingBackground,
     player: look.isClassic ? null : look,
+    playerArt: ref.watch(_playerArtProvider),
     playerStaysOpen: settings.desktopPlayerExpanded,
     equalizer: _equalizerCurve(ref.watch(equalizerProvider)),
     speed: settings.playbackSpeed,

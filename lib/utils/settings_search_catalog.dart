@@ -68,7 +68,8 @@ class SettingsSearchCatalog {
   /// [mornye] false leaves out the rows only the Mornye style shows, true
   /// those only Material shows; null keeps both. [holidaySeason] lists the
   /// holiday snow's switch, [performanceMode] the one for phones that take
-  /// hints about their processor.
+  /// hints about their processor. Without [classicPlayer] what is said of its
+  /// cover leads to the player's design, where the cover is set then.
   SettingsSearchCatalog(
     AppLocalizations l10n, {
     bool androidAudio = false,
@@ -76,6 +77,7 @@ class SettingsSearchCatalog {
     bool showsRadioTab = false,
     bool holidaySeason = false,
     bool performanceMode = false,
+    bool classicPlayer = true,
     bool? mornye,
   }) : extensions = [
          SettingsSearchEntry(
@@ -856,18 +858,21 @@ class SettingsSearchCatalog {
                title: l10n.playerCoverStyle,
                subtitle: l10n.playerCoverStyleFullScreenDescription,
                keywords: const ['artwork', 'cover', 'full screen', 'immersive'],
+               targetLabel: classicPlayer ? null : l10n.playerLookDesign,
              ),
              SettingsSearchEntry(
                icon: Icons.blur_linear,
                title: l10n.playerCoverFade,
                subtitle: l10n.playerCoverFadeDescription,
                keywords: const ['artwork', 'cover', 'blur', 'fade', 'gradient'],
+               targetLabel: classicPlayer ? null : l10n.playerLookDesign,
              ),
              SettingsSearchEntry(
                icon: Icons.photo_size_select_large_outlined,
                title: l10n.playerCoverSize,
                subtitle: l10n.playerCoverSizeDescription,
                keywords: const ['artwork', 'cover', 'size', 'smaller'],
+               targetLabel: classicPlayer ? null : l10n.playerLookDesign,
              ),
              SettingsSearchEntry(
                icon: Icons.fit_screen_outlined,
@@ -881,6 +886,7 @@ class SettingsSearchCatalog {
                  'fit',
                  'square',
                ],
+               targetLabel: classicPlayer ? null : l10n.playerLookDesign,
              ),
            ],
            SettingsSearchEntry(

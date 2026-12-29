@@ -27,6 +27,7 @@ import 'package:mornye/services/auto_backup.dart';
 import 'package:mornye/services/backup_service.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/learning_backup.dart';
+import 'package:mornye/services/look_pictures.dart';
 import 'package:mornye/services/song_bpm.dart' show SongBpmStore;
 import 'package:mornye/services/song_gain_store.dart';
 import 'package:mornye/services/song_tempo_store.dart';
@@ -184,6 +185,8 @@ Future<void> restoreChoicesBackup(
     HomePinsNotifier.prefsKey,
     read(homePinsProvider.notifier).restoreFromBackup,
   );
+  // A player finds its pictures as soon as it is there.
+  await LookPictures.instance.restore(bundle.playerPictures);
   // These read their own format and leave a damaged entry out.
   final ownFormats = <String, Future<void> Function(String saved)>{
     DesktopBindings.prefsKey: desktopBindings.restoreFromBackup,
@@ -250,6 +253,15 @@ class BackupSelection {
   final bool learning;
 }
 
+/// The files of the pictures on people's own players, by their ids. The ones
+/// a player shows come first, in case not all of them fit.
+Future<Map<String, String>> exportPlayerPictures(BackupProviderReader read) =>
+    LookPictures.instance.files(
+      first: {
+        for (final look in read(playerLooksProvider).all) ...look.pictures,
+      },
+    );
+
 /// Writes a backup of [selection] to [outputDirectory] (the app's backups
 /// folder when null) and returns the file.
 Future<File> writeAppBackup(
@@ -292,6 +304,9 @@ Future<File> writeAppBackup(
       collections: selection.collections,
       listening: selection.listening,
     ),
+    playerPictures: selection.settings
+        ? await exportPlayerPictures(read)
+        : const {},
     writeLearning: selection.learning ? writeLearningBackup : null,
     outputDirectory: outputDirectory,
   );

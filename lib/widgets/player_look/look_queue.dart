@@ -11,6 +11,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/look_layout.dart';
+import 'package:mornye/utils/look_text.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_look/look_controls.dart';
@@ -57,7 +58,9 @@ class _LookQueueState extends ConsumerState<LookQueue>
   int? _last;
 
   bool get _phone => widget.form == LookForm.phone;
-  double get _row => _phone ? 64 : 68;
+  double get _letters => LookTextScaler.of(context).letters;
+  // As much more as the rows under other players.
+  double get _row => (_phone ? 4 : 8) + lookRowHeight(_letters);
   double get _step => _row + _gap;
   double get _margin => switch (widget.form) {
     LookForm.phone => 12,
@@ -68,15 +71,7 @@ class _LookQueueState extends ConsumerState<LookQueue>
   Set<LookPart> get _parts =>
       {...widget.look.page(widget.form).parts}..remove(LookPart.upNext);
 
-  double get _height {
-    final volume = _phone && _parts.contains(LookPart.volume) ? 40.0 : 0.0;
-    return switch (widget.form) {
-          LookForm.phone => 312,
-          LookForm.tablet => 348,
-          LookForm.computer => 372,
-        } +
-        volume;
-  }
+  double get _height => lookQueueHeight(widget.form, _parts, _letters);
 
   /// The open song stands two rows down, or higher at the top of the list.
   double _startOf(int index) => math.max(0, index - 2) * _step;
@@ -135,73 +130,6 @@ class _LookQueueState extends ConsumerState<LookQueue>
     super.dispose();
   }
 
-  /// Where the parts of the open song stand in its box.
-  Map<String, LookItem> _items(
-    BuildContext context,
-    double width,
-    LookArt art,
-  ) {
-    final playback = LookPlayback.of(context);
-    final page = widget.look.page(widget.form);
-    final height = _height;
-    bool shows(String slot) => lookShows(page, slot);
-    LookItem title(double x, double y, double width, double size, int lines) =>
-        LookItem.box(
-          x,
-          y,
-          width,
-          lookTitleHeight(
-            context,
-            playback.title,
-            widget.look.title,
-            width,
-            size,
-            lines,
-          ),
-          size: size,
-        );
-    LookItem cover(double side) =>
-        LookItem.box(16, 16 + side * (1 - art.tall) / 2, side, side * art.tall);
-    if (_phone) {
-      final volume = shows(LookSlot.volume);
-      final base = height - 150 - (volume ? 40 : 0);
-      final x = shows(LookSlot.cover) ? 144.0 : 20.0;
-      return {
-        if (shows(LookSlot.cover)) LookSlot.cover: cover(112),
-        if (shows(LookSlot.title))
-          LookSlot.title: title(x, 14, width - x - 16, 27, 2),
-        if (shows(LookSlot.line))
-          LookSlot.line: LookItem.box(20, base - 22, width - 40, 44),
-        LookSlot.buttons: LookItem.box(16, base + 52, width - 32, 80),
-        if (volume)
-          LookSlot.volume: LookItem.box(20, base + 138, width - 40, 44),
-      };
-    }
-    final side = height - 32;
-    final x = shows(LookSlot.cover) ? 48 + side : 32.0;
-    final room = width - x - 32;
-    final keys = math.min(380.0, room * .5);
-    final buttons = _parts.where((part) => part.isButton).length;
-    final volume = shows(LookSlot.volume) ? 200.0 : 0.0;
-    final tools = math.min(room - keys - 24 - volume, buttons * 60.0);
-    return {
-      if (shows(LookSlot.cover)) LookSlot.cover: cover(side),
-      if (shows(LookSlot.title)) LookSlot.title: title(x, 20, room, 45, 2),
-      if (shows(LookSlot.line))
-        LookSlot.line: LookItem.box(x, height - 176, room, 44),
-      LookSlot.buttons: LookItem.box(x, height - 84, keys, 68),
-      if (buttons > 0 && tools > 40)
-        LookSlot.parts: LookItem.box(x + keys + 24, height - 76, tools, 52),
-      if (volume > 0 && room - keys - 24 - tools >= volume)
-        LookSlot.volume: LookItem.box(
-          x + room - volume + 16,
-          height - 72,
-          volume - 16,
-          44,
-        ),
-    };
-  }
-
   /// Where the small buttons float over a phone's list.
   LookItem? _tools(Size page, double bottom) {
     final count = _parts.where((part) => part.isButton).length;
@@ -244,7 +172,20 @@ class _LookQueueState extends ConsumerState<LookQueue>
     _follow(songs, playback.index.clamp(0, math.max(0, songs.length - 1)));
     _scroll ??= ScrollController(initialScrollOffset: _startOf(_index));
     final art = lookArtShown(look, lyrics: false);
-    final items = _items(context, width, art);
+    final items = layOutQueueSong(
+      look,
+      widget.form,
+      width: width,
+      letters: _letters,
+      titleHeight: (width, size, lines) => lookTitleHeight(
+        context,
+        playback.title,
+        look.title,
+        width,
+        size,
+        lines,
+      ),
+    );
     final tools = _tools(page, bottom);
     final last = songs.length - 1;
 
@@ -307,7 +248,7 @@ class _LookQueueState extends ConsumerState<LookQueue>
     final cardTop = top + _index * _step - _startOf(_index).toDouble();
     return ColoredBox(
       color: scheme.surface,
-      child: MediaQuery.withNoTextScaling(
+      child: LookTextScale(
         child: Material(
           type: MaterialType.transparency,
           child: Stack(
@@ -383,6 +324,7 @@ class _LookQueueState extends ConsumerState<LookQueue>
                                 context,
                                 LookFrame(
                                   stage: stage,
+                                  letters: _letters,
                                   shift: Offset.zero,
                                   order: const [...LookSlot.all],
                                   items: {
@@ -413,7 +355,13 @@ class _LookQueueState extends ConsumerState<LookQueue>
                     const SizedBox(width: 4),
                     header.leading,
                     const SizedBox(width: 4),
-                    Expanded(child: _QueueEnds(left: last - _index)),
+                    Expanded(
+                      // Two lines in a header of a set height.
+                      child: MediaQuery.withClampedTextScaling(
+                        maxScaleFactor: 1.25,
+                        child: _QueueEnds(left: last - _index),
+                      ),
+                    ),
                     ...header.trailing,
                     const SizedBox(width: 4),
                   ],

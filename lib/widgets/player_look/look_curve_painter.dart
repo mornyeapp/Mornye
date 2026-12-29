@@ -34,6 +34,7 @@ class LookCurvePainter extends CustomPainter {
     required this.song,
     required this.strong,
     required this.quiet,
+    this.phase,
   }) : super(
          repaint: Listenable.merge([
            place,
@@ -53,8 +54,11 @@ class LookCurvePainter extends CustomPainter {
   final Color strong;
   final Color quiet;
 
+  /// How far its wave has moved, for one that is not on [PlayingPhase].
+  final double? phase;
+
   double get _unit => curve.unit;
-  double get _phase => PlayingPhase.wave.value * math.pi * 2;
+  double get _phase => (phase ?? PlayingPhase.wave.value) * math.pi * 2;
 
   double _mix(double from, double to) =>
       (from + (to - from) * hold.value) * _unit;

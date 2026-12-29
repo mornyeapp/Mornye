@@ -479,19 +479,14 @@ class LookOptions extends StatelessWidget {
         children: [
           for (final part in LookPart.values)
             if (_free || part.index >= LookPart.lyrics.index)
-              if (LookTools.labelOf(context, part) case (
-                final icon,
-                final name,
-              ))
-                AppChoiceChip(
-                  icon: AppIcon(icon, size: 18),
-                  label: Text(name),
-                  selected:
-                      page.parts.contains(part) && !missing.contains(part),
-                  onSelected: missing.contains(part)
-                      ? null
-                      : (_) => editor.toggle(part),
-                ),
+              AppChoiceChip(
+                icon: AppIcon(LookTools.iconOf(part), size: 18),
+                label: Text(LookTools.labelOf(context, part)),
+                selected: page.parts.contains(part) && !missing.contains(part),
+                onSelected: missing.contains(part)
+                    ? null
+                    : (_) => editor.toggle(part),
+              ),
         ],
       ),
     );

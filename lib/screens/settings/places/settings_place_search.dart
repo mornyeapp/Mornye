@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/player_look_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/places/place_geometry.dart';
 import 'package:mornye/screens/settings/places/place_parts.dart';
@@ -272,7 +273,10 @@ class _SearchPageState extends ConsumerState<_SearchPage> {
       settingsProvider.select((s) => (s.usesBuiltInPlayer, s.showsRadioTab)),
     );
     final season = ref.read(holidaySeasonProvider);
-    final of = (l10n, builtInPlayer, radio, season);
+    final classic = ref.read(
+      playerLooksProvider.select((looks) => looks.look.isClassic),
+    );
+    final of = (l10n, builtInPlayer, radio, season, classic);
     if (_entries != null && _entriesOf == of) return _entries!;
     _entriesOf = of;
     return _entries = settingsPartEntries(
@@ -284,6 +288,7 @@ class _SearchPageState extends ConsumerState<_SearchPage> {
         showsRadioTab: radio,
         holidaySeason: season,
         performanceMode: ref.read(frameBoostSupportedProvider),
+        classicPlayer: classic,
         mornye: false,
       ),
     );

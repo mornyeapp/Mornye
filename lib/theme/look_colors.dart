@@ -45,6 +45,10 @@ Color oklch(double lightness, double chroma, double hue, [double alpha = 1]) {
   );
 }
 
+/// A gray as light as Oklab's [lightness], from 0 to 1. A page's color laid
+/// over a picture moves this evenly.
+double lookGrayOf(double lightness) => _gamma(_cube(lightness)).clamp(0.0, 1.0);
+
 /// The hue of a cover and how colorful it is, for what a disc or a cassette
 /// is made of.
 class LookDye {
@@ -155,24 +159,39 @@ ColorScheme _toned(ColorScheme base, _Tones tones, LookDye dye) {
 }
 
 /// The scheme [look] is drawn in. [cover] is the one of the song's cover,
-/// [app] the app's own, [picture] the color of the look's own picture, and
-/// [dark] whether that one is dark: its text is then light in every mode.
+/// [app] the app's own, [picture] the color of the look's own picture. A
+/// [dark] picture fills the page: text on it is light in every mode. With
+/// [behind] a picture lies under the text, which is stronger then.
 ColorScheme lookScheme(
   LookColor color, {
   required ColorScheme cover,
   required ColorScheme app,
   Color? picture,
   bool dark = false,
-}) => switch (color) {
-  LookColor.cover => cover,
-  LookColor.app => app,
-  LookColor.strong => _toned(cover, _strong, LookDye.of(cover.primary)),
-  LookColor.neutral => _toned(cover, _neutral, const LookDye(0, 0)),
-  LookColor.picture =>
-    picture == null
-        ? cover
-        : ColorScheme.fromSeed(
-            seedColor: picture,
-            brightness: dark ? Brightness.dark : cover.brightness,
-          ),
-};
+  bool behind = false,
+}) {
+  ColorScheme on(ColorScheme scheme) =>
+      dark && scheme.brightness == Brightness.light
+      ? ColorScheme.fromSeed(
+          seedColor: scheme.primary,
+          brightness: Brightness.dark,
+        )
+      : scheme;
+  final scheme = switch (color) {
+    LookColor.cover => on(cover),
+    LookColor.app => on(app),
+    LookColor.strong => _toned(on(cover), _strong, LookDye.of(cover.primary)),
+    LookColor.neutral => _toned(on(cover), _neutral, const LookDye(0, 0)),
+    LookColor.picture =>
+      picture == null
+          ? on(cover)
+          : ColorScheme.fromSeed(
+              seedColor: picture,
+              brightness: dark ? Brightness.dark : cover.brightness,
+            ),
+  };
+  if (!behind) return scheme;
+  return scheme.copyWith(
+    onSurfaceVariant: Color.lerp(scheme.onSurfaceVariant, scheme.onSurface, .6),
+  );
+}

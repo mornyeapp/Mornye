@@ -236,6 +236,65 @@ void main() {
     }
   });
 
+  test('pictures on players travel along, and only those listed', () async {
+    final root = await Directory.systemTemp.createTemp('pictures-backup-');
+    addTearDown(() => root.delete(recursive: true));
+    File picture(String name) => File(p.join(root.path, name));
+    await picture('first').writeAsBytes([1, 2, 3]);
+    await picture('second').writeAsBytes([4, 5]);
+    // Larger than any picture that is kept, without taking the room.
+    final huge = await picture('huge').open(mode: FileMode.write);
+    await huge.truncate(41 << 20);
+    await huge.close();
+    final file = await BackupService.writeBackupArchive(
+      settings: const {'theme': 'dark'},
+      includeHistory: false,
+      loadHistoryPage: (_, _) async => const [],
+      collections: const {},
+      playlistCoverFiles: const {},
+      extensions: const {},
+      playerPictures: {
+        'p2': picture('second').path,
+        'p9': picture('huge').path,
+        'p8': picture('gone').path,
+        'p1': picture('first').path,
+      },
+      outputDirectory: root,
+      temporaryDirectory: root,
+    );
+    final bundle = (await BackupService.parseFile(
+      file.path,
+      temporaryDirectory: root,
+    ))!;
+    expect(bundle.playerPictures.keys, ['p2', 'p1']);
+    expect(await File(bundle.playerPictures['p1']!).readAsBytes(), [1, 2, 3]);
+    expect(await File(bundle.playerPictures['p2']!).readAsBytes(), [4, 5]);
+    await bundle.cleanup();
+
+    final metadata = utf8.encode(
+      jsonEncode({
+        'magic': BackupService.magic,
+        'format_version': BackupService.formatVersion,
+        'data': {
+          'player_pictures': ['../p1', 'p2', 'px', 3, 'p404'],
+        },
+      }),
+    );
+    final archive = Archive()
+      ..addFile(ArchiveFile('metadata.json', metadata.length, metadata));
+    for (final name in ['pictures/../p1', 'pictures/p2', 'pictures/px']) {
+      archive.addFile(ArchiveFile(name, 1, [7]));
+    }
+    final foreign = picture('foreign.sflb');
+    await foreign.writeAsBytes(ZipEncoder().encode(archive));
+    final other = (await BackupService.parseFile(
+      foreign.path,
+      temporaryDirectory: root,
+    ))!;
+    expect(other.playerPictures.keys, ['p2']);
+    await other.cleanup();
+  });
+
   test('listening learning travels in its own entry when chosen', () async {
     final root = await Directory.systemTemp.createTemp('mornye-learning-');
     addTearDown(() => root.delete(recursive: true));

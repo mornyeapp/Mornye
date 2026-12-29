@@ -1,9 +1,12 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/models/playback_output.dart';
+import 'package:mornye/models/player_look.dart';
+import 'package:mornye/models/player_look_ready.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_canvas.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_type.dart';
 import 'package:mornye/screens/settings/places/pictures/place_pictures.dart';
@@ -31,7 +34,8 @@ PictureLook _look({
 );
 
 // Not const, so that two of them are equal by value only.
-PictureFacts _facts({double mix = .5}) => PictureFacts(
+PictureFacts _facts({double mix = .5, PlayerLook? player}) => PictureFacts(
+  player: player,
   songs: [
     for (var i = 0; i < 5; i++)
       PictureSong(title: 'Song $i', artist: 'Artist $i', album: 'Album'),
@@ -374,6 +378,65 @@ void main() {
             pictures.dispose();
           }
         }
+      }
+    });
+  }
+
+  for (final computer in const [false, true]) {
+    final where = computer ? 'a computer' : 'a phone';
+    test('every player people can choose is drawn on $where', () {
+      final pictures = PlacePictures()
+        ..look = _look(computer: computer, pixelRatio: 2)
+        ..facts = _facts();
+      final open = <ui.Image>{};
+      final (made, freed) = (ui.Image.onCreate, ui.Image.onDispose);
+      ui.Image.onCreate = (image) {
+        made?.call(image);
+        if (image.width > 300) open.add(image);
+      };
+      ui.Image.onDispose = (image) {
+        freed?.call(image);
+        open.remove(image);
+      };
+      int images() {
+        final canvas = TestRecordingCanvas();
+        pictures.paint(
+          canvas,
+          SettingsPart.player,
+          const Rect.fromLTWH(0, 0, 380, 226),
+          open: 1,
+          ground: Colors.black,
+          onGround: Colors.white,
+        );
+        return canvas.invocations
+            .where((call) => call.invocation.memberName == #drawImageRect)
+            .length;
+      }
+
+      try {
+        expect(images(), 0);
+        for (final look in readyPlayerLooks) {
+          if (look.isClassic) continue;
+          final first = pictures.facts.player == null;
+          pictures.facts = _facts(player: look);
+          var most = images();
+          expect(pictures.isSettling, isTrue, reason: look.id);
+          for (var i = 0; i < 600 && pictures.isSettling; i++) {
+            pictures.step(1 / 60);
+            most = math.max(most, images());
+          }
+          expect(pictures.isSettling, isFalse, reason: look.id);
+          // The one before it is gone, and its images with the next change.
+          final rest = images();
+          expect(rest, greaterThan(0), reason: look.id);
+          expect(rest, first ? most : lessThan(most), reason: look.id);
+          expect(open.length, lessThanOrEqualTo(4), reason: look.id);
+        }
+        pictures.dispose();
+        expect(open, isEmpty);
+      } finally {
+        ui.Image.onCreate = made;
+        ui.Image.onDispose = freed;
       }
     });
   }

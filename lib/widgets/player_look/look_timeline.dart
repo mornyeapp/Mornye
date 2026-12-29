@@ -12,6 +12,7 @@ import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/look_curve.dart';
+import 'package:mornye/utils/look_text.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/player_look/look_curve_painter.dart';
 import 'package:mornye/widgets/player_look/look_near_hit.dart';
@@ -56,6 +57,16 @@ class LookTimeline extends ConsumerStatefulWidget {
 
   /// From here on a lying one is a large bar.
   static const large = 62.0;
+
+  /// The room a straight one in [item] takes with its times.
+  static LookItem withTimes(LookItem item, double letters) {
+    final upright = item.h > item.w;
+    if (!upright && item.h > large) return item;
+    final below = upright
+        ? 8 + 20 * letters
+        : math.max(0.0, 44 - item.h / 2 + (letters - 1) * 16);
+    return item.copyWith(cy: item.cy + below / 2, h: item.h + below);
+  }
 
   @override
   ConsumerState<LookTimeline> createState() => _LookTimelineState();
@@ -183,8 +194,7 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
     super.dispose();
   }
 
-  /// What the painter leaves free at both ends.
-  double get _edge => widget.line == LookLine.bar && _large ? 26 : 3;
+  double get _edge => LookLinePainter.edgeOf(widget.line, large: _large);
 
   double _placeOf(Offset at, double length) {
     final along = _standing ? at.dy : at.dx;
@@ -241,7 +251,7 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
             large: _large,
             CustomPaint(
               size: _standing ? Size(thick, length) : Size(length, thick),
-              painter: _LinePainter(
+              painter: LookLinePainter(
                 line: widget.line,
                 place: _placeIn(playback),
                 hold: _hold,
@@ -358,6 +368,7 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
   Widget _curved() {
     final scheme = Theme.of(context).colorScheme;
     final playback = LookPlayback.of(context);
+    final letters = LookTextScaler.of(context).letters;
     final size = widget.curve == null
         ? widget.size
         : Size(
@@ -371,9 +382,9 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
         final curve = _drawn(widget);
         Widget spot(Offset at, double width, Widget child) => Positioned(
           left: middle.dx + at.dx - width / 2,
-          top: middle.dy + at.dy - 16,
+          top: middle.dy + at.dy - 16 * letters,
           width: width,
-          height: 32,
+          height: 32 * letters,
           // Text stays upright on a line that is turned.
           child: Transform.rotate(
             angle: -curve.turn,
@@ -415,7 +426,7 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
             if (widget.times && widget.curve != null) ...[
               spot(
                 curve.timeAt(end: false),
-                80,
+                80 * letters,
                 IgnorePointer(
                   child: AnimatedBuilder(
                     animation: _hold,
@@ -425,15 +436,10 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
               ),
               spot(
                 curve.timeAt(end: true),
-                80,
+                80 * letters,
                 IgnorePointer(
-                  child: Text(
-                    _clock(playback.duration),
-                    style: _numbers(
-                      13,
-                      FontWeight.w500,
-                      scheme.onSurfaceVariant,
-                    ),
+                  child: _whole(
+                    _numbers(13, FontWeight.w500, scheme.onSurfaceVariant),
                   ),
                 ),
               ),
@@ -478,14 +484,22 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
 
   Widget _at(TextStyle style) => ValueListenableBuilder(
     valueListenable: LookPlayback.of(context).at,
-    builder: (context, at, _) => Text(_clock(at), style: style),
+    builder: (context, at, _) =>
+        Text(_clock(at), style: style, maxLines: 1, softWrap: false),
+  );
+
+  Widget _whole(TextStyle style) => Text(
+    _clock(LookPlayback.of(context).duration),
+    style: style,
+    maxLines: 1,
+    softWrap: false,
   );
 
   Widget _lying() {
     final scheme = Theme.of(context).colorScheme;
-    final playback = LookPlayback.of(context);
     final width = widget.size.width;
     final height = widget.size.height;
+    final letters = LookTextScaler.of(context).letters;
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -500,7 +514,7 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
             left: 0,
             right: 0,
             top: height / 2 + 20,
-            height: 24,
+            height: 24 + (letters - 1) * 16,
             child: _back(
               AnimatedBuilder(
                 animation: _hold,
@@ -513,15 +527,14 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
                       ),
                     ),
                     Flexible(
-                      flex: 4,
+                      flex: letters > 1.15 ? 3 : 4,
                       child: widget.quality ?? const SizedBox(),
                     ),
                     Expanded(
                       child: Align(
                         alignment: AlignmentDirectional.centerEnd,
-                        child: Text(
-                          _clock(playback.duration),
-                          style: _numbers(
+                        child: _whole(
+                          _numbers(
                             13,
                             FontWeight.w500,
                             scheme.onSurfaceVariant,
@@ -545,7 +558,11 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
     final playback = LookPlayback.of(context);
     final width = widget.size.width;
     final height = widget.size.height;
-    final fontSize = (height * .3).clamp(19.0, 36.0);
+    // As large as it is drawn, since the room for the times follows from it.
+    final fontSize = math.min(
+      LookTextScaler.of(context).scale((height * .3).clamp(19.0, 36.0)),
+      height * .42,
+    );
     if (widget.line == LookLine.bar) {
       return Stack(
         clipBehavior: Clip.none,
@@ -590,9 +607,8 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
                             top: 0,
                             bottom: 0,
                             child: Center(
-                              child: Text(
-                                _clock(playback.duration),
-                                style: _numbers(
+                              child: _whole(
+                                _numbers(
                                   fontSize,
                                   FontWeight.w600,
                                   scheme.onSecondaryContainer,
@@ -629,9 +645,8 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
                 _at(
                   _numbers(fontSize * .86, FontWeight.w700, scheme.onSurface),
                 ),
-                Text(
-                  _clock(playback.duration),
-                  style: _numbers(
+                _whole(
+                  _numbers(
                     fontSize * .86,
                     FontWeight.w600,
                     scheme.onSurfaceVariant,
@@ -729,13 +744,13 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
     size: widget.curve == null
         ? widget.size
         : widget.size + const Offset(1, 1) * (LookTimeline.outset * 2),
-    child: MediaQuery.withNoTextScaling(
+    child: LookTextScale(
       child: widget.curve != null || _bend.isAnimating
           ? _curved()
           : _standing
           ? _upright()
           : _large
-          ? _back(_slab())
+          ? MediaQuery.withNoTextScaling(child: _back(_slab()))
           : _lying(),
     ),
   );
@@ -754,8 +769,9 @@ class _SeekDrag extends PanGestureRecognizer {
   }
 }
 
-class _LinePainter extends CustomPainter {
-  _LinePainter({
+/// A timeline that lies or stands straight.
+class LookLinePainter extends CustomPainter {
+  LookLinePainter({
     required this.line,
     required this.place,
     required this.hold,
@@ -768,6 +784,7 @@ class _LinePainter extends CustomPainter {
     required this.strong,
     required this.quiet,
     required this.rtl,
+    this.phase,
   }) : super(
          repaint: Listenable.merge([
            place,
@@ -795,7 +812,14 @@ class _LinePainter extends CustomPainter {
   final Color quiet;
   final bool rtl;
 
-  double get _phase => PlayingPhase.wave.value * math.pi * 2;
+  /// How far its wave has moved, for one that is not on [PlayingPhase].
+  final double? phase;
+
+  /// What it leaves free at both ends.
+  static double edgeOf(LookLine line, {required bool large}) =>
+      line == LookLine.bar && large ? 26 : 3;
+
+  double get _phase => (phase ?? PlayingPhase.wave.value) * math.pi * 2;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -962,7 +986,7 @@ class _LinePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_LinePainter old) =>
+  bool shouldRepaint(LookLinePainter old) =>
       old.line != line ||
       old.place != place ||
       old.standing != standing ||

@@ -30,6 +30,26 @@ void main() {
     expect(ThemeSettings.fromJson(settings.toJson()), settings);
   });
 
+  testWidgets('lyrics on the screen follow a change of the system text size', (
+    tester,
+  ) async {
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(
+          home: LyricsTextScale(
+            child: Center(child: Text('A line', key: ValueKey('line'))),
+          ),
+        ),
+      ),
+    );
+    double tall() => tester.getSize(find.byKey(const ValueKey('line'))).height;
+    final before = tall();
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    await tester.pump();
+    expect(tall(), moreOrLessEquals(before * 1.5, epsilon: 1));
+  });
+
   testWidgets('size slider previews, persists on release and resets', (
     tester,
   ) async {

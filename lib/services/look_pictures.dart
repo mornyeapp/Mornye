@@ -245,12 +245,57 @@ class LookPictures extends ChangeNotifier {
       if (!await directory.exists()) return const [];
       final ids = [
         await for (final entry in directory.list())
-          if (entry is File) p.basename(entry.path),
+          if (entry is File)
+            if (p.basename(entry.path) case final id when isOwn(id)) id,
       ];
       return ids..sort((a, b) => b.compareTo(a));
     } on FileSystemException {
       return const [];
     }
+  }
+
+  // As [add] names them.
+  static final _ownId = RegExp(r'^p\d{1,20}$');
+
+  static bool isOwn(String id) => _ownId.hasMatch(id);
+
+  /// Where the pictures people added are by their ids, for a backup: [first]
+  /// before the others, and the newest of those first.
+  Future<Map<String, String>> files({Iterable<String> first = const []}) async {
+    final kept = await added();
+    if (kept.isEmpty) return const {};
+    final directory = (await _directory()).path;
+    return {
+      for (final id in first.where(kept.contains).followedBy(kept))
+        id: p.join(directory, id),
+    };
+  }
+
+  /// Copies the pictures of a backup back, from the paths by their ids. One
+  /// that is still here stays as it is.
+  Future<void> restore(Map<String, String> files) async {
+    if (files.isEmpty) return;
+    final directory = await _directory();
+    await directory.create(recursive: true);
+    var changed = false;
+    for (final MapEntry(key: id, value: path) in files.entries) {
+      if (!isOwn(id)) continue;
+      final target = File(p.join(directory.path, id));
+      if (await target.exists()) continue;
+      // Under another name until it is whole.
+      final part = File('${target.path}.part');
+      try {
+        await File(path).copy(part.path);
+        await part.rename(target.path);
+        changed = true;
+      } on FileSystemException catch (error) {
+        debugPrint('LookPictures: $error');
+        try {
+          await part.delete();
+        } on FileSystemException catch (_) {}
+      }
+    }
+    if (changed) notifyListeners();
   }
 
   /// Lets go of every picture but [ids], as when the chooser closes.

@@ -7,6 +7,8 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/player_look.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/utils/look_layout.dart';
+import 'package:mornye/utils/look_text.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
@@ -147,7 +149,121 @@ class _LookKeyState extends State<LookKey> {
   }
 }
 
-enum _Shape { row, field, up }
+enum LookKeysShape { row, field, up }
+
+/// How previous, play and next stand in a box of [size], and their corners.
+class LookKeys {
+  const LookKeys(this.style, this.size);
+
+  final LookButtons style;
+  final Size size;
+
+  LookKeysShape get shape {
+    final Size(:width, :height) = size;
+    if (height > width * 1.25) return LookKeysShape.up;
+    return height >= 140 && width / height < 2.7
+        ? LookKeysShape.field
+        : LookKeysShape.row;
+  }
+
+  bool get _joined => style == LookButtons.joined;
+
+  /// Where they stand. The [pressed] one takes room from the others.
+  List<Rect> rects([int? pressed]) {
+    final Size(width: w, height: h) = size;
+    final a = pressed == 0 ? 1 : 0;
+    final b = pressed == 1 ? 1 : 0;
+    final c = pressed == 2 ? 1 : 0;
+    switch (shape) {
+      case LookKeysShape.row:
+        final gap = _joined ? 3.0 : 8.0;
+        final free = w - gap * 2;
+        final share = _joined
+            ? .31
+            : style == LookButtons.round
+            ? math.min(.28, h / free)
+            : .28;
+        final side = free * share;
+        final grow = side * .15;
+        final first = side + (a - b * .5) * grow;
+        final last = side + (c - b * .5) * grow;
+        return [
+          Rect.fromLTWH(0, 0, first, h),
+          Rect.fromLTWH(first + gap, 0, free - first - last, h),
+          Rect.fromLTWH(w - last, 0, last, h),
+        ];
+      case LookKeysShape.field:
+        final gap = _joined ? 3.0 : 8.0;
+        final grow = (w * .045).clamp(10.0, 30.0);
+        final play = h * .54 + (b - math.max(a, c) * .7) * grow * .6;
+        final half = (w - gap) / 2;
+        final shift = (a - c) * grow;
+        final top = play + gap;
+        return [
+          Rect.fromLTWH(0, top, half + shift, h - top),
+          Rect.fromLTWH(0, 0, w, play),
+          Rect.fromLTWH(half + gap + shift, top, half - shift, h - top),
+        ];
+      case LookKeysShape.up:
+        final gap = _joined ? 3.0 : 6.0;
+        final side = style == LookButtons.round ? math.min(w, h * .3) : h * .27;
+        final first = side + (a - b * .5) * 12;
+        final last = side + (c - b * .5) * 12;
+        return [
+          Rect.fromLTWH(0, 0, w, first),
+          Rect.fromLTWH(0, first + gap, w, h - first - last - gap * 2),
+          Rect.fromLTWH(0, h - last, w, last),
+        ];
+    }
+  }
+
+  /// The corners of the one at [slot], from the top left, clockwise.
+  List<double> corners(int slot, Size key, {required bool playing}) {
+    final round = key.shortestSide / 2;
+    switch (style) {
+      case LookButtons.round || LookButtons.plain:
+        return List.filled(4, round);
+      case LookButtons.joined:
+        final e = shape == LookKeysShape.field
+            ? math.min(64.0, size.height * .15)
+            : round;
+        return switch ((shape, slot)) {
+          (LookKeysShape.row, 0) => [e, 9, 9, e],
+          (LookKeysShape.row, 2) => [9, e, e, 9],
+          (LookKeysShape.field, 0) => [9, 9, 9, e],
+          (LookKeysShape.field, 1) => [e, e, 9, 9],
+          (LookKeysShape.field, _) => [9, 9, e, 9],
+          (LookKeysShape.up, 0) => [e, e, 9, 9],
+          (LookKeysShape.up, 2) => [9, 9, e, e],
+          _ => const [9, 9, 9, 9],
+        };
+      case LookButtons.soft:
+        // Play is round while the song waits.
+        if (slot == 1 && !playing) return List.filled(4, round);
+        final soft = math.max(
+          20,
+          key.height * (shape == LookKeysShape.up ? .2 : .3),
+        );
+        return List.filled(4, math.min(round, soft.toDouble()));
+    }
+  }
+
+  /// The size of the glyph at [slot].
+  double icon(int slot) {
+    final Size(width: w, height: h) = this.size;
+    final (play, side) = switch (shape) {
+      LookKeysShape.row => ((h * .43).clamp(24, 60), (h * .34).clamp(20, 46)),
+      LookKeysShape.field => (
+        (h * .24).clamp(34, 130),
+        (h * .17).clamp(26, 84),
+      ),
+      LookKeysShape.up => ((w * .5).clamp(26, 60), (w * .34).clamp(22, 40)),
+    };
+    final main = slot == 1;
+    final size = (main ? play : side).toDouble();
+    return style == LookButtons.plain ? size * (main ? 1.5 : 1.25) : size;
+  }
+}
 
 /// Previous, play and next in the shape of their box: side by side, as three
 /// fields, or one under the other.
@@ -163,104 +279,6 @@ class LookTransport extends ConsumerStatefulWidget {
 
 class _LookTransportState extends ConsumerState<LookTransport>
     with ExpressivePressSquish {
-  _Shape get _shape {
-    final Size(:width, :height) = widget.size;
-    if (height > width * 1.25) return _Shape.up;
-    return height >= 140 && width / height < 2.7 ? _Shape.field : _Shape.row;
-  }
-
-  bool get _joined => widget.style == LookButtons.joined;
-
-  double _held(int slot) => pressedIndex == slot ? 1 : 0;
-
-  /// Where previous, play and next stand. The pressed one takes room from
-  /// the others.
-  List<Rect> _rects(_Shape shape) {
-    final Size(width: w, height: h) = widget.size;
-    final a = _held(0);
-    final b = _held(1);
-    final c = _held(2);
-    switch (shape) {
-      case _Shape.row:
-        final gap = _joined ? 3.0 : 8.0;
-        final free = w - gap * 2;
-        final share = _joined
-            ? .31
-            : widget.style == LookButtons.round
-            ? math.min(.28, h / free)
-            : .28;
-        final side = free * share;
-        final grow = side * .15;
-        final first = side + (a - b * .5) * grow;
-        final last = side + (c - b * .5) * grow;
-        return [
-          Rect.fromLTWH(0, 0, first, h),
-          Rect.fromLTWH(first + gap, 0, free - first - last, h),
-          Rect.fromLTWH(w - last, 0, last, h),
-        ];
-      case _Shape.field:
-        final gap = _joined ? 3.0 : 8.0;
-        final grow = (w * .045).clamp(10.0, 30.0);
-        final play = h * .54 + (b - math.max(a, c) * .7) * grow * .6;
-        final half = (w - gap) / 2;
-        final shift = (a - c) * grow;
-        final top = play + gap;
-        return [
-          Rect.fromLTWH(0, top, half + shift, h - top),
-          Rect.fromLTWH(0, 0, w, play),
-          Rect.fromLTWH(half + gap + shift, top, half - shift, h - top),
-        ];
-      case _Shape.up:
-        final gap = _joined ? 3.0 : 6.0;
-        final side = widget.style == LookButtons.round
-            ? math.min(w, h * .3)
-            : h * .27;
-        final first = side + (a - b * .5) * 12;
-        final last = side + (c - b * .5) * 12;
-        return [
-          Rect.fromLTWH(0, 0, w, first),
-          Rect.fromLTWH(0, first + gap, w, h - first - last - gap * 2),
-          Rect.fromLTWH(0, h - last, w, last),
-        ];
-    }
-  }
-
-  List<double> _corners(_Shape shape, int slot, Size size, bool playing) {
-    final round = size.shortestSide / 2;
-    switch (widget.style) {
-      case LookButtons.round || LookButtons.plain:
-        return List.filled(4, round);
-      case LookButtons.joined:
-        final e = shape == _Shape.field
-            ? math.min(64.0, widget.size.height * .15)
-            : round;
-        return switch ((shape, slot)) {
-          (_Shape.row, 0) => [e, 9, 9, e],
-          (_Shape.row, 2) => [9, e, e, 9],
-          (_Shape.field, 0) => [9, 9, 9, e],
-          (_Shape.field, 1) => [e, e, 9, 9],
-          (_Shape.field, _) => [9, 9, e, 9],
-          (_Shape.up, 0) => [e, e, 9, 9],
-          (_Shape.up, 2) => [9, 9, e, e],
-          _ => const [9, 9, 9, 9],
-        };
-      case LookButtons.soft:
-        // Play is round while the song waits.
-        if (slot == 1 && !playing) return List.filled(4, round);
-        final soft = math.max(20, size.height * (shape == _Shape.up ? .2 : .3));
-        return List.filled(4, math.min(round, soft.toDouble()));
-    }
-  }
-
-  (double play, double side) _icons(_Shape shape) {
-    final Size(width: w, height: h) = widget.size;
-    return switch (shape) {
-      _Shape.row => ((h * .43).clamp(24, 60), (h * .34).clamp(20, 46)),
-      _Shape.field => ((h * .24).clamp(34, 130), (h * .17).clamp(26, 84)),
-      _Shape.up => ((w * .5).clamp(26, 60), (w * .34).clamp(22, 40)),
-    };
-  }
-
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -268,14 +286,12 @@ class _LookTransportState extends ConsumerState<LookTransport>
     final playback = LookPlayback.of(context);
     final playing = ref.watch(playbackPlayingProvider);
     final loading = playback.item != null && ref.watch(playbackLoadingProvider);
-    final shape = _shape;
-    final rects = _rects(shape);
-    final (playSize, sideSize) = _icons(shape);
+    final keys = LookKeys(widget.style, widget.size);
+    final rects = keys.rects(pressedIndex);
     final plain = widget.style == LookButtons.plain;
     final motion = pressMotion;
     Widget key(int slot) {
       final main = slot == 1;
-      final size = main ? playSize : sideSize;
       return LookKey(
         tooltip: switch (slot) {
           0 => l10n.nowPlayingPreviousTrack,
@@ -285,7 +301,7 @@ class _LookTransportState extends ConsumerState<LookTransport>
         icon: switch (slot) {
           0 => const AppIcon(Icons.skip_previous, fill: 1),
           1 when loading => AppLoadingIndicator(
-            size: size,
+            size: keys.icon(slot) / (plain ? 1.5 : 1),
             color: plain ? scheme.onSurface : scheme.onPrimary,
           ),
           1 => GlyphSwap(
@@ -294,8 +310,8 @@ class _LookTransportState extends ConsumerState<LookTransport>
           ),
           _ => const AppIcon(Icons.skip_next, fill: 1),
         },
-        iconSize: plain ? size * (main ? 1.5 : 1.25) : size,
-        corners: _corners(shape, slot, rects[slot].size, playing),
+        iconSize: keys.icon(slot),
+        corners: keys.corners(slot, rects[slot].size, playing: playing),
         color: plain
             ? scheme.surface.withValues(alpha: 0)
             : main
@@ -351,30 +367,42 @@ class LookTools extends ConsumerWidget {
   /// Without a ground, on a strip that has its own.
   final bool bare;
 
-  static (IconData, String) labelOf(BuildContext context, LookPart part) {
+  static IconData iconOf(LookPart part) => switch (part) {
+    LookPart.lyrics => Icons.lyrics_outlined,
+    LookPart.upNext => Icons.queue_music,
+    LookPart.shuffle => Icons.shuffle,
+    LookPart.repeat => Icons.repeat,
+    LookPart.devices => Icons.speaker_outlined,
+    LookPart.sleepTimer => Icons.bedtime_outlined,
+    LookPart.speed => Icons.speed,
+    LookPart.gain => Icons.trending_up,
+    LookPart.volume => Icons.volume_up_outlined,
+    LookPart.lyricLine => Icons.format_quote_outlined,
+    LookPart.nextSong => Icons.skip_next,
+    LookPart.quality => Icons.graphic_eq,
+    LookPart.cover => Icons.image_outlined,
+    LookPart.title => Icons.title,
+    LookPart.timeline => Icons.linear_scale,
+  };
+
+  static String labelOf(BuildContext context, LookPart part) {
     final l10n = context.l10n;
     return switch (part) {
-      LookPart.lyrics => (Icons.lyrics_outlined, l10n.nowPlayingTabLyrics),
-      LookPart.upNext => (Icons.queue_music, l10n.nowPlayingUpNext),
-      LookPart.shuffle => (Icons.shuffle, l10n.playerLookPartShuffle),
-      LookPart.repeat => (Icons.repeat, l10n.playerLookPartRepeat),
-      LookPart.devices => (Icons.speaker_outlined, l10n.linkDevicesTitle),
-      LookPart.sleepTimer => (
-        Icons.bedtime_outlined,
-        l10n.nowPlayingSleepTimer,
-      ),
-      LookPart.speed => (Icons.speed, l10n.playbackTempoSpeed),
-      LookPart.gain => (Icons.trending_up, l10n.playbackGainTitle),
-      LookPart.volume => (Icons.volume_up_outlined, l10n.playerLookPartVolume),
-      LookPart.lyricLine => (
-        Icons.format_quote_outlined,
-        l10n.playerLookPartLyricLine,
-      ),
-      LookPart.nextSong => (Icons.skip_next, l10n.playerLookPartNextSong),
-      LookPart.quality => (Icons.graphic_eq, l10n.playerLookPartQuality),
-      LookPart.cover => (Icons.image_outlined, l10n.playerLookTabCover),
-      LookPart.title => (Icons.title, l10n.playerLookTabTitle),
-      LookPart.timeline => (Icons.linear_scale, l10n.playerLookTabTimeline),
+      LookPart.lyrics => l10n.nowPlayingTabLyrics,
+      LookPart.upNext => l10n.nowPlayingUpNext,
+      LookPart.shuffle => l10n.playerLookPartShuffle,
+      LookPart.repeat => l10n.playerLookPartRepeat,
+      LookPart.devices => l10n.linkDevicesTitle,
+      LookPart.sleepTimer => l10n.nowPlayingSleepTimer,
+      LookPart.speed => l10n.playbackTempoSpeed,
+      LookPart.gain => l10n.playbackGainTitle,
+      LookPart.volume => l10n.playerLookPartVolume,
+      LookPart.lyricLine => l10n.playerLookPartLyricLine,
+      LookPart.nextSong => l10n.playerLookPartNextSong,
+      LookPart.quality => l10n.playerLookPartQuality,
+      LookPart.cover => l10n.playerLookTabCover,
+      LookPart.title => l10n.playerLookTabTitle,
+      LookPart.timeline => l10n.playerLookTabTimeline,
     };
   }
 
@@ -430,7 +458,8 @@ class LookTools extends ConsumerWidget {
         foreground: on == true ? scheme.onPrimaryContainer : scheme.onSurface,
       );
 
-      final (icon, name) = labelOf(context, part);
+      final icon = iconOf(part);
+      final name = labelOf(context, part);
       switch (part) {
         case LookPart.shuffle || LookPart.repeat:
           final (:selected, :icon, :tooltip, :onPressed) = watchPlaybackMode(
@@ -515,14 +544,13 @@ class LookNextSongs extends StatelessWidget {
   final Size size;
   final Color? color;
 
-  static const row = 60.0;
-  static const step = row + 3;
-
   @override
   Widget build(BuildContext context) {
     final playback = LookPlayback.of(context);
+    final letters = LookTextScaler.of(context).letters;
+    final height = lookRowHeight(letters);
     final rows = math.min(
-      math.max(1, ((size.height + 3) / step).round()),
+      lookRowsIn(size.height, letters),
       playback.next.length,
     );
     return Column(
@@ -534,6 +562,7 @@ class LookNextSongs extends StatelessWidget {
             child: LookSongRow(
               item: playback.next[i],
               width: size.width,
+              height: height,
               color: color ?? Theme.of(context).colorScheme.surfaceContainerLow,
               radius: BorderRadius.vertical(
                 top: Radius.circular(i == 0 ? 20 : 4),
@@ -555,7 +584,7 @@ class LookSongRow extends StatelessWidget {
     required this.color,
     required this.radius,
     required this.onTap,
-    this.height = LookNextSongs.row,
+    required this.height,
   });
 
   final MediaItem item;

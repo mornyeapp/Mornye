@@ -13,45 +13,49 @@ String _written(LookSticker sticker) => sticker.style == StickerStyle.label
     ? sticker.words!.toUpperCase()
     : sticker.words!;
 
-TextStyle _letters(
-  BuildContext context,
-  LookSticker sticker,
-  LookTitle title,
-  double size,
-) => switch (sticker.style) {
-  StickerStyle.label => TextStyle(
-    fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
-    fontSize: size,
-    height: 1,
-    letterSpacing: size * .09,
-    fontWeight: FontWeight.w800,
-    color: const Color(0xFFFDFCF9),
-  ),
-  StickerStyle.paper => TextStyle(
-    fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
-    fontSize: size,
-    height: 1,
-    fontWeight: FontWeight.w600,
-    color: const Color(0xFF23211D),
-  ),
-  _ => lookTitleStyle(context, title, size, height: 1),
-};
+LookLetters _lettersOf(BuildContext context, LookTitle title) =>
+    (size) => lookTitleStyle(context, title, size, height: 1);
+
+TextStyle _style(StickerStyle style, LookLetters letters, double size) =>
+    switch (style) {
+      StickerStyle.label => TextStyle(
+        fontFamily: letters(size).fontFamily,
+        fontSize: size,
+        height: 1,
+        letterSpacing: size * .09,
+        fontWeight: FontWeight.w800,
+        color: const Color(0xFFFDFCF9),
+      ),
+      StickerStyle.paper => TextStyle(
+        fontFamily: letters(size).fontFamily,
+        fontSize: size,
+        height: 1,
+        fontWeight: FontWeight.w600,
+        color: const Color(0xFF23211D),
+      ),
+      _ => letters(size),
+    };
 
 /// The height of [sticker] for a width of 1.
 double lookStickerTall(
   BuildContext context,
   LookSticker sticker,
   LookTitle title,
-) {
-  if (sticker.words != null) {
-    final painter = TextPainter(
+) => _tallOf(sticker, _lettersOf(context, title));
+
+TextPainter _textOf(LookSticker sticker, LookLetters letters, double size) =>
+    TextPainter(
       text: TextSpan(
         text: _written(sticker),
-        style: _letters(context, sticker, title, 100),
+        style: _style(sticker.style, letters, size),
       ),
       textDirection: TextDirection.ltr,
       maxLines: 1,
     )..layout();
+
+double _tallOf(LookSticker sticker, LookLetters letters) {
+  if (sticker.words != null) {
+    final painter = _textOf(sticker, letters, 100);
     final width = math.max(.3, painter.width / 100);
     painter.dispose();
     return switch (sticker.style) {
@@ -66,6 +70,47 @@ double lookStickerTall(
   return picture.cutOut
       ? 1.18
       : picture.tall.clamp(.66, 1.25) * .89 + .055 + .17;
+}
+
+TextPainter? _textIn(LookSticker sticker, LookLetters letters, double height) =>
+    sticker.words == null
+    ? null
+    : _textOf(sticker, letters, switch (sticker.style) {
+        StickerStyle.label => height / 1.75,
+        StickerStyle.paper => height / 1.9,
+        _ => height / 1.16,
+      });
+
+/// Draws [sticker], [width] wide around the origin, where there are no
+/// widgets.
+void paintLookSticker(
+  Canvas canvas,
+  double width,
+  LookSticker sticker, {
+  required LookLetters letters,
+  required LookDye dye,
+  required Color ground,
+}) {
+  final size = Size(width, width * _tallOf(sticker, letters));
+  final text = _textIn(sticker, letters, size.height);
+  canvas
+    ..save()
+    ..translate(-size.width / 2, -size.height / 2);
+  _StickerPainter(
+    style: sticker.style,
+    seed: sticker.id.hashCode % 997,
+    picture: switch (sticker.picture) {
+      final id? => LookPictures.instance.peek(id),
+      null => null,
+    },
+    text: text,
+    words: sticker.words,
+    dye: dye,
+    ground: ground,
+    lifted: 0,
+  ).paint(canvas, size);
+  canvas.restore();
+  text?.dispose();
 }
 
 /// A picture or a few words laid on a player, as wide as its box.
@@ -92,23 +137,12 @@ class LookStickerView extends StatelessWidget {
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final words = sticker.words;
-        TextPainter? text;
-        if (words != null) {
-          final height = width * lookStickerTall(context, sticker, title);
-          final size = switch (sticker.style) {
-            StickerStyle.label => height / 1.75,
-            StickerStyle.paper => height / 1.9,
-            _ => height / 1.16,
-          };
-          text = TextPainter(
-            text: TextSpan(
-              text: _written(sticker),
-              style: _letters(context, sticker, title, size),
-            ),
-            textDirection: TextDirection.ltr,
-            maxLines: 1,
-          )..layout();
-        }
+        final letters = _lettersOf(context, title);
+        final text = _textIn(
+          sticker,
+          letters,
+          width * _tallOf(sticker, letters),
+        );
         return ListenableBuilder(
           listenable: LookPictures.instance,
           builder: (context, _) => Semantics(

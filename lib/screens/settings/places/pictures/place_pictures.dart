@@ -133,11 +133,13 @@ class PlacePictures {
   // moving words. Let the next paint recreate just what is visible.
   void clearTextCache() {
     _kit.type.clear();
+    _appearance.clear();
     _lock.clear();
   }
 
   void dispose() {
     _kit.dispose();
+    _appearance.clear();
     _lock.clear();
   }
 }

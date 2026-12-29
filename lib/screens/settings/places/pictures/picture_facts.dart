@@ -155,6 +155,7 @@ class PictureFacts {
     this.coverFade = .45,
     this.movingBackground = false,
     this.player,
+    this.playerArt = 0,
     this.playerStaysOpen = false,
     this.equalizer = const [],
     this.speed = 1,
@@ -253,6 +254,9 @@ class PictureFacts {
 
   /// The player in use where it is not the classic one.
   final PlayerLook? player;
+
+  /// Counts the pictures and textures of [player] that have come in.
+  final int playerArt;
 
   /// A computer's player that stays open at the bottom.
   final bool playerStaysOpen;
@@ -391,6 +395,7 @@ class PictureFacts {
         coverFade: coverFade,
         movingBackground: movingBackground,
         player: player,
+        playerArt: playerArt,
         playerStaysOpen: playerStaysOpen,
         equalizer: equalizer,
         speed: speed,
@@ -472,6 +477,7 @@ class PictureFacts {
     coverFade,
     movingBackground,
     player,
+    playerArt,
     playerStaysOpen,
     speed,
     pitch,

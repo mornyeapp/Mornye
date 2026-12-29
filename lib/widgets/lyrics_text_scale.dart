@@ -30,8 +30,10 @@ class LyricsTextScaler extends TextScaler {
   @override
   double scale(double fontSize) => system.scale(fontSize) * factor;
 
+  // [scale] asks the system anew, so only this tells an old size from a new.
   @override
-  double get textScaleFactor => scale(14) / 14;
+  // ignore: deprecated_member_use
+  double get textScaleFactor => system.textScaleFactor * factor;
 
   @override
   bool operator ==(Object other) =>

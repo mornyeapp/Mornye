@@ -206,6 +206,7 @@ class _LookEditLayerState extends State<LookEditLayer> {
     // The layer follows the page it lies on.
     _editor
       ..items = _frame.items
+      ..letters = _frame.letters
       ..curve = _frame.curve;
     final scheme = Theme.of(context).colorScheme;
     final held = _editor.held != null;

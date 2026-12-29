@@ -857,6 +857,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                         ? DesktopMaterialQueue(
                             key: const ValueKey('look-panel-queue'),
                             colorScheme: scheme,
+                            menuHeader: true,
                           )
                         : null,
                   ),

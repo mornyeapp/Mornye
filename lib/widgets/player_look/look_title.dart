@@ -7,33 +7,32 @@ import 'package:mornye/models/player_look.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/utils/look_text.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/player_look/look_controls.dart';
 import 'package:mornye/widgets/player_look/look_playback.dart';
 import 'package:mornye/widgets/player_look/look_words.dart';
 
-double _artistSize(double size) => (size * .5).clamp(13.0, 34.0);
+double lookArtistSize(double size) => (size * .5).clamp(13.0, 34.0);
 
 /// The size at which [text] fits into [lines] of [width], and its height.
-({double size, double height}) _fitted(
-  BuildContext context,
+({double size, double height}) lookFitTitle(
   String text,
-  LookTitle title,
-  double width,
-  double size,
-  int lines,
-) {
+  LookLetters letters, {
+  required double width,
+  required double size,
+  required int lines,
+  required TextDirection direction,
+  TextScaler scaler = TextScaler.noScaling,
+}) {
   var chosen = size;
   var height = 0.0;
   for (final share in const [1.0, .87, .75, .64]) {
     chosen = size * share;
     final painter = TextPainter(
-      text: TextSpan(
-        text: text.isEmpty ? ' ' : text,
-        style: lookTitleStyle(context, title, chosen),
-      ),
-      textDirection: Directionality.of(context),
-      textScaler: TextScaler.noScaling,
+      text: TextSpan(text: text.isEmpty ? ' ' : text, style: letters(chosen)),
+      textDirection: direction,
+      textScaler: scaler,
       maxLines: lines,
       ellipsis: '…',
     )..layout(maxWidth: math.max(1, width));
@@ -45,6 +44,23 @@ double _artistSize(double size) => (size * .5).clamp(13.0, 34.0);
   return (size: chosen, height: height);
 }
 
+({double size, double height}) _fitted(
+  BuildContext context,
+  String text,
+  LookTitle title,
+  double width,
+  double size,
+  int lines,
+) => lookFitTitle(
+  text,
+  (size) => lookTitleStyle(context, title, size),
+  width: width,
+  size: size,
+  lines: lines,
+  direction: Directionality.of(context),
+  scaler: LookTextScaler.of(context),
+);
+
 /// How tall a title with its artist gets.
 double lookTitleHeight(
   BuildContext context,
@@ -55,7 +71,7 @@ double lookTitleHeight(
   int lines,
 ) =>
     _fitted(context, text, title, width, size, lines).height +
-    _artistSize(size) * 1.6;
+    LookTextScaler.of(context).scale(lookArtistSize(size)) * 1.6;
 
 /// A song's title with its artist, which leave to the side as another song
 /// comes in.
@@ -107,7 +123,7 @@ class _LookTitleViewState extends State<LookTitleView> {
 
   Widget _artist(BuildContext context, LookPlayback playback) {
     final scheme = Theme.of(context).colorScheme;
-    final size = _artistSize(widget.size);
+    final size = lookArtistSize(widget.size);
     final style = Theme.of(context).textTheme.titleMedium!.copyWith(
       fontSize: size,
       height: 1.3,
@@ -176,7 +192,7 @@ class _LookTitleViewState extends State<LookTitleView> {
     };
     final host = LookHost.of(context);
     final song = ValueKey(playback.item?.id);
-    return MediaQuery.withNoTextScaling(
+    return LookTextScale(
       child: OverflowBox(
         alignment: align,
         minWidth: widget.width,
@@ -244,7 +260,7 @@ class _LookTitleViewState extends State<LookTitleView> {
                       alignment: Alignment(widget.align * 2 - 1, 0),
                       child: Padding(
                         padding: EdgeInsets.only(
-                          top: _artistSize(widget.size) * .14,
+                          top: lookArtistSize(widget.size) * .14,
                         ),
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,

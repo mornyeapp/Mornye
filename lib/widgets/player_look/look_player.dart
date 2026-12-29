@@ -13,6 +13,7 @@ import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/look_curve.dart';
 import 'package:mornye/utils/look_layout.dart';
+import 'package:mornye/utils/look_text.dart';
 import 'package:mornye/widgets/player_look/look_art.dart';
 import 'package:mornye/widgets/player_look/look_controls.dart';
 import 'package:mornye/widgets/player_look/look_ground.dart';
@@ -79,6 +80,7 @@ class _LookThemedState extends State<LookThemed> {
       app: widget.app,
       picture: picture?.color,
       dark: lookPageDark(widget.look, picture),
+      behind: widget.look.background != null && picture != null,
     );
     if (!identical(base, _base) || scheme != _scheme) {
       _base = base;
@@ -109,9 +111,9 @@ class _LookThemedState extends State<LookThemed> {
     // The same widgets with and without a picture, or a drag over the page
     // would end where the player under it changes.
     return LookPictureBuilder(
-      id: look.color == LookColor.picture
-          ? look.background?.picture ?? look.picture
-          : null,
+      id:
+          look.background?.picture ??
+          (look.color == LookColor.picture ? look.picture : null),
       builder: (context, picture) => Theme(
         data: _themeOf(base, picture),
         child: Builder(
@@ -147,6 +149,7 @@ class LookFrame {
     required this.shift,
     this.curve,
     this.times = true,
+    this.letters = 1,
   });
 
   final LookStage stage;
@@ -163,6 +166,9 @@ class LookFrame {
 
   /// Whether the times stand under a straight timeline.
   final bool times;
+
+  /// How much larger than usual small text is.
+  final double letters;
 }
 
 /// One player, laid out to fill its box.
@@ -206,6 +212,8 @@ class LookPlayer extends StatefulWidget {
 class _LookPlayerState extends State<LookPlayer> {
   LookStage? _stage;
 
+  double get _letters => LookTextScaler.of(context).letters;
+
   LookLayoutResult _layOut(LookStage stage) {
     final playback = LookPlayback.of(context);
     return layOutLook(
@@ -223,6 +231,7 @@ class _LookPlayerState extends State<LookPlayer> {
       upcoming: widget.editing
           ? math.max(1, playback.next.length)
           : playback.next.length,
+      letters: _letters,
     );
   }
 
@@ -279,6 +288,7 @@ class _LookPlayerState extends State<LookPlayer> {
             art,
             item,
             rtl: rtl,
+            letters: _letters,
             // What shows of the page, without its header.
             room: Rect.fromLTRB(
               16 - shift.dx,
@@ -296,6 +306,7 @@ class _LookPlayerState extends State<LookPlayer> {
       shift: shift,
       curve: curve,
       times: !layout.timeInTitle,
+      letters: _letters,
     );
     final jumps = _stage != null && _stage != stage;
     _stage = stage;
@@ -341,6 +352,10 @@ class _LookPlayerState extends State<LookPlayer> {
                 curve: around ? curveOn(item) : null,
               ),
         shade: _shade(name, items, layout, art, stickers),
+        shadeBelow: switch (items[name]) {
+          final item? => _readable(name, item, layout).h - item.h,
+          null => 0,
+        },
       );
     }
 
@@ -391,7 +406,7 @@ class _LookPlayerState extends State<LookPlayer> {
 
     return _Ground(
       color: scheme.surface,
-      child: MediaQuery.withNoTextScaling(
+      child: LookTextScale(
         child: Material(
           type: MaterialType.transparency,
           child: Stack(
@@ -405,7 +420,10 @@ class _LookPlayerState extends State<LookPlayer> {
                     : [
                         for (final name in LookSlot.flat)
                           if (_isText(name, layout) && items[name] != null)
-                            _windowRect(items[name]!, stage),
+                            _windowRect(
+                              _readable(name, items[name]!, layout),
+                              stage,
+                            ),
                         if (curve != null)
                           for (final time in curve.times(
                             Offset(line!.cx, line.cy),
@@ -507,6 +525,12 @@ class _LookPlayerState extends State<LookPlayer> {
       widget.look.buttons == LookButtons.plain && !layout.bareParts,
     _ => false,
   };
+
+  /// [item] with the times that stand below it.
+  LookItem _readable(String slot, LookItem item, LookLayoutResult layout) =>
+      slot == LookSlot.line && !layout.curved && !layout.timeInTitle
+      ? LookTimeline.withTimes(item, _letters)
+      : item;
 
   Rect _windowRect(LookItem item, LookStage stage) {
     final Offset(:dx, :dy) = stage.origin;
@@ -748,6 +772,7 @@ class LookPlaced extends StatefulWidget {
     required this.jumps,
     required this.builder,
     this.shade = 0,
+    this.shadeBelow = 0,
     this.outset = 0,
   });
 
@@ -756,6 +781,9 @@ class LookPlaced extends StatefulWidget {
   final Offset shift;
   final bool jumps;
   final double shade;
+
+  /// How far down past its item the shade goes on.
+  final double shadeBelow;
 
   /// How far the part reaches past its item on every side.
   final double outset;
@@ -861,6 +889,7 @@ class _LookPlacedState extends State<LookPlaced> with TickerProviderStateMixin {
           painter: LookShadePainter(
             color: Theme.of(context).colorScheme.surface,
             strength: widget.shade,
+            below: widget.shadeBelow,
           ),
           child: child,
         );

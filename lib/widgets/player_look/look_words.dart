@@ -12,10 +12,14 @@ import 'package:mornye/providers/song_lyrics_offset_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/utils/look_text.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/utils/lyrics_timeline.dart';
 import 'package:mornye/widgets/player_look/look_playback.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
+
+/// The letters of a text at a size.
+typedef LookLetters = TextStyle Function(double size);
 
 /// The letters of a player's title, in the app's own font.
 TextStyle lookTitleStyle(
@@ -26,7 +30,23 @@ TextStyle lookTitleStyle(
   double height = 1.06,
 }) {
   final theme = Theme.of(context);
-  final base = theme.textTheme.headlineMedium ?? const TextStyle();
+  return lookTitleStyleOf(
+    theme.textTheme.headlineMedium ?? const TextStyle(),
+    title,
+    size,
+    color: color ?? theme.colorScheme.onSurface,
+    height: height,
+  );
+}
+
+/// [lookTitleStyle] in the font of [base], where there are no widgets.
+TextStyle lookTitleStyleOf(
+  TextStyle base,
+  LookTitle title,
+  double size, {
+  required Color color,
+  double height = 1.06,
+}) {
   final round =
       title == LookTitle.round && base.fontFamily == AppTheme.bundledFontFamily;
   return base.copyWith(
@@ -47,7 +67,7 @@ TextStyle lookTitleStyle(
       if (base.fontFamily == AppTheme.bundledFontFamily)
         FontVariation('ROND', round ? AppTheme.brandRoundness : 0),
     ],
-    color: color ?? theme.colorScheme.onSurface,
+    color: color,
   );
 }
 
@@ -195,15 +215,20 @@ class LookWords extends StatelessWidget {
 
   static const _sizes = [.2, .175, .15, .13, .11, .095, .08, .068];
 
-  TextStyle _style(BuildContext context, String text, Size box) {
-    final scaler = TextScaler.noScaling;
+  TextStyle _style(BuildContext context, String text, Size box) => fit(
+    text,
+    box,
+    (size) => lookTitleStyle(context, title, size, height: 1.08),
+  );
+
+  /// The largest [letters] in which [text] fits into [box].
+  static TextStyle fit(String text, Size box, LookLetters letters) {
     late TextStyle style;
     for (final size in _sizes) {
-      style = lookTitleStyle(context, title, box.width * size, height: 1.08);
+      style = letters(box.width * size);
       final painter = TextPainter(
         text: TextSpan(text: text, style: style),
         textDirection: TextDirection.ltr,
-        textScaler: scaler,
       )..layout(maxWidth: box.width);
       final word = painter.minIntrinsicWidth;
       final fits = painter.height <= box.height && word <= box.width;
@@ -324,7 +349,7 @@ class LookLyricBox extends StatelessWidget {
   static const _low = 74.0;
 
   @override
-  Widget build(BuildContext context) => MediaQuery.withNoTextScaling(
+  Widget build(BuildContext context) => LookTextScale(
     child: LookLyricClock(
       builder: (context, lines, index, position) =>
           size.height < _low || lines.isEmpty
@@ -356,6 +381,7 @@ class LookLyricBox extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: Theme.of(context).textTheme.titleMedium!.copyWith(
           fontSize: (size.height * .45).clamp(15, 22),
+          height: 1.3,
           fontWeight: FontWeight.w600,
           color: Theme.of(context).colorScheme.primary,
         ),

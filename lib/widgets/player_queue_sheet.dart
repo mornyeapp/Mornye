@@ -75,10 +75,10 @@ class PlayerQueueSheet extends ConsumerStatefulWidget {
   final ColorScheme colorScheme;
   final ScrollController scrollController;
 
-  /// The Material phone header: the title and one More menu (save, lock,
-  /// autoplay, shuffle the library). Shuffle and repeat stay in the
-  /// player's footer, and the wide Shuffle library button shows only over
-  /// an empty queue.
+  /// The short header of a Material phone and of a panel with controls of
+  /// its own: the title and one More menu (save, lock, autoplay, shuffle the
+  /// library). Shuffle and repeat stay with the player's controls, and the
+  /// wide Shuffle library button shows only over an empty queue.
   final bool menuHeader;
 
   /// Shown in a panel that has its own title, such as the desktop
@@ -201,7 +201,7 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
       context,
       const AppMotionSpec(Duration.zero, Curves.linear),
     );
-    final menuHeader = widget.menuHeader && !embedded;
+    final menuHeader = widget.menuHeader;
     final phone = materialPhoneLayout(context);
     // Material rows at every size give under a press and ease into and out
     // of playing.
@@ -229,7 +229,9 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
       children: [
         if (menuHeader)
           Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(24, 4, 12, 8),
+            padding: embedded
+                ? const EdgeInsetsDirectional.fromSTEB(24, 0, 12, 0)
+                : const EdgeInsetsDirectional.fromSTEB(24, 4, 12, 8),
             child: Row(
               children: [
                 Expanded(

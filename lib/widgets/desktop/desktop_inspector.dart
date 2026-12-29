@@ -887,9 +887,16 @@ class _InspectorLyricsState extends ConsumerState<_InspectorLyrics> {
 }
 
 class DesktopMaterialQueue extends StatefulWidget {
-  const DesktopMaterialQueue({super.key, required this.colorScheme});
+  const DesktopMaterialQueue({
+    super.key,
+    required this.colorScheme,
+    this.menuHeader = false,
+  });
 
   final ColorScheme colorScheme;
+
+  /// See [PlayerQueueSheet.menuHeader].
+  final bool menuHeader;
 
   @override
   State<DesktopMaterialQueue> createState() => _DesktopMaterialQueueState();
@@ -909,5 +916,6 @@ class _DesktopMaterialQueueState extends State<DesktopMaterialQueue> {
     colorScheme: widget.colorScheme,
     scrollController: _scrollController,
     embedded: true,
+    menuHeader: widget.menuHeader,
   );
 }

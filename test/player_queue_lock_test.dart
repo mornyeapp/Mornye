@@ -62,6 +62,7 @@ Future<(_Player, ProviderContainer)> _pump(
   required bool mornye,
   bool locked = false,
   bool menuHeader = false,
+  bool embedded = false,
   bool editable = true,
 }) async {
   final player = _Player();
@@ -98,6 +99,7 @@ Future<(_Player, ProviderContainer)> _pump(
                   colorScheme: theme.colorScheme,
                   scrollController: ScrollController(),
                   menuHeader: menuHeader,
+                  embedded: embedded,
                 ),
         ),
       ),
@@ -243,33 +245,39 @@ void main() {
     });
   }
 
-  testWidgets('a phone header keeps one More button that locks the queue', (
-    tester,
-  ) async {
-    final (_, container) = await _pump(tester, mornye: false, menuHeader: true);
-    final more = find.byKey(const ValueKey('queue-more'));
-    expect(more, findsOneWidget);
-    expect(find.byType(ExpressiveIconButton), findsNothing);
-    expect(findByTooltip('Lock queue'), findsNothing);
-    // The wide button waits for an empty queue.
-    expect(find.text('Shuffle library'), findsNothing);
+  for (final embedded in [false, true]) {
+    testWidgets('a short header keeps one More button that locks the queue '
+        '(embedded: $embedded)', (tester) async {
+      final (_, container) = await _pump(
+        tester,
+        mornye: false,
+        menuHeader: true,
+        embedded: embedded,
+      );
+      final more = find.byKey(const ValueKey('queue-more'));
+      expect(more, findsOneWidget);
+      expect(find.byType(ExpressiveIconButton), findsNothing);
+      expect(findByTooltip('Lock queue'), findsNothing);
+      // The wide button waits for an empty queue.
+      expect(find.text('Shuffle library'), findsNothing);
 
-    await tester.tap(more);
-    await tester.pumpAndSettle();
-    for (final label in [
-      'Save queue as playlist',
-      'Lock queue',
-      'Autoplay',
-      'Shuffle library',
-    ]) {
-      expect(find.text(label), findsOneWidget);
-    }
-    await tester.tap(find.text('Lock queue'));
-    await tester.pumpAndSettle();
-    expect(container.read(settingsProvider).queueLocked, isTrue);
-    expect(find.byType(ReorderableDragStartListener), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      for (final label in [
+        'Save queue as playlist',
+        'Lock queue',
+        'Autoplay',
+        'Shuffle library',
+      ]) {
+        expect(find.text(label), findsOneWidget);
+      }
+      await tester.tap(find.text('Lock queue'));
+      await tester.pumpAndSettle();
+      expect(container.read(settingsProvider).queueLocked, isTrue);
+      expect(find.byType(ReorderableDragStartListener), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('only the playing copy of a song queued twice is current', (
     tester,

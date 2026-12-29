@@ -102,6 +102,14 @@ class LookStage {
   int get hashCode => Object.hash(form, scale, page, origin);
 }
 
+/// The height of a song's row where text is [letters] as large as usual, and
+/// of [rows] of them. Places people chose are kept for the usual size.
+double lookRowHeight(double letters) => 60 + (letters - 1) * 40;
+double lookRowsHeight(int rows, double letters) =>
+    rows * (lookRowHeight(letters) + 3) - 3;
+int lookRowsIn(double height, double letters) =>
+    math.max(1, ((height + 3) / (lookRowHeight(letters) + 3)).round());
+
 /// How tall a title of [size] with its artist gets in [width].
 typedef LookTitleHeight = double Function(double width, double size, int lines);
 
@@ -198,13 +206,15 @@ LookArt lookArtShown(PlayerLook look, {required bool lyrics}) =>
     look.art == LookArt.words && !lyrics ? LookArt.cover : look.art;
 
 /// Lays out [look] on [stage]. [lyrics] is whether the song has timed words,
-/// [upcoming] how many songs follow it.
+/// [upcoming] how many songs follow it, [letters] how much larger than usual
+/// small text is.
 LookLayoutResult layOutLook(
   PlayerLook look,
   LookStage stage, {
   required LookTitleHeight titleHeight,
   required bool lyrics,
   required int upcoming,
+  double letters = 1,
 }) {
   final page = look.page(stage.form);
   final art = lookArtShown(look, lyrics: lyrics);
@@ -231,7 +241,21 @@ LookLayoutResult layOutLook(
                     own: page.ring,
                     page: stage.page,
                   )
-                : _withTitleHeight(slot, at(slot), titleHeight),
+                : switch (slot) {
+                    LookSlot.title => _withTitleHeight(at(slot), titleHeight, [
+                      for (final other in LookSlot.flat)
+                        if (other != slot &&
+                            shows(other) &&
+                            !(curved && other == LookSlot.line))
+                          at(other),
+                    ]),
+                    LookSlot.next when letters > 1 => _withRows(
+                      at(slot),
+                      letters,
+                      stage.page.height,
+                    ),
+                    _ => at(slot),
+                  },
         for (final sticker in page.stickers)
           sticker.id: stage.place(sticker.at),
       },
@@ -248,6 +272,7 @@ LookLayoutResult layOutLook(
     upcoming: upcoming,
     titleHeight: titleHeight,
     curved: curved,
+    letters: letters,
   );
   switch (layout) {
     case LookLayout.large:
@@ -268,6 +293,10 @@ LookLayoutResult layOutLook(
 /// The strip over a standing panel's cover, for its own two buttons.
 const double standingPanelHead = 52;
 
+/// Where the words or the queue begin in a standing panel: the cover and the
+/// title stand between the two buttons then.
+const double standingPanelInside = 68;
+
 /// Lays out the docked player of [LookLayout.panel], [width] wide on a page
 /// of its own, and tells how tall it gets.
 ({LookLayoutResult layout, double height}) layOutPanel(
@@ -279,6 +308,7 @@ const double standingPanelHead = 52;
   required int upcoming,
   bool small = false,
   double? room,
+  double letters = 1,
 }) {
   final page = look.page(form);
   final arranged = _Arranged(
@@ -292,6 +322,7 @@ const double standingPanelHead = 52;
     buttons: page.parts.where((part) => part.isButton).length,
     upcoming: upcoming,
     titleHeight: titleHeight,
+    letters: letters,
   );
   final height = form == LookForm.phone
       ? arranged.panel(top: 0)
@@ -302,13 +333,129 @@ const double standingPanelHead = 52;
   );
 }
 
+/// The size of the letters in which a title is no taller than [room], from
+/// [size] down to [least], and its height.
+({double height, double size}) _sizeIn(
+  double room,
+  double size,
+  double least,
+  double Function(double size) heightOf,
+) {
+  var fontSize = size;
+  var height = heightOf(fontSize);
+  while (height > room && fontSize > least) {
+    // Fewer lines may do with a little less already.
+    fontSize = math.max(least, fontSize * (room / height).clamp(.8, .95));
+    height = heightOf(fontSize);
+  }
+  return (height: height, size: fontSize);
+}
+
+/// A title from its top down, in smaller letters where a long one would run
+/// into one of [others] below it.
 LookItem _withTitleHeight(
-  String slot,
   LookItem item,
   LookTitleHeight titleHeight,
+  List<LookItem> others,
 ) {
-  if (slot != LookSlot.title) return item;
-  final height = titleHeight(item.w, item.size, 3);
+  var room = double.infinity;
+  for (final other in others) {
+    final beside =
+        other.left + other.w <= item.left || other.left >= item.left + item.w;
+    final under = other.top - item.top;
+    if (!beside && under > item.size * 1.6) room = math.min(room, under);
+  }
+  final (:height, :size) = _sizeIn(
+    room,
+    item.size,
+    math.max(18, item.size * .5),
+    (size) => titleHeight(item.w, size, 3),
+  );
+  return item.copyWith(cy: item.top + height / 2, h: height, size: size);
+}
+
+/// The height of the open song in [LookLayout.queue].
+double lookQueueHeight(LookForm form, Set<LookPart> parts, double letters) {
+  final more = (letters - 1) * 48;
+  return switch (form) {
+    LookForm.phone => parts.contains(LookPart.volume) ? 352 : 312,
+    LookForm.tablet => 348 + more,
+    LookForm.computer => 372 + more,
+  };
+}
+
+/// Where the parts of the open song in [LookLayout.queue] stand in its box,
+/// [width] wide.
+Map<String, LookItem> layOutQueueSong(
+  PlayerLook look,
+  LookForm form, {
+  required double width,
+  required LookTitleHeight titleHeight,
+  double letters = 1,
+}) {
+  final page = look.page(form);
+  final art = lookArtShown(look, lyrics: false);
+  final height = lookQueueHeight(form, page.parts, letters);
+  bool shows(String slot) => lookShows(page, slot);
+  LookItem title(double x, double y, double width, double size) =>
+      LookItem.box(x, y, width, titleHeight(width, size, 2), size: size);
+  LookItem cover(double side) =>
+      LookItem.box(16, 16 + side * (1 - art.tall) / 2, side, side * art.tall);
+  final volume = shows(LookSlot.volume);
+  if (form == LookForm.phone) {
+    final base = height - 150 - (volume ? 40 : 0);
+    final x = shows(LookSlot.cover) ? 144.0 : 20.0;
+    return {
+      if (shows(LookSlot.cover)) LookSlot.cover: cover(112),
+      if (shows(LookSlot.title))
+        LookSlot.title: title(x, 14, width - x - 16, 27),
+      if (shows(LookSlot.line))
+        LookSlot.line: LookItem.box(20, base - 22, width - 40, 44),
+      LookSlot.buttons: LookItem.box(16, base + 52, width - 32, 80),
+      if (volume) LookSlot.volume: LookItem.box(20, base + 138, width - 40, 44),
+    };
+  }
+  final side = height - 32;
+  final x = shows(LookSlot.cover) ? 48 + side : 32.0;
+  final room = width - x - 32;
+  final keys = math.min(380.0, room * .5);
+  final buttons = page.parts
+      .where((part) => part.isButton && part != LookPart.upNext)
+      .length;
+  final slider = volume ? 200.0 : 0.0;
+  final tools = math.min(room - keys - 24 - slider, buttons * 60.0);
+  return {
+    if (shows(LookSlot.cover)) LookSlot.cover: cover(side),
+    if (shows(LookSlot.title)) LookSlot.title: title(x, 20, room, 45),
+    if (shows(LookSlot.line))
+      LookSlot.line: LookItem.box(x, height - 176, room, 44),
+    LookSlot.buttons: LookItem.box(x, height - 84, keys, 68),
+    if (buttons > 0 && tools > 40)
+      LookSlot.parts: LookItem.box(x + keys + 24, height - 76, tools, 52),
+    if (volume && room - keys - 24 - tools >= slider)
+      LookSlot.volume: LookItem.box(
+        x + room - slider + 16,
+        height - 72,
+        slider - 16,
+        44,
+      ),
+  };
+}
+
+/// The same songs in taller rows, from the same place down, or up where the
+/// page ends.
+LookItem _withRows(LookItem item, double letters, double page) {
+  final height = lookRowsHeight(lookRowsIn(item.h, 1), letters);
+  final end = math.max(item.top + item.h, page - 12);
+  final top = math.min(item.top, end - height);
+  return item.copyWith(cy: top + height / 2, h: height);
+}
+
+/// The place of [item], as a layout gave it to the songs that follow, for the
+/// usual text size.
+LookItem lookPlainRows(LookItem item, double letters) {
+  if (letters == 1) return item;
+  final height = lookRowsHeight(lookRowsIn(item.h, letters), 1);
   return item.copyWith(cy: item.top + height / 2, h: height);
 }
 
@@ -323,6 +470,7 @@ class _Arranged {
     required this.upcoming,
     required this.titleHeight,
     this.curved = false,
+    this.letters = 1,
   });
 
   final PlayerLook look;
@@ -337,6 +485,9 @@ class _Arranged {
   /// The timeline goes around the cover and needs no room of its own.
   final bool curved;
 
+  /// See [layOutLook].
+  final double letters;
+
   final items = <String, LookItem>{};
   Rect? rail;
   int titleLines = 3;
@@ -347,6 +498,8 @@ class _Arranged {
 
   double get w => size.width;
   double get h => size.height;
+  double get _row => lookRowHeight(letters);
+  double get _step => _row + 3;
 
   /// Whether a straight timeline shows.
   bool get _lined => shows(LookSlot.line) && !curved;
@@ -392,6 +545,7 @@ class _Arranged {
         Rect.fromLTWH(x, y, width, math.max(60, height)).inflate(12),
         ax: ax,
         ay: ay,
+        letters: letters,
       );
       items[LookSlot.cover] = cover;
       items[LookSlot.line] = ring;
@@ -420,6 +574,13 @@ class _Arranged {
   double _title(double width, double fontSize) =>
       shows(LookSlot.title) ? titleHeight(width, fontSize, titleLines) : 0;
 
+  /// As [_title], in smaller letters where [room] is too low for these.
+  ({double height, double size}) _titleIn(
+    double width,
+    double size,
+    double room,
+  ) => _sizeIn(room, size, 24, (size) => _title(width, size));
+
   void classic() {
     final phone = form == LookForm.phone;
     final tablet = form == LookForm.tablet;
@@ -437,8 +598,8 @@ class _Arranged {
         ? h - 76
         : h - 78;
     if (shows(LookSlot.next)) {
-      _box(LookSlot.next, x - 4, b - 60, width + 8, 60);
-      b -= 76;
+      _box(LookSlot.next, x - 4, b - _row, width + 8, _row);
+      b -= _row + 16;
     }
     if (shows(LookSlot.parts)) {
       final tall = phone ? 54.0 : 52.0;
@@ -516,14 +677,14 @@ class _Arranged {
       final bottom = 64 + cover - 124;
       final lineTop = h - 236;
       _box(LookSlot.buttons, x, bottom, width, 124);
-      const fontSize = 132.0;
-      final title = math.min(_title(width, fontSize), bottom - 80);
+      final (height: title, size: fontSize) = _titleIn(width, 132, bottom - 80);
       if (title > 0) {
         _box(LookSlot.title, x - 2, 56, width, title, size: fontSize);
       }
       if (_lined) _box(LookSlot.line, 48, lineTop, w - 96, 104);
       if (shows(LookSlot.next)) {
-        _box(LookSlot.next, 48, h - 102, math.min(700, w * .5), 60);
+        final y = h - 72 - _row / 2;
+        _box(LookSlot.next, 48, y, math.min(700, w * .5), _row);
       }
       if (shows(LookSlot.volume)) {
         _box(LookSlot.volume, w - 308, h - 94, 260, 44);
@@ -532,14 +693,19 @@ class _Arranged {
     }
     if (phone) {
       final bottom = (curved ? 500 : 404) + (h - form.height) * .5;
-      const fontSize = 58.0;
-      final title = _title(w - 48, fontSize);
+      final gap = curved ? 32 : 18;
+      final least = shows(LookSlot.cover) ? 84.0 : 0.0;
+      final (height: title, size: fontSize) = _titleIn(
+        w - 48,
+        58,
+        bottom - 104 - gap - least,
+      );
       _cover(
         24,
         104,
         w - 48,
-        (bottom - 104 - title - (curved ? 32 : 18))
-            .clamp(84, curved ? 340 : 220)
+        (bottom - 104 - title - gap)
+            .clamp(least, curved ? 340 : 220)
             .toDouble(),
         ax: 0,
         ay: 0,
@@ -554,13 +720,17 @@ class _Arranged {
     }
     final x = w * 632 / form.width;
     final bottom = h - (curved ? 56 : 188);
-    const fontSize = 92.0;
-    final title = _title(x - 76, fontSize);
+    final least = shows(LookSlot.cover) ? 120.0 : 0.0;
+    final (height: title, size: fontSize) = _titleIn(
+      x - 76,
+      92,
+      bottom - 130 - least,
+    );
     _cover(
       40,
       100,
       x - 76,
-      (bottom - 100 - title - 30).clamp(120, curved ? 480 : 330).toDouble(),
+      (bottom - 130 - title).clamp(least, curved ? 480 : 330).toDouble(),
       ax: 0,
       ay: 0,
     );
@@ -639,18 +809,19 @@ class _Arranged {
       var y = shows(LookSlot.cover) ? top + cover + 18 : top;
       final title = _title(width, 36);
       // The time stands under the artist.
-      final time = timeInTitle ? 24 : 0;
+      final time = timeInTitle ? 24 * letters : 0;
       if (title > 0) {
         _box(LookSlot.title, x, y, width, title + time, size: 36);
         y += title + time + 14;
       }
       var end = bottom;
       if (shows(LookSlot.next)) {
-        final fits = ((bottom - y - (sings ? 100 : 0)) / 63).floor();
+        final fits = ((bottom - y - (sings ? 100 : 0)) / _step).floor();
         final rows = math.min(math.min(sings ? 1 : 3, upcoming), fits);
         if (rows > 0) {
-          _box(LookSlot.next, x, bottom - rows * 63 + 3, width, rows * 63 - 3);
-          end = bottom - rows * 63 - 10;
+          final tall = lookRowsHeight(rows, letters);
+          _box(LookSlot.next, x, bottom - tall, width, tall);
+          end = bottom - tall - 13;
         }
       }
       if (sings && end - y > 60) {
@@ -673,19 +844,19 @@ class _Arranged {
         titleX,
         top,
         titleWidth,
-        title + (timeInTitle ? 30 : 0),
+        title + (timeInTitle ? 30 * letters : 0),
         size: tablet ? 52 : 64,
       );
     }
     if (sings) {
-      final y = top + (title > 0 ? title + 54 : 0);
+      final y = top + (title > 0 ? title + 24 + 30 * letters : 0);
       if (top + cover - y > 60) {
         _box(LookSlot.lyric, titleX, y, titleWidth, top + cover - y);
       }
     }
     final under = top + cover + (bottom - top - cover) / 2;
     if (shows(LookSlot.next)) {
-      _box(LookSlot.next, x, under - 30, cover, 60);
+      _box(LookSlot.next, x, under - _row / 2, cover, _row);
     }
     if (shows(LookSlot.volume)) {
       _box(LookSlot.volume, x + width - 228, under - 22, 220, 44);
@@ -722,52 +893,69 @@ class _Arranged {
       y += 70;
     }
     if (list && upcoming > 0) {
-      final rows = math.min(((h - 24 - y - 28) / 63).floor(), upcoming);
-      if (rows > 0) _box(LookSlot.next, 12, y + 28, w - 24, rows * 63 - 3);
+      final rows = math.min(((h - 24 - y - 28) / _step).floor(), upcoming);
+      if (rows > 0) {
+        final tall = lookRowsHeight(rows, letters);
+        _box(LookSlot.next, 12, y + 28, w - 24, tall);
+      }
     }
     return y + 20;
   }
 
   /// The panel beside the page of a tablet or a computer. With [small] the
-  /// cover gives its room to the words or the queue.
+  /// words or the queue take most of it: the cover and the title stand between
+  /// the panel's own buttons, and the controls at its end.
   double standingPanel({required bool small}) {
     titleLines = 1;
     const top = standingPanelHead;
-    final large = math.min(w - 48, h - 372 - top);
-    final side = small ? 72.0 : large;
-    _cover(small ? 24 : (w - side) / 2, top, side, side, ax: small ? 0 : .5);
-    final x = small ? 112.0 : 24.0;
-    final width = w - x - 24;
-    final fontSize = small ? 20.0 : 27.0;
-    final title = _title(width, fontSize);
-    if (title > 0) {
-      _box(
-        LookSlot.title,
-        x,
-        small ? top + 36 - title / 2 : top + side + 18,
-        width,
-        title,
-        size: fontSize,
-      );
+    final double y0;
+    var volume = shows(LookSlot.volume);
+    // The controls take less room while a list needs it.
+    final (time, keys, gap, tools) = small
+        ? (70 + (letters - 1) * 16, 56.0, 10.0, 46.0)
+        : (78.0, 72.0, 20.0, 50.0);
+    if (small) {
+      _cover(60, 8, 48, 48, ax: 0);
+      final x = shows(LookSlot.cover) ? 120.0 : 60.0;
+      final width = w - x - 58;
+      final title = _title(width, 20);
+      if (title > 0) {
+        _box(LookSlot.title, x, 32 - title / 2, width, title, size: 20);
+      }
+      final controls =
+          (shows(LookSlot.line) ? time : 0) +
+          keys +
+          (shows(LookSlot.parts) ? gap + tools : 0) +
+          12;
+      volume = volume && h - controls - 60 > standingPanelInside + 260;
+      y0 = h - controls - (volume ? 60.0 : 0);
+    } else {
+      final more = (letters - 1) * 44;
+      final side = math.min(w - 48, h - 372 - top - more);
+      _cover((w - side) / 2, top, side, side);
+      final title = _title(w - 48, 27);
+      if (title > 0) {
+        _box(LookSlot.title, 24, top + side + 18, w - 48, title, size: 27);
+      }
+      y0 = top + side + 84 + more;
     }
-    // The controls keep their place while the cover changes size.
-    var y = top + large + 84;
+    var y = y0;
     if (shows(LookSlot.line)) {
       _box(LookSlot.line, 24, y, w - 48, 44);
-      y += 78;
+      y += time;
     }
-    _box(LookSlot.buttons, 24, y, w - 48, 72);
-    y += 72;
+    _box(LookSlot.buttons, 24, y, w - 48, keys);
+    y += keys;
     if (shows(LookSlot.parts)) {
-      _box(LookSlot.parts, 24, y + 20, w - 48, 50);
-      y += 70;
+      _box(LookSlot.parts, 24, y + gap, w - 48, tools);
+      y += gap + tools;
     }
-    if (shows(LookSlot.volume) && h - y >= 60) {
+    if (volume && h - y >= 60) {
       _box(LookSlot.volume, 24, y + 12, w - 48, 44);
       y += 60;
     }
-    if (shows(LookSlot.next) && h - y > 92) {
-      _box(LookSlot.next, 16, h - 76, w - 32, 60);
+    if (!small && shows(LookSlot.next) && h - y > _row + 32) {
+      _box(LookSlot.next, 16, h - _row - 16, w - 32, _row);
     }
     return h;
   }

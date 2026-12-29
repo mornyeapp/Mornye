@@ -16,6 +16,8 @@ const MAX_COVER_BYTES: u64 = 20 << 20;
 const MAX_ALL_COVERS_BYTES: u64 = 256 << 20;
 const MAX_PHOTO_BYTES: u64 = 2 << 20;
 const MAX_LEARNING_BYTES: u64 = 256 << 20;
+const MAX_PICTURE_BYTES: u64 = 40 << 20;
+const MAX_ALL_PICTURES_BYTES: u64 = 256 << 20;
 const PHOTO_ENTRY: &str = "profile/avatar.png";
 const LEARNING_ENTRY: &str = "learning.ndjson";
 const BUFFER_SIZE: usize = 64 << 10;
@@ -155,6 +157,13 @@ fn cover_extension(value: &Value) -> &str {
     }
 }
 
+/// As Flutter names the pictures people add to a player.
+fn is_picture_id(id: &str) -> bool {
+    id.strip_prefix('p').is_some_and(|number| {
+        (1..=20).contains(&number.len()) && number.bytes().all(|c| c.is_ascii_digit())
+    })
+}
+
 // serde_json::Value sorts object keys. Keep the original manifest order for
 // the existing cumulative cover budget (the first covers win when it fills).
 fn ordered_covers(metadata: &[u8]) -> Result<Vec<(String, Value)>, String> {
@@ -289,6 +298,30 @@ pub(super) fn read(request: &Value, check: Check<'_>) -> Result<Value, String> {
         cover_bytes += extract(&mut archive, name, &path, MAX_COVER_BYTES, check)?;
         covers.insert(key, json!({"ext": ext, "path": path}));
     }
+    let mut pictures = Map::new();
+    let mut picture_bytes = 0;
+    for id in root["data"]["player_pictures"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
+        check()?;
+        if !is_picture_id(id) || pictures.contains_key(id) {
+            continue;
+        }
+        let name = format!("pictures/{id}");
+        match archive.by_name(&name) {
+            Ok(entry)
+                if entry.is_file()
+                    && entry.size() <= MAX_PICTURE_BYTES
+                    && picture_bytes + entry.size() <= MAX_ALL_PICTURES_BYTES => {}
+            _ => continue,
+        }
+        let path = staging.path().join(id);
+        picture_bytes += extract(&mut archive, &name, &path, MAX_PICTURE_BYTES, check)?;
+        pictures.insert(id.to_string(), json!(path));
+    }
     let profile_photo_path = if let Some(profile) = root["data"].get("profile") {
         if !profile.is_object() || !profile["name"].is_string() {
             return Err("Invalid profile".into());
@@ -316,6 +349,7 @@ pub(super) fn read(request: &Value, check: Check<'_>) -> Result<Value, String> {
         "history_path": history_path,
         "learning_path": learning_path,
         "playlist_covers": covers,
+        "player_pictures": pictures,
         "profile_photo_path": profile_photo_path,
         "temporary_directory_path": staging.keep(),
     }))

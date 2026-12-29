@@ -119,6 +119,7 @@ LookItem lookRingOwn(
   Rect room, {
   double ax = .5,
   double ay = .5,
+  double letters = 1,
 }) {
   LookItem sized(double side) => LookItem(cx: 0, cy: 0, w: side);
   Rect around(double side) {
@@ -132,6 +133,7 @@ LookItem lookRingOwn(
       look,
       art,
       ring,
+      letters: letters,
     ).room.shift(Offset(ring.cx, ring.cy)).expandToInclude(cover);
   }
 
@@ -160,6 +162,7 @@ class LookCurve {
     required this.turn,
     required this.unit,
     this.whole = true,
+    this.letters = 1,
   }) : length = _lengthOf(points),
        _normals = _normalsOf(points);
 
@@ -193,6 +196,9 @@ class LookCurve {
 
   /// Whether nothing of it was cut off at the page's edge.
   final bool whole;
+
+  /// How much larger than usual the text beside it is.
+  final double letters;
   final double length;
   final List<Offset> _normals;
 
@@ -235,6 +241,7 @@ class LookCurve {
           turn: to.turn,
           unit: from.unit + (to.unit - from.unit) * t,
           whole: to.whole,
+          letters: to.letters,
         );
 
   /// The point [along] the way, [out] of it.
@@ -292,7 +299,8 @@ class LookCurve {
     final inner = end ? points[_count - 4] : points[3];
     final way = (tip - inner) / math.max((tip - inner).distance, .001);
     final seen = _turned(way, turn);
-    return tip + way * (10 + 20 * seen.dx.abs() + 8 * seen.dy.abs());
+    return tip +
+        way * (10 + (20 * seen.dx.abs() + 8 * seen.dy.abs()) * letters);
   }
 
   /// The middle of what stands between the two times and its width; null
@@ -306,11 +314,11 @@ class LookCurve {
     final apart = (timeAt(end: true) - start).distance;
     final foot = points.first.distance + 2 * unit;
     final (y, width) = path == LookPath.edge
-        ? (points.first.dy, apart - 44)
+        ? (points.first.dy, apart - 44 * letters)
         // Between the times on a large circle, under them on a small one.
-        : apart > 190
-        ? (foot, apart - 8)
-        : (math.max(foot, start.dy + 18), apart + 36);
+        : apart > 190 * letters
+        ? (foot, apart - 8 - 44 * (letters - 1))
+        : (math.max(foot, start.dy + 18 * letters), apart + 36 * letters);
     return width < 56 ? null : (Offset(0, y), width);
   }
 
@@ -337,9 +345,10 @@ class LookCurve {
     for (var i = 0; i < _count; i += 8) {
       add(points[i], 26 * unit, 26 * unit);
     }
-    add(timeAt(end: false), 40, 20);
-    add(timeAt(end: true), 40, 20);
-    if (between case (final at, _)) add(at, 80, 20);
+    final (wide, tall) = (40 * letters, 20 * letters);
+    add(timeAt(end: false), wide, tall);
+    add(timeAt(end: true), wide, tall);
+    if (between case (final at, _)) add(at, 80, tall);
     return all!;
   }
 
@@ -348,8 +357,8 @@ class LookCurve {
     for (final end in const [false, true])
       Rect.fromCenter(
         center: middle + _turned(timeAt(end: end), turn),
-        width: 48,
-        height: 22,
+        width: 48 * letters,
+        height: 22 * letters,
       ),
   ];
 }
@@ -363,9 +372,12 @@ LookCurve lookCurve(
   LookItem ring, {
   Rect? room,
   bool rtl = false,
+  double letters = 1,
 }) {
   final path = lookPathOn(look.path, art);
   final radius = ring.w / 2;
+  // Larger times leave a wider gap.
+  final more = letters - 1;
   final Offset Function(double t) shape;
   final double long;
   switch (path) {
@@ -378,7 +390,7 @@ LookCurve lookCurve(
           _corner(look, art, ring.w) + ring.w * .06,
         ),
       );
-      final gap = math.min(114.0, ring.w * .32);
+      final gap = math.min(114 + 60 * more, ring.w * (.32 + .08 * more));
       long = frame.length - gap * 2;
       shape = (t) => frame.at(gap + long * t);
     case LookPath.arc:
@@ -388,8 +400,9 @@ LookCurve lookCurve(
       shape = (t) => Offset.fromDirection(from + span * t, radius);
     default:
       // A large circle is almost straight there, and all stands in one row.
-      final free = (100 + (radius - 190) * .3).clamp(100, 128);
-      final gap = math.asin(math.min(.66, free / radius));
+      final free =
+          (100 + (radius - 190) * .3).clamp(100, 128) * (1 + .3 * more);
+      final gap = math.asin(math.min(.66 + .1 * more, free / radius));
       final span = math.pi * 2 - gap * 2;
       long = span * radius;
       shape = (t) => Offset.fromDirection(math.pi / 2 + gap + span * t, radius);
@@ -412,7 +425,7 @@ LookCurve lookCurve(
     // Too little of it to use: better all of it.
     if ((last - first) / steps * long > 140) {
       // Room for the times before the page's edge.
-      final trim = 46 / long;
+      final trim = (6 + 40 * letters) / long;
       if (first > 0) from = first / steps + trim;
       if (last < steps) to = last / steps - trim;
     }
@@ -434,6 +447,7 @@ LookCurve lookCurve(
     turn: ring.turn,
     unit: lookCurveUnit(ring.w),
     whole: whole,
+    letters: letters,
   );
 }
 

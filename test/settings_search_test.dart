@@ -369,6 +369,26 @@ void main() {
     expect(ios, isNot(contains(l10n.allFilesAccess)));
   });
 
+  test('the cover of a player people put together is found in its design', () {
+    final l10n = AppLocalizationsEn();
+    final covers = {
+      l10n.playerCoverStyle,
+      l10n.playerCoverFade,
+      l10n.playerCoverSize,
+      l10n.playerCoverWhole,
+    };
+    Set<String> targets({required bool classic}) => {
+      for (final entry in SettingsSearchCatalog(
+        l10n,
+        classicPlayer: classic,
+        mornye: false,
+      ).playback)
+        if (covers.contains(entry.title)) entry.targetLabel,
+    };
+    expect(targets(classic: true), covers);
+    expect(targets(classic: false), {l10n.playerLookDesign});
+  });
+
   testWidgets(
     'returning from a search result does not restore keyboard focus',
     (tester) async {
