@@ -11502,5 +11502,14 @@
   "playerLookFreeHint": "Escolha Livre para mover as partes",
   "playerLookDragHint": "Arraste qualquer parte. Puxe o canto para a aumentar",
   "playerLookDragHintWheel": "Arraste qualquer parte. Puxe o canto para a aumentar, ou rode a roda do rato",
-  "playerLookPictureFailed": "Não foi possível abrir esta imagem"
+  "playerLookPictureFailed": "Não foi possível abrir esta imagem",
+  "playerLookShareTitle": "Partilhar este leitor",
+  "playerLookMaker": "Feito por",
+  "playerLookMadeBy": "Feito por {name}",
+  "playerLookFromFile": "De um ficheiro",
+  "playerLookSharePictures": "As suas imagens vão incluídas",
+  "playerLookOpenFile": "Abrir um ficheiro de leitor",
+  "playerLookFileFailed": "Não há nenhum leitor neste ficheiro",
+  "playerLookFileNewer": "Este leitor precisa de uma versão mais recente do Mornye",
+  "playerLookKept": "{name} foi adicionado. Pode usá-lo no estilo Material."
 }

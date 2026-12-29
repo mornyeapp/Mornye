@@ -11745,5 +11745,14 @@
   "playerLookFreeHint": "Chọn Tự do để di chuyển thành phần",
   "playerLookDragHint": "Kéo bất kỳ thành phần nào. Kéo góc để phóng to",
   "playerLookDragHintWheel": "Kéo bất kỳ thành phần nào. Kéo góc hoặc lăn chuột để phóng to",
-  "playerLookPictureFailed": "Không mở được ảnh này"
+  "playerLookPictureFailed": "Không mở được ảnh này",
+  "playerLookShareTitle": "Chia sẻ trình phát này",
+  "playerLookMaker": "Người tạo",
+  "playerLookMadeBy": "Do {name} tạo",
+  "playerLookFromFile": "Từ một tệp",
+  "playerLookSharePictures": "Ảnh của bạn được gửi kèm",
+  "playerLookOpenFile": "Mở tệp trình phát",
+  "playerLookFileFailed": "Tệp này không có trình phát nào",
+  "playerLookFileNewer": "Trình phát này cần phiên bản Mornye mới hơn",
+  "playerLookKept": "Đã thêm {name}. Bạn dùng được ở kiểu Material."
 }

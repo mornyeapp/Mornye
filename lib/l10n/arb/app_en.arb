@@ -22398,5 +22398,51 @@
   "playerLookPictureFailed": "This picture could not be opened",
   "@playerLookPictureFailed": {
     "description": "Message when a chosen picture cannot be read"
+  },
+  "playerLookShareTitle": "Share this player",
+  "@playerLookShareTitle": {
+    "description": "Button and title of the dialog that saves a player people made as a file for someone else"
+  },
+  "playerLookMaker": "Made by",
+  "@playerLookMaker": {
+    "description": "Label of the field for the name of the person who made a player, before it is shared"
+  },
+  "playerLookMadeBy": "Made by {name}",
+  "@playerLookMadeBy": {
+    "description": "Line under the name of a player that someone else made",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "playerLookFromFile": "From a file",
+  "@playerLookFromFile": {
+    "description": "Line under the name of a player that came from a file which does not say who made it"
+  },
+  "playerLookSharePictures": "Your pictures go with it",
+  "@playerLookSharePictures": {
+    "description": "Note before a player is shared: the file holds the person's own pictures too"
+  },
+  "playerLookOpenFile": "Open a player file",
+  "@playerLookOpenFile": {
+    "description": "Menu item that adds a player someone shared as a file"
+  },
+  "playerLookFileFailed": "There is no player in this file",
+  "@playerLookFileFailed": {
+    "description": "Message when an opened file holds no player design or is damaged"
+  },
+  "playerLookFileNewer": "This player needs a newer version of Mornye",
+  "@playerLookFileNewer": {
+    "description": "Message when a shared player was made with a newer version of the app"
+  },
+  "playerLookKept": "{name} is added. You can use it in the Material style.",
+  "@playerLookKept": {
+    "description": "Message after a player file was opened while the Cupertino style is on, which cannot show it. Material is the name of the other style",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   }
 }

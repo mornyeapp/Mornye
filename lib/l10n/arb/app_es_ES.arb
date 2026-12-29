@@ -11804,5 +11804,14 @@
   "playerLookFreeHint": "Elige Libre para mover las partes",
   "playerLookDragHint": "Arrastra cualquier parte. Tira de su esquina para agrandarla",
   "playerLookDragHintWheel": "Arrastra cualquier parte. Tira de su esquina para agrandarla o gira la rueda",
-  "playerLookPictureFailed": "No se pudo abrir esta imagen"
+  "playerLookPictureFailed": "No se pudo abrir esta imagen",
+  "playerLookShareTitle": "Compartir este reproductor",
+  "playerLookMaker": "Hecho por",
+  "playerLookMadeBy": "Hecho por {name}",
+  "playerLookFromFile": "De un archivo",
+  "playerLookSharePictures": "Tus imágenes van incluidas",
+  "playerLookOpenFile": "Abrir un archivo de reproductor",
+  "playerLookFileFailed": "No hay ningún reproductor en este archivo",
+  "playerLookFileNewer": "Este reproductor necesita una versión más reciente de Mornye",
+  "playerLookKept": "{name} se ha añadido. Puedes usarlo con el estilo Material."
 }

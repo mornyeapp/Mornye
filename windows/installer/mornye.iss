@@ -131,6 +131,11 @@ Root: HKCU; Subkey: "Software\Mornye\Capabilities\FileAssociations"; ValueType: 
 #call RegisterAudioExtension
 #define AudioExt "m4a"
 #call RegisterAudioExtension
+; Players people share: only this app opens them.
+Root: HKCU; Subkey: "Software\Classes\Mornye.Player"; ValueType: string; ValueName: ""; ValueData: "Mornye player"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Mornye.Player\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"",0"
+Root: HKCU; Subkey: "Software\Classes\Mornye.Player\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\.mornyeplayer"; ValueType: string; ValueName: ""; ValueData: "Mornye.Player"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\mornye"; ValueType: string; ValueName: ""; ValueData: "URL:{#AppName} Protocol"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\mornye"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
 Root: HKCU; Subkey: "Software\Classes\mornye\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"",0"

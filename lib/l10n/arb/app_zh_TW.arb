@@ -11724,5 +11724,14 @@
   "playerLookFreeHint": "選擇「自由」即可移動部件",
   "playerLookDragHint": "拖曳任何部件，拉動邊角可放大",
   "playerLookDragHintWheel": "拖曳任何部件，拉動邊角或滾動滾輪可放大",
-  "playerLookPictureFailed": "無法開啟這張圖片"
+  "playerLookPictureFailed": "無法開啟這張圖片",
+  "playerLookShareTitle": "分享此播放器",
+  "playerLookMaker": "製作者",
+  "playerLookMadeBy": "由{name}製作",
+  "playerLookFromFile": "來自檔案",
+  "playerLookSharePictures": "你的圖片會一併包含在內",
+  "playerLookOpenFile": "開啟播放器檔案",
+  "playerLookFileFailed": "此檔案中沒有播放器",
+  "playerLookFileNewer": "此播放器需要更新版本的 Mornye",
+  "playerLookKept": "已新增「{name}」。可在 Material 風格中使用。"
 }

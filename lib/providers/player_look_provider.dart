@@ -112,7 +112,7 @@ class PlayerLooksNotifier extends Notifier<PlayerLooks> {
     if (!look.ready) return look;
     final numbers = {
       for (final own in state.own)
-        if (own.base == look.id) own.number,
+        if (own.base == look.id && own.name == null) own.number,
     };
     var number = 1;
     while (numbers.contains(number)) {
@@ -135,6 +135,21 @@ class PlayerLooksNotifier extends Notifier<PlayerLooks> {
         own: at < 0 ? [...state.own, look] : ([...state.own]..[at] = look),
       ),
     );
+  }
+
+  /// Keeps [look], which came from a file, and gives it back as it is kept.
+  /// The same player opened again is the one that is here already.
+  Future<PlayerLook> take(PlayerLook look) async {
+    await _loading;
+    for (final own in state.own) {
+      if (own == look.copyWith(id: own.id, number: own.number)) return own;
+    }
+    final taken = look.copyWith(
+      id: '${look.base}-${DateTime.now().microsecondsSinceEpoch}',
+      number: 1,
+    );
+    keep(taken);
+    return taken;
   }
 
   /// Deletes a player people made. The one it was made from takes its place.

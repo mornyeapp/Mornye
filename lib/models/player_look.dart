@@ -132,6 +132,21 @@ abstract final class LookSlot {
 double _number(Object? value, double fallback) =>
     value is num && value.isFinite ? value.toDouble() : fallback;
 
+/// [_number] kept within what a page can draw, for looks that come from
+/// someone else.
+double _place(Object? value, [double most = 4000]) =>
+    _number(value, 0).clamp(-most, most);
+
+/// Words that can be drawn: no halves of a letter, and not without end. One
+/// letter people see can be several of [most].
+String? _words(Object? value, int most) => value is! String
+    ? null
+    : String.fromCharCodes(
+        value.runes
+            .where((letter) => letter < 0xD800 || letter > 0xDFFF)
+            .take(most * 8),
+      );
+
 T _named<T extends Enum>(List<T> values, Object? name, T fallback) =>
     values.firstWhere((value) => value.name == name, orElse: () => fallback);
 
@@ -213,16 +228,16 @@ class LookItem {
 
   static LookItem? fromJson(Object? json) {
     if (json is! Map) return null;
-    final w = _number(json['w'], 0);
+    final w = _place(json['w']);
     if (w <= 0) return null;
     return LookItem(
-      cx: _number(json['cx'], 0),
-      cy: _number(json['cy'], 0),
+      cx: _place(json['cx']),
+      cy: _place(json['cy']),
       w: w,
-      h: _number(json['h'], 0),
-      turn: _number(json['turn'], 0),
-      size: _number(json['size'], 0),
-      align: _number(json['align'], 0),
+      h: math.max(0, _place(json['h'])),
+      turn: _place(json['turn'], 360),
+      size: math.max(0, _place(json['size'], 400)),
+      align: _place(json['align'], 1),
     );
   }
 
@@ -265,6 +280,9 @@ class LookSticker {
 
   /// Over the player's parts, or under them until it is moved.
   final bool front;
+
+  /// The most letters of [words].
+  static const mostWords = 120;
 
   static const pictureStyles = [
     StickerStyle.plain,
@@ -315,7 +333,7 @@ class LookSticker {
       at: at,
       style: _named(StickerStyle.values, json['style'], StickerStyle.plain),
       picture: picture is String ? picture : null,
-      words: words is String ? words : null,
+      words: _words(words, mostWords),
       front: json['front'] != false,
     );
   }
@@ -473,12 +491,16 @@ class LookPage {
       'stickers': [for (final sticker in stickers) sticker.toJson()],
   };
 
+  /// The most stickers read back.
+  static const mostStickers = 80;
+
   static LookPage? fromJson(Object? json) {
     if (json is! Map || json['parts'] is! List) return null;
     final names = (json['parts'] as List).toSet();
     final items = json['items'];
     final order = json['order'];
     final stickers = json['stickers'];
+    final taken = {...LookSlot.all, 'bg'};
     return LookPage(
       parts: {
         for (final part in LookPart.values)
@@ -493,7 +515,10 @@ class LookPage {
       order: [if (order is List) ...order.whereType<String>()],
       stickers: [
         if (stickers is List)
-          for (final sticker in stickers) ?LookSticker.fromJson(sticker),
+          for (final json in stickers.take(mostStickers))
+            if (LookSticker.fromJson(json) case final sticker?
+                when taken.add(sticker.id))
+              sticker,
       ],
     );
   }
@@ -526,6 +551,8 @@ class PlayerLook {
     required this.pages,
     this.base,
     this.number = 1,
+    this.name,
+    this.by,
     this.layout = LookLayout.classic,
     this.art = LookArt.cover,
     this.finishes = const {},
@@ -546,6 +573,17 @@ class PlayerLook {
 
   /// Counts the copies of one [base].
   final int number;
+
+  /// What the people who made it call it; null while it goes by its [base].
+  final String? name;
+
+  /// Who made one that came from a file, empty where the file does not say.
+  /// Null for one made here.
+  final String? by;
+
+  /// The most letters of [name] and [by].
+  static const mostName = 40;
+
   final LookLayout layout;
   final LookArt art;
 
@@ -611,6 +649,8 @@ class PlayerLook {
     String? id,
     String? base,
     int? number,
+    String? Function()? name,
+    String? Function()? by,
     LookLayout? layout,
     LookArt? art,
     Map<LookArt, LookFinish>? finishes,
@@ -627,6 +667,8 @@ class PlayerLook {
     id: id ?? this.id,
     base: base ?? this.base,
     number: number ?? this.number,
+    name: name == null ? this.name : name(),
+    by: by == null ? this.by : by(),
     layout: layout ?? this.layout,
     art: art ?? this.art,
     finishes: finishes ?? this.finishes,
@@ -651,6 +693,8 @@ class PlayerLook {
     'id': id,
     'base': ?base,
     'number': number,
+    'name': ?name,
+    'by': ?by,
     'layout': layout.name,
     'art': art.name,
     if (finishes.isNotEmpty)
@@ -681,6 +725,8 @@ class PlayerLook {
       id: id,
       base: base,
       number: _number(json['number'], 1).round(),
+      name: _words(json['name'], mostName),
+      by: _words(json['by'], mostName),
       layout: _named(LookLayout.values, json['layout'], LookLayout.classic),
       art: _named(LookArt.values, json['art'], LookArt.cover),
       finishes: {
@@ -710,6 +756,8 @@ class PlayerLook {
       other.id == id &&
       other.base == base &&
       other.number == number &&
+      other.name == name &&
+      other.by == by &&
       other.layout == layout &&
       other.art == art &&
       mapEquals(other.finishes, finishes) &&
@@ -728,6 +776,8 @@ class PlayerLook {
     id,
     base,
     number,
+    name,
+    by,
     layout,
     art,
     title,

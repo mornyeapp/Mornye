@@ -48,7 +48,8 @@ internal object AudioOpenBridge {
             return
         }
         val mime = intent.type?.lowercase().orEmpty()
-        if (!mime.startsWith("audio/") && mime != "application/ogg" && mime != "application/x-flac") return
+        val audio = mime.startsWith("audio/") || mime == "application/ogg" || mime == "application/x-flac"
+        if (!audio && !isPlayer(intent, mime)) return
         val uris = when (intent.action) {
             Intent.ACTION_VIEW -> listOfNotNull(intent.data)
             Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
@@ -71,6 +72,13 @@ internal object AudioOpenBridge {
                 }
             }
         }
+    }
+
+    /** A player someone made, which hardly any app knows the type of: Flutter looks into it. */
+    private fun isPlayer(intent: Intent, mime: String): Boolean {
+        val uri = intent.data ?: return false
+        if (intent.action != Intent.ACTION_VIEW || uri.scheme !in listOf("content", "file")) return false
+        return mime == "application/octet-stream" || uri.path.orEmpty().endsWith(".mornyeplayer", ignoreCase = true)
     }
 
     private fun importAudio(context: Context, uri: Uri, mime: String): Map<String, String> {

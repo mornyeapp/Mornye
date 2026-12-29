@@ -18,14 +18,20 @@ extension LookNames on AppLocalizations {
     _ => playerLookNameClassic,
   };
 
-  String lookName(PlayerLook look) => look.ready
-      ? _ready(look.id)
-      : look.number > 1
-      ? playerLookMineNumber(_ready(look.base!), look.number)
-      : playerLookMine(_ready(look.base!));
+  String lookName(PlayerLook look) =>
+      look.name ??
+      (look.ready
+          ? _ready(look.id)
+          : look.number > 1
+          ? playerLookMineNumber(_ready(look.base!), look.number)
+          : playerLookMine(_ready(look.base!)));
 
   String lookAbout(PlayerLook look) => !look.ready
-      ? playerLookMadeByYou
+      ? switch (look.by) {
+          null => playerLookMadeByYou,
+          '' => playerLookFromFile,
+          final by => playerLookMadeBy(by),
+        }
       : switch (look.id) {
           'turntable' => playerLookAboutTurntable,
           'giant' => playerLookAboutGiant,

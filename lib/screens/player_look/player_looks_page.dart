@@ -19,13 +19,17 @@ import 'package:mornye/providers/player_look_provider.dart';
 import 'package:mornye/screens/player_look/look_edit_layer.dart';
 import 'package:mornye/screens/player_look/look_editor_chrome.dart';
 import 'package:mornye/screens/player_look/look_options.dart';
+import 'package:mornye/screens/player_look/look_share.dart';
 import 'package:mornye/services/look_pictures.dart';
+import 'package:mornye/services/player_look_file.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/look_layout.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_first_run.dart';
 import 'package:mornye/widgets/desktop/desktop_top_row.dart';
@@ -37,12 +41,14 @@ import 'package:mornye/widgets/player_look/look_preview.dart';
 import 'package:mornye/widgets/player_look/look_sticker.dart';
 
 /// Opens the players to choose from. From the player itself it shrinks into
-/// its card; [customize] opens the one in use to change it. [onGone] is
-/// called once the page has left the screen.
+/// its card; [customize] opens the one in use to change it. [show] is the id
+/// of the one in the middle. [onGone] is called once the page has left the
+/// screen.
 Future<void> openPlayerLooks(
   BuildContext context, {
   bool fromPlayer = false,
   bool customize = false,
+  String? show,
   VoidCallback? onGone,
 }) {
   final route = PlayerLooksRoute(
@@ -55,9 +61,33 @@ Future<void> openPlayerLooks(
     ),
     fromPlayer: fromPlayer,
     customize: customize,
+    show: show,
   );
   if (onGone != null) unawaited(route.completed.then((_) => onGone()));
   return Navigator.of(context, rootNavigator: true).push(route);
+}
+
+/// Keeps the player in the file at [path] and shows it among the others.
+Future<void> openPlayerLookFile(
+  BuildContext context,
+  WidgetRef ref,
+  String path,
+) async {
+  final look = await takeLookFile(context, ref, path: path);
+  if (look == null || !context.mounted) return;
+  if (context.isMornye) {
+    final l10n = context.l10n;
+    showAppSnackBar(
+      context,
+      content: Text(l10n.playerLookKept(l10n.lookName(look))),
+    );
+  } else if (_PlayerLooksPageState._open case final page?) {
+    page._show(look.id);
+  } else {
+    unawaited(openPlayerLooks(context, show: look.id));
+    // Another file goes on from the page.
+    await WidgetsBinding.instance.endOfFrame;
+  }
 }
 
 class PlayerLooksRoute extends PageRoute<void> {
@@ -65,11 +95,13 @@ class PlayerLooksRoute extends PageRoute<void> {
     required this.motion,
     this.fromPlayer = false,
     this.customize = false,
+    this.show,
   });
 
   final AppMotionSpec motion;
   final bool fromPlayer;
   final bool customize;
+  final String? show;
 
   @override
   Color? get barrierColor => null;
@@ -93,6 +125,7 @@ class PlayerLooksRoute extends PageRoute<void> {
         ? animation.drive(CurveTween(curve: motion.curve))
         : kAlwaysCompleteAnimation,
     customize: customize,
+    show: show,
   );
 
   @override
@@ -227,11 +260,15 @@ class PlayerLooksPage extends ConsumerStatefulWidget {
     super.key,
     this.entrance = kAlwaysCompleteAnimation,
     this.customize = false,
+    this.show,
   });
 
   /// From the player filling the window, at 0, to its card.
   final Animation<double> entrance;
   final bool customize;
+
+  /// The player in the middle at first, in place of the one in use.
+  final String? show;
 
   @override
   ConsumerState<PlayerLooksPage> createState() => _PlayerLooksPageState();
@@ -252,8 +289,11 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
   late final ProviderContainer _container;
   static final _never = ValueNotifier(0);
 
+  /// The page on the screen, for a player that is opened from a file.
+  static _PlayerLooksPageState? _open;
+
   /// The player in the middle.
-  late String _id = ref.read(playerLooksProvider).look.id;
+  late String _id = widget.show ?? ref.read(playerLooksProvider).look.id;
 
   /// A changed ready player goes on as its copy: the card stays the same.
   final _cards = <String, Key>{};
@@ -271,6 +311,7 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
   @override
   void initState() {
     super.initState();
+    _open = this;
     _container = ProviderScope.containerOf(context, listen: false);
     _place
       ..value = _indexOf(_id).toDouble()
@@ -303,6 +344,7 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
 
   @override
   void dispose() {
+    if (_open == this) _open = null;
     if (isDesktopPlatform) DesktopFirstRun.takesFolders = false;
     LookPictures.instance.keepOnly(
       _container.read(playerLooksProvider).look.pictures,
@@ -423,6 +465,31 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
     Navigator.of(context).pop();
   }
 
+  /// The player to go to once the one being changed is back in its card.
+  String? _next;
+
+  /// Goes to a player that was just added.
+  void _show(String id) {
+    final route = ModalRoute.of(context);
+    Navigator.of(context).popUntil((other) => other == route);
+    if (_editing) _leave();
+    if (_editor != null) {
+      _next = id;
+      return;
+    }
+    // It took a place of its own among the others.
+    _place.value = _indexOf(_id).toDouble();
+    _go(_indexOf(id));
+  }
+
+  Future<void> _openFile() async {
+    final look = await takeLookFile(context, ref);
+    if (look != null && mounted) _show(look.id);
+  }
+
+  void _share(BuildContext button, ColorScheme app) =>
+      unawaited(shareLook(button, ref, _look, form: _form!, app: app));
+
   void _remove() {
     final notifier = ref.read(playerLooksProvider.notifier);
     final look = _look;
@@ -495,6 +562,10 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
         final editor = _editor;
         setState(() => _editor = null);
         editor?.dispose();
+        if (_next case final next?) {
+          _next = null;
+          _show(next);
+        }
       },
     );
   }
@@ -628,6 +699,10 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
   Future<void> _dropped(DropDoneDetails details) async {
     for (final file in details.files) {
       if (!mounted || !_editing) return;
+      if (PlayerLookFile.isNamed(file.path)) {
+        await openPlayerLookFile(context, ref, file.path);
+        continue;
+      }
       await _takePicture(() async {
         if (await File(file.path).length() > LookPictures.largestFile) {
           throw const FormatException('Picture too large');
@@ -851,7 +926,7 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
       for (var i = 0; i < looks.length; i++)
         if (i == at || _neighbours) i,
     ]..sort((a, b) => (b - at).abs().compareTo((a - at).abs()));
-    final chooser = _chooser(context, room, looks);
+    final chooser = _chooser(context, room, looks, app);
     final editor = _editor == null
         ? null
         : _editorParts(context, room, _editor!, app, cover);
@@ -963,6 +1038,7 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
     BuildContext context,
     _Room room,
     List<PlayerLook> looks,
+    ColorScheme app,
   ) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
@@ -995,14 +1071,44 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
         ),
         Align(
           alignment: AlignmentDirectional.centerEnd,
-          child: _Shown.animated(
-            shown: !look.ready,
-            duration: fade.duration,
-            child: AppIconButton(
-              icon: const Icon(Icons.delete_outline),
-              tooltip: l10n.dialogDelete,
-              onPressed: look.ready ? null : _remove,
-            ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _Shown.animated(
+                shown: !look.ready,
+                duration: fade.duration,
+                child: Builder(
+                  builder: (button) => AppIconButton(
+                    icon: Icon(
+                      isDesktopPlatform
+                          ? Icons.save_alt_outlined
+                          : Icons.share_outlined,
+                    ),
+                    tooltip: l10n.playerLookShareTitle,
+                    onPressed: look.ready ? null : () => _share(button, app),
+                  ),
+                ),
+              ),
+              AppMenuButton<VoidCallback>(
+                tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+                icon: const Icon(Icons.more_vert),
+                onSelected: (action) => action(),
+                items: [
+                  AppMenuItem(
+                    value: () => unawaited(_openFile()),
+                    label: l10n.playerLookOpenFile,
+                    leading: const Icon(Icons.file_open_outlined),
+                  ),
+                  if (!look.ready)
+                    AppMenuItem(
+                      value: _remove,
+                      label: l10n.dialogDelete,
+                      leading: const Icon(Icons.delete_outline),
+                      destructive: true,
+                    ),
+                ],
+              ),
+            ],
           ),
         ),
       ],

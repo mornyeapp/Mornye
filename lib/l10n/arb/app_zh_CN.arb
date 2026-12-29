@@ -18153,5 +18153,14 @@
   "playerLookFreeHint": "选择“自由”即可移动部件",
   "playerLookDragHint": "拖动任意部件，拉动边角可放大",
   "playerLookDragHintWheel": "拖动任意部件，拉动边角或滚动滚轮可放大",
-  "playerLookPictureFailed": "无法打开这张图片"
+  "playerLookPictureFailed": "无法打开这张图片",
+  "playerLookShareTitle": "分享此播放器",
+  "playerLookMaker": "制作者",
+  "playerLookMadeBy": "由{name}制作",
+  "playerLookFromFile": "来自文件",
+  "playerLookSharePictures": "你的图片会一并包含在内",
+  "playerLookOpenFile": "打开播放器文件",
+  "playerLookFileFailed": "此文件中没有播放器",
+  "playerLookFileNewer": "此播放器需要更新版本的 Mornye",
+  "playerLookKept": "已添加“{name}”。可在 Material 风格中使用。"
 }

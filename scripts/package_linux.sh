@@ -13,7 +13,8 @@
 #
 # All formats install lib/mornye with bin/mornye pointing at the runner,
 # plus the files from linux/packaging: the desktop entry (which registers
-# x-scheme-handler/mornye), the AppStream metainfo and hicolor icons.
+# x-scheme-handler/mornye), the type of a shared player, the AppStream
+# metainfo and hicolor icons.
 #
 # The AppImage is built with a pinned appimagetool and type2 runtime that are
 # checked against SHA-256 sums. It uses the host's GTK 3, GLib and
@@ -121,6 +122,8 @@ install_tree() {
   if command -v desktop-file-validate >/dev/null 2>&1; then
     desktop-file-validate "$share/applications/$APP_ID.desktop"
   fi
+  install -Dm644 "$PACKAGING_DIR/$APP_ID.mime.xml" \
+    "$share/mime/packages/$APP_ID.xml"
   mkdir -p "$share/metainfo"
   awk -v version="$UPSTREAM_VERSION" -v date="$release_date" '
     /<\/component>/ {

@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:archive/archive.dart';
 import 'package:audio_service/audio_service.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,7 +15,9 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/player_look_provider.dart';
 import 'package:mornye/screens/player_look/player_looks_page.dart';
 import 'package:mornye/services/look_pictures.dart';
+import 'package:mornye/services/player_look_file.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -23,6 +27,28 @@ const _song = MediaItem(
   artist: 'An artist',
   duration: Duration(minutes: 3),
 );
+
+class _Saver extends FilePickerPlatform {
+  final saved = <String, Uint8List>{};
+
+  @override
+  Future<Uri?> saveFile({
+    required String fileName,
+    required Uint8List bytes,
+    required String mimeType,
+    String? dialogTitle,
+    String? initialDirectory,
+    @Deprecated('Unused here') List<String>? allowedExtensions,
+    dynamic Function(FilePickerStatus)? onFileSaving,
+    DarwinOptions darwinOptions = const DarwinOptions(),
+    WindowsOptions windowsOptions = const WindowsOptions(),
+    LinuxOptions linuxOptions = const LinuxOptions(),
+    WebOptions webOptions = const WebOptions(),
+  }) async {
+    saved[fileName] = bytes;
+    return Uri.file('/saved/$fileName');
+  }
+}
 
 void main() {
   late LookPictures pictures;
@@ -232,7 +258,10 @@ void main() {
     await tester.binding.handlePopRoute();
     await settle(tester);
     expect(find.text('My Turntable'), findsOneWidget);
-    await tester.tap(find.byTooltip('Delete'));
+    final menu = MaterialLocalizations.of(tester.element(find.text('Use')));
+    await tester.tap(find.byTooltip(menu.moreButtonTooltip));
+    await settle(tester);
+    await tester.tap(find.text('Delete'));
     await settle(tester);
     expect(looks().own, isEmpty);
     expect(find.text('Turntable'), findsOneWidget);
@@ -240,6 +269,103 @@ void main() {
     await settle(tester);
     expect(looks().own, hasLength(1));
     await tester.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets('saves a player with its name and its maker', (tester) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    final before = FilePickerPlatform.instance;
+    final saver = FilePickerPlatform.instance = _Saver();
+    addTearDown(() => FilePickerPlatform.instance = before);
+    // With motion on, as the text fields are plain ones without it.
+    final looks = await open(tester, size: const Size(1440, 900), still: false);
+    // A ready player is everyone's already.
+    await tester.tap(find.byTooltip('Share this player'), warnIfMissed: false);
+    await settle(tester);
+    expect(find.text('Made by'), findsNothing);
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(PlayerLooksPage)),
+    );
+    final notifier = container.read(playerLooksProvider.notifier);
+    final desk = readyPlayerLooks.firstWhere((look) => look.id == 'desk');
+    notifier.keep(notifier.copyOf(desk));
+    await settle(tester);
+    while (find.text('My Desk').evaluate().isEmpty) {
+      await next(tester);
+    }
+    await tester.tap(find.byTooltip('Share this player'));
+    await settle(tester);
+    expect(find.text('Name'), findsOneWidget);
+    expect(find.text('Made by'), findsOneWidget);
+    expect(find.textContaining('/${PlayerLook.mostName}'), findsNothing);
+    final [name, by] = tester
+        .widgetList<EditableText>(find.byType(EditableText))
+        .toList();
+    expect(name.controller.text, 'My Desk');
+    await tester.enterText(find.byWidget(name), 'Rainy desk');
+    await tester.enterText(find.byWidget(by), 'Kim');
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await settle(tester);
+
+    expect(saver.saved.keys, ['Rainy desk.mornyeplayer']);
+    expect(looks().own.single.name, 'Rainy desk');
+    expect(find.text('Rainy desk'), findsOneWidget);
+    expect(find.text('Made by you'), findsOneWidget);
+    final about = ZipDecoder()
+        .decodeBytes(saver.saved.values.single)
+        .findFile('player.json')!;
+    expect(String.fromCharCodes(about.content), contains('"by":"Kim"'));
+  });
+
+  testWidgets('shows a player out of a file, also over the one changed', (
+    tester,
+  ) async {
+    final looks = await open(tester);
+    final folder = Directory.systemTemp.createTempSync('looks_page');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    Future<String> file(String base, String name) async {
+      final look = readyPlayerLooks.firstWhere((look) => look.id == base);
+      final file = File('${folder.path}/$name.mornyeplayer');
+      file.writeAsBytesSync(
+        await PlayerLookFile.write(
+          look.copyWith(id: '$base-1', base: base),
+          name: name,
+          by: 'Kim',
+        ),
+      );
+      return file.path;
+    }
+
+    Future<void> openFile(String path) async {
+      final opener = tester.element(find.text('Open', skipOffstage: false));
+      await tester.runAsync(() async {
+        unawaited(
+          openPlayerLookFile(
+            opener,
+            tester.element(find.byType(PlayerLooksPage)) as WidgetRef,
+            path,
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      });
+      await settle(tester);
+    }
+
+    await openFile(await tester.runAsync(() => file('desk', 'Rainy')) ?? '');
+    expect(find.byType(PlayerLooksPage), findsOneWidget);
+    expect(find.text('Rainy'), findsOneWidget);
+    expect(find.text('Made by Kim'), findsOneWidget);
+
+    await tester.tap(find.text('Customize'));
+    await settle(tester);
+    await openFile(await tester.runAsync(() => file('giant', 'Big')) ?? '');
+    await settle(tester);
+    expect(find.text('Big'), findsOneWidget);
+    expect(looks().own.map((look) => look.name), ['Rainy', 'Big']);
+    // Opening one does not take the place of the player in use.
+    expect(looks().chosen, PlayerLook.classicId);
   });
 
   testWidgets('moves a part on a phone', (tester) async {

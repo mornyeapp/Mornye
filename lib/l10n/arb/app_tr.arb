@@ -11742,5 +11742,14 @@
   "playerLookFreeHint": "Parçaları taşımak için Serbest'i seç",
   "playerLookDragHint": "İstediğin parçayı sürükle. Büyütmek için köşesinden çek",
   "playerLookDragHintWheel": "İstediğin parçayı sürükle. Büyütmek için köşesinden çek veya tekerleği çevir",
-  "playerLookPictureFailed": "Bu resim açılamadı"
+  "playerLookPictureFailed": "Bu resim açılamadı",
+  "playerLookShareTitle": "Bu oynatıcıyı paylaş",
+  "playerLookMaker": "Yapan",
+  "playerLookMadeBy": "Yapan: {name}",
+  "playerLookFromFile": "Bir dosyadan",
+  "playerLookSharePictures": "Resimlerin de dosyada olur",
+  "playerLookOpenFile": "Oynatıcı dosyası aç",
+  "playerLookFileFailed": "Bu dosyada oynatıcı yok",
+  "playerLookFileNewer": "Bu oynatıcı için daha yeni bir Mornye sürümü gerekiyor",
+  "playerLookKept": "{name} eklendi. Material stilinde kullanabilirsin."
 }

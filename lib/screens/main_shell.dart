@@ -39,6 +39,7 @@ import 'package:mornye/screens/library_directory_screen.dart';
 import 'package:mornye/screens/library_tracks_folder_screen.dart';
 import 'package:mornye/screens/listening_statistics_screen.dart';
 import 'package:mornye/screens/mornye_library_screen.dart';
+import 'package:mornye/screens/player_look/player_looks_page.dart';
 import 'package:mornye/screens/repo_tab.dart';
 import 'package:mornye/screens/queue_tab.dart';
 import 'package:mornye/screens/settings/donate_page.dart';
@@ -49,6 +50,7 @@ import 'package:mornye/screens/settings/places/settings_place_route.dart';
 import 'package:mornye/screens/settings/profile_settings_page.dart';
 import 'package:mornye/screens/settings/settings_tab.dart';
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/services/player_look_file.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/services/share_intent_service.dart';
 import 'package:mornye/services/music_playback_deck.dart';
@@ -653,8 +655,20 @@ class _MainShellState extends ConsumerState<MainShell>
   }
 
   Future<void> _openAudioFiles(List<OpenAudioFile> files) async {
+    final songs = <OpenAudioFile>[];
+    for (final file in files) {
+      if (PlayerLookFile.isNamed(file.displayName) ||
+          !file.isAudio && await PlayerLookFile.isOne(file.source)) {
+        if (!mounted) return;
+        await openPlayerLookFile(context, ref, file.source);
+      } else {
+        songs.add(file);
+      }
+    }
+    if (songs.isEmpty) return;
+    if (!mounted) return;
     try {
-      await ref.read(openAudioControllerProvider.notifier).open(files);
+      await ref.read(openAudioControllerProvider.notifier).open(songs);
     } catch (error) {
       if (mounted) showOpenAudioError(context, error);
     }

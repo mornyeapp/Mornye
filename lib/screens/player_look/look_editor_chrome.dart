@@ -778,7 +778,7 @@ class _WordsDialogState extends State<_WordsDialog> {
         label: l10n.playerLookYourWords,
         autofocus: true,
         maxLines: 3,
-        maxLength: 120,
+        maxLength: LookSticker.mostWords,
         onChanged: (_) => setState(() {}),
       ),
       actions: [

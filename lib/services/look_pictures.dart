@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:mornye/services/ffmpeg_metadata.dart';
 import 'package:mornye/theme/look_colors.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -95,6 +96,35 @@ class LookPicture {
       holes > grid * grid * .03,
       oklch(.6, chroma.clamp(.02, .16), math.atan2(b, a)),
     );
+  }
+
+  /// Whether [bytes] are a picture of a size that a file made by
+  /// [LookPictures.copyToShare] can hold, by what its first bytes say.
+  static Future<bool> isShared(Uint8List bytes) async {
+    ui.ImmutableBuffer? buffer;
+    ui.ImageDescriptor? descriptor;
+    try {
+      buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+      descriptor = await ui.ImageDescriptor.encoded(buffer);
+      return math.max(descriptor.width, descriptor.height) <= largest;
+    } catch (_) {
+      return false;
+    } finally {
+      descriptor?.dispose();
+      buffer?.dispose();
+    }
+  }
+
+  /// Whether every part of [image] hides what is behind it.
+  static Future<bool> _isSolid(ui.Image image) async {
+    final data = await image.toByteData(
+      format: ui.ImageByteFormat.rawStraightRgba,
+    );
+    if (data == null) return false;
+    for (var i = 3; i < data.lengthInBytes; i += 4) {
+      if (data.getUint8(i) < 250) return false;
+    }
+    return true;
   }
 
   /// Large enough for a window, small enough for a phone's memory.
@@ -236,6 +266,79 @@ class LookPictures extends ChangeNotifier {
     _reading[id] = SynchronousFuture(picture);
     notifyListeners();
     return id;
+  }
+
+  /// [add], or the id of the same picture where it is here already. Only for
+  /// pictures out of [copyToShare].
+  Future<({String name, bool isNew})> addOnce(Uint8List bytes) async {
+    if (!await LookPicture.isShared(bytes)) {
+      throw const FormatException('No picture');
+    }
+    final directory = (await _directory()).path;
+    for (final id in await added()) {
+      final file = File(p.join(directory, id));
+      try {
+        if (await file.length() == bytes.length &&
+            listEquals(await file.readAsBytes(), bytes)) {
+          return (name: id, isNew: false);
+        }
+      } on FileSystemException catch (_) {
+        // Gone since it was listed.
+      }
+    }
+    return (name: await add(bytes), isNew: true);
+  }
+
+  /// The picture [id] as other people get it: written anew from what is
+  /// drawn, as the file itself can say where and when a photo was taken.
+  /// Null where it is gone.
+  Future<Uint8List?> copyToShare(String id) async {
+    final kept = _read[id];
+    final picture = kept ?? await _load(id);
+    if (picture == null) return null;
+    try {
+      final data = await picture.image.toByteData(
+        format: ui.ImageByteFormat.png,
+      );
+      if (data == null) return null;
+      final png = data.buffer.asUint8List(
+        data.offsetInBytes,
+        data.lengthInBytes,
+      );
+      if (!await LookPicture._isSolid(picture.image)) return png;
+      final jpeg = await _asJpeg(
+        png,
+        math.max(picture.image.width, picture.image.height),
+      );
+      return jpeg != null && jpeg.length < png.length ? jpeg : png;
+    } finally {
+      if (kept == null) picture.image.dispose();
+    }
+  }
+
+  /// [png], [longest] pixels on its longer side, in about a tenth of the
+  /// bytes. Null where it cannot be written.
+  static Future<Uint8List?> _asJpeg(Uint8List png, int longest) async {
+    Directory? folder;
+    try {
+      folder = await (await getTemporaryDirectory()).createTemp('look_');
+      final input = File(p.join(folder.path, 'in.png'));
+      final output = File(p.join(folder.path, 'out.jpg'));
+      await input.writeAsBytes(png);
+      final written = await FFmpegMetadata.resizeCoverArt(
+        inputPath: input.path,
+        outputPath: output.path,
+        maxDimension: longest,
+      );
+      return written ? await output.readAsBytes() : null;
+    } catch (error) {
+      debugPrint('LookPictures: $error');
+      return null;
+    } finally {
+      try {
+        await folder?.delete(recursive: true);
+      } on FileSystemException catch (_) {}
+    }
   }
 
   /// The pictures people added, the newest first.

@@ -49,7 +49,7 @@ import UniformTypeIdentifiers
     /// Keep imported documents readable after the sender releases its grant.
     func handleAudioOpen(url: URL) -> Bool {
         guard url.isFileURL else { return false }
-        let allowed = ["flac", "alac", "wav", "aiff", "aif", "opus", "ogg", "mp3", "aac", "m4a"]
+        let allowed = ["flac", "alac", "wav", "aiff", "aif", "opus", "ogg", "mp3", "aac", "m4a", "mornyeplayer"]
         guard allowed.contains(url.pathExtension.lowercased()) else { return false }
         audioOpenQueue.async { [weak self] in
             let scoped = url.startAccessingSecurityScopedResource()

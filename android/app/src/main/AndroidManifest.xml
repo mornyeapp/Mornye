@@ -113,6 +113,26 @@
                 <data android:mimeType="application/ogg" />
                 <data android:mimeType="application/x-flac" />
             </intent-filter>
+            <!-- A player someone made. Few apps know its extension: most hand
+                 it over as bytes of an unknown kind. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\\.mornyeplayer" />
+                <data android:pathPattern=".*\\..*\\.mornyeplayer" />
+                <data android:pathPattern=".*\\..*\\..*\\.mornyeplayer" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <action android:name="android.intent.action.SEND_MULTIPLE" />

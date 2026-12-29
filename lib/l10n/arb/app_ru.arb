@@ -11698,5 +11698,14 @@
   "playerLookFreeHint": "Выберите «Свободно», чтобы двигать элементы",
   "playerLookDragHint": "Перетащите любой элемент. Потяните за угол, чтобы увеличить",
   "playerLookDragHintWheel": "Перетащите любой элемент. Потяните за угол или покрутите колесо, чтобы увеличить",
-  "playerLookPictureFailed": "Не удалось открыть картинку"
+  "playerLookPictureFailed": "Не удалось открыть картинку",
+  "playerLookShareTitle": "Поделиться плеером",
+  "playerLookMaker": "Автор",
+  "playerLookMadeBy": "Автор: {name}",
+  "playerLookFromFile": "Из файла",
+  "playerLookSharePictures": "Ваши картинки тоже будут в файле",
+  "playerLookOpenFile": "Открыть файл плеера",
+  "playerLookFileFailed": "В этом файле нет плеера",
+  "playerLookFileNewer": "Для этого плеера нужна более новая версия Mornye",
+  "playerLookKept": "Плеер «{name}» добавлен. Он доступен в стиле Material."
 }

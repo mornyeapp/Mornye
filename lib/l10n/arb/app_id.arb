@@ -13959,5 +13959,14 @@
   "playerLookFreeHint": "Pilih Bebas untuk memindahkan bagian",
   "playerLookDragHint": "Geser bagian mana saja. Tarik sudutnya untuk memperbesar",
   "playerLookDragHintWheel": "Geser bagian mana saja. Tarik sudutnya untuk memperbesar, atau putar roda mouse",
-  "playerLookPictureFailed": "Gambar ini tidak bisa dibuka"
+  "playerLookPictureFailed": "Gambar ini tidak bisa dibuka",
+  "playerLookShareTitle": "Bagikan pemutar ini",
+  "playerLookMaker": "Dibuat oleh",
+  "playerLookMadeBy": "Buatan {name}",
+  "playerLookFromFile": "Dari file",
+  "playerLookSharePictures": "Gambar Anda ikut disertakan",
+  "playerLookOpenFile": "Buka file pemutar",
+  "playerLookFileFailed": "Tidak ada pemutar di file ini",
+  "playerLookFileNewer": "Pemutar ini membutuhkan versi Mornye yang lebih baru",
+  "playerLookKept": "{name} ditambahkan. Anda bisa memakainya di gaya Material."
 }

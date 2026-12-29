@@ -11559,5 +11559,14 @@
   "playerLookFreeHint": "요소를 옮기려면 자유를 선택하세요",
   "playerLookDragHint": "아무 요소나 드래그하세요. 모서리를 당기면 커집니다",
   "playerLookDragHintWheel": "아무 요소나 드래그하세요. 모서리를 당기거나 휠을 돌리면 커집니다",
-  "playerLookPictureFailed": "이 사진을 열 수 없습니다"
+  "playerLookPictureFailed": "이 사진을 열 수 없습니다",
+  "playerLookShareTitle": "이 플레이어 공유",
+  "playerLookMaker": "만든 사람",
+  "playerLookMadeBy": "{name} 제작",
+  "playerLookFromFile": "파일에서 추가됨",
+  "playerLookSharePictures": "내 사진도 함께 전달됩니다",
+  "playerLookOpenFile": "플레이어 파일 열기",
+  "playerLookFileFailed": "이 파일에는 플레이어가 없습니다",
+  "playerLookFileNewer": "이 플레이어에는 더 새로운 버전의 Mornye가 필요합니다",
+  "playerLookKept": "{name}을(를) 추가했습니다. Material 스타일에서 사용할 수 있습니다."
 }

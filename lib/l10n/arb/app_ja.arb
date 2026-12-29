@@ -11435,5 +11435,14 @@
   "playerLookFreeHint": "パーツを動かすには「自由」を選択",
   "playerLookDragHint": "どのパーツもドラッグで移動。角を引くと拡大します",
   "playerLookDragHintWheel": "どのパーツもドラッグで移動。角を引くかホイールを回すと拡大します",
-  "playerLookPictureFailed": "この画像を開けませんでした"
+  "playerLookPictureFailed": "この画像を開けませんでした",
+  "playerLookShareTitle": "このプレーヤーを共有",
+  "playerLookMaker": "作成者",
+  "playerLookMadeBy": "作成者: {name}",
+  "playerLookFromFile": "ファイルから追加",
+  "playerLookSharePictures": "追加した画像も一緒に送られます",
+  "playerLookOpenFile": "プレーヤーファイルを開く",
+  "playerLookFileFailed": "このファイルにプレーヤーはありません",
+  "playerLookFileNewer": "このプレーヤーには新しいバージョンのMornyeが必要です",
+  "playerLookKept": "{name}を追加しました。Materialスタイルで使えます。"
 }

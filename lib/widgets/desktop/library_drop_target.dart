@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/services/audio_file_open_service.dart';
+import 'package:mornye/services/player_look_file.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -109,8 +111,20 @@ class _DesktopLibraryDropTargetState
     final catcher = DesktopFirstRun.takesFolders ? null : FolderCatcher.current;
     _release();
     if (DesktopFirstRun.takesFolders) return;
+    final paths = [for (final file in details.files) file.path];
+    final looks = paths.where(PlayerLookFile.isNamed).toList();
+    if (looks.isNotEmpty) {
+      // They open as from the file manager.
+      AudioFileOpenService.instance.receive(looks);
+      if (looks.length == paths.length) return;
+    }
     catcher?.drop(details.globalPosition);
-    unawaited(_import([for (final file in details.files) file.path], catcher));
+    unawaited(
+      _import([
+        for (final path in paths)
+          if (!looks.contains(path)) path,
+      ], catcher),
+    );
   }
 
   Future<void> _import(List<String> paths, FolderCatcher? catcher) async {

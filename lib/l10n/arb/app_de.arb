@@ -11481,5 +11481,14 @@
   "playerLookFreeHint": "Wähle Frei, um die Teile zu verschieben",
   "playerLookDragHint": "Ziehe ein beliebiges Teil. Zieh an der Ecke, um es zu vergrößern",
   "playerLookDragHintWheel": "Ziehe ein beliebiges Teil. Zieh an der Ecke, um es zu vergrößern, oder dreh das Mausrad",
-  "playerLookPictureFailed": "Dieses Bild konnte nicht geöffnet werden"
+  "playerLookPictureFailed": "Dieses Bild konnte nicht geöffnet werden",
+  "playerLookShareTitle": "Diesen Player teilen",
+  "playerLookMaker": "Gemacht von",
+  "playerLookMadeBy": "Von {name} gemacht",
+  "playerLookFromFile": "Aus einer Datei",
+  "playerLookSharePictures": "Deine Bilder sind mit dabei",
+  "playerLookOpenFile": "Player-Datei öffnen",
+  "playerLookFileFailed": "In dieser Datei ist kein Player",
+  "playerLookFileNewer": "Dieser Player braucht eine neuere Version von Mornye",
+  "playerLookKept": "{name} wurde hinzugefügt. Nutzen kannst du ihn im Material-Design."
 }

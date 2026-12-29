@@ -11763,5 +11763,14 @@
   "playerLookFreeHint": "Виберіть «Вільно», щоб рухати елементи",
   "playerLookDragHint": "Перетягніть будь-який елемент. Потягніть за кут, щоб збільшити",
   "playerLookDragHintWheel": "Перетягніть будь-який елемент. Потягніть за кут або покрутіть коліщатко, щоб збільшити",
-  "playerLookPictureFailed": "Не вдалося відкрити картинку"
+  "playerLookPictureFailed": "Не вдалося відкрити картинку",
+  "playerLookShareTitle": "Поділитися програвачем",
+  "playerLookMaker": "Автор",
+  "playerLookMadeBy": "Автор: {name}",
+  "playerLookFromFile": "З файлу",
+  "playerLookSharePictures": "Ваші картинки теж будуть у файлі",
+  "playerLookOpenFile": "Відкрити файл програвача",
+  "playerLookFileFailed": "У цьому файлі немає програвача",
+  "playerLookFileNewer": "Для цього програвача потрібна новіша версія Mornye",
+  "playerLookKept": "Програвач «{name}» додано. Він доступний у стилі Material."
 }
