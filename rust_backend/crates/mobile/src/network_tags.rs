@@ -832,10 +832,15 @@ mod tests {
         .unwrap();
         data.resize(32 * 1024 * 1024, 0);
         let fixture = Fixture::new(data, true);
-        for suffix in ["", ".flac"] {
+        for (suffix, hint) in [
+            ("", "song.flac"),
+            (".flac", "song.flac"),
+            (".mp3", "song.mp3"),
+        ] {
             let before = fixture.bytes.load(Ordering::Relaxed);
             let url = format!("{}{suffix}", fixture.url);
-            let tags = read(&url, "song.flac", &|| Ok(())).unwrap();
+            let tags = read(&url, hint, &|| Ok(())).unwrap();
+            assert_eq!(tags["format"], "flac");
             assert_eq!(tags["title"], "Title");
             assert_eq!(tags["artist"], "Artist");
             assert_eq!(tags["lyrics"], fields["lyrics"]);
@@ -847,7 +852,7 @@ mod tests {
             let response = crate::data_jobs::run_native_data_job(
                 json!({
                     "operation": "network_metadata", "url": url,
-                    "display_name": "song.flac", "cache_directory": cache.path()
+                    "display_name": hint, "cache_directory": cache.path()
                 })
                 .to_string(),
                 vec![],

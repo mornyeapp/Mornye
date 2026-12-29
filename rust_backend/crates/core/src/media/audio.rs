@@ -5,75 +5,99 @@ use super::AudioQuality;
 use crate::tags::{ogg_packets, ogg_stream_is_opus};
 use std::io::{BufReader, Read, Seek, SeekFrom};
 
-pub(crate) fn mp3_quality(
-    file: &mut (impl Read + Seek),
-    size: i64,
-) -> Result<AudioQuality, String> {
-    let mut quality = AudioQuality::default();
-    let header = read::<10>(file)?;
-    let start = if &header[..3] == b"ID3" {
-        10 + ((i64::from(header[6]) << 21)
-            | (i64::from(header[7]) << 14)
-            | (i64::from(header[8]) << 7)
-            | i64::from(header[9]))
-    } else {
-        0
-    };
-    seek(file, SeekFrom::Start(start as u64))?;
-    let Ok(header) = read::<4>(file) else {
-        return Ok(quality);
-    };
-    let frame = if header[0] == 0xff && header[1] & 0xe0 == 0xe0 {
-        Some((header, seek(file, SeekFrom::Current(0))? - 4))
-    } else {
-        // Allocate only for resynchronization; normal MP3s need no read-ahead.
-        let mut buffered = BufReader::new(&mut *file);
-        let mut frame = None;
-        for _ in 1..10000 {
-            buffered
-                .seek_relative(-3)
-                .map_err(|error| error.to_string())?;
-            let Ok(header) = read::<4>(&mut buffered) else {
-                break;
-            };
-            if header[0] == 0xff && header[1] & 0xe0 == 0xe0 {
-                frame = Some((header, seek(&mut buffered, SeekFrom::Current(0))? - 4));
-                break;
-            }
-        }
-        frame
-    };
-    let Some((header, frame_start)) = frame else {
-        return Ok(quality);
-    };
+fn mp3_frame(header: &[u8]) -> Option<(i64, i64, usize)> {
+    if header.len() < 4 || header[0] != 0xff || header[1] & 0xe6 != 0xe2 {
+        return None;
+    }
     let version = (header[1] >> 3) & 3;
-    let layer = (header[1] >> 1) & 3;
     let bitrate_index = (header[2] >> 4) as usize;
     let rate_index = ((header[2] >> 2) & 3) as usize;
-    let mono = (header[3] >> 6) == 3;
     let rates = [
         [11025, 12000, 8000],
         [0, 0, 0],
         [22050, 24000, 16000],
         [44100, 48000, 32000],
     ];
-    if rate_index < 3 {
-        quality.sample_rate = rates[version as usize][rate_index];
+    let sample_rate = *rates[version as usize].get(rate_index)?;
+    let bitrates = if version == 3 {
+        [
+            0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0,
+        ]
+    } else {
+        [
+            0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0,
+        ]
+    };
+    let bitrate = bitrates[bitrate_index] * 1000;
+    if sample_rate == 0 || bitrate == 0 {
+        return None;
     }
-    if layer == 1 {
-        let rates = if version == 3 {
-            [
-                0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0,
-            ]
-        } else if version == 0 || version == 2 {
-            [
-                0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0,
-            ]
-        } else {
-            [0; 16]
+    let factor = if version == 3 { 144 } else { 72 };
+    let size = factor * bitrate / sample_rate + i64::from((header[2] >> 1) & 1);
+    Some((sample_rate, bitrate, size as usize))
+}
+
+/// A damaged ID3 length can point beyond EOF or into a picture. Only trust
+/// resynchronization when successive Layer III frames agree on the rate.
+fn mp3_frame_run(bytes: &[u8]) -> bool {
+    let mut input = bytes;
+    let mut rate = 0;
+    for _ in 0..3 {
+        let Some((sample_rate, _, size)) = mp3_frame(input) else {
+            return false;
         };
-        quality.bitrate = rates[bitrate_index] * 1000;
+        if rate != 0 && rate != sample_rate {
+            return false;
+        }
+        rate = sample_rate;
+        let Some(next) = input.get(size..) else {
+            return false;
+        };
+        input = next;
     }
+    true
+}
+
+pub(crate) fn mp3_quality(
+    file: &mut (impl Read + Seek),
+    size: i64,
+) -> Result<AudioQuality, String> {
+    let mut quality = AudioQuality::default();
+    let header = read::<10>(file)?;
+    let start = if header.starts_with(b"ID3") {
+        crate::tags::v2_tag_length(&header).filter(|offset| offset + 4 <= size as u64)
+    } else {
+        Some(0)
+    };
+    let offset = start.unwrap_or(10);
+    seek(file, SeekFrom::Start(offset))?;
+    let mut header = [0; 4];
+    let mut frame_start = offset;
+    if start.is_none() || file.read_exact(&mut header).is_err() || mp3_frame(&header).is_none() {
+        // Only malformed files need read-ahead. Never buffer an entire cover.
+        seek(file, SeekFrom::Start(offset))?;
+        let mut bytes = vec![0; (size - offset as i64).clamp(0, 64 * 1024) as usize];
+        file.read_exact(&mut bytes).map_err(|e| e.to_string())?;
+        let Some(index) = bytes
+            .iter()
+            .enumerate()
+            .find_map(|(i, byte)| (*byte == 0xff && mp3_frame_run(&bytes[i..])).then_some(i))
+        else {
+            return Ok(quality);
+        };
+        header.copy_from_slice(&bytes[index..index + 4]);
+        frame_start += index as u64;
+    }
+    let Some((rate, bitrate, frame_bytes)) = mp3_frame(&header) else {
+        return Ok(quality);
+    };
+    if frame_bytes as u64 > (size as u64).saturating_sub(frame_start) {
+        return Ok(quality);
+    }
+    quality.sample_rate = rate;
+    quality.bitrate = bitrate;
+    let version = (header[1] >> 3) & 3;
+    let mono = (header[3] >> 6) == 3;
     let samples_per_frame = if version == 0 || version == 2 {
         576
     } else {
@@ -126,8 +150,8 @@ pub(crate) fn mp3_quality(
             let seconds = (frames * samples_per_frame) as f64 / quality.sample_rate as f64;
             quality.bitrate = (audio as f64 * 8.0 / seconds) as i64;
         }
-    } else if quality.bitrate > 0 && size - start - 128 > 0 {
-        quality.duration = (size - start - 128) * 8 / quality.bitrate;
+    } else if size - frame_start as i64 - 128 > 0 {
+        quality.duration = (size - frame_start as i64 - 128) * 8 / quality.bitrate;
     }
     Ok(quality)
 }
@@ -201,9 +225,12 @@ pub(crate) fn ogg_quality(
         let mut buffered = std::io::BufReader::new(&mut *file);
         ogg_packets(&mut buffered, 5, 10)?
     };
-    let opus =
-        ogg_stream_is_opus(&packets).unwrap_or_else(|| path.to_lowercase().ends_with(".opus"));
+    let stream = ogg_stream_is_opus(&packets);
+    let opus = stream.unwrap_or_else(|| path.to_lowercase().ends_with(".opus"));
     let mut quality = AudioQuality::default();
+    if stream.is_some() {
+        quality.codec = if opus { "opus" } else { "vorbis" }.into();
+    }
     let mut pre_skip = 0;
     for packet in packets {
         if opus && packet.len() >= 19 && packet.starts_with(b"OpusHead") {
@@ -288,6 +315,44 @@ fn ogg_audio_start(file: &mut (impl Read + Seek), size: i64) -> Option<u64> {
     None
 }
 
+/// Standard-rate PCM WavPack files do not need an APEv2 tag. Read only
+/// the fixed WavpackHeader, leaving DSD to the dedicated DSD reader.
+pub(crate) fn wavpack_quality(file: &mut impl Read, size: i64) -> Result<AudioQuality, String> {
+    let header = read::<32>(file)?;
+    let version = u16::from_le_bytes([header[8], header[9]]);
+    let block_size = le32(&header[4..8]) + 8;
+    let flags = le32(&header[24..28]);
+    if &header[..4] != b"wvpk"
+        || !(0x402..=0x410).contains(&version)
+        || block_size <= 32
+        || block_size > size
+        || le32(&header[20..24]) == 0
+        || flags & 0x8000_0000 != 0
+    {
+        return Err("invalid or non-PCM WavPack block".into());
+    }
+    let rates = [
+        6000, 8000, 9600, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 64000, 88200,
+        96000, 192000,
+    ];
+    let sample_rate = *rates
+        .get(((flags >> 23) & 15) as usize)
+        .ok_or("custom WavPack rate")?;
+    let low = le32(&header[12..16]);
+    let total_samples = if low == i64::from(u32::MAX) {
+        0
+    } else {
+        low + i64::from(header[11]) * i64::from(u32::MAX)
+    };
+    Ok(AudioQuality {
+        sample_rate,
+        total_samples,
+        bit_depth: (((flags & 3) + 1) * 8 - ((flags >> 13) & 31)).max(0),
+        duration: total_samples / sample_rate,
+        ..AudioQuality::default()
+    })
+}
+
 pub(crate) fn riff_quality(
     file: &mut (impl Read + Seek),
     size: i64,
@@ -303,6 +368,7 @@ pub(crate) fn riff_quality(
     }
     let mut quality = AudioQuality::default();
     let (mut channels, mut byte_rate, mut data_size, mut frames) = (0, 0, 0, 0);
+    let mut block_align = 0;
     while let Ok(header) = read::<8>(file) {
         let length = if aiff {
             be32(&header[4..])
@@ -333,6 +399,7 @@ pub(crate) fn riff_quality(
                 channels = i64::from(u16::from_le_bytes(data[2..4].try_into().unwrap()));
                 quality.sample_rate = le32(&data[4..8]);
                 byte_rate = le32(&data[8..12]);
+                block_align = i64::from(u16::from_le_bytes(data[12..14].try_into().unwrap()));
                 quality.bit_depth = i64::from(u16::from_le_bytes(data[14..16].try_into().unwrap()));
                 if data[..2] == [0xfe, 0xff] && length >= 26 {
                     let valid_bits =
@@ -342,13 +409,29 @@ pub(crate) fn riff_quality(
                     }
                 }
             }
-        } else if !aiff && &header[..4] == b"data" {
+        } else if aiff
+            && &header[..4] == b"SSND"
+            && length > 8
+            && start + length as u64 <= size as u64
+        {
+            data_size = length - 8;
+        } else if !aiff && &header[..4] == b"data" && start + length as u64 <= size as u64 {
             data_size = length;
         }
         seek(
             file,
             SeekFrom::Start(start + length as u64 + (length & 1) as u64),
         )?;
+    }
+    if data_size > 0 && channels > 0 && quality.bit_depth > 0 {
+        quality.total_samples = if aiff {
+            frames
+        } else if block_align > 0 {
+            // WAVE_FORMAT_EXTENSIBLE can store 24 valid bits in a 32-bit slot.
+            data_size / block_align
+        } else {
+            data_size / (channels * ((quality.bit_depth + 7) / 8))
+        };
     }
     if aiff {
         if quality.sample_rate > 0 && frames > 0 {

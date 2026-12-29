@@ -268,6 +268,10 @@ void main() {
   test(
     'full private staging publishes exact rows and filters current History through live triggers',
     () async {
+      await live.insert('history_db.history_path_keys', {
+        'item_id': 'gone',
+        'path_key': '/music/new.flac',
+      });
       final rows = [nativeLibraryTrack('new'), nativeLibraryTrack('download')];
       final start = DateTime.now().millisecondsSinceEpoch;
       native.afterStage = () =>

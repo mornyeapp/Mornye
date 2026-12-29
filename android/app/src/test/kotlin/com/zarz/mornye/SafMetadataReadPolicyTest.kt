@@ -8,6 +8,15 @@ import org.junit.Test
 import java.io.File
 
 class SafMetadataReadPolicyTest {
+    @Test fun bothFolderScansAcceptAudioAliasesAndLeaveCueSheetsSeparate() {
+        for (suffix in listOf("alac", "adts", "oga", "wave", "aifc")) {
+            assertTrue(suffix, suffix in libraryScanAudioExtensions)
+        }
+        for (suffix in listOf("cue", "partial", "lrc", "tmp", "")) {
+            assertFalse(suffix, suffix in libraryScanAudioExtensions)
+        }
+    }
+
     @Test fun savingLyricsResolvesTheAudioUriAndKeepsTheOutputFile() {
         val directory = java.nio.file.Files.createTempDirectory("lyrics-save-").toFile()
         try {

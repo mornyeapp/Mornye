@@ -18,12 +18,6 @@ void main() {
       setUp(() async {
         db = await SqliteProcessDatabase.open();
         await createNativeLibraryFixture(db);
-        await db.execute('''CREATE TABLE history_db.history (
-          id TEXT PRIMARY KEY, file_path TEXT, track_name TEXT,
-          artist_name TEXT, cover_url TEXT, downloaded_at TEXT, has_lyrics INTEGER,
-          lyrics_metadata_scan_version INTEGER NOT NULL DEFAULT 0,
-          origin_file_path TEXT
-        )''');
         await db.insert('history_db.history', {
           'id': 'download',
           'file_path': '/music/download.flac',
@@ -32,10 +26,11 @@ void main() {
           'downloaded_at': '2026-11-01',
           'has_lyrics': 1,
         });
-        await addNativeLibraryDownload(db, '/music/download.flac');
-        await db.update('history_db.history_path_keys', {
-          'item_id': 'download',
-        });
+        await addNativeLibraryDownload(
+          db,
+          '/music/download.flac',
+          existingId: 'download',
+        );
         await addNativeLibraryTrack(db, nativeLibraryTrack('local'));
         await addNativeLibraryTrack(
           db,
@@ -258,12 +253,10 @@ void main() {
               'has_lyrics': 0,
               'lyrics_metadata_scan_version': scanVersion,
             });
-            await addNativeLibraryDownload(db, '/downloads/$id.flac');
-            await db.update(
-              'history_db.history_path_keys',
-              {'item_id': id},
-              where: 'item_id = ?',
-              whereArgs: ['download-/downloads/$id.flac'],
+            await addNativeLibraryDownload(
+              db,
+              '/downloads/$id.flac',
+              existingId: id,
             );
             lyrics['/downloads/$id.flac'] = 'Words of $id';
           }

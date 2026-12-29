@@ -33,6 +33,12 @@ Future<void> createNativeLibraryFixture(
   await db.execute('PRAGMA user_version = ${LibrarySchema.version}');
   await db.execute('PRAGMA recursive_triggers = ON');
   await db.execute('ATTACH DATABASE ? AS history_db', [historyPath]);
+  await db.execute('''CREATE TABLE history_db.history (
+    id TEXT PRIMARY KEY, file_path TEXT, track_name TEXT,
+    artist_name TEXT, cover_url TEXT, downloaded_at TEXT, has_lyrics INTEGER,
+    lyrics_metadata_scan_version INTEGER NOT NULL DEFAULT 0,
+    origin_file_path TEXT
+  )''');
   await db.execute(
     'CREATE TABLE history_db.history_path_keys('
     'item_id TEXT NOT NULL,path_key TEXT NOT NULL,PRIMARY KEY(item_id,path_key))',
@@ -75,14 +81,17 @@ Future<void> addNativeLibraryTrack(
   await batch.commit(noResult: true);
 }
 
-Future<void> addNativeLibraryDownload(DatabaseExecutor db, String path) async {
+Future<void> addNativeLibraryDownload(
+  DatabaseExecutor db,
+  String path, {
+  String? existingId,
+}) async {
+  final id = existingId ?? 'download-$path';
+  if (existingId == null) {
+    await db.insert('history_db.history', {'id': id, 'file_path': path});
+  }
   final batch = db.batch();
-  sqlite.putPathKeysInBatch(
-    batch,
-    'history_db.history_path_keys',
-    'download-$path',
-    path,
-  );
+  sqlite.putPathKeysInBatch(batch, 'history_db.history_path_keys', id, path);
   await batch.commit(noResult: true);
 }
 

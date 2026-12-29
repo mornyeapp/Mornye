@@ -6,8 +6,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/library_scan_failure.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/download_history_provider.dart';
+import 'package:mornye/providers/library_counts_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/library_settings_page.dart';
@@ -109,6 +111,8 @@ Future<void> _mount(
   required _Library library,
   required _History history,
   bool folders = false,
+  LibraryFolderCounts? musicCounts,
+  int? total,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(430, 1000);
@@ -124,6 +128,21 @@ Future<void> _mount(
         ),
         localLibraryProvider.overrideWith(() => library),
         downloadHistoryProvider.overrideWith(() => history),
+        if (musicCounts != null)
+          libraryFolderCountsProvider((
+            id: 'music',
+            path: '/storage/emulated/0/Music',
+          )).overrideWith((ref) async => musicCounts),
+        if (total != null)
+          libraryCountsProvider(
+            const LibraryCountsRequest.all(localLibraryEnabled: true),
+          ).overrideWith(
+            (ref) async => QueueLibraryCounts(
+              allTrackCount: total,
+              albumCount: 0,
+              singleTrackCount: 0,
+            ),
+          ),
       ],
       child: MaterialApp(
         theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
@@ -143,6 +162,52 @@ Future<void> _mount(
 
 void main() {
   for (final mornye in [false, true]) {
+    testWidgets('folder counts include its downloads once (Mornye: $mornye)', (
+      tester,
+    ) async {
+      final library = _Library(
+        LocalLibraryState(
+          totalCount: 1098,
+          excludedDownloadedCount: 42,
+          sources: const [
+            LocalLibrarySource(
+              id: 'music',
+              path: '/storage/emulated/0/Music',
+              displayName: 'Music',
+              trackCount: 1098,
+            ),
+          ],
+          scanFailures: const {
+            'music': LibraryScanFailures(count: 6, files: []),
+          },
+        ),
+        () async => 0,
+      );
+      await _mount(
+        tester,
+        mornye: mornye,
+        library: library,
+        history: _History(1320, () async => 0),
+        folders: true,
+        musicCounts: (scanned: 1098, downloaded: 1315),
+        total: 2418,
+      );
+      if (mornye) {
+        await tester.drag(find.byType(Scrollable).first, const Offset(0, 3000));
+        await tester.pumpAndSettle();
+        expect(find.text('All sources · 2,418 songs'), findsOneWidget);
+      }
+      await tester.scrollUntilVisible(find.text('Music'), 200);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Online · 2,413 songs'), findsOneWidget);
+      expect(
+        find.textContaining('Local 1,098 · Downloaded 1,315'),
+        findsOneWidget,
+      );
+      expect(find.textContaining("6 files couldn't be read"), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('source shows the scan failure reason (Mornye: $mornye)', (
       tester,
     ) async {

@@ -429,9 +429,14 @@ impl Backend {
         check: &Check<'_>,
     ) -> Result<String, String> {
         let format = mornye_core::tags::library_extension(audio_path, hint);
-        // The scan's MP4-family reader also accepts .mp4/.aac. The standalone
-        // cover export deliberately keeps its narrower legacy suffix policy.
-        let format = matches!(format.as_str(), "mp4" | "aac").then_some("m4a");
+        // Select the scan reader for aliases too. The standalone cover
+        // export deliberately keeps its narrower legacy suffix policy.
+        let format = match format.as_str() {
+            "mp4" | "aac" | "alac" | "adts" => Some("m4a"),
+            "oga" => Some("ogg"),
+            "wave" => Some("wav"),
+            _ => None,
+        };
         self.cache_cover(
             audio_path,
             hint,

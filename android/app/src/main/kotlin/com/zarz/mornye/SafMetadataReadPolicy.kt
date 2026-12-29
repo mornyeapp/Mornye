@@ -2,6 +2,14 @@ package com.zarz.mornye
 
 import java.io.File
 
+// Both SAF walks use the same lower-case suffixes as the native library
+// scanner. CUE sheets are processed separately from their audio files.
+internal val libraryScanAudioExtensions = setOf(
+    "flac", "m4a", "alac", "mp4", "aac", "adts", "mp3", "opus", "ogg", "oga",
+    "ac3", "ec3", "eac3", "ac4", "ape", "wv", "mpc", "wav", "wave", "aiff",
+    "aif", "aifc", "dsf", "dff",
+)
+
 /** How long a failed read waits before its one retry. A provider that failed
  * under load (FUSE, a busy SD card) usually answers again shortly after. */
 private const val SAF_RETRY_DELAY_MS = 400L

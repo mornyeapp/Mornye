@@ -804,9 +804,11 @@ void main() {
       for (final sample in [
         (filter: 'm4a', format: 'MP4', extension: 'MP4'),
         (filter: 'aac', format: 'mp4a', extension: 'AAC'),
+        (filter: 'aac', format: 'adts', extension: 'ADTS'),
         (filter: 'alac', format: 'alac', extension: 'ALAC'),
         (filter: 'opus', format: 'opus', extension: 'OPUS'),
         (filter: 'ogg', format: 'vorbis', extension: 'OGG'),
+        (filter: 'ogg', format: 'oga', extension: 'OGA'),
         (filter: 'wav', format: 'wave', extension: 'WAVE'),
         (filter: 'aiff', format: 'aifc', extension: 'AIF'),
         (filter: 'ape', format: 'ape', extension: 'APE'),
@@ -815,6 +817,7 @@ void main() {
         (filter: 'dff', format: 'dff', extension: 'DFF'),
         (filter: 'mpc', format: 'musepack', extension: 'MPC'),
         (filter: 'eac3', format: 'ec-3', extension: 'EAC3'),
+        (filter: 'eac3', format: 'ec3', extension: 'EC3'),
         (filter: 'ac3', format: 'ac_3', extension: 'AC3'),
         (filter: 'ac4', format: 'ac-4', extension: 'AC4'),
       ]) {

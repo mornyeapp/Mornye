@@ -827,8 +827,10 @@ fn supported(path: &str) -> bool {
         library_extension(path, "").as_str(),
         "flac"
             | "m4a"
+            | "alac"
             | "mp4"
             | "aac"
+            | "adts"
             | "ac3"
             | "ec3"
             | "eac3"
@@ -836,12 +838,15 @@ fn supported(path: &str) -> bool {
             | "mp3"
             | "opus"
             | "ogg"
+            | "oga"
             | "ape"
             | "wv"
             | "mpc"
             | "wav"
+            | "wave"
             | "aiff"
             | "aif"
+            | "aifc"
             | "dsf"
             | "dff"
             | "cue"
@@ -907,6 +912,59 @@ mod tests {
 
     fn walk(backend: &Backend, folder: &Path) -> Result<Vec<AudioFile>, String> {
         backend.collect_library_files(&folder.to_string_lossy(), &|| Ok(()))
+    }
+
+    #[test]
+    fn walk_includes_audio_aliases_and_ignores_partial_files() {
+        let root = tempfile::tempdir().unwrap();
+        let library = fs::canonicalize(root.path()).unwrap().join("library");
+        fs::create_dir_all(&library).unwrap();
+        for suffix in ["ALAC", "adts", "OGA", "Wave", "aifc"] {
+            fs::write(library.join(format!("track.{suffix}")), b"audio").unwrap();
+            fs::write(library.join(format!("track.partial.{suffix}")), b"pending").unwrap();
+        }
+        fs::write(library.join("track.alac.bak"), b"ignored").unwrap();
+        let files = walk(&backend(root.path(), &library), &library).unwrap();
+        assert_eq!(files.len(), 5);
+        assert!(files.iter().all(|f| !f.path.contains(".partial.")));
+    }
+
+    #[test]
+    fn walk_and_scan_all_pages_of_a_large_mixed_folder() {
+        let root = tempfile::tempdir().unwrap();
+        let library = fs::canonicalize(root.path()).unwrap().join("library");
+        let nested = library.join("Disc");
+        fs::create_dir_all(&nested).unwrap();
+        let mut frame = vec![0; 417];
+        frame[..4].copy_from_slice(&[0xff, 0xfb, 0x90, 0]);
+        let audio = frame.repeat(3);
+        for i in 0..2413 {
+            let path = if i < 1098 {
+                library.join(format!("song-{i}.mp3"))
+            } else {
+                // The contents should also be recognized under another suffix.
+                nested.join(format!("song-{i}.FLAC"))
+            };
+            fs::write(path, &audio).unwrap();
+        }
+        let backend = backend(root.path(), &library);
+        let result = backend
+            .scan_library_folder_incremental(&library.to_string_lossy(), "{}", &|| Ok(()))
+            .unwrap();
+        assert_eq!(result["totalFiles"], 2413);
+        let rows = result["scanned"].as_array().unwrap();
+        assert_eq!(rows.len(), 2413);
+        assert!(
+            rows.iter()
+                .all(|row| row["format"] == "mp3" && row["metadataFromFilename"] != true)
+        );
+        assert_eq!(
+            rows.iter()
+                .map(|row| row["id"].as_str().unwrap())
+                .collect::<std::collections::HashSet<_>>()
+                .len(),
+            2413
+        );
     }
 
     #[test]

@@ -12,6 +12,7 @@ import 'package:mornye/services/sqlite_helpers.dart' as sqlite;
 import 'package:mornye/utils/library_format_filters.dart';
 import 'package:mornye/utils/artist_utils.dart';
 import 'package:mornye/utils/library_artist_name.dart';
+import 'package:mornye/utils/path_match_keys.dart';
 
 /// Between the album key and the file path of a `bare_song` of
 /// [LibraryQueueStore.genreSpellings].
@@ -580,6 +581,47 @@ class LibraryQueueStore {
       if (!error.isNoSuchTableError(order.table)) rethrow;
       return null;
     }
+  }
+
+  /// A scan deliberately skips files already in history. A later download
+  /// can also hide a scanned row. Count the two visible sets together, in
+  /// one read, without building a directory tree just to show Settings.
+  Future<LibraryFolderCounts> folderCounts(String sourceId, String path) async {
+    final prefixes = folderPathKeyPrefixes(path);
+    final ranges = <String>[];
+    final args = <Object>[sourceId];
+    for (final prefix in prefixes) {
+      // A half-open index range treats %, _ and other folder characters
+      // literally. Each prefix ends in a slash or a volume separator.
+      final last = prefix.length - 1;
+      final end =
+          prefix.substring(0, last) +
+          String.fromCharCode(prefix.codeUnitAt(last) + 1);
+      ranges.add('(path_key >= ? AND path_key < ?)');
+      args.addAll([prefix, end]);
+    }
+    // A saved offline copy can live outside its original folder. Only
+    // count it there while the source still contains the original track.
+    args.add(sourceId);
+    final rows = await _db.rawQuery('''
+      SELECT
+        (SELECT COUNT(*) FROM ${LibrarySchema.visibleView} l
+         WHERE l.source_id = ? AND ${_notShadowedByHistory('l')}) AS scanned,
+        (SELECT COUNT(*) FROM history_db.history h WHERE h.id IN (
+           SELECT item_id FROM history_db.history_path_keys
+           WHERE ${ranges.isEmpty ? '0' : ranges.join(' OR ')}
+           UNION ALL
+           SELECT offline.id FROM history_db.history offline
+           JOIN ${LibrarySchema.visibleView} origin
+             ON origin.file_path = offline.origin_file_path
+           WHERE origin.source_id = ? AND offline.origin_file_path IS NOT NULL
+        )) AS downloaded
+    ''', args);
+    final row = rows.single;
+    return (
+      scanned: row['scanned'] as int,
+      downloaded: row['downloaded'] as int,
+    );
   }
 
   /// Every Library file for the Folders index: downloads, then the scanned

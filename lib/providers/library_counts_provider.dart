@@ -84,3 +84,14 @@ final libraryCountsProvider = FutureProvider.autoDispose
       }
       return LibraryDatabase.instance.getQueueCounts(request.toDbQuery());
     });
+
+/// Only watched by visible folder rows in Settings. Downloads can be moved
+/// or removed independently of a scan, so both indexes affect the breakdown.
+final libraryFolderCountsProvider = FutureProvider.autoDispose
+    .family<LibraryFolderCounts, ({String id, String path})>((ref, folder) {
+      ref.watch(
+        downloadHistoryProvider.select((state) => state.loadedIndexVersion),
+      );
+      ref.watch(localLibraryIndexRevisionProvider);
+      return LibraryDatabase.instance.getFolderCounts(folder.id, folder.path);
+    });

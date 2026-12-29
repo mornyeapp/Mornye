@@ -136,14 +136,8 @@ class LibraryIngestionStore {
   Future<int> deleteDownloadedRowsForSource(String sourceId) async {
     final db = await database;
     await _ensureHistoryAttached(db);
-    const downloadedMatch = '''
-      EXISTS (
-        SELECT 1
-        FROM library_path_keys lk
-        JOIN history_db.history_path_keys hk ON hk.path_key = lk.path_key
-        WHERE lk.item_id = library.id
-      )
-    ''';
+    final downloadedMatch =
+        'EXISTS (${sqlite.matchingDownloadSql('library.id')})';
     await db.execute('DROP TABLE IF EXISTS $_downloadedLibraryIdsStageTable');
     await db.execute(
       'CREATE TEMP TABLE $_downloadedLibraryIdsStageTable '
@@ -265,14 +259,7 @@ class LibraryIngestionStore {
     Future<void> Function(Transaction txn)? beforeMerge,
   }) async {
     final historyMatch =
-        '''
-      EXISTS (
-        SELECT 1
-        FROM ${stage.keys} sk
-        JOIN history_db.history_path_keys hk ON hk.path_key = sk.path_key
-        WHERE sk.item_id = s.id
-      )
-    ''';
+        'EXISTS (${sqlite.matchingDownloadSql('s.id', keys: stage.keys)})';
     final skippedRows = await db.rawQuery(
       'SELECT COUNT(*) AS count FROM ${stage.rows} s '
       'WHERE $historyMatch',

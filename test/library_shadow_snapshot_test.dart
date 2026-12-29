@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show databaseFactoryFfi, sqfliteFfiInit;
+import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/services/album_completeness.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
@@ -328,6 +329,7 @@ Future<List<Map<String, Object?>>> _currentPairs(Database db) => db.rawQuery('''
   SELECT DISTINCT lpk.item_id, hpk.item_id AS history_id
   FROM library_path_keys lpk
   JOIN history_db.history_path_keys hpk ON hpk.path_key = lpk.path_key
+  WHERE hpk.item_id IN (SELECT id FROM history_db.history)
   ORDER BY 1, 2
 ''');
 
@@ -452,6 +454,208 @@ void main() {
     });
   });
 
+  test(
+    'a Music scan and Songs agree across 2413 files with SAF downloads',
+    () async {
+      const path = '/storage/emulated/0/Music';
+      const total = 2413;
+      const downloaded = 1315;
+      final library = LibraryDatabase.instance;
+      await library.upsertSource(
+        const LocalLibrarySource(id: 'music', path: path, displayName: 'Music'),
+      );
+      await HistoryDatabase.instance.upsertBatch([
+        for (var i = 0; i < downloaded; i++)
+          _download(
+            'h-$i',
+            _saf(i ~/ 12, i % 12 + 1),
+            album: i ~/ 12,
+            number: i % 12 + 1,
+          ),
+      ]);
+      final scan = await library.upsertBatchExcludingHistory([
+        for (var i = 0; i < total; i++)
+          _scanned(
+            'l-$i',
+            '$path/A${i ~/ 12}/${i % 12 + 1}.flac',
+            album: i ~/ 12,
+            number: i % 12 + 1,
+          ),
+      ], sourceId: 'music');
+      expect(scan, (upserted: 1098, skipped: downloaded));
+      expect((await library.getSources()).single.trackCount, 1098);
+      final counts = await library.getQueueCounts(const QueueLibraryDbQuery());
+      expect(counts.allTrackCount, total);
+      final folder = await library.getFolderCounts('music', path);
+      expect(folder, (scanned: 1098, downloaded: downloaded));
+      expect(folder.scanned + folder.downloaded, counts.allTrackCount);
+
+      final songs = <String>{};
+      QueueLibraryDbCursor? cursor;
+      const size = 300;
+      for (var offset = 0; offset < total; offset += size) {
+        final page = await library.getQueueTrackPageResult(
+          QueueLibraryDbQuery(
+            combineAlbumSources: true,
+            limit: size,
+            offset: offset,
+            cursor: cursor,
+          ),
+        );
+        for (final row in page.rows) {
+          final item = UnifiedLibraryItem.fromQueueRow(row)!;
+          expect(songs.add(item.id), isTrue, reason: item.id);
+        }
+        cursor = page.nextCursor;
+      }
+      expect(songs, hasLength(total));
+      expect(songs.where((id) => id.startsWith('dl_')), hasLength(downloaded));
+      final entries = await library.getDirectoryEntries(includeLocal: true);
+      expect(entries, hasLength(total));
+    },
+  );
+
+  test(
+    'folder counts follow downloads that move, hide a scan or disappear',
+    () async {
+      const path = '/storage/emulated/0/Music';
+      const tree =
+          'content://com.android.externalstorage.documents/tree/primary%3AMusic';
+      final library = LibraryDatabase.instance;
+      final history = HistoryDatabase.instance;
+      await library.upsertSource(
+        const LocalLibrarySource(id: 'music', path: path, displayName: 'Music'),
+      );
+      await library.upsertBatchExcludingHistory([
+        _scanned('local', '$path/A1/2.flac', album: 1, number: 2),
+      ], sourceId: 'music');
+      await history.upsertBatch([
+        _download('copy', _saf(1, 2), album: 1, number: 2),
+        _download('other', '${path}2/A2/1.flac', album: 2, number: 1),
+        _download('new', '$path/A1/3.opus', album: 1, number: 3),
+      ]);
+      for (final folder in [path, '$path/', tree]) {
+        expect(await library.getFolderCounts('music', folder), (
+          scanned: 0,
+          downloaded: 2,
+        ));
+      }
+      expect((await library.getSources()).single.trackCount, 1);
+      expect(await history.updateFilePath('copy', '/elsewhere/2.flac'), isTrue);
+      expect(await library.getFolderCounts('music', path), (
+        scanned: 1,
+        downloaded: 1,
+      ));
+      expect(await history.deleteByIds(['new']), 1);
+      expect(await library.getFolderCounts('music', path), (
+        scanned: 1,
+        downloaded: 0,
+      ));
+    },
+  );
+
+  test(
+    'folder counts keep a remote song once while it is saved offline',
+    () async {
+      const path = 'network://server/Album';
+      const origin = '$path/song.flac';
+      final library = LibraryDatabase.instance;
+      await library.upsertSource(
+        const LocalLibrarySource(id: 'music', path: path, displayName: 'Album'),
+      );
+      await library.upsertBatchExcludingHistory([
+        _scanned('remote', origin, album: 1, number: 1),
+      ], sourceId: 'music');
+      await HistoryDatabase.instance.upsert({
+        ..._download('offline', '/phone/song.flac', album: 1, number: 1),
+        'originFilePath': origin,
+      });
+      expect(await library.getFolderCounts('music', path), (
+        scanned: 0,
+        downloaded: 1,
+      ));
+      await HistoryDatabase.instance.deleteByIds(['offline']);
+      expect(await library.getFolderCounts('music', path), (
+        scanned: 1,
+        downloaded: 0,
+      ));
+    },
+  );
+
+  test(
+    'folder counts treat each path literally and keep grants separate',
+    () async {
+      const sdTree = 'content://docs/tree/ABCD-0123%3AMusic';
+      final library = LibraryDatabase.instance;
+      final files = [
+        '/Audio/Music%_[]/Artist/track.flac',
+        '/Audio/MusicXX/Artist/track.flac',
+        'network://server/Music/A/track.flac',
+        'network://server/MusicLive/other.flac',
+        r'C:\Music\album\file.flac',
+        r'C:\Music2\album\file.flac',
+        '$sdTree/document/ABCD-0123%3AMusic%2FA%2F1.flac',
+        'content://docs/document/ABCD-0123%3AMusic%2FA%2F2.flac',
+        'content://other/document/ABCD-0123%3AMusic%2FA%2F3.flac',
+        'content://opaque/tree/123/document/674',
+        'content://opaque/tree/1234/document/675',
+      ];
+      await HistoryDatabase.instance.upsertBatch([
+        for (final (i, file) in files.indexed)
+          _download('h-$i', file, album: 1, number: i + 1),
+      ]);
+      for (final (folder, count) in [
+        ('/Audio/Music%_[]', 1),
+        ('network://server/Music', 1),
+        (r'\\?\C:\music', 1),
+        (sdTree, 2),
+        ('content://opaque/tree/123', 1),
+      ]) {
+        expect(await library.getFolderCounts('music', folder), (
+          scanned: 0,
+          downloaded: count,
+        ), reason: folder);
+      }
+    },
+  );
+
+  test(
+    'a history key without a download cannot hide or discard a file',
+    () async {
+      const folder = '/music';
+      const path = '$folder/Artist/Song.flac';
+      final library = LibraryDatabase.instance;
+      await library.upsertSource(
+        const LocalLibrarySource(
+          id: 'music',
+          path: folder,
+          displayName: 'Music',
+        ),
+      );
+      final history = await HistoryDatabase.instance.database;
+      await history.insert('history_path_keys', {
+        'item_id': 'gone',
+        'path_key': path,
+      });
+      final scan = await library.upsertBatchExcludingHistory([
+        _scanned('kept', path, album: 1, number: 1),
+      ], sourceId: 'music');
+      expect(scan, (upserted: 1, skipped: 0));
+      expect(await library.deleteDownloadedRowsForSource('music'), 0);
+      expect(await library.getFolderCounts('music', folder), (
+        scanned: 1,
+        downloaded: 0,
+      ));
+      final db = await library.database;
+      for (final snapshot in [false, true]) {
+        final store = _store(db, snapshot: snapshot);
+        final page = await store.trackPage(const QueueLibraryDbQuery());
+        expect(page.rows, hasLength(1));
+        expect((page.rows.single['item'] as Map)['id'], 'kept');
+      }
+    },
+  );
+
   for (final extraDownloads in [0, 60]) {
     test(
       'the snapshot selects the rows the row check selects '
@@ -480,7 +684,11 @@ void main() {
         expect(pairs, await _currentPairs(db));
         expect(
           pairs.map((pair) => pair['item_id']).toSet(),
-          containsAll(['l-0-1', 'l-3-3', 'l-5-2', 'l-dup-1', 'l-dup-2']),
+          containsAll(['l-0-1', 'l-5-2', 'l-dup-1', 'l-dup-2']),
+        );
+        expect(
+          pairs.map((pair) => pair['history_id']),
+          isNot(contains('ghost')),
         );
 
         final rowCheck = await _reads(db, snapshot: false);

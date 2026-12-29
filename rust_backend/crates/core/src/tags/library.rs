@@ -1,11 +1,12 @@
 //! Library scan DTOs composed from the existing tag and quality readers.
 
 use super::{
-    AudioMetadata, CoverArt, file::ObservedReader, read_container_format, read_tags_with_quality,
+    AudioMetadata, CoverArt, file::ObservedReader, metadata_container, read_tags_with_quality,
 };
 use crate::lyrics::lrc::has_usable_content;
 use crate::media::{
     adts_quality, mp3_quality, ogg_quality, probe_mp4_quality, probe_quality, riff_quality,
+    wavpack_quality,
 };
 use serde_json::{Value, json};
 use std::io::{Read, Seek, SeekFrom};
@@ -145,11 +146,12 @@ fn read(
 ) -> Result<Value, String> {
     let mut result = library_metadata(path, hint, scan_time, mod_time);
     let extension = library_extension(path, hint);
-    let format = read_container_format(file, &extension)?;
+    let format = metadata_container(file, &extension)?;
     // A malformed container keeps the existing tag and filename recovery paths.
     // ObservedReader still propagates I/O failures and cancellation.
     if matches!(format, "mp4" | "m4a" | "aac")
-        && crate::media::mp4::has_video_track(file, extension == "m4a").unwrap_or(false)
+        && crate::media::mp4::has_video_track(file, matches!(extension.as_str(), "m4a" | "alac"))
+            .unwrap_or(false)
     {
         return Ok(json!({"isVideo": true}));
     }
@@ -171,13 +173,16 @@ fn read(
     if let Ok(metadata) = metadata {
         apply_tags(&mut result, metadata, format, path, hint)?;
     } else if let Err(error) = metadata {
+        // The legacy filename fallback omits this flag for WAV and AIFF.
+        // A real scan must wait for the audio probe before accepting them.
+        result["metadataFromFilename"] = true.into();
         result["metadataReadError"] = error.into();
     }
     // Missing ID3 or MP4 tags do not mean the audio stream is unreadable.
     if !tagged
         && !matches!(
             format,
-            "mp3" | "m4a" | "mp4" | "aac" | "adts" | "wav" | "aiff" | "aif" | "aifc"
+            "mp3" | "m4a" | "mp4" | "aac" | "adts" | "wav" | "aiff" | "aif" | "aifc" | "wv"
         )
     {
         return Ok(result);
@@ -195,19 +200,14 @@ fn read(
             "m4a" | "mp4" | "aac" => probe_mp4_quality(file, &|| Ok(())),
             "mp3" => mp3_quality(file, size as i64),
             "adts" => adts_quality(file, size as i64),
+            "wv" => wavpack_quality(file, size as i64),
             "ogg" | "opus" => ogg_quality(file, size as i64, path),
             "wav" | "aiff" | "aif" | "aifc" => riff_quality(file, size as i64, format != "wav"),
             _ => return Ok(result),
         }
     };
     if let Ok(quality) = quality {
-        let readable_without_tags = quality.sample_rate > 0
-            && match format {
-                "mp3" | "adts" => quality.bitrate > 0,
-                "m4a" | "mp4" | "aac" => !quality.codec.is_empty(),
-                _ => false,
-            };
-        if !tagged && readable_without_tags {
+        if !tagged && super::readable_without_tags(format, &quality) {
             // Use the real display name and unknown artist/album, never the
             // staged filename or cache directory used by a SAF fallback.
             apply_tags(&mut result, AudioMetadata::default(), format, path, hint)?;
@@ -225,9 +225,24 @@ fn read(
             }
         }
         let bitrate = match format {
+            "ac3" | "ec3" | "eac3" | "ac4" => {
+                result["format"] = quality.codec.into();
+                0
+            }
             // Frames only: pictures and tags are not audio.
             "flac" => (quality.bitrate as f64 / 1000.0).round() as i64,
-            "mp3" | "adts" | "ogg" | "opus" => quality.bitrate / 1000,
+            "ogg" | "opus" => {
+                if !quality.codec.is_empty() {
+                    result["format"] = if quality.codec == "opus" {
+                        "opus"
+                    } else {
+                        "ogg"
+                    }
+                    .into();
+                }
+                quality.bitrate / 1000
+            }
+            "mp3" | "adts" => quality.bitrate / 1000,
             "m4a" | "mp4" | "aac" => {
                 let mapped = match quality.codec.trim().to_lowercase().as_str() {
                     "flac" => "flac",
@@ -268,6 +283,12 @@ fn apply_tags(
         .unwrap()
         .remove("metadataFromFilename");
     result.as_object_mut().unwrap().remove("metadataReadError");
+    result["format"] = match format {
+        "adts" => "aac",
+        "aif" | "aifc" => "aiff",
+        other => other,
+    }
+    .into();
     result["trackName"] = if tags.title.is_empty() {
         filename(if hint.is_empty() { path } else { hint }).into()
     } else {

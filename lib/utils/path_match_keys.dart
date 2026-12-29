@@ -51,6 +51,46 @@ Set<String> buildPhysicalPathMatchKeys(String? filePath) =>
 Set<String> buildPathMatchKeys(String? filePath) =>
     _buildPathMatchKeys(filePath, includeExtensionless: true);
 
+/// Directory prefixes in the existing file key index. Keep the separator so
+/// Music never includes Music2. A SAF download can have both a document key
+/// and a plain path, so callers must count distinct items.
+Set<String> folderPathKeyPrefixes(String folder) {
+  String below(String path) => path.endsWith('/') ? path : '$path/';
+
+  final path = folder.trim();
+  if (path.isEmpty) return const {};
+  final windows = windowsPathIdentity(path);
+  if (windows != null) return {below(windows.toLowerCase())};
+  if (path.startsWith('file://')) {
+    try {
+      return folderPathKeyPrefixes(Uri.parse(path).toFilePath());
+    } on FormatException {
+      return const {};
+    } on UnsupportedError {
+      return const {};
+    }
+  }
+  if (!path.startsWith('content://')) return {below(path)};
+  final uri = Uri.tryParse(path);
+  if (uri == null || uri.authority.isEmpty) return const {};
+  final primary = _androidExternalStorageDocumentPaths(uri).firstOrNull;
+  if (primary != null) return {below(primary)};
+
+  // Opaque documents keep the tree grant in the URI. Hierarchical IDs
+  // (such as an SD card's) may be accessed through another tree as well.
+  final segments = uri.pathSegments;
+  final tag = segments.contains('document') ? 'document' : 'tree';
+  final index = segments.indexOf(tag);
+  if (index < 0 || index + 1 >= segments.length) return const {};
+  final id = segments[index + 1];
+  if (id.isEmpty) return const {};
+  final key = _documentKey(uri, id);
+  return {
+    if (tag == 'tree') '${below(path)}document/',
+    id.endsWith(':') ? key : below(key),
+  };
+}
+
 bool physicalFilePathsMatch(String? first, String? second) {
   final firstKeys = buildPhysicalPathMatchKeys(first);
   if (firstKeys.isEmpty) return false;
@@ -220,10 +260,14 @@ String? _androidDocumentMatchKey(Uri? uri) {
       segments[1].isNotEmpty &&
       segments[2] == 'document';
   if ((!isDirect && !isTreeDocument) || segments.last.isEmpty) return null;
+  return _documentKey(uri, segments.last);
+}
+
+String _documentKey(Uri uri, String id) {
   // Encode only the authority so the separator cannot be ambiguous. The ID
   // stays verbatim and keeps its extension for track/conversion match keys.
   final authority = base64Url.encode(utf8.encode(uri.authority.toLowerCase()));
-  return 'saf-document:$authority:${segments.last}';
+  return 'saf-document:$authority:$id';
 }
 
 Iterable<String> _androidExternalStorageDocumentPaths(Uri uri) {

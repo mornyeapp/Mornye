@@ -297,10 +297,11 @@ class LibraryNativeAdapter {
           .join(', ');
       // The rows a scan replaces still tell when their files came in.
       await stampLibraryAddedDates(txn, '$alias.library');
-      final historyMatch =
-          'EXISTS(SELECT 1 FROM $alias.library_path_keys sk '
-          'JOIN history_db.history_path_keys hk ON hk.path_key = sk.path_key '
-          'WHERE sk.item_id = s.id)';
+      final match = sqlite.matchingDownloadSql(
+        's.id',
+        keys: '$alias.library_path_keys',
+      );
+      final historyMatch = 'EXISTS ($match)';
       Future<int> count(String sql, [List<Object?>? args]) async =>
           ((await txn.rawQuery(sql, args)).single.values.single as num).toInt();
       final staged = await count('SELECT COUNT(*) FROM $alias.library');
@@ -329,10 +330,12 @@ class LibraryNativeAdapter {
       }
 
       if (incremental) {
+        final downloaded = sqlite.matchingDownloadSql(
+          'library.id',
+          keys: 'main.library_path_keys',
+        );
         excludedExisting += await deleteWhere(
-          'source_id = ? AND EXISTS(SELECT 1 FROM main.library_path_keys lk '
-          'JOIN history_db.history_path_keys hk ON hk.path_key = lk.path_key '
-          'WHERE lk.item_id = library.id)',
+          'source_id = ? AND EXISTS ($downloaded)',
           [sourceId],
         );
         _check(isCancelled);

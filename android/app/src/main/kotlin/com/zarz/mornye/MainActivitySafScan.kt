@@ -123,14 +123,6 @@ internal fun MainActivity.loadExistingFilesFromSnapshot(snapshotPath: String): M
         return result
     }
 
-    // Keep the SAF folder walk aligned with the backend's supported audio formats.
-    // CUE files are handled separately.
-    private val libraryScanAudioExtensions = setOf(
-        ".flac", ".m4a", ".mp4", ".aac", ".mp3", ".opus", ".ogg",
-        ".ac3", ".ec3", ".eac3", ".ac4",
-        ".ape", ".wv", ".mpc", ".wav", ".aiff", ".aif", ".dsf", ".dff"
-    )
-
 private const val SAF_SCAN_PAUSE_POLL_MS = 100L
 
 /**
@@ -190,7 +182,6 @@ internal fun MainActivity.scanSafTree(
             }
         }
 
-        val supportedAudioExt = libraryScanAudioExtensions
         data class SafAudioEntry(
             val doc: DocumentFile,
             val name: String,
@@ -262,7 +253,7 @@ internal fun MainActivity.scanSafTree(
                         val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
                         if (ext == "cue") {
                             cueFiles.add(SafCueEntry(child.doc, dir, name, lastModified, folderImage))
-                        } else if (ext.isNotBlank() && supportedAudioExt.contains(".$ext")) {
+                        } else if (ext in libraryScanAudioExtensions) {
                             audioFiles.add(SafAudioEntry(child.doc, name, lastModified, folderImage))
                         }
                     }
@@ -611,7 +602,6 @@ internal fun MainActivity.scanSafTreeIncremental(
             it.currentFile = "Scanning folders..."
         }
 
-        val supportedAudioExt = libraryScanAudioExtensions
         // Names and timestamps come from the directory listing; querying each
         // document again costs a provider round trip per changed file.
         data class ChangedAudio(
@@ -725,7 +715,7 @@ internal fun MainActivity.scanSafTreeIncremental(
                             } else {
                                 cueFilesToScan.add(CueEntry(child.doc, dir, name, lastModified, folderImage))
                             }
-                        } else if (ext.isNotBlank() && supportedAudioExt.contains(".$ext")) {
+                        } else if (ext in libraryScanAudioExtensions) {
                             val existingModified = existingFiles[uriStr]
                             val lastModified = child.lastModified
 

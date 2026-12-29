@@ -13,11 +13,7 @@ String albumInventorySql({
   required bool includeLocal,
   bool shadowSnapshot = false,
 }) {
-  const sameStoredFile = '''
-    SELECT 1 FROM library_path_keys lpk
-    JOIN history_db.history_path_keys hpk ON hpk.path_key = lpk.path_key
-    WHERE lpk.item_id = l.id
-  ''';
+  final sameStoredFile = matchingDownloadSql('l.id');
   final historyUnavailable = !includeLocal
       ? '0'
       : shadowSnapshot

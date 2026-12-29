@@ -69,6 +69,25 @@ void main() {
     }
   });
 
+  test('network audio aliases have the same type as their container', () {
+    for (final entry in {
+      'ALAC': 'audio/mp4',
+      'adts': 'audio/aac',
+      'AC3': 'audio/ac3',
+      'ec3': 'audio/eac3',
+      'eac3': 'audio/eac3',
+      'ac4': 'audio/ac4',
+      'OGA': 'audio/ogg',
+      'Wave': 'audio/wav',
+      'aifc': 'audio/aiff',
+    }.entries) {
+      final name = 'Song.${entry.key}';
+      expect(NetworkEntry(name, name).audio, isTrue);
+      expect(NetworkEntry(name, name, directory: true).audio, isFalse);
+      expect(networkContentType(name), entry.value);
+    }
+  });
+
   test('DSD files are offered as network audio entries', () {
     expect(const NetworkEntry('Album/a.dsf', 'a.dsf').audio, isTrue);
     expect(const NetworkEntry('Album/a.dff', 'a.dff').audio, isTrue);

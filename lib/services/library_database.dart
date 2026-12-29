@@ -559,6 +559,13 @@ class LibraryDatabase {
         includeLocal: request.includeLocal,
       );
 
+  /// Visible songs in an enabled folder, including downloads stored there.
+  Future<LibraryFolderCounts> getFolderCounts(String sourceId, String path) =>
+      _queueRead(
+        (store) => store.folderCounts(sourceId, path),
+        includeLocal: true,
+      );
+
   /// Ids, paths and covers of every Library song, for the Folders index.
   Future<List<Map<String, Object?>>> getDirectoryEntries({
     required bool includeLocal,

@@ -1023,6 +1023,7 @@ class LibraryShadowSnapshot {
     SELECT DISTINCT lpk.item_id AS item_id, hpk.item_id AS history_id
     FROM library_path_keys lpk
     JOIN history_db.history_path_keys hpk ON hpk.path_key = lpk.path_key
+    JOIN history_db.history stored ON stored.id = hpk.item_id
     WHERE lpk.item_id IN (
       SELECT item_id FROM library_path_keys
       WHERE path_key IN (SELECT path_key FROM history_db.history_path_keys)
@@ -1031,5 +1032,6 @@ class LibraryShadowSnapshot {
     SELECT DISTINCT lpk.item_id AS item_id, hpk.item_id AS history_id
     FROM library_path_keys lpk
     CROSS JOIN history_db.history_path_keys hpk
-      ON hpk.path_key = lpk.path_key''';
+      ON hpk.path_key = lpk.path_key
+    CROSS JOIN history_db.history stored ON stored.id = hpk.item_id''';
 }

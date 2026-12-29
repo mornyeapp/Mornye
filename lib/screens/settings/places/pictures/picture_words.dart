@@ -22,6 +22,7 @@ class PictureWords {
     this.output = _output,
     this.plugIn = 'Plug in your DAC',
     this.songs = _songs,
+    this.allSources = 'All sources',
     this.downloaded = _downloaded,
     this.songSize = _songSize,
     this.askedFirst = _askedFirst,
@@ -56,6 +57,7 @@ class PictureWords {
     output: l10n.settingsPictureOutput,
     plugIn: l10n.settingsPicturePlugIn,
     songs: l10n.homeFirstSongs,
+    allSources: l10n.librarySourceAll,
     downloaded: (count) => l10n.notifTracksDownloadedSuccess(count),
     songSize: l10n.settingsPictureSongSize,
     askedFirst: l10n.settingsPictureAskedFirst,
@@ -101,6 +103,7 @@ class PictureWords {
   final String plugIn;
 
   final String Function(int count) songs;
+  final String allSources;
 
   /// What the notice of a finished run says.
   final String Function(int count) downloaded;
@@ -192,6 +195,7 @@ class PictureWords {
     output,
     plugIn,
     songs,
+    allSources,
     songSize,
     askedFirst,
     noExtensions,

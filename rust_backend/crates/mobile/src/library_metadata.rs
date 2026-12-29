@@ -128,7 +128,17 @@ pub fn read_library_metadata_from_descriptor(
     let (metadata, mut artwork) = if include_cover
         && matches!(
             format.as_str(),
-            "flac" | "mp3" | "m4a" | "mp4" | "aac" | "ogg" | "opus"
+            "flac"
+                | "mp3"
+                | "m4a"
+                | "mp4"
+                | "alac"
+                | "aac"
+                | "adts"
+                | "ogg"
+                | "oga"
+                | "opus"
+                | "wave"
         ) {
         tags::read_library_metadata_with_cover(&mut file, &path, &hint, &scan_time, 0, &check)?
     } else {
@@ -349,6 +359,20 @@ mod tests {
         file.write_all(&wav).unwrap();
         drop(file);
         let source = File::open(&path).unwrap();
+        for hint in ["Track.WAVE", "Track.mp3"] {
+            let scanned = read_library_metadata_from_descriptor(
+                source.as_raw_fd(),
+                hint.into(),
+                "2026-09-30T00:00:00Z".into(),
+                true,
+                None,
+            )
+            .unwrap();
+            let tags: serde_json::Value = serde_json::from_str(&scanned.metadata_json).unwrap();
+            assert_eq!(tags["format"], "wav");
+            assert_eq!(tags["trackName"], "Track");
+            assert!(tags.get("metadataFromFilename").is_none());
+        }
         let read = read_library_metadata_from_descriptor(
             source.as_raw_fd(),
             "Track.wav".into(),

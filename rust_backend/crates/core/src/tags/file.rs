@@ -1,8 +1,11 @@
 //! Application metadata JSON, preserving the distinct legacy tag-reader JSON.
 
-use super::{AudioMetadata, CoverArt, read_container_format, read_tags_with_quality};
+use super::{
+    AudioMetadata, CoverArt, metadata_container, read_container_format, read_tags_with_quality,
+};
 use crate::media::{
     adts_quality, mp3_quality, ogg_quality, probe_mp4_quality, probe_quality, riff_quality,
+    wavpack_quality,
 };
 use serde_json::{Map, Value};
 use std::io::{self, Read, Seek, SeekFrom};
@@ -15,10 +18,11 @@ pub fn read_file_metadata(
     hint: &str,
     check: &dyn Fn() -> Result<(), String>,
 ) -> Result<Value, String> {
-    read_file_metadata_with_cover(file, path, hint, None, check)
+    read_observed(file, path, hint, None, check, false)
 }
 
-/// Read metadata and optionally capture embedded cover art in a single pass.
+/// Network library scans also inspect the signature. Keep ordinary file
+/// inspection strict because callers can use it to validate an edit.
 pub fn read_file_metadata_with_cover(
     file: &mut (impl Read + Seek),
     path: &str,
@@ -26,13 +30,24 @@ pub fn read_file_metadata_with_cover(
     cover: Option<&mut Option<CoverArt>>,
     check: &dyn Fn() -> Result<(), String>,
 ) -> Result<Value, String> {
+    read_observed(file, path, hint, cover, check, true)
+}
+
+fn read_observed(
+    file: &mut (impl Read + Seek),
+    path: &str,
+    hint: &str,
+    cover: Option<&mut Option<CoverArt>>,
+    check: &dyn Fn() -> Result<(), String>,
+    scan: bool,
+) -> Result<Value, String> {
     check()?;
     let mut file = ObservedReader {
         file,
         check,
         failure: None,
     };
-    let result = read_metadata(&mut file, path, hint, cover);
+    let result = read_metadata(&mut file, path, hint, cover, scan);
     // Parsers tolerate absent/corrupt tags, but must not turn an OS error or
     // cancellation into success, even if the parser swallowed a read error.
     if let Some(error) = file.failure {
@@ -47,17 +62,23 @@ fn read_metadata(
     path: &str,
     hint: &str,
     mut cover: Option<&mut Option<CoverArt>>,
+    scan: bool,
 ) -> Result<Value, String> {
     let extension = file_metadata_extension(path, hint)?;
     if matches!(extension.as_str(), ".dsf" | ".dff") {
         return super::dsd::read_metadata(file, &extension[1..], cover);
     }
-    let container = read_container_format(file, &extension[1..])?;
+    let container = if scan {
+        metadata_container(file, &extension[1..])?
+    } else {
+        read_container_format(file, &extension[1..])?
+    };
     let (mut format, mut codec) = match container {
         "flac" => ("flac", "flac"),
         "m4a" | "mp4" | "aac" => ("m4a", ""),
         "adts" => ("aac", "aac"),
         "mp3" => ("mp3", "mp3"),
+        "ac3" | "ec3" | "eac3" | "ac4" => (container, container),
         "ogg" | "opus" => ("opus", "opus"),
         "ape" => ("ape", "ape"),
         "wv" => ("wv", "wv"),
@@ -75,6 +96,11 @@ fn read_metadata(
         cover.as_deref_mut(),
         Some(&mut parsed_quality),
     );
+    if matches!(format, "ac3" | "ec3" | "eac3" | "ac4")
+        && let Err(error) = metadata
+    {
+        return Err(error);
+    }
     if format == "flac" && metadata.is_err() {
         let fallback = read_tags_with_quality(file, "ogg", &|| Ok(()), cover, None);
         if fallback.is_ok() {
@@ -89,9 +115,11 @@ fn read_metadata(
             ));
         }
     }
+    let mut tag_error = None;
     let mut result = match metadata {
         Ok(metadata) => tag_fields(metadata, format != "flac")?,
-        Err(_) => {
+        Err(error) => {
+            tag_error = Some(error);
             let mut fields = tag_fields(AudioMetadata::default(), false)?;
             fields.retain(|key, _| !key.starts_with("replaygain_"));
             fields
@@ -113,12 +141,22 @@ fn read_metadata(
             "flac" => probe_quality(file, &|| Ok(())),
             "m4a" => probe_mp4_quality(file, &|| Ok(())),
             "mp3" => mp3_quality(file, size),
+            "wv" => wavpack_quality(file, size),
             "aac" => adts_quality(file, size),
             "opus" => ogg_quality(file, size, path),
             "wav" | "aiff" => riff_quality(file, size, format == "aiff"),
             _ => return Ok(result.into()),
         }
     };
+    if scan
+        && let Some(error) = tag_error
+        && !result.contains_key("isVideo")
+        && !quality
+            .as_ref()
+            .is_ok_and(|q| super::readable_without_tags(container, q))
+    {
+        return Err(error);
+    }
     if let Ok(quality) = quality {
         result.insert("sample_rate".into(), quality.sample_rate.into());
         result.insert("duration".into(), quality.duration.into());
@@ -130,6 +168,11 @@ fn read_metadata(
             result.insert("bit_depth".into(), quality.bit_depth.into());
         }
         let bitrate = match format {
+            "ac3" | "ec3" | "eac3" | "ac4" => {
+                result.insert("format".into(), quality.codec.as_str().into());
+                result.insert("audio_codec".into(), quality.codec.into());
+                None
+            }
             "flac" => {
                 if !quality.codec.is_empty() {
                     result.insert("audio_codec".into(), quality.codec.into());
@@ -153,6 +196,11 @@ fn read_metadata(
                 // metadata.
                 (quality.bitrate > 0).then_some(quality.bitrate)
             }
+            "opus" if scan && quality.codec == "vorbis" => {
+                result.insert("format".into(), "ogg".into());
+                result.insert("audio_codec".into(), quality.codec.into());
+                (quality.bitrate > 0).then_some(quality.bitrate / 1000)
+            }
             "mp3" | "aac" | "opus" if quality.bitrate > 0 => Some(quality.bitrate / 1000),
             _ => None,
         };
@@ -174,6 +222,11 @@ pub fn file_metadata_extension(path: &str, hint: &str) -> Result<String, String>
     }
     .to_lowercase();
     match suffix.as_str() {
+        ".alac" => Ok(".m4a".into()),
+        ".oga" => Ok(".ogg".into()),
+        ".wave" => Ok(".wav".into()),
+        ".adts" => Ok(".aac".into()),
+        ".ac3" | ".ec3" | ".eac3" | ".ac4" => Ok(suffix),
         ".flac" | ".m4a" | ".mp4" | ".aac" | ".mp3" | ".ogg" | ".opus" | ".ape" | ".wv"
         | ".mpc" | ".wav" | ".aiff" | ".aif" | ".aifc" | ".dsf" | ".dff" => Ok(suffix),
         _ => Err(format!("unsupported file format: {path}")),

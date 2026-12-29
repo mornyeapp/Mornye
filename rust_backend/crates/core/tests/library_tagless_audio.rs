@@ -1,4 +1,4 @@
-use mornye_core::tags::{read_library_metadata, rewrite_audio_tags};
+use mornye_core::tags::{read_file_metadata_with_cover, read_library_metadata, rewrite_audio_tags};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::io::{self, Cursor, Read, Seek, SeekFrom};
@@ -107,15 +107,50 @@ fn mp3_with_only_album_keeps_its_tags_without_requiring_title_or_artist() {
 }
 
 #[test]
+fn scan_uses_the_real_container_for_mislabeled_untagged_files() {
+    for (bytes, name, format) in [
+        (mp3(), "Song.flac", "mp3"),
+        (m4a(None), "Song.ALAC", "m4a"),
+        (m4a(None), "Song.aac", "m4a"),
+        (m4a(None), "Song.mp3", "m4a"),
+    ] {
+        let tags = scan(bytes, "/proc/self/fd/42", name);
+        assert!(tags.get("metadataFromFilename").is_none(), "{tags}");
+        assert_eq!(tags["trackName"], "Song");
+        assert_eq!(tags["format"], format);
+        assert_eq!(tags["sampleRate"], 44_100);
+    }
+}
+
+#[test]
+fn a_broken_id3_size_needs_real_audio_frames_to_recover() {
+    let prefix = b"ID3\x04\0\0\x7f\x7f\x7f\x7f".to_vec();
+    let bytes = [prefix.clone(), vec![0; 53], mp3()].concat();
+    let tags = scan(bytes, "/proc/self/fd/42", "My song.mp3");
+    assert!(tags.get("metadataFromFilename").is_none(), "{tags}");
+    assert_eq!(tags["trackName"], "My song");
+    assert_eq!(tags["sampleRate"], 44_100);
+    let fake = [prefix, mp3()[..417].to_vec(), vec![0; 600]].concat();
+    let tags = scan(fake, "/proc/self/fd/42", "Bad.mp3");
+    assert_eq!(tags["metadataFromFilename"], true);
+    let partial = scan(mp3()[..144].to_vec(), "/proc/self/fd/42", "Short.mp3");
+    assert_eq!(partial["metadataFromFilename"], true);
+}
+
+#[test]
 fn invalid_audio_remains_rejected_and_exposes_the_parser_failure() {
-    for extension in ["flac", "mp3", "m4a"] {
-        let metadata = scan(
-            vec![0; 256],
-            "/proc/self/fd/42",
-            &format!("Song.{extension}"),
-        );
+    for extension in [
+        "flac", "mp3", "m4a", "aac", "adts", "wav", "aiff", "oga", "wv", "ac3",
+    ] {
+        let name = format!("Song.{extension}");
+        let metadata = scan(vec![0; 256], "/proc/self/fd/42", &name);
         assert_eq!(metadata["metadataFromFilename"], true, "{extension}");
         assert!(!metadata["metadataReadError"].as_str().unwrap().is_empty());
+        assert!(
+            read_file_metadata_with_cover(&mut Cursor::new([0; 256]), &name, "", None, &|| Ok(()))
+                .is_err(),
+            "{extension}"
+        );
     }
 }
 

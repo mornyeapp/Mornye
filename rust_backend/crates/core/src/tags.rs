@@ -3,6 +3,7 @@
 
 mod comments;
 mod containers;
+mod dolby;
 mod dsd;
 mod file;
 mod id3;
@@ -76,7 +77,47 @@ fn read_container_format<'a>(
 /// "flac" (also behind an ID3v2 tag, as the FLAC tag writer accepts), "m4a",
 /// "mp3", or "" for anything else.
 pub fn sniff_container(reader: &mut (impl Read + Seek)) -> Result<&'static str, String> {
-    let mut header = [0; 10];
+    // Keep the narrower set understood by download finalization and writers.
+    Ok(match audio_signature(reader)? {
+        format @ ("flac" | "m4a" | "mp3") => format,
+        _ => "",
+    })
+}
+
+/// Choose a reader, never a writer, by content. A signature alone does not
+/// establish that the stream is readable. The container parser must succeed.
+fn metadata_container<'a>(
+    reader: &mut (impl Read + Seek),
+    extension: &'a str,
+) -> Result<&'a str, String> {
+    Ok(match audio_signature(reader)? {
+        "ogg" if extension == "opus" => "opus",
+        "m4a" if extension == "mp4" => "mp4",
+        "" => match extension {
+            "alac" => "m4a",
+            "oga" => "ogg",
+            "wave" => "wav",
+            other => other,
+        },
+        format => format,
+    })
+}
+
+/// A failed tag read is recoverable only if the stream itself was identified.
+/// Apply the same rule to a file descriptor and to a remote range reader.
+fn readable_without_tags(format: &str, quality: &crate::media::AudioQuality) -> bool {
+    quality.sample_rate > 0
+        && match format {
+            "mp3" | "adts" => quality.bitrate > 0,
+            "m4a" | "mp4" | "aac" => !quality.codec.is_empty(),
+            "wav" | "aiff" | "aif" | "aifc" => quality.total_samples > 0,
+            "wv" => true,
+            _ => false,
+        }
+}
+
+fn audio_signature(reader: &mut (impl Read + Seek)) -> Result<&'static str, String> {
+    let mut header = [0; 12];
     let length = read_prefix(reader, 0, &mut header)?;
     let mut start = [0; 4];
     let found = match id3::v2_tag_length(&header[..length]) {
@@ -94,6 +135,20 @@ pub fn sniff_container(reader: &mut (impl Read + Seek)) -> Result<&'static str, 
     } else if found >= 2 && start[0] == 0xff && start[1] & 0xe6 == 0xe2 {
         // MPEG audio Layer III. ADTS shares the sync word with layer 0.
         "mp3"
+    } else if found >= 2 && crate::media::is_adts_frame(&start) {
+        "adts"
+    } else if header.starts_with(b"OggS") {
+        "ogg"
+    } else if header.starts_with(b"wvpk") {
+        "wv"
+    } else if start.starts_with(&[0x0b, 0x77]) {
+        "ac3"
+    } else if matches!(&start[..2], [0xac, 0x40 | 0x41]) {
+        "ac4"
+    } else if header.starts_with(b"RIFF") && &header[8..] == b"WAVE" {
+        "wav"
+    } else if header.starts_with(b"FORM") && matches!(&header[8..], b"AIFF" | b"AIFC") {
+        "aiff"
     } else {
         ""
     };
@@ -290,6 +345,9 @@ fn read_tags_with_quality(
     let format = read_container_format(&mut reader, format)?;
     let result = match format {
         "flac" => containers::flac_with_options(&mut reader, cover, quality),
+        "ac3" | "ec3" | "eac3" | "ac4" if let Some(quality) = quality => {
+            dolby::read(&mut reader, cover, quality)
+        }
         "m4a" | "mp4" | "aac" => match cover {
             Some(cover) => mp4::read_with_cover(&mut reader, cover),
             None => mp4::read(&mut reader),
@@ -482,6 +540,7 @@ mod tests {
         let picture = track(b"vide", b"jpeg", 1, 0);
         for (path, hint, allow_poster) in [
             ("recording.mp4", "", false),
+            ("recording.mp3", "", false),
             ("recording.m4a", "", true),
             ("content://provider/document/42", "song.M4A", true),
         ] {
@@ -544,7 +603,12 @@ mod tests {
                 let mut reader = Cursor::new(&bytes);
                 let scan =
                     read_library_metadata(&mut reader, path, hint, "", 0, &|| Ok(())).unwrap();
-                let full = read_file_metadata(&mut reader, path, hint, &|| Ok(())).unwrap();
+                let full = if path == "recording.mp3" {
+                    read_file_metadata_with_cover(&mut reader, path, hint, None, &|| Ok(()))
+                        .unwrap()
+                } else {
+                    read_file_metadata(&mut reader, path, hint, &|| Ok(())).unwrap()
+                };
                 assert_eq!(full["isVideo"].as_bool().unwrap_or(false), is_video);
                 if is_video {
                     assert_eq!(scan, serde_json::json!({"isVideo": true}));

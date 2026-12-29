@@ -257,6 +257,10 @@ class LocalLibraryItem {
   };
 }
 
+/// Songs shown in the Library for a scan folder, grouped by how they got
+/// there. A download shadowing a scanned file counts only as a download.
+typedef LibraryFolderCounts = ({int scanned, int downloaded});
+
 class LocalLibrarySource {
   final String id;
   final String path;
@@ -266,6 +270,8 @@ class LocalLibrarySource {
   final bool isRemovable;
   final bool enabled;
   final bool available;
+
+  /// Rows owned by the scanner, including those kept while offline.
   final int trackCount;
   final DateTime? lastScannedAt;
   final DateTime? lastSeenAt;

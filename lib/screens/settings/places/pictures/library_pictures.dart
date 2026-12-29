@@ -72,7 +72,13 @@ class LibraryPictures {
       }
     }
     if (count != null) {
-      kit.caption(room, open, 'songs', _facts.words.songs(count));
+      final words = _facts.words;
+      kit.caption(
+        room,
+        open,
+        'songs',
+        '${words.songs(count)} · ${words.allSources}',
+      );
     }
   }
 
