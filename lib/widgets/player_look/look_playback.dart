@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:audio_service/audio_service.dart' show MediaItem;
+import 'package:audio_service/audio_service.dart'
+    show AudioServiceRepeatMode, MediaItem;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,8 +9,10 @@ import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/services/media_kind.dart';
+import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/widgets/motion/place_glide.dart';
+import 'package:mornye/widgets/player_playback_controls.dart';
 
 /// A player that is only a picture: its disc and its wave stand still, but
 /// another song or color still arrives.
@@ -26,6 +29,19 @@ class LookStill extends InheritedWidget {
 
   @override
   bool updateShouldNotify(LookStill old) => still != old.still;
+}
+
+/// What the controls of a player do where the app itself does not run: on
+/// the page over the lock screen.
+abstract interface class LookRemote {
+  void toggle();
+  void next();
+  void previous();
+  void jump(int ahead);
+  Future<void> seek(Duration to);
+  void shuffle(bool on);
+  void repeat(AudioServiceRepeatMode mode);
+  void love();
 }
 
 /// What the players below show and what their controls do. One of these
@@ -45,6 +61,9 @@ class LookPlayback {
     required this.place,
     required this.at,
     required this.ref,
+    this.remote,
+    this.lines,
+    this.loved = false,
   });
 
   /// Null where nothing plays: the player then shows a sample.
@@ -66,20 +85,51 @@ class LookPlayback {
   final ValueListenable<Duration> at;
   final WidgetRef ref;
 
+  /// Null in the app, which has the player itself.
+  final LookRemote? remote;
+
+  /// The sung lines with their final times, where [metadata] has none.
+  final List<LyricLine>? lines;
+  final bool loved;
+
   String? get artUri => item?.artUri?.toString();
 
-  bool get hasLyrics => metadata.lyrics.synced;
+  bool get hasLyrics => lines?.isNotEmpty ?? metadata.lyrics.synced;
 
   MusicPlayerController get _controller =>
       ref.read(musicPlayerControllerProvider);
 
-  void toggle() =>
-      unawaited(_controller.togglePlayPause(ref.read(playbackPlayingProvider)));
-  void skipNext() => unawaited(_controller.next());
-  void skipPrevious() => unawaited(_controller.previous());
+  void toggle() => remote == null
+      ? unawaited(
+          _controller.togglePlayPause(ref.read(playbackPlayingProvider)),
+        )
+      : remote!.toggle();
+  void skipNext() =>
+      remote == null ? unawaited(_controller.next()) : remote!.next();
+  void skipPrevious() =>
+      remote == null ? unawaited(_controller.previous()) : remote!.previous();
 
   /// Plays the song [ahead] places after this one.
-  void jump(int ahead) => unawaited(_controller.jumpTo(index + ahead));
+  void jump(int ahead) => remote == null
+      ? unawaited(_controller.jumpTo(index + ahead))
+      : remote!.jump(ahead);
+
+  Future<void> seek(Duration to) =>
+      remote == null ? _controller.seek(to) : remote!.seek(to);
+
+  void shuffle(bool on) => remote == null
+      ? unawaited(_controller.setShuffle(on))
+      : remote!.shuffle(on);
+
+  /// Goes on to the next of the three ways to repeat.
+  void repeat() {
+    final mode = nextRepeatMode(
+      ref.read(playbackStateProvider).value?.repeatMode,
+    );
+    remote == null
+        ? unawaited(_controller.setRepeatMode(mode))
+        : remote!.repeat(mode);
+  }
 
   Object? beginSeek() => item == null ? null : seekPreview.begin(at.value);
 
@@ -96,7 +146,7 @@ class LookPlayback {
         target != null &&
         ref.context.mounted &&
         ref.read(currentMediaItemProvider).value?.id == item?.id) {
-      await _controller.seek(target);
+      await seek(target);
     }
     seekPreview.end(session);
   }
@@ -120,6 +170,8 @@ class _LookPlaybackData extends InheritedWidget {
         before.playing != playback.playing ||
         before.index != playback.index ||
         !listEquals(before.next, playback.next) ||
+        !identical(before.lines, playback.lines) ||
+        before.loved != playback.loved ||
         !identical(before.metadata, playback.metadata) ||
         !identical(before.seekPreview, playback.seekPreview);
   }
@@ -131,12 +183,27 @@ class LookPlaybackScope extends ConsumerStatefulWidget {
     super.key,
     this.metadata,
     this.seekPreview,
+    this.remote,
+    this.lines,
+    this.loved = false,
+    this.index = 0,
+    this.next,
     required this.child,
   });
 
   /// The page's own, where it has them already.
   final PlayerMetadataController? metadata;
   final PlaybackSeekPreview? seekPreview;
+
+  /// See [LookPlayback].
+  final LookRemote? remote;
+  final List<LyricLine>? lines;
+  final bool loved;
+
+  /// The song's place in the queue and the songs after it, where the queue
+  /// itself is not here.
+  final int index;
+  final List<MediaItem>? next;
   final Widget child;
 
   /// How many of the songs that follow a player can show.
@@ -253,8 +320,13 @@ class _LookPlaybackScopeState extends ConsumerState<LookPlaybackScope>
     // the page.
     if (visible) ref.listen(playbackPositionProvider, (_, _) => _sync());
     WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
-    final queue = ref.watch(playQueueProvider).value ?? const <MediaItem>[];
-    final index = ref.watch(currentQueueIndexProvider);
+    final told = widget.next;
+    final queue = told == null
+        ? ref.watch(playQueueProvider).value ?? const <MediaItem>[]
+        : const <MediaItem>[];
+    final index = told == null
+        ? ref.watch(currentQueueIndexProvider)
+        : widget.index;
     return _LookPlaybackData(
       playback: LookPlayback(
         item: item,
@@ -268,14 +340,19 @@ class _LookPlaybackScopeState extends ConsumerState<LookPlaybackScope>
             ref.watch(playbackPlayingProvider) &&
             !ref.watch(playbackLoadingProvider),
         index: index,
-        next: index < 0
-            ? const []
-            : queue.skip(index + 1).take(LookPlaybackScope.ahead).toList(),
+        next:
+            told ??
+            (index < 0
+                ? const []
+                : queue.skip(index + 1).take(LookPlaybackScope.ahead).toList()),
         metadata: _metadata,
         seekPreview: _preview,
         place: _place,
         at: _at,
         ref: ref,
+        remote: widget.remote,
+        lines: widget.lines,
+        loved: widget.loved,
       ),
       child: widget.child,
     );

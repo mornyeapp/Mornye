@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart' show MediaItem;
@@ -34,6 +35,7 @@ class LookHost extends InheritedWidget {
     this.onArtist,
     this.onQuality,
     this.onCustomize,
+    this.onUnlock,
     required super.child,
   });
 
@@ -49,6 +51,9 @@ class LookHost extends InheritedWidget {
 
   /// A long press on the cover.
   final VoidCallback? onCustomize;
+
+  /// The lock of a lock screen.
+  final VoidCallback? onUnlock;
 
   static LookHost? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<LookHost>();
@@ -279,13 +284,45 @@ class LookTransport extends ConsumerStatefulWidget {
 
 class _LookTransportState extends ConsumerState<LookTransport>
     with ExpressivePressSquish {
+  Timer? _waiting;
+  bool _slow = false;
+
+  /// A song that is there at once shows no sign of loading.
+  void _loads(bool loading) {
+    if (loading) {
+      _waiting ??= Timer(const Duration(milliseconds: 350), () {
+        if (mounted) setState(() => _slow = true);
+      });
+      return;
+    }
+    _waiting?.cancel();
+    _waiting = null;
+    if (_slow) setState(() => _slow = false);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    ref.listenManual(
+      playbackLoadingProvider,
+      (_, loading) => _loads(loading),
+      fireImmediately: true,
+    );
+  }
+
+  @override
+  void dispose() {
+    _waiting?.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final l10n = context.l10n;
     final playback = LookPlayback.of(context);
     final playing = ref.watch(playbackPlayingProvider);
-    final loading = playback.item != null && ref.watch(playbackLoadingProvider);
+    final loading = playback.item != null && _slow;
     final keys = LookKeys(widget.style, widget.size);
     final rects = keys.rects(pressedIndex);
     final plain = widget.style == LookButtons.plain;
@@ -383,6 +420,11 @@ class LookTools extends ConsumerWidget {
     LookPart.cover => Icons.image_outlined,
     LookPart.title => Icons.title,
     LookPart.timeline => Icons.linear_scale,
+    LookPart.clock => Icons.schedule,
+    LookPart.date => Icons.calendar_today_outlined,
+    LookPart.controls => Icons.play_circle_outline,
+    LookPart.lock => Icons.lock_outline,
+    LookPart.favorite => Icons.favorite_border,
   };
 
   static String labelOf(BuildContext context, LookPart part) {
@@ -403,6 +445,11 @@ class LookTools extends ConsumerWidget {
       LookPart.cover => l10n.playerLookTabCover,
       LookPart.title => l10n.playerLookTabTitle,
       LookPart.timeline => l10n.playerLookTabTimeline,
+      LookPart.clock => l10n.lockPlayerLookClock,
+      LookPart.date => l10n.editMetadataFieldDate,
+      LookPart.controls => l10n.playerLookTabButtons,
+      LookPart.lock => l10n.lockPlayerUnlock,
+      LookPart.favorite => l10n.collectionLoved,
     };
   }
 
@@ -410,6 +457,7 @@ class LookTools extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final host = LookHost.of(context);
+    final playback = LookPlayback.of(context);
     final shown = [
       for (final part in LookPart.buttons)
         if (parts.contains(part)) part,
@@ -462,18 +510,29 @@ class LookTools extends ConsumerWidget {
       final name = labelOf(context, part);
       switch (part) {
         case LookPart.shuffle || LookPart.repeat:
-          final (:selected, :icon, :tooltip, :onPressed) = watchPlaybackMode(
+          final shuffles = part == LookPart.shuffle;
+          final (:selected, :icon, :tooltip, onPressed: _) = watchPlaybackMode(
             context,
             ref,
-            part == LookPart.shuffle
-                ? PlayerPlaybackMode.shuffle
-                : PlayerPlaybackMode.repeat,
+            shuffles ? PlayerPlaybackMode.shuffle : PlayerPlaybackMode.repeat,
           );
           return key(
             icon: AppIcon(icon),
             tooltip: tooltip,
-            onPressed: onPressed,
+            onPressed: shuffles
+                ? () => playback.shuffle(!selected)
+                : playback.repeat,
             on: selected,
+          );
+        case LookPart.favorite:
+          final loved = playback.loved;
+          return key(
+            icon: AppIcon(loved ? Icons.favorite : icon, fill: loved ? 1 : 0),
+            tooltip: loved
+                ? context.l10n.trackOptionRemoveFromLoved
+                : context.l10n.trackOptionAddToLoved,
+            onPressed: playback.remote?.love,
+            on: loved,
           );
         case LookPart.devices when host != null:
           return AudioOutputButton(

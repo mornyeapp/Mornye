@@ -4,6 +4,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/models/lock_player_state.dart';
+import 'package:mornye/models/player_look.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/services/cover_files.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
@@ -12,6 +13,7 @@ import 'package:mornye/services/lyrics_output.dart';
 import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/playback_notification.dart';
 import 'package:mornye/utils/logger.dart';
+import 'package:mornye/utils/look_layout.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/utils/lyrics_timeline.dart';
 import 'package:mornye/utils/playback_artwork.dart';
@@ -118,6 +120,7 @@ class LockPlayerFeed {
   final _covers = <String, String>{};
   ({int position, int at, double speed})? _timeline;
   Object? _told;
+  List<LockPlayerSong> _toldLater = const [];
 
   bool _active = false;
   bool get active => _active;
@@ -132,6 +135,24 @@ class LockPlayerFeed {
     if (_preference == value) return;
     _preference = value;
     unawaited(_readLyrics());
+  }
+
+  /// How many of the songs that follow the page shows.
+  int _ahead = 1;
+
+  /// Reads as many of the next songs as [look] has room for, or only the one
+  /// a swipe goes to.
+  void listFor(PlayerLook? look) {
+    var ahead = 1;
+    for (final page in look?.pages.values ?? const <LookPage>[]) {
+      final list = page.items[LookSlot.next];
+      if (list == null || !page.parts.contains(LookPart.nextSong)) continue;
+      final rows = lookRowsIn(list.h, 1);
+      if (rows > ahead) ahead = rows > 12 ? 12 : rows;
+    }
+    if (ahead == _ahead) return;
+    _ahead = ahead;
+    _tell();
   }
 
   /// Follows [handler]. [isLoved] says whether a song is in Loved; the
@@ -177,6 +198,7 @@ class LockPlayerFeed {
     _covers.clear();
     _timeline = null;
     _told = null;
+    _toldLater = const [];
     state.value = const LockPlayerState();
     lyrics.value = LockPlayerLyrics.none;
   }
@@ -208,6 +230,7 @@ class LockPlayerFeed {
     if (item == null) {
       if (_told == null) return;
       _told = null;
+      _toldLater = const [];
       state.value = const LockPlayerState();
       return;
     }
@@ -231,7 +254,8 @@ class LockPlayerFeed {
 
     final before = beside(-1);
     final after = beside(1);
-    _readCovers([item, ?after, ?before]);
+    final rest = [for (var step = 2; step <= _ahead; step++) ?beside(step)];
+    _readCovers([item, ?after, ?before, ...rest]);
     final shown = (
       _songOf(item),
       before == null ? null : _songOf(before),
@@ -239,20 +263,29 @@ class LockPlayerFeed {
       playback.playing,
       song && (_isLoved?.call(item) ?? false),
       song,
+      index ?? 0,
+      playback.shuffleMode == AudioServiceShuffleMode.all,
+      playback.repeatMode,
     );
-    if (!moved && shown == _told) return;
+    final later = [for (final item in rest) _songOf(item)];
+    if (!moved && shown == _told && listEquals(later, _toldLater)) return;
     _told = shown;
+    _toldLater = later;
     final timeline = _timeline;
     state.value = LockPlayerState(
       song: shown.$1,
       previous: shown.$2,
       next: shown.$3,
+      later: later,
+      index: shown.$7,
       playing: shown.$4,
       position: Duration(milliseconds: timeline?.position ?? 0),
       at: timeline?.at ?? 0,
       speed: timeline?.speed ?? 0,
       loved: shown.$5,
       canLove: shown.$6,
+      shuffled: shown.$8,
+      repeat: shown.$9,
     );
   }
 
@@ -314,9 +347,12 @@ class LockPlayerFeed {
       lyrics.value = LockPlayerLyrics(item?.id ?? '', const []);
       return;
     }
-    _lyricsOf = item.id;
+    // On its way into the file it first tells of no lyrics, which would
+    // close the page's lyrics for a moment.
+    _lyricsOf = null;
     final metadata = _metadata ??= _createMetadata()..addListener(_lyricsRead);
     unawaited(metadata.load(item, inspectUnresolvedContentUri: true));
+    _lyricsOf = item.id;
     _lyricsRead();
   }
 
@@ -364,7 +400,8 @@ class LockPlayerFeed {
   }
 
   /// Does what the page asks: [value] is the position in milliseconds for
-  /// `seek`, and -1 or 1 for `skip`, to the song the page showed there.
+  /// `seek`, how far `skip` goes to the song the page showed there, 1 or 0
+  /// for `shuffle`, and the place of the mode for `repeat`.
   Future<void> command(String name, [int value = 0]) async {
     final handler = _handler;
     if (handler == null) return;
@@ -389,6 +426,17 @@ class LockPlayerFeed {
         await handler.seek(Duration(milliseconds: value));
       case 'favorite':
         await handler.customAction(PlaybackNotification.favoriteAction);
+      case 'shuffle':
+        await handler.setShuffleMode(
+          value == 1
+              ? AudioServiceShuffleMode.all
+              : AudioServiceShuffleMode.none,
+        );
+      case 'repeat':
+        if (AudioServiceRepeatMode.values.elementAtOrNull(value)
+            case final mode?) {
+          await handler.setRepeatMode(mode);
+        }
     }
   }
 }

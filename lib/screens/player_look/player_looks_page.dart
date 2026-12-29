@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/controllers/player_look_editor.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/look_kind.dart';
 import 'package:mornye/models/player_look.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/player_look_provider.dart';
@@ -40,12 +41,13 @@ import 'package:mornye/widgets/player_look/look_player.dart';
 import 'package:mornye/widgets/player_look/look_preview.dart';
 import 'package:mornye/widgets/player_look/look_sticker.dart';
 
-/// Opens the players to choose from. From the player itself it shrinks into
-/// its card; [customize] opens the one in use to change it. [show] is the id
-/// of the one in the middle. [onGone] is called once the page has left the
-/// screen.
+/// Opens the players, or the lock screens, to choose from. From the player
+/// itself it shrinks into its card; [customize] opens the one in use to
+/// change it. [show] is the id of the one in the middle. [onGone] is called
+/// once the page has left the screen.
 Future<void> openPlayerLooks(
   BuildContext context, {
+  LookKind kind = LookKind.player,
   bool fromPlayer = false,
   bool customize = false,
   String? show,
@@ -59,6 +61,7 @@ Future<void> openPlayerLooks(
         Curves.easeInOutCubicEmphasized,
       ),
     ),
+    kind: kind,
     fromPlayer: fromPlayer,
     customize: customize,
     show: show,
@@ -67,7 +70,8 @@ Future<void> openPlayerLooks(
   return Navigator.of(context, rootNavigator: true).push(route);
 }
 
-/// Keeps the player in the file at [path] and shows it among the others.
+/// Keeps the player or the lock screen in the file at [path] and shows it
+/// among the others.
 Future<void> openPlayerLookFile(
   BuildContext context,
   WidgetRef ref,
@@ -82,9 +86,9 @@ Future<void> openPlayerLookFile(
       content: Text(l10n.playerLookKept(l10n.lookName(look))),
     );
   } else if (_PlayerLooksPageState._open case final page?) {
-    page._show(look.id);
+    page._showAny(look);
   } else {
-    unawaited(openPlayerLooks(context, show: look.id));
+    unawaited(openPlayerLooks(context, kind: LookKind.of(look), show: look.id));
     // Another file goes on from the page.
     await WidgetsBinding.instance.endOfFrame;
   }
@@ -93,12 +97,14 @@ Future<void> openPlayerLookFile(
 class PlayerLooksRoute extends PageRoute<void> {
   PlayerLooksRoute({
     required this.motion,
+    this.kind = LookKind.player,
     this.fromPlayer = false,
     this.customize = false,
     this.show,
   });
 
   final AppMotionSpec motion;
+  final LookKind kind;
   final bool fromPlayer;
   final bool customize;
   final String? show;
@@ -121,6 +127,7 @@ class PlayerLooksRoute extends PageRoute<void> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
   ) => PlayerLooksPage(
+    kind: kind,
     entrance: fromPlayer
         ? animation.drive(CurveTween(curve: motion.curve))
         : kAlwaysCompleteAnimation,
@@ -258,10 +265,13 @@ class _Room {
 class PlayerLooksPage extends ConsumerStatefulWidget {
   const PlayerLooksPage({
     super.key,
+    this.kind = LookKind.player,
     this.entrance = kAlwaysCompleteAnimation,
     this.customize = false,
     this.show,
   });
+
+  final LookKind kind;
 
   /// From the player filling the window, at 0, to its card.
   final Animation<double> entrance;
@@ -292,8 +302,15 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
   /// The page on the screen, for a player that is opened from a file.
   static _PlayerLooksPageState? _open;
 
+  late final _store = looksProviderOf(widget.kind);
+
   /// The player in the middle.
-  late String _id = widget.show ?? ref.read(playerLooksProvider).look.id;
+  late String _id =
+      widget.show ??
+      switch (widget.kind) {
+        LookKind.player => ref.read(_store).look,
+        LookKind.lock => ref.read(lockLookProvider),
+      }.id;
 
   /// A changed ready player goes on as its copy: the card stays the same.
   final _cards = <String, Key>{};
@@ -304,9 +321,12 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
   PlayerLookEditor? _editor;
   bool _editing = false;
   bool _arranging = false;
-  LookSection _section = LookSection.layout;
+  late LookSection _section = _first;
   LookPictureUse _use = LookPictureUse.background;
   LookForm? _form;
+
+  LookSection get _first =>
+      widget.kind == LookKind.lock ? LookSection.clock : LookSection.layout;
 
   @override
   void initState() {
@@ -346,9 +366,10 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
   void dispose() {
     if (_open == this) _open = null;
     if (isDesktopPlatform) DesktopFirstRun.takesFolders = false;
-    LookPictures.instance.keepOnly(
-      _container.read(playerLooksProvider).look.pictures,
-    );
+    LookPictures.instance.keepOnly({
+      ..._container.read(playerLooksProvider).look.pictures,
+      ..._container.read(lockLookProvider).pictures,
+    });
     _place.dispose();
     _edit.dispose();
     _arrange.dispose();
@@ -359,8 +380,8 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
 
   // Which player
 
-  List<PlayerLook> get _looks => ref.read(playerLooksProvider).all;
-  PlayerLook get _look => ref.read(playerLooksProvider).byId(_id);
+  List<PlayerLook> get _looks => ref.read(_store).all;
+  PlayerLook get _look => ref.read(_store).byId(_id);
 
   int _indexOf(String id) =>
       math.max(0, _looks.indexWhere((look) => look.id == id));
@@ -461,12 +482,27 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
   void _take() {
     _arrive();
     _editor?.endRun();
-    ref.read(playerLooksProvider.notifier).choose(_id);
+    ref.read(_store.notifier).choose(_id);
     Navigator.of(context).pop();
   }
 
   /// The player to go to once the one being changed is back in its card.
   String? _next;
+
+  /// Goes to [look], or to the page of its own kind.
+  void _showAny(PlayerLook look) {
+    final kind = LookKind.of(look);
+    if (kind == widget.kind) return _show(look.id);
+    final route = ModalRoute.of(context)! as PlayerLooksRoute;
+    _editor?.endRun();
+    unawaited(
+      (Navigator.of(
+        context,
+      )..popUntil((other) => other == route)).pushReplacement(
+        PlayerLooksRoute(motion: route.motion, kind: kind, show: look.id),
+      ),
+    );
+  }
 
   /// Goes to a player that was just added.
   void _show(String id) {
@@ -484,17 +520,17 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
 
   Future<void> _openFile() async {
     final look = await takeLookFile(context, ref);
-    if (look != null && mounted) _show(look.id);
+    if (look != null && mounted) _showAny(look);
   }
 
   void _share(BuildContext button, ColorScheme app) =>
       unawaited(shareLook(button, ref, _look, form: _form!, app: app));
 
   void _remove() {
-    final notifier = ref.read(playerLooksProvider.notifier);
+    final notifier = ref.read(_store.notifier);
     final look = _look;
     final l10n = context.l10n;
-    final chosen = ref.read(playerLooksProvider).chosen == look.id;
+    final chosen = ref.read(_store).chosen == look.id;
     // The one before it slides into its place.
     final before = _indexOf(look.id) - 1;
     _id = _looks[before].id;
@@ -517,11 +553,20 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
 
   // Changing it
 
-  PlayerLookEditor _editorOf(PlayerLook look) =>
-      PlayerLookEditor(look: look, form: _form!, keep: _keep);
+  PlayerLookEditor _editorOf(PlayerLook look) => PlayerLookEditor(
+    look: look,
+    form: _form!,
+    keep: _keep,
+    onCrowded: _crowded,
+  );
+
+  void _crowded() {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    showAppSnackBar(context, content: Text(context.l10n.lockLookCrowded));
+  }
 
   PlayerLook _keep(PlayerLook look) {
-    final notifier = ref.read(playerLooksProvider.notifier);
+    final notifier = ref.read(_store.notifier);
     final own = notifier.copyOf(look);
     if (own.id != look.id) {
       if (_cards.remove(look.id) case final card?) _cards[own.id] = card;
@@ -541,7 +586,7 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
     setState(() {
       _editor = _editorOf(_look);
       _editing = true;
-      _section = LookSection.layout;
+      _section = _first;
     });
     _spring(_edit, 1, stiffness: 170, ratio: .94);
   }
@@ -599,7 +644,7 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
     final section = LookSection.ofPart(name);
     if (section == null && _arranging) return;
     setState(() {
-      _section = section ?? LookSection.layout;
+      _section = section ?? _first;
       if (_editor!.isSticker(name)) _use = LookPictureUse.sticker;
       if (name == PlayerLookEditor.background) {
         _use = LookPictureUse.background;
@@ -815,7 +860,7 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
   }
 
   Widget _page(BuildContext context, ThemeData base, ColorScheme app) {
-    final looks = ref.watch(playerLooksProvider).all;
+    final looks = ref.watch(_store).all;
     final media = MediaQuery.of(context);
     final inTitleBar = desktopTitleBarInContentFor(context);
     final room = _Room(
@@ -983,7 +1028,18 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
                       clipBehavior: me
                           ? Clip.antiAlias
                           : Clip.antiAliasWithSaveLayer,
-                      child: cards[id],
+                      // One in the page's own color still ends somewhere.
+                      child: DecoratedBox(
+                        position: DecorationPosition.foreground,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(radius),
+                          border: Border.all(
+                            color: Theme.of(context).colorScheme.outlineVariant
+                                .withValues(alpha: me ? open : 1),
+                          ),
+                        ),
+                        child: cards[id],
+                      ),
                     ),
                   ),
                 );
@@ -1044,6 +1100,12 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final look = _look;
+    final lock = widget.kind == LookKind.lock;
+    final title = !lock
+        ? l10n.playerLookPlayers
+        : isDesktopPlatform
+        ? l10n.lockLooksIdle
+        : l10n.lockLooks;
     final fade = AppMotion.effects(
       context,
       const AppMotionSpec(Duration(milliseconds: 180), Curves.easeOut),
@@ -1063,7 +1125,7 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
         Semantics(
           header: true,
           child: Text(
-            l10n.playerLookPlayers,
+            title,
             style: theme.textTheme.titleLarge!.copyWith(
               color: scheme.onSurface,
             ),
@@ -1084,7 +1146,9 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
                           ? Icons.save_alt_outlined
                           : Icons.share_outlined,
                     ),
-                    tooltip: l10n.playerLookShareTitle,
+                    tooltip: lock
+                        ? l10n.lockLookShareTitle
+                        : l10n.playerLookShareTitle,
                     onPressed: look.ready ? null : () => _share(button, app),
                   ),
                 ),
@@ -1096,7 +1160,9 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
                 items: [
                   AppMenuItem(
                     value: () => unawaited(_openFile()),
-                    label: l10n.playerLookOpenFile,
+                    label: lock
+                        ? l10n.lockLookOpenFile
+                        : l10n.playerLookOpenFile,
                     leading: const Icon(Icons.file_open_outlined),
                   ),
                   if (!look.ready)
@@ -1156,7 +1222,7 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
     final at = _indexOf(_id);
     String nameAt(int i) => l10n.lookName(looks[i.clamp(0, looks.length - 1)]);
     final cards = Semantics(
-      label: l10n.playerLookPlayers,
+      label: title,
       value: '${nameAt(at)}, ${l10n.lookAbout(look)}',
       increasedValue: nameAt(at + 1),
       decreasedValue: nameAt(at - 1),

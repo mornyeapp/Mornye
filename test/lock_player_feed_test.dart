@@ -1,13 +1,19 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
+import 'package:mornye/models/lock_look_ready.dart';
 import 'package:mornye/models/lock_player_look.dart';
 import 'package:mornye/models/lock_player_state.dart';
+import 'package:mornye/models/look_kind.dart';
 import 'package:mornye/models/outside_style.dart';
+import 'package:mornye/models/player_look.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/services/lock_player_feed.dart';
 import 'package:mornye/services/lock_player_service.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
@@ -29,6 +35,12 @@ class _Handler extends BaseAudioHandler {
   Future<void> skipToPrevious() async => asked.add('previous');
   @override
   Future<void> skipToQueueItem(int index) async => asked.add('to $index');
+  @override
+  Future<void> setShuffleMode(AudioServiceShuffleMode mode) async =>
+      asked.add('shuffle ${mode.name}');
+  @override
+  Future<void> setRepeatMode(AudioServiceRepeatMode mode) async =>
+      asked.add('repeat ${mode.name}');
 
   void at(int index, {bool playing = true, int seconds = 0, DateTime? time}) =>
       playbackState.add(
@@ -42,23 +54,33 @@ class _Handler extends BaseAudioHandler {
       );
 }
 
-/// Lyrics that are there at once.
+/// Lyrics that are there at once, or once [file] is read.
 class _Metadata extends PlayerMetadataController {
-  _Metadata(this.words);
+  _Metadata(this.words, [this.file]);
 
   final Map<String, String> words;
+  final Future<void>? file;
   ParsedLyrics _lyrics = ParsedLyrics.empty;
+  bool _reads = false;
 
   @override
   ParsedLyrics get lyrics => _lyrics;
   @override
-  bool get loading => false;
+  bool get loading => _reads;
 
   @override
   Future<void> load(
     MediaItem? item, {
     bool inspectUnresolvedContentUri = false,
   }) async {
+    if (file != null) {
+      _lyrics = ParsedLyrics.empty;
+      notifyListeners();
+      _reads = true;
+      notifyListeners();
+      await file;
+      _reads = false;
+    }
     _lyrics = LyricsParser.parse(words[item?.id] ?? '');
     notifyListeners();
   }
@@ -158,6 +180,30 @@ void main() {
     expect(player.lyrics.value.lines, isEmpty);
   });
 
+  test('lyrics still being read are not told as none', () async {
+    final file = Completer<void>();
+    final handler = _Handler();
+    final player =
+        LockPlayerFeed(
+            metadata: () =>
+                _Metadata({'a': '[00:01.00]Paper boats'}, file.future),
+            extractCover: (_) async => null,
+            lyricsOffset: (_) async => Duration.zero,
+          )
+          ..bind(handler)
+          ..active = true;
+    final told = <LockPlayerLyrics>[];
+    player.lyrics.addListener(() => told.add(player.lyrics.value));
+    handler.queue.add([_song('a')]);
+    handler.mediaItem.add(handler.queue.value.first);
+    await pumpEventQueue();
+    expect(told.where((lyrics) => lyrics.id == 'a'), isEmpty);
+
+    file.complete();
+    await pumpEventQueue();
+    expect([for (final line in told.last.lines) line.text], ['Paper boats']);
+  });
+
   test('the page moves the player', () async {
     final handler = _Handler();
     final player = feed()
@@ -173,7 +219,80 @@ void main() {
     // Past the end the player decides, as with its own buttons.
     await player.command('skip', -1);
     await player.command('seek', 42000);
-    expect(handler.asked, ['pause', 'play', 'to 1', 'previous', 'seek 42']);
+    await player.command('shuffle', 1);
+    await player.command('shuffle', 0);
+    await player.command('repeat', AudioServiceRepeatMode.one.index);
+    await player.command('repeat', 90);
+    expect(handler.asked, [
+      'pause',
+      'play',
+      'to 1',
+      'previous',
+      'seek 42',
+      'shuffle all',
+      'shuffle none',
+      'repeat one',
+    ]);
+  });
+
+  test('a page with a list learns the songs it has room for', () async {
+    final handler = _Handler();
+    final player = feed()
+      ..bind(handler)
+      ..active = true;
+    handler.queue.add([for (final id in 'abcdefgh'.split('')) _song(id)]);
+    handler.mediaItem.add(handler.queue.value[1]);
+    handler.at(1);
+    await pumpEventQueue();
+    expect(player.state.value.index, 1);
+    expect(player.state.value.next?.id, 'c');
+    expect(player.state.value.later, isEmpty);
+
+    final record = readyLockLooks.firstWhere((look) => look.id == 'record');
+    final page = record.page(LookForm.phone);
+    final list = record.withPage(
+      LookForm.phone,
+      page.copyWith(
+        parts: {...page.parts, LookPart.nextSong},
+        items: {
+          ...page.items,
+          LookSlot.next: const LookItem.box(24, 500, 364, 186),
+        },
+      ),
+    );
+    player.listFor(list);
+    String later() =>
+        [for (final song in player.state.value.later) song.id].join();
+    expect(later(), 'de');
+    handler.mediaItem.add(handler.queue.value[5]);
+    handler.at(5);
+    await pumpEventQueue();
+    expect(later(), 'h');
+    player.listFor(record);
+    expect(later(), isEmpty);
+  });
+
+  test('a skip goes to a known song before the player answers', () {
+    LockPlayerSong song(String id) =>
+        LockPlayerSong(id: id, title: id, artist: '');
+    final state = LockPlayerState(
+      song: song('b'),
+      previous: song('a'),
+      next: song('c'),
+      later: [song('d'), song('e')],
+      index: 4,
+      playing: true,
+      speed: 1,
+    );
+    final on = state.skipped(2, at: 9)!;
+    expect((on.previous?.id, on.song?.id, on.next?.id), ('c', 'd', 'e'));
+    expect((on.index, on.at, on.position), (6, 9, Duration.zero));
+    expect(on.later, isEmpty);
+    final back = state.skipped(-1, at: 9)!;
+    expect((back.previous, back.song?.id, back.index), (null, 'a', 3));
+    expect([for (final song in back.later) song.id], ['c', 'd', 'e']);
+    expect(state.skipped(-2, at: 9), isNull);
+    expect(state.skipped(4, at: 9), isNull);
   });
 
   test('state and lyrics survive the way to the other engine', () {
@@ -185,12 +304,18 @@ void main() {
         cover: '/cover',
         length: Duration(seconds: 200),
       ),
+      later: [
+        LockPlayerSong(id: 'c', title: 'Later', artist: 'Artist', cover: '/c'),
+      ],
+      index: 3,
       playing: true,
       position: Duration(seconds: 7),
       at: 5,
       speed: 1.25,
       loved: true,
       canLove: true,
+      shuffled: true,
+      repeat: AudioServiceRepeatMode.all,
     );
     final back = LockPlayerState.fromMap(state.toMap());
     expect(back.toMap(), state.toMap());
@@ -222,6 +347,68 @@ void main() {
     );
     expect(settings.lockPlayer, look);
     expect(AppSettings.fromJson(const {}).lockPlayer, const LockPlayerLook());
+  });
+
+  test('Android hears of a lock screen people made', () async {
+    final made = readyLockLooks
+        .firstWhere((look) => look.id == 'bedside')
+        .copyWith(id: 'bedside-1', base: 'bedside');
+    SharedPreferences.setMockInitialValues({
+      LookKind.lock.prefsKey: jsonEncode({
+        'chosen': made.id,
+        'own': [made.toJson()],
+      }),
+      'custom_font_id': 'mine',
+    });
+    const channel = MethodChannel('test/lock_player');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var look = <Object?, Object?>{};
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'look') look = call.arguments as Map<Object?, Object?>;
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final service = LockPlayerService(
+      channel: channel,
+      feed: feed(),
+      android: true,
+      desktop: false,
+      files: () async => '/files',
+    );
+    PlayerLook? own() => switch (look['own']) {
+      final String own => lockLookFrom(jsonDecode(own)),
+      _ => null,
+    };
+
+    // The app itself is closed, so what it saved counts.
+    service.configure(
+      const AppSettings(lockPlayer: LockPlayerLook(enabled: true)),
+    );
+    await pumpEventQueue();
+    expect(own(), made);
+    expect((look['files'], look['customize']), ('/files', true));
+
+    service
+      ..setTheme('dark', AppThemeStyle.material, color: 7, font: 'system')
+      ..setLook(readyLockLooks[5]);
+    await pumpEventQueue();
+    expect(own(), readyLockLooks[5]);
+    expect((look['color'], look['font']), (7, 'system'));
+
+    // The app's own three need nothing of it, and neither does its other
+    // style.
+    service.setLook(readyLockLooks.first);
+    await pumpEventQueue();
+    expect(own(), isNull);
+    service
+      ..setLook(made)
+      ..setTheme('dark', AppThemeStyle.mornye, color: 7, font: 'system');
+    await pumpEventQueue();
+    expect(own(), isNull);
+    expect((look['mornye'], look['customize']), (true, false));
+    service.configure(const AppSettings());
+    await pumpEventQueue();
   });
 
   test('Android hears of the page only once it is wanted', () async {

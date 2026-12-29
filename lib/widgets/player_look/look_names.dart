@@ -1,9 +1,17 @@
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/look_clock.dart';
 import 'package:mornye/models/player_look.dart';
 
-/// What the players and the choices for them are called.
+/// What the players, the lock screens and the choices for them are called.
 extension LookNames on AppLocalizations {
   String _ready(String id) => switch (id) {
+    'clock' => lockPlayerLookClock,
+    'cover' => lockPlayerLookCover,
+    'dial' => lockLookNameDial,
+    'bedside' => lockLookNameBedside,
+    'tubes' => lockLookFaceTubes,
+    'fill' => lockLookNameFill,
+    'board' => lockLookNameBoard,
     'turntable' => playerLookNameTurntable,
     'giant' => playerLookNameGiant,
     'record' => playerLookNameRecord,
@@ -18,13 +26,14 @@ extension LookNames on AppLocalizations {
     _ => playerLookNameClassic,
   };
 
-  String lookName(PlayerLook look) =>
-      look.name ??
-      (look.ready
-          ? _ready(look.id)
-          : look.number > 1
-          ? playerLookMineNumber(_ready(look.base!), look.number)
-          : playerLookMine(_ready(look.base!)));
+  String lookName(PlayerLook look) {
+    if (look.name case final name?) return name;
+    final ready = _ready(look.base ?? look.id);
+    if (look.ready) return ready;
+    return look.number > 1
+        ? playerLookMineNumber(ready, look.number)
+        : playerLookMine(ready);
+  }
 
   String lookAbout(PlayerLook look) => !look.ready
       ? switch (look.by) {
@@ -32,6 +41,8 @@ extension LookNames on AppLocalizations {
           '' => playerLookFromFile,
           final by => playerLookMadeBy(by),
         }
+      : look.isLock
+      ? _lockAbout(look.id)
       : switch (look.id) {
           'turntable' => playerLookAboutTurntable,
           'giant' => playerLookAboutGiant,
@@ -46,6 +57,20 @@ extension LookNames on AppLocalizations {
           'lyrics' => playerLookAboutLyrics,
           _ => playerLookAboutClassic,
         };
+
+  String _lockAbout(String id) => switch (id) {
+    'cover' => lockLookAboutCover,
+    'lyrics' => lockLookAboutLyrics,
+    'record' => lockLookAboutRecord,
+    'window' => lockLookAboutWindow,
+    'dial' => lockLookAboutDial,
+    'bedside' => lockLookAboutBedside,
+    'tubes' => lockLookAboutTubes,
+    'fill' => lockLookAboutFill,
+    'board' => lockLookAboutBoard,
+    'desk' => lockLookAboutDesk,
+    _ => lockLookAboutClock,
+  };
 
   String lookLayoutName(LookLayout layout) => switch (layout) {
     LookLayout.classic => playerLookNameClassic,
@@ -80,6 +105,51 @@ extension LookNames on AppLocalizations {
     LookFinish.tapeCream => playerLookCream,
     LookFinish.wordsLeft => playerLookLeft,
     LookFinish.wordsMiddle => playerLookCenter,
+  };
+
+  String lookFaceName(LookFace face) => switch (face) {
+    LookFace.round => playerLookRound,
+    LookFace.tall => lockLookFaceTall,
+    LookFace.flip => lockLookFaceFlip,
+    LookFace.tubes => lockLookFaceTubes,
+    LookFace.dots => lockLookFaceDots,
+    LookFace.hands => lockLookFaceHands,
+  };
+
+  String lookFillName(LookFill fill) => switch (fill) {
+    LookFill.color => playerLookTabColor,
+    LookFill.plain => playerLookPlain,
+    LookFill.cover => playerLookTabCover,
+    LookFill.song => recentTypeSong,
+  };
+
+  String lookCardName(LookCard card) => switch (card) {
+    LookCard.dark => playerLookDark,
+    LookCard.light => lyricsShareBackgroundLight,
+    LookCard.color => playerLookColored,
+  };
+
+  String lookGlowName(LookGlow glow) => switch (glow) {
+    LookGlow.warm => lockLookWarm,
+    LookGlow.color => playerLookColored,
+  };
+
+  String lookDialName(LookDial dial) => switch (dial) {
+    LookDial.marks => lockLookDialMarks,
+    LookDial.numbers => lockLookDialNumbers,
+    LookDial.only => lockLookDialOnly,
+  };
+
+  String lookFlowName(LookFlow flow) => switch (flow) {
+    LookFlow.row => lockLookOneLine,
+    LookFlow.two => lockLookTwoLines,
+    LookFlow.column => playerLookStanding,
+  };
+
+  String lookDateName(LookDate date) => switch (date) {
+    LookDate.long => lockLookDateLong,
+    LookDate.short => lockLookDateShort,
+    LookDate.sheet => lockLookDateSheet,
   };
 
   String lookTitleName(LookTitle title) => switch (title) {
@@ -135,6 +205,9 @@ extension LookNames on AppLocalizations {
     LookSlot.parts => playerLookPartSmallButtons,
     LookSlot.volume => playerLookPartVolume,
     LookSlot.lyric => playerLookPartLyricLine,
+    LookSlot.clock => lockPlayerLookClock,
+    LookSlot.date => editMetadataFieldDate,
+    LookSlot.lock => lockPlayerUnlock,
     _ => playerLookPartNextSong,
   };
 }

@@ -34,6 +34,9 @@ internal object AppActionBridge : FlutterEngine.EngineLifecycleListener {
     /** The page download notifications open, a NotificationPage in Dart. */
     const val PAGE_DOWNLOADS = "downloads"
 
+    /** The lock screens to choose from, also a NotificationPage. */
+    const val PAGE_LOCK_LOOK = "lockLook"
+
     /** A tapped notice: a NotificationLink in Dart, and the button if it was one. */
     const val EXTRA_NOTICE = "com.zarz.mornye.extra.NOTICE"
     const val EXTRA_BUTTON = "com.zarz.mornye.extra.BUTTON"
@@ -119,7 +122,7 @@ internal object AppActionBridge : FlutterEngine.EngineLifecycleListener {
         }
         val id = intent.getStringExtra(EXTRA_ACTION) ?: return null
         return when (id) {
-            PAGE_DOWNLOADS -> "page" to id
+            PAGE_DOWNLOADS, PAGE_LOCK_LOOK -> "page" to id
             in ids -> "run" to id
             else -> null
         }

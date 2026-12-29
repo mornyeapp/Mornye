@@ -159,23 +159,25 @@ ColorScheme _toned(ColorScheme base, _Tones tones, LookDye dye) {
 }
 
 /// The scheme [look] is drawn in. [cover] is the one of the song's cover,
-/// [app] the app's own, [picture] the color of the look's own picture. A
-/// [dark] picture fills the page: text on it is light in every mode. With
-/// [behind] a picture lies under the text, which is stronger then.
+/// [app] the app's own, [picture] the color of the look's own picture. Where
+/// that picture fills the page it says whether the page is [dark], in every
+/// mode. With [behind] it lies under the text, which is stronger then.
 ColorScheme lookScheme(
   LookColor color, {
   required ColorScheme cover,
   required ColorScheme app,
   Color? picture,
-  bool dark = false,
+  bool? dark,
   bool behind = false,
 }) {
+  final brightness = switch (dark) {
+    true => Brightness.dark,
+    false => Brightness.light,
+    null => cover.brightness,
+  };
   ColorScheme on(ColorScheme scheme) =>
-      dark && scheme.brightness == Brightness.light
-      ? ColorScheme.fromSeed(
-          seedColor: scheme.primary,
-          brightness: Brightness.dark,
-        )
+      dark != null && scheme.brightness != brightness
+      ? ColorScheme.fromSeed(seedColor: scheme.primary, brightness: brightness)
       : scheme;
   final scheme = switch (color) {
     LookColor.cover => on(cover),
@@ -185,10 +187,7 @@ ColorScheme lookScheme(
     LookColor.picture =>
       picture == null
           ? on(cover)
-          : ColorScheme.fromSeed(
-              seedColor: picture,
-              brightness: dark ? Brightness.dark : cover.brightness,
-            ),
+          : ColorScheme.fromSeed(seedColor: picture, brightness: brightness),
   };
   if (!behind) return scheme;
   return scheme.copyWith(

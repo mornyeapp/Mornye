@@ -3,15 +3,18 @@ import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/models/look_kind.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/player_look/player_looks_page.dart';
 import 'package:mornye/screens/podcasts/podcast_list_screens.dart';
 import 'package:mornye/screens/podcasts/podcast_show_screen.dart';
 import 'package:mornye/screens/queue_tab.dart';
 import 'package:mornye/screens/radio_tab.dart';
+import 'package:mornye/screens/settings/lock_player_settings_page.dart';
 import 'package:mornye/services/app_navigation_service.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/notification_link.dart';
@@ -20,6 +23,7 @@ import 'package:mornye/services/playable_media.dart' show playableFromLibrary;
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/services/update_checker.dart';
 import 'package:mornye/services/version_memory.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/desktop_player_bar.dart'
@@ -128,7 +132,21 @@ Future<bool> openNotificationLink(
             : PodcastShowScreen(feedUrl: feedUrl),
         patience: patience,
       );
+    case NotificationPage.lockLook:
+      return _openLockLooks(patience);
   }
+}
+
+/// The lock screens to choose from, over whatever page the app was left at.
+Future<bool> _openLockLooks(Duration patience) async {
+  final context = await _shellContext(patience);
+  if (context == null || !context.mounted) return false;
+  if (context.isMornye) return _pushPage((_) => const LockPlayerSettingsPage());
+  AppNavigationService.rootNavigatorKey.currentState!.popUntil(
+    (route) => route.isFirst,
+  );
+  unawaited(openPlayerLooks(context, kind: LookKind.lock));
+  return true;
 }
 
 /// Plays the episode or the newest songs [link] is about. False when they are

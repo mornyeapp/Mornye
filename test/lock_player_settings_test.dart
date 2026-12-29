@@ -5,9 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/lock_player_look.dart';
+import 'package:mornye/models/look_kind.dart';
 import 'package:mornye/models/outside_style.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/providers/player_look_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/player_look/player_looks_page.dart';
 import 'package:mornye/screens/settings/lock_player_settings_page.dart';
 import 'package:mornye/screens/settings/places/settings_place.dart';
 import 'package:mornye/theme/app_theme.dart';
@@ -103,15 +106,17 @@ void main() {
       expect(look(), const LockPlayerLook());
 
       await _tap(tester, 'Show on the lock screen');
-      await _tap(tester, 'Lyrics');
-      expect(look().style, LockPlayerStyle.lyrics);
-      await _tap(tester, 'Cover');
       await _tap(tester, 'Moving covers');
       await _tap(tester, 'Show while paused');
       await _tap(tester, 'Skip by swiping');
       await _tap(tester, 'Material');
       expect(look().design, OutsideStyle.material);
       await _tap(tester, 'Cupertino');
+      // That page has only the app's own three.
+      expect(find.byKey(const ValueKey('lock-player-looks')), findsNothing);
+      await _tap(tester, 'Lyrics');
+      expect(look().style, LockPlayerStyle.lyrics);
+      await _tap(tester, 'Cover');
       expect(
         look(),
         const LockPlayerLook(
@@ -141,6 +146,27 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('its look opens the ones to choose from', (tester) async {
+    final container = await _pump(tester, phone: _Phone(allowed: true));
+    final row = find.byKey(const ValueKey('lock-player-looks'));
+    Finder named(String name) =>
+        find.descendant(of: row, matching: find.text(name));
+    expect(named('Clock'), findsOneWidget);
+
+    container.read(lockLooksProvider.notifier).choose('dial');
+    await tester.pumpAndSettle();
+    expect(named('Dial'), findsOneWidget);
+
+    await tester.tap(row);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final page = tester.widget<PlayerLooksPage>(find.byType(PlayerLooksPage));
+    expect(page.kind, LookKind.lock);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  }, variant: _android);
 
   testWidgets('without the permission it is asked for first', (tester) async {
     final phone = _Phone();

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/models/home_pin.dart';
+import 'package:mornye/models/look_kind.dart';
 import 'package:mornye/providers/album_track_sort_provider.dart';
 import 'package:mornye/providers/audiobook_provider.dart';
 import 'package:mornye/providers/collection_track_sort_provider.dart';
@@ -114,7 +115,7 @@ Future<Map<String, dynamic>> exportChoicesBackup({
         EqualizerController.headphonesStorageKey,
         kSongLyricsOffsetsKey,
         kLyricsOutputOffsetsKey,
-        PlayerLooksNotifier.prefsKey,
+        for (final kind in LookKind.values) kind.prefsKey,
       ],
       if (collections) ...[
         AlbumTrackChoices.prefsKey,
@@ -208,8 +209,9 @@ Future<void> restoreChoicesBackup(
     SongBpmStore.backupKey: SongBpmStore.instance.restoreFromBackup,
     PodcastEpisodeSorts.prefsKey: (saved) =>
         read(podcastEpisodeSortsProvider.notifier).restoreFromBackup(saved),
-    PlayerLooksNotifier.prefsKey: (saved) =>
-        read(playerLooksProvider.notifier).restoreFromBackup(saved),
+    for (final kind in LookKind.values)
+      kind.prefsKey: (saved) =>
+          read(looksProviderOf(kind).notifier).restoreFromBackup(saved),
   };
   for (final MapEntry(:key, value: apply) in ownFormats.entries) {
     if (bundle.choices[key] case final String saved) await apply(saved);
@@ -253,12 +255,13 @@ class BackupSelection {
   final bool learning;
 }
 
-/// The files of the pictures on people's own players, by their ids. The ones
-/// a player shows come first, in case not all of them fit.
+/// The files of the pictures on people's own players and lock screens, by
+/// their ids. The ones in use come first, in case not all of them fit.
 Future<Map<String, String>> exportPlayerPictures(BackupProviderReader read) =>
     LookPictures.instance.files(
       first: {
-        for (final look in read(playerLooksProvider).all) ...look.pictures,
+        for (final kind in LookKind.values)
+          for (final look in read(looksProviderOf(kind)).all) ...look.pictures,
       },
     );
 

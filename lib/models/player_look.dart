@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:mornye/models/look_clock.dart';
 
 /// Where a player's parts stand.
 enum LookLayout { classic, panel, queue, large, side, free }
@@ -81,7 +82,12 @@ enum LookPart {
   cover,
   title,
   timeline,
+  clock,
+  date,
+  controls,
+  lock,
   lyrics,
+  favorite,
   upNext,
   shuffle,
   repeat,
@@ -98,6 +104,29 @@ enum LookPart {
   bool get isButton => index >= lyrics.index && index <= gain.index;
 
   static final buttons = values.where((part) => part.isButton).toList();
+
+  /// What only a lock screen has. A player always has its [controls].
+  static const _ofLock = {clock, date, controls, lock, favorite};
+
+  static const _alsoOfLock = {
+    cover,
+    title,
+    timeline,
+    lyrics,
+    shuffle,
+    repeat,
+    lyricLine,
+    nextSong,
+  };
+
+  /// Whether a lock screen, or else a player, can have it. A computer left
+  /// alone has no buttons: the first touch closes the page.
+  bool isFor(LookForm form, {required bool lock}) {
+    if (!lock) return !_ofLock.contains(this);
+    if (!_ofLock.contains(this) && !_alsoOfLock.contains(this)) return false;
+    return form != LookForm.computer ||
+        !isButton && this != controls && this != LookPart.lock;
+  }
 }
 
 /// The kinds of window a player is laid out for, each on a page of its own
@@ -123,9 +152,23 @@ abstract final class LookSlot {
   static const volume = 'volume';
   static const lyric = 'live';
   static const next = 'nextsong';
+  static const clock = 'clock';
+  static const date = 'date';
+  static const lock = 'lock';
 
   /// All but the cover, which has a middle and a turn instead of a box.
-  static const flat = [line, title, buttons, parts, volume, lyric, next];
+  static const flat = [
+    clock,
+    date,
+    line,
+    title,
+    buttons,
+    parts,
+    volume,
+    lyric,
+    next,
+    lock,
+  ];
   static const all = [cover, ...flat];
 }
 
@@ -494,7 +537,7 @@ class LookPage {
   /// The most stickers read back.
   static const mostStickers = 80;
 
-  static LookPage? fromJson(Object? json) {
+  static LookPage? fromJson(Object? json, LookForm form, {required bool lock}) {
     if (json is! Map || json['parts'] is! List) return null;
     final names = (json['parts'] as List).toSet();
     final items = json['items'];
@@ -504,7 +547,7 @@ class LookPage {
     return LookPage(
       parts: {
         for (final part in LookPart.values)
-          if (names.contains(part.name)) part,
+          if (names.contains(part.name) && part.isFor(form, lock: lock)) part,
       },
       items: {
         if (items is Map)
@@ -564,6 +607,7 @@ class PlayerLook {
     this.leftHand = false,
     this.background,
     this.picture,
+    this.clock,
   });
 
   final String id;
@@ -601,6 +645,10 @@ class PlayerLook {
 
   /// A picture in place of every song's cover.
   final String? picture;
+
+  /// The time and the day of a lock screen, which is made like a player.
+  /// Null for a player.
+  final LookClock? clock;
   final Map<LookForm, LookPage> pages;
 
   static const classicId = 'classic';
@@ -610,8 +658,11 @@ class PlayerLook {
   /// The player as the app always had it, drawn by its own page.
   bool get isClassic => id == classicId;
 
+  bool get isLock => clock != null;
+
   LookPage page(LookForm form) =>
-      pages[form] ?? LookPage(parts: baseParts(form));
+      pages[form] ??
+      LookPage(parts: isLock ? baseLockParts(form) : baseParts(form));
 
   LookFinish finish(LookArt art) =>
       finishes[art.finishOf] ?? LookFinish.of(art).first;
@@ -645,6 +696,22 @@ class PlayerLook {
     LookPart.quality,
   };
 
+  /// As [baseParts] for a lock screen. A computer left alone has no buttons:
+  /// the first touch closes the page.
+  static Set<LookPart> baseLockParts(LookForm form) => {
+    LookPart.clock,
+    LookPart.date,
+    LookPart.cover,
+    LookPart.title,
+    LookPart.timeline,
+    if (form != LookForm.computer) ...const [
+      LookPart.controls,
+      LookPart.lyrics,
+      LookPart.favorite,
+      LookPart.lock,
+    ],
+  };
+
   PlayerLook copyWith({
     String? id,
     String? base,
@@ -662,6 +729,7 @@ class PlayerLook {
     bool? leftHand,
     LookBackground? Function()? background,
     String? Function()? picture,
+    LookClock? clock,
     Map<LookForm, LookPage>? pages,
   }) => PlayerLook(
     id: id ?? this.id,
@@ -680,6 +748,7 @@ class PlayerLook {
     leftHand: leftHand ?? this.leftHand,
     background: background == null ? this.background : background(),
     picture: picture == null ? this.picture : picture(),
+    clock: clock ?? this.clock,
     pages: pages ?? this.pages,
   );
 
@@ -707,6 +776,7 @@ class PlayerLook {
     if (leftHand) 'leftHand': true,
     'background': ?background?.toJson(),
     'picture': ?picture,
+    'clock': ?clock?.toJson(),
     'pages': {
       for (final MapEntry(:key, :value) in pages.entries)
         key.name: value.toJson(),
@@ -721,13 +791,16 @@ class PlayerLook {
     final finishes = json['finishes'];
     final pages = json['pages'];
     final picture = json['picture'];
+    final clock = LookClock.fromJson(json['clock']);
     return PlayerLook(
       id: id,
       base: base,
       number: _number(json['number'], 1).round(),
       name: _words(json['name'], mostName),
       by: _words(json['by'], mostName),
-      layout: _named(LookLayout.values, json['layout'], LookLayout.classic),
+      layout: clock != null
+          ? LookLayout.free
+          : _named(LookLayout.values, json['layout'], LookLayout.classic),
       art: _named(LookArt.values, json['art'], LookArt.cover),
       finishes: {
         if (finishes is List)
@@ -742,10 +815,15 @@ class PlayerLook {
       leftHand: json['leftHand'] == true,
       background: LookBackground.fromJson(json['background']),
       picture: picture is String ? picture : null,
+      clock: clock,
       pages: {
         if (pages is Map)
           for (final form in LookForm.values)
-            form: ?LookPage.fromJson(pages[form.name]),
+            form: ?LookPage.fromJson(
+              pages[form.name],
+              form,
+              lock: clock != null,
+            ),
       },
     );
   }
@@ -769,6 +847,7 @@ class PlayerLook {
       other.leftHand == leftHand &&
       other.background == background &&
       other.picture == picture &&
+      other.clock == clock &&
       mapEquals(other.pages, pages);
 
   @override
@@ -788,5 +867,6 @@ class PlayerLook {
     leftHand,
     background,
     picture,
+    clock,
   );
 }

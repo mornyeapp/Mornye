@@ -4,14 +4,23 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/l10n/supported_locales.dart';
+import 'package:mornye/models/lock_look_ready.dart';
 import 'package:mornye/models/lock_player_look.dart';
 import 'package:mornye/models/lock_player_state.dart';
+import 'package:mornye/models/player_look.dart';
+import 'package:mornye/services/custom_font_service.dart';
+import 'package:mornye/services/look_pictures.dart';
+import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/lock_player/lock_player_stage.dart';
+import 'package:mornye/widgets/lock_player/lock_look_page.dart';
 import 'package:mornye/widgets/lock_player/lock_player_view.dart';
 
 /// Called by `lockScreenMain` in `main.dart`.
@@ -38,11 +47,17 @@ class LockScreenApp extends StatefulWidget {
 class _LockScreenAppState extends State<LockScreenApp>
     with WidgetsBindingObserver {
   final _view = GlobalKey<LockPlayerViewState>();
+  final _ownView = GlobalKey<LockLookPageState>();
   Map<Object?, Object?> _look = const {};
   LockPlayerState _state = const LockPlayerState();
   LockPlayerLyrics _lyrics = LockPlayerLyrics.none;
   String? _film;
   bool _awake = false;
+
+  /// The lock screen people put together, and the letters it is written in.
+  PlayerLook? _own;
+  String? _family;
+  (Object, ThemeData)? _theme;
 
   @override
   void initState() {
@@ -78,6 +93,7 @@ class _LockScreenAppState extends State<LockScreenApp>
     switch (call.method) {
       case 'settle':
         _view.currentState?.settle();
+        _ownView.currentState?.settle();
       case 'show' when value is Map:
         setState(() {
           for (final MapEntry(:key, :value) in value.entries) {
@@ -92,6 +108,7 @@ class _LockScreenAppState extends State<LockScreenApp>
     switch ((key, value)) {
       case ('look', final Map<Object?, Object?> look):
         _look = look;
+        _readOwn();
       case ('state', final Map<Object?, Object?> state):
         _state = LockPlayerState.fromMap(state);
       case ('lyrics', final Map<Object?, Object?> lyrics):
@@ -101,6 +118,56 @@ class _LockScreenAppState extends State<LockScreenApp>
       case ('awake', final bool awake):
         _awake = awake;
     }
+  }
+
+  String? _files;
+  String? _font;
+
+  void _readOwn() {
+    final (own, files) = (_look['own'], _look['files']);
+    if (own is! String || files is! String) {
+      _own = null;
+      return;
+    }
+    if (files != _files) {
+      _files = files;
+      LookPictures.instance = LookPictures(
+        directory: () async => Directory('$files/player_pictures'),
+      );
+    }
+    _own = lockLookFrom(jsonDecode(own));
+    final font = _look['font'];
+    if (font is! String || font == _font) return;
+    _font = font;
+    _family = null;
+    unawaited(
+      CustomFontService(
+        directory: () async => Directory('$files/custom_fonts'),
+      ).restore(font).then((family) {
+        if (mounted && font == _font) setState(() => _family = family);
+      }),
+    );
+  }
+
+  ThemeData _themeOf({required bool light}) {
+    final color = _look['color'];
+    final key = (light, color, _font, _family);
+    if (_theme case (final known, final theme) when known == key) return theme;
+    final seed = color is int ? Color(color) : null;
+    final system = _font == 'system';
+    final theme = light
+        ? AppTheme.light(
+            seedColor: seed,
+            useSystemFont: system,
+            fontFamily: _family,
+          )
+        : AppTheme.dark(
+            seedColor: seed,
+            useSystemFont: system,
+            fontFamily: _family,
+          );
+    _theme = (key, theme);
+    return theme;
   }
 
   Future<void> _ask(String method, [Object? value]) async {
@@ -128,6 +195,8 @@ class _LockScreenAppState extends State<LockScreenApp>
       filteredSupportedLocales,
     );
     final look = LockPlayerLook.fromJson(Map<String, dynamic>.from(_look));
+    final own = _own;
+    final calm = _look['calm'] == true;
     return ColoredBox(
       color: const Color(0xff000000),
       child: _state.song == null
@@ -137,21 +206,31 @@ class _LockScreenAppState extends State<LockScreenApp>
               child: Localizations(
                 locale: locale,
                 delegates: appLocalizationsDelegates,
-                child: LockPlayerStage(
-                  viewKey: _view,
-                  state: _state,
-                  lyrics: _lyrics,
-                  look: look,
-                  light: light,
-                  mornye: _look['mornye'] == true,
-                  film: _film,
-                  awake: _awake,
-                  calm: _look['calm'] == true,
-                  onCommand: (command, [value = 0]) => unawaited(
-                    _ask('command', {'name': command.name, 'value': value}),
+                child: MaterialMotionScope(
+                  tier: calm
+                      ? MaterialMotionTier.low
+                      : MaterialMotionTier.flagship,
+                  child: LockPlayerStage(
+                    viewKey: _view,
+                    ownKey: _ownView,
+                    state: _state,
+                    lyrics: _lyrics,
+                    look: look,
+                    light: light,
+                    own: own == null ? null : (own, _themeOf(light: light)),
+                    mornye: _look['mornye'] == true,
+                    film: _film,
+                    awake: _awake,
+                    calm: calm,
+                    onCommand: (command, [value = 0]) => unawaited(
+                      _ask('command', {'name': command.name, 'value': value}),
+                    ),
+                    onUnlock: () => unawaited(_ask('unlock')),
+                    onAside: () => unawaited(_ask('aside')),
+                    onCustomize: _look['customize'] == true
+                        ? () => unawaited(_ask('customize'))
+                        : null,
                   ),
-                  onUnlock: () => unawaited(_ask('unlock')),
-                  onAside: () => unawaited(_ask('aside')),
                 ),
               ),
             ),

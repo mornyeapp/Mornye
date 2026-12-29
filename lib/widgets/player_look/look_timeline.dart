@@ -32,6 +32,7 @@ class LookTimeline extends ConsumerStatefulWidget {
     this.quality,
     this.times = true,
     this.timeSide = 1,
+    this.inset = 0,
     this.sample = false,
   });
 
@@ -51,6 +52,9 @@ class LookTimeline extends ConsumerStatefulWidget {
 
   /// Where the time opens beside a standing line: 1 right, -1 left.
   final double timeSide;
+
+  /// How far the times under a line keep from its ends.
+  final double inset;
 
   /// A still picture of its style, with a wave also while nothing plays.
   final bool sample;
@@ -511,8 +515,8 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
         ),
         if (widget.times)
           Positioned(
-            left: 0,
-            right: 0,
+            left: widget.inset,
+            right: widget.inset,
             top: height / 2 + 20,
             height: 24 + (letters - 1) * 16,
             child: _back(
@@ -526,7 +530,7 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
                         child: _at(_heldNumbers),
                       ),
                     ),
-                    Flexible(
+                    Expanded(
                       flex: letters > 1.15 ? 3 : 4,
                       child: widget.quality ?? const SizedBox(),
                     ),

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:mornye/models/look_kind.dart';
 import 'package:mornye/models/player_look.dart';
 import 'package:mornye/models/player_look_ready.dart';
 import 'package:mornye/services/look_pictures.dart';
@@ -13,9 +14,9 @@ class PlayerLookTooNew implements Exception {
   const PlayerLookTooNew();
 }
 
-/// A player as a file, to hand to someone else: what it is put together from
-/// and the pictures people added to it, in a zip that packs nothing. So
-/// nothing in it is larger than the file itself.
+/// A player or a lock screen as a file, to hand to someone else: what it is
+/// put together from and the pictures people added to it, in a zip that packs
+/// nothing. So nothing in it is larger than the file itself.
 abstract final class PlayerLookFile {
   static const extension = 'mornyeplayer';
   static const mimeType = 'application/octet-stream';
@@ -121,7 +122,7 @@ abstract final class PlayerLookFile {
     if (json['mornyePlayer'] as int > _version) throw const PlayerLookTooNew();
     final look = PlayerLook.fromJson(json['look']);
     if (look == null) throw const FormatException('No player');
-    if (!readyPlayerLooks.any((ready) => ready.id == look.base)) {
+    if (!LookKind.of(look).ready.any((ready) => ready.id == look.base)) {
       throw const PlayerLookTooNew();
     }
 

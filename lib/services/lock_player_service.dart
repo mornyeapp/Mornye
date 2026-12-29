@@ -1,12 +1,18 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:mornye/models/lock_look_ready.dart';
+import 'package:mornye/models/look_kind.dart';
+import 'package:mornye/models/player_look.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/theme_settings.dart';
+import 'package:mornye/providers/player_look_provider.dart';
 import 'package:mornye/services/lock_player_feed.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/logger.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Whether Android lets the player come over its lock screen. [maker] is true
@@ -22,10 +28,12 @@ class LockPlayerService {
     LockPlayerFeed? feed,
     bool? android,
     bool? desktop,
+    Future<String> Function()? files,
   }) : _channel = channel,
        feed = feed ?? LockPlayerFeed(),
        _android = android ?? defaultTargetPlatform == TargetPlatform.android,
-       _desktop = desktop ?? isDesktopPlatform;
+       _desktop = desktop ?? isDesktopPlatform,
+       _files = files ?? _support;
 
   static final instance = LockPlayerService();
   static final _log = AppLogger('LockPlayer');
@@ -34,6 +42,11 @@ class LockPlayerService {
   final LockPlayerFeed feed;
   final bool _android;
   final bool _desktop;
+
+  /// The folder with the pictures and the letters of the app.
+  final Future<String> Function() _files;
+  static Future<String> _support() async =>
+      (await getApplicationSupportDirectory()).path;
 
   /// Leaves out the motion that never ends, on a slow phone.
   set calm(bool value) {
@@ -44,17 +57,47 @@ class LockPlayerService {
 
   bool _calm = false;
 
-  /// The app's light or dark theme and its style, read from its settings while
-  /// the app itself is closed.
-  void setTheme(String mode, AppThemeStyle style) {
-    if (mode == _theme && style == _style) return;
+  /// The app's light or dark theme, its style, its color and the letters it
+  /// is written in, read from its settings while the app itself is closed.
+  void setTheme(String mode, AppThemeStyle style, {int? color, String? font}) {
+    if (mode == _theme && style == _style && color == _color && font == _font) {
+      return;
+    }
     _theme = mode;
     _style = style;
+    _color = color;
+    _font = font;
     unawaited(refresh());
   }
 
   String? _theme;
   AppThemeStyle? _style;
+  int? _color;
+  String? _font;
+
+  /// The lock screen in use, read as the theme is while the app is closed.
+  void setLook(PlayerLook look) {
+    if (look == _own) return;
+    _own = look;
+    unawaited(refresh());
+  }
+
+  PlayerLook? _own;
+
+  static PlayerLook? _savedLook(SharedPreferences prefs) {
+    final saved = prefs.getString(LookKind.lock.prefsKey);
+    if (saved == null) return null;
+    try {
+      return PlayerLooks.fromJson(jsonDecode(saved), LookKind.lock).look;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// The letters the app is written in: `system`, the id of a font people
+  /// added, or empty for the app's own.
+  static String fontOf({required bool system, required String custom}) =>
+      custom.isNotEmpty ? custom : (system ? 'system' : '');
 
   AppSettings? _settings;
   Map<String, Object?>? _look;
@@ -92,13 +135,32 @@ class LockPlayerService {
     if (settings == null) return;
     final style =
         _style ?? themeStyleFromString(prefs.getString(kThemeStyleKey));
+    final mornye =
+        settings.lockPlayer.design.within(style) == AppThemeStyle.mornye;
+    final chosen = _own ?? _savedLook(prefs);
+    final own = mornye || chosen == null || lockStyleOf(chosen) != null
+        ? null
+        : chosen;
+    feed.listFor(own);
     final look = <String, Object?>{
       ...settings.lockPlayer.toJson(),
-      'mornye':
-          settings.lockPlayer.design.within(style) == AppThemeStyle.mornye,
+      'mornye': mornye,
       'locale': settings.locale,
       'theme': _theme ?? prefs.getString(kThemeModeKey) ?? '',
       'calm': _calm,
+      // Lock screens are only put together in the Material style.
+      'customize': !mornye && style == AppThemeStyle.material,
+      if (own != null) ...{
+        'own': jsonEncode(own.toJson()),
+        'files': await _files(),
+        'color': _color ?? prefs.getInt(kSeedColorKey) ?? kDefaultSeedColor,
+        'font':
+            _font ??
+            fontOf(
+              system: prefs.getBool(kUseSystemFontKey) ?? false,
+              custom: prefs.getString(kCustomFontIdKey) ?? '',
+            ),
+      },
     };
     // Off from the start needs no word to the native side.
     if (_look == null && !settings.lockPlayer.enabled) return;

@@ -249,12 +249,20 @@ class _LookTitleViewState extends State<LookTitleView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      playback.title,
-                      textAlign: text,
-                      maxLines: widget.lines,
-                      overflow: TextOverflow.ellipsis,
-                      style: lookTitleStyle(context, widget.title, fitted.size),
+                    Align(
+                      alignment: align,
+                      child: Text(
+                        playback.title,
+                        textAlign: text,
+                        textWidthBasis: TextWidthBasis.longestLine,
+                        maxLines: widget.lines,
+                        overflow: TextOverflow.ellipsis,
+                        style: lookTitleStyle(
+                          context,
+                          widget.title,
+                          fitted.size,
+                        ),
+                      ),
                     ),
                     Align(
                       alignment: Alignment(widget.align * 2 - 1, 0),

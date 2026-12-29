@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/models/lock_player_look.dart';
 import 'package:mornye/models/lock_player_state.dart';
+import 'package:mornye/models/player_look.dart';
+import 'package:mornye/widgets/lock_player/lock_look_page.dart';
 import 'package:mornye/widgets/lock_player/lock_player_view.dart';
 import 'package:video_player/video_player.dart';
 
@@ -42,8 +44,10 @@ class LockPlayerStage extends StatelessWidget {
     required this.lyrics,
     required this.look,
     required this.light,
+    this.own,
     this.mornye = false,
     this.viewKey,
+    this.ownKey,
     this.film,
     this.awake = true,
     this.leftAlone = false,
@@ -51,14 +55,20 @@ class LockPlayerStage extends StatelessWidget {
     this.onCommand,
     this.onUnlock,
     this.onAside,
+    this.onCustomize,
   });
 
   final LockPlayerState state;
   final LockPlayerLyrics lyrics;
   final LockPlayerLook look;
   final bool light;
+
+  /// The lock screen people put together, with the app's theme. Null for the
+  /// app's own ones.
+  final (PlayerLook, ThemeData)? own;
   final bool mornye;
   final GlobalKey<LockPlayerViewState>? viewKey;
+  final GlobalKey<LockLookPageState>? ownKey;
 
   /// The file of the cover's video, or null.
   final String? film;
@@ -68,9 +78,27 @@ class LockPlayerStage extends StatelessWidget {
   final void Function(LockPlayerCommand command, [int value])? onCommand;
   final VoidCallback? onUnlock;
   final VoidCallback? onAside;
+  final VoidCallback? onCustomize;
 
   @override
   Widget build(BuildContext context) {
+    if (own case (final own, final theme)) {
+      return LockLookPage(
+        key: ownKey,
+        look: own,
+        theme: theme,
+        state: state,
+        lyrics: lyrics,
+        awake: awake,
+        leftAlone: leftAlone,
+        calm: calm,
+        swipeSkips: look.swipeSkips,
+        onCommand: onCommand,
+        onUnlock: onUnlock,
+        onAside: onAside,
+        onCustomize: onCustomize,
+      );
+    }
     final l10n = AppLocalizations.of(context);
     final film = this.film;
     return LockPlayerView(
@@ -92,6 +120,7 @@ class LockPlayerStage extends StatelessWidget {
       onCommand: onCommand,
       onUnlock: onUnlock,
       onAside: onAside,
+      onCustomize: mornye ? null : onCustomize,
     );
   }
 }

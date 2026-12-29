@@ -3,8 +3,8 @@ import 'dart:math' as math;
 import 'dart:ui' show Offset, Rect, Size;
 
 import 'package:flutter/foundation.dart';
+import 'package:mornye/models/look_clock.dart';
 import 'package:mornye/models/player_look.dart';
-import 'package:mornye/models/player_look_ready.dart';
 import 'package:mornye/utils/look_curve.dart';
 import 'package:mornye/utils/look_layout.dart';
 
@@ -21,6 +21,7 @@ class PlayerLookEditor extends ChangeNotifier {
     required PlayerLook look,
     required this.form,
     required this.keep,
+    this.onCrowded,
     math.Random? random,
   }) : _look = look,
        _random = random ?? math.Random();
@@ -30,6 +31,9 @@ class PlayerLookEditor extends ChangeNotifier {
   /// Saves a changed player and hands it back: a ready one comes back as a
   /// copy of it.
   final PlayerLook Function(PlayerLook look) keep;
+
+  /// A part was added that covers others however small it gets.
+  final VoidCallback? onCrowded;
   final math.Random _random;
 
   PlayerLook _look;
@@ -60,6 +64,7 @@ class PlayerLookEditor extends ChangeNotifier {
   double get _h => form.height;
   bool get _phone => form == LookForm.phone;
   LookPage get page => _look.page(form);
+  Map<String, LookItem> get _places => lookStartOf(_look, form);
 
   // Changes
 
@@ -181,7 +186,7 @@ class PlayerLookEditor extends ChangeNotifier {
           page.copyWith(
             ring: fixed ? () => null : null,
             items: {
-              ...lookStart[form]!,
+              ..._places,
               if (fixed)
                 for (final slot in LookSlot.all)
                   if (!around || slot != LookSlot.line)
@@ -221,7 +226,7 @@ class PlayerLookEditor extends ChangeNotifier {
   }
 
   LookItem _coverIn(LookPage page) =>
-      page.items[LookSlot.cover] ?? lookStart[form]![LookSlot.cover]!;
+      page.items[LookSlot.cover] ?? _places[LookSlot.cover]!;
 
   LookItem _ringIn(PlayerLook look) {
     final page = look.page(form);
@@ -249,7 +254,7 @@ class PlayerLookEditor extends ChangeNotifier {
   LookItem? _itemIn(PlayerLook look, String name) {
     final page = look.page(form);
     if (name == LookSlot.line && lookCurves(look, page)) return _ringIn(look);
-    if (!isSticker(name)) return page.items[name] ?? lookStart[form]![name];
+    if (!isSticker(name)) return page.items[name] ?? _places[name];
     for (final sticker in page.stickers) {
       if (sticker.id == name) return sticker.at;
     }
@@ -287,6 +292,10 @@ class PlayerLookEditor extends ChangeNotifier {
     if (name == LookSlot.cover && _look.art.round) {
       return away.distance < item.w / 2 + room;
     }
+    if (name == LookSlot.clock && _look.clock?.face == LookFace.hands) {
+      // The cover shows inside the marks, and is held there.
+      return away.distance < item.w / 2 * (_dialBare ? 1 : .4) + room;
+    }
     final cos = math.cos(-item.turn);
     final sin = math.sin(-item.turn);
     final x = away.dx * cos - away.dy * sin;
@@ -298,6 +307,15 @@ class PlayerLookEditor extends ChangeNotifier {
     }
     return x.abs() < math.max(item.w / 2, 12) + room &&
         y.abs() < math.max(item.h / 2, 12) + room;
+  }
+
+  /// Whether no cover lies under the hands of the clock.
+  bool get _dialBare {
+    final clock = items[LookSlot.clock];
+    final cover = items[LookSlot.cover];
+    if (clock == null || cover == null) return true;
+    return Offset(clock.cx - cover.cx, clock.cy - cover.cy).distance >
+        cover.w / 2;
   }
 
   // Dragging
@@ -326,7 +344,11 @@ class PlayerLookEditor extends ChangeNotifier {
       if (!isSticker(name)) _look = _apart(_look);
       final item = _itemIn(_look, name);
       if (item == null) return false;
-      _start = item;
+      _start = switch (name) {
+        LookSlot.clock => items[name] ?? item,
+        LookSlot.date => _trimmed(item),
+        _ => item,
+      };
     }
     _held = name;
     _grip = grip;
@@ -344,7 +366,24 @@ class PlayerLookEditor extends ChangeNotifier {
     LookSlot.lyric: Size(140, 36),
     LookSlot.next: Size(200, 60),
     LookSlot.line: Size(44, 44),
+    LookSlot.clock: Size(70, 40),
+    LookSlot.date: Size(60, 17),
   };
+
+  /// The day in no more room than its words may take, so it can go to every
+  /// place on the page.
+  LookItem _trimmed(LookItem item) {
+    final w = math.min(
+      item.w,
+      item.size *
+          switch (_look.clock?.date) {
+            LookDate.sheet => LookClock.sheetWide,
+            LookDate.short => 5,
+            _ => 12.5,
+          },
+    );
+    return item.copyWith(cx: item.cx + (item.w - w) * (item.align - .5), w: w);
+  }
 
   /// Follows the finger to [at]. [near] is how close a part snaps; [spare]
   /// is how far the picture behind the player can move, in both ways.
@@ -371,6 +410,9 @@ class PlayerLookEditor extends ChangeNotifier {
         LookGrip.move => _moveBox(name, d, near),
         _ when turns(name) => _turnSpot(at),
         _ when name == LookSlot.title => _sizeTitle(d, near),
+        _ when name == LookSlot.clock => _sizeClock(d, near),
+        _ when name == LookSlot.date => _sizeDate(d),
+        _ when name == LookSlot.lock => _start,
         _ => _sizeBox(name, d, near),
       };
       _look = _placed(_look, name, item);
@@ -431,7 +473,8 @@ class PlayerLookEditor extends ChangeNotifier {
       );
       return;
     }
-    if (isFixed(name) || name != LookSlot.title && !turns(name)) {
+    final letters = name == LookSlot.title || name == LookSlot.date;
+    if (isFixed(name) || !letters && name != LookSlot.clock && !turns(name)) {
       notifyListeners();
       return;
     }
@@ -441,16 +484,33 @@ class PlayerLookEditor extends ChangeNotifier {
       return _placed(
         apart,
         name,
-        name == LookSlot.title
-            ? item.copyWith(size: _letters(item.size * factor))
+        name == LookSlot.clock
+            ? _zoomClock(items[name] ?? item, factor)
+            : letters
+            ? item.copyWith(size: _letters(item.size * factor, name))
             : item.copyWith(w: _wide(item.w * factor)),
       );
     });
   }
 
+  LookItem _zoomClock(LookItem item, double factor) {
+    final w = (item.w * factor).clamp(80.0, _w - 16);
+    final h = item.h * w / item.w;
+    if (h > _bottom - _top) return item;
+    return item.copyWith(
+      cx: item.cx.clamp(8 + w / 2, _w - 8 - w / 2),
+      cy: item.cy.clamp(_top + h / 2, _bottom - h / 2),
+      w: w,
+      h: h,
+    );
+  }
+
   double _wide(double w) =>
       w.clamp(_selected == LookSlot.line ? 120 : 44, _w * 2.6);
-  double _letters(double size) => size.clamp(16, _phone ? 110 : 220);
+  double _letters(double size, [String slot = LookSlot.title]) =>
+      slot == LookSlot.date
+      ? size.clamp(13, _phone ? 80 : 150)
+      : size.clamp(16, _phone ? 110 : 220);
 
   /// A turn close to a straight one becomes it.
   static double _straight(double turn) {
@@ -573,6 +633,46 @@ class PlayerLookEditor extends ChangeNotifier {
     );
   }
 
+  LookItem _boxed(LookItem from, double x, double y, Size size) =>
+      from.copyWith(
+        cx: x + size.width / 2,
+        cy: y + size.height / 2,
+        w: size.width,
+        h: size.height,
+      );
+
+  LookItem _sizeClock(Offset d, double near) {
+    final clock = _look.clock!;
+    final least = _least[LookSlot.clock]!;
+    final x = _start.left;
+    final y = _start.top;
+    final most = Size(_w - 8 - x, _bottom - y);
+    var w = (_start.w + d.dx).clamp(least.width, most.width);
+    var h = (_start.h + d.dy).clamp(least.height, most.height);
+    if (clock.face == LookFace.hands) {
+      final side = math.min(math.max(w, h), most.shortestSide);
+      return _boxed(_start, x, y, Size.square(math.max(90, side)));
+    }
+    w += _guide(true, [x + w], LookSlot.clock, near);
+    if (clock.face == LookFace.tall) {
+      h += _guide(false, [y + h], LookSlot.clock, near);
+    }
+    return _boxed(_start, x, y, lookClockSize(clock, Size(w, h)));
+  }
+
+  LookItem _sizeDate(Offset d) {
+    final sheet = _look.clock?.date == LookDate.sheet;
+    final wide = _start.size * LookClock.sheetWide;
+    final factor = sheet
+        ? 1 + (d.dx / wide + d.dy / (wide * LookClock.sheetTall)) / 2
+        : 1 + d.dx / math.max(80, _start.w);
+    final size = _letters(_start.size * math.max(.3, factor), LookSlot.date);
+    final x = _start.left;
+    final w = (_start.w * size / _start.size).clamp(60.0, _w - 8 - x);
+    final h = _look.clock!.dateHeight(size);
+    return _boxed(_start, x, _start.top, Size(w, h)).copyWith(size: size);
+  }
+
   LookItem _sizeBox(String name, Offset d, double near) {
     final least = _least[name]!;
     final x = _start.left;
@@ -653,7 +753,12 @@ class PlayerLookEditor extends ChangeNotifier {
   /// A cover that is all on the page stays so with a line around it.
   PlayerLook _fitted(PlayerLook look) {
     final cover = _coverIn(look.page(form));
-    final area = Rect.fromLTRB(6, LookStage.headerOf(form) - 6, _w - 6, _h - 6);
+    final area = Rect.fromLTRB(
+      6,
+      LookStage.headerOf(form, lock: look.isLock) - 6,
+      _w - 6,
+      _h - 6,
+    );
     final tall = cover.w * look.art.tall;
     final own = Rect.fromCenter(
       center: Offset(cover.cx, cover.cy),
@@ -714,6 +819,15 @@ class PlayerLookEditor extends ChangeNotifier {
   void turn() {
     final name = _selected;
     if (name == null || name == background || isFixed(name)) return;
+    if (name == LookSlot.clock) {
+      stand(switch (clockFlow) {
+        LookFlow.row => LookFlow.two,
+        LookFlow.two when _look.clock!.face != LookFace.tubes =>
+          LookFlow.column,
+        _ => LookFlow.row,
+      });
+      return;
+    }
     if (turns(name)) {
       const step = math.pi / 12;
       place(
@@ -772,16 +886,16 @@ class PlayerLookEditor extends ChangeNotifier {
   PlayerLook _settled(PlayerLook look, String slot) {
     if (look.layout != LookLayout.free) return look;
     final page = look.page(form);
-    final item = page.items[slot] ?? lookStart[form]![slot]!;
+    final item = page.items[slot] ?? _places[slot]!;
     final margin = _phone ? 14.0 : 40.0;
     final up = item.standing;
     final around = lookCurves(look, page);
     final others = <(Rect, double)>[
       for (final other in LookSlot.flat)
         if (other != slot &&
-            lookShows(page, other) &&
+            lookShows(look, page, other) &&
             (other != LookSlot.line || !around))
-          if (page.items[other] ?? lookStart[form]![other] case final at?)
+          if (page.items[other] ?? _places[other] case final at?)
             (
               Rect.fromLTWH(
                 at.left,
@@ -792,7 +906,7 @@ class PlayerLookEditor extends ChangeNotifier {
               1,
             ),
     ];
-    if (lookShows(page, LookSlot.cover)) {
+    if (lookShows(look, page, LookSlot.cover)) {
       final cover = around ? _ringIn(look) : _coverIn(page);
       final share = around && look.path != LookPath.edge || look.art.round
           ? .76
@@ -810,7 +924,15 @@ class PlayerLookEditor extends ChangeNotifier {
     final across = up ? 6.0 : math.max(8.0, _w - 2 * margin - item.w);
     var least = double.infinity;
     var best = Offset(item.left, item.top);
-    for (var y = 98.0; y <= _h - 4 - h; y += 4) {
+    final first = !look.isLock
+        ? 98.0
+        : switch (slot) {
+            LookSlot.clock => 48.0,
+            LookSlot.lyric => 64.0,
+            _ => 98.0,
+          };
+    final last = _h - (look.isLock ? 24 : 4) - h;
+    for (var y = first; y <= last; y += 4) {
       for (var x = margin; x <= _w - margin - item.w + .1; x += across) {
         var cost = (Offset(x, y) - Offset(item.left, item.top)).distance * 5;
         if (up) {
@@ -831,6 +953,254 @@ class PlayerLookEditor extends ChangeNotifier {
     }
     return _placed(look, slot, _at(item, best.dx, best.dy));
   }
+
+  /// How much of [slot] lies over the other parts, from 0 to 1.
+  double _overlap(PlayerLook look, String slot) {
+    final page = look.page(form);
+    final item = page.items[slot]!;
+    final box = Rect.fromLTWH(item.left, item.top, item.w, item.h);
+    final room = slot == LookSlot.clock ? 9.0 : 0.0;
+    final around = lookCurves(look, page);
+    var over = 0.0;
+    for (final other in LookSlot.flat) {
+      if (other == slot || !lookShows(look, page, other)) continue;
+      if (other == LookSlot.line && around) continue;
+      final at = page.items[other] ?? _places[other];
+      if (at == null) continue;
+      final shared = box.intersect(
+        Rect.fromLTRB(
+          at.left,
+          at.top - room,
+          at.left + at.w,
+          at.top + at.h + room + (other == LookSlot.line ? 20 : 0),
+        ),
+      );
+      if (shared.width > 0 && shared.height > 0) {
+        over += shared.width * shared.height;
+      }
+    }
+    return over / (box.width * box.height);
+  }
+
+  /// Finds room for a clock or the lyrics between the other parts, and makes
+  /// them smaller where there is none.
+  PlayerLook _tucked(PlayerLook look, String slot) {
+    final clock = slot == LookSlot.clock;
+    bool fits(PlayerLook look) => _overlap(look, slot) < (clock ? .002 : .012);
+    if (fits(look)) return look;
+    final item = look.page(form).items[slot]!;
+    for (final share
+        in clock
+            ? const [1.0, .86, .72, .6, .5, .42]
+            : const [1.0, .8, .6, .42, .2]) {
+      if (clock && share < 1 && item.h * share < 60) break;
+      final size = Size(
+        clock ? item.w * share : item.w,
+        math.max(item.h * share, 44),
+      );
+      final to = _settled(
+        _placed(
+          look,
+          slot,
+          _boxed(item, item.cx - size.width / 2, item.top, size),
+        ),
+        slot,
+      );
+      if (fits(to)) return to;
+    }
+    if (!clock) {
+      if (_madeRoom(look, item) case final made?) return made;
+    }
+    onCrowded?.call();
+    return _settled(
+      clock
+          ? look
+          : _placed(
+              look,
+              slot,
+              _boxed(
+                item,
+                item.left,
+                item.top,
+                Size(item.w, math.max(item.h * .4, 44)),
+              ),
+            ),
+      slot,
+    );
+  }
+
+  /// Lyrics under a clock that got smaller for them.
+  PlayerLook? _madeRoom(PlayerLook look, LookItem lyrics) {
+    final page = look.page(form);
+    final clock = look.clock;
+    if (clock == null || clock.face == LookFace.hands) return null;
+    if (!lookShows(look, page, LookSlot.clock)) return null;
+    final at = fitLookClock(clock, page.items[LookSlot.clock]!, _w);
+    for (final share in const [.8, .62, .48, .36]) {
+      if (at.h * share < 84) break;
+      final small = _placed(
+        look,
+        LookSlot.clock,
+        _boxed(
+          at,
+          at.left,
+          at.top,
+          lookClockSize(clock, Size(at.w, at.h * share)),
+        ),
+      );
+      final top = small.page(form).items[LookSlot.clock]!;
+      for (final part in const [1.0, .8, .6]) {
+        final to = _placed(
+          small,
+          LookSlot.lyric,
+          _boxed(
+            lyrics,
+            lyrics.left,
+            top.top + top.h + 14,
+            Size(lyrics.w, lyrics.h * part),
+          ),
+        );
+        if (_overlap(to, LookSlot.lyric) < .012) return to;
+      }
+    }
+    return null;
+  }
+
+  // The clock
+
+  LookFlow get clockFlow {
+    final item = items[LookSlot.clock] ?? _itemIn(_look, LookSlot.clock)!;
+    return _look.clock!.face.flowIn(Size(item.w, item.h));
+  }
+
+  void setClock(LookClock Function(LookClock clock) to) => change((look) {
+    final clock = to(look.clock!);
+    final next = look.copyWith(clock: clock);
+    if (clock.face == look.clock!.face) return next;
+    var fitted = next;
+    for (final form in LookForm.values) {
+      fitted = _clockIn(fitted, form);
+    }
+    return lookShows(fitted, fitted.page(form), LookSlot.clock)
+        ? _tucked(fitted, LookSlot.clock)
+        : fitted;
+  });
+
+  /// Another kind of clock keeps the place and the width of the last one. One
+  /// with hands goes around a round cover.
+  static PlayerLook _clockIn(PlayerLook look, LookForm form) {
+    final page = look.page(form);
+    final start = lookStartOf(look, form);
+    final item = page.items[LookSlot.clock] ?? start[LookSlot.clock]!;
+    final LookForm(:width, :height) = form;
+    final hands = look.clock!.face == LookFace.hands;
+    var cx = item.cx;
+    var top = item.top;
+    var size = Size(item.w, item.h);
+    if (hands &&
+        lookShows(look, page, LookSlot.cover) &&
+        (look.art.round || look.art == LookArt.deck)) {
+      final cover = page.items[LookSlot.cover] ?? start[LookSlot.cover]!;
+      final side = math.min(cover.w * 1.16, math.min(width - 28, height - 60));
+      size = Size.square(side);
+      cx = cover.cx;
+      top = cover.cy - side / 2;
+    } else if (hands) {
+      size = Size.square(
+        math.min(size.longestSide, math.min(width - 28, height * .8)),
+      );
+    } else {
+      size = lookClockSize(look.clock!, size);
+    }
+    final to = LookItem.box(
+      (cx - size.width / 2).clamp(8, math.max(8, width - 8 - size.width)),
+      top.clamp(8, math.max(8, height - 24 - size.height)),
+      size.width,
+      size.height,
+    );
+    return look.withPage(
+      form,
+      page.copyWith(items: {...page.items, LookSlot.clock: to}),
+    );
+  }
+
+  /// Stands the clock's digits in one line, in two, or one under the other.
+  void stand(LookFlow flow) {
+    change((look) {
+      final item = _itemIn(look, LookSlot.clock)!;
+      final margin = _phone ? 14.0 : 40.0;
+      final size = _clockSize(look.clock!.face, flow);
+      final to = LookItem.box(
+        (item.cx - size.width / 2).clamp(margin, _w - margin - size.width),
+        item.top.clamp(60, _h - 30 - size.height),
+        size.width,
+        size.height,
+      );
+      return _tucked(_placed(look, LookSlot.clock, to), LookSlot.clock);
+    });
+    select(LookSlot.clock);
+  }
+
+  Size _clockSize(LookFace face, LookFlow flow) {
+    final ratio = face.ratio(flow);
+    double of(double phone, double tablet, double computer) => switch (form) {
+      LookForm.phone => phone,
+      LookForm.tablet => tablet,
+      LookForm.computer => computer,
+    };
+    switch (flow) {
+      case LookFlow.row:
+        final w = of(364, 600, 720);
+        return Size(w, w * (ratio ?? .55));
+      case LookFlow.two:
+        final share = ratio ?? 1.2;
+        final h = math.min(of(364, 480, 540) * share, of(560, 620, 720));
+        return Size(h / share, h);
+      case LookFlow.column:
+        final h = of(700, 680, 780);
+        return Size(h / (ratio ?? 5), h);
+    }
+  }
+
+  /// Shows the day another way. A calendar's sheet needs larger letters, and
+  /// words get back to the size of the page's own.
+  void setDate(LookDate date) => change((look) {
+    final was = look.clock!.date;
+    if (date == was) return look;
+    var to = look.copyWith(clock: look.clock!.copyWith(date: date));
+    if (date != LookDate.sheet && was != LookDate.sheet) return to;
+    for (final form in LookForm.values) {
+      final page = to.page(form);
+      final phone = form == LookForm.phone;
+      final item =
+          page.items[LookSlot.date] ?? lookStartOf(to, form)[LookSlot.date]!;
+      final size = date == LookDate.sheet
+          ? math.max(item.size, phone ? 26.0 : 44.0)
+          : phone
+          ? 20.0
+          : 28.0;
+      final least =
+          size * (date == LookDate.sheet ? LookClock.sheetWide : 12.5);
+      final w = math.max(item.w, least);
+      final h = to.clock!.dateHeight(size);
+      to = to.withPage(
+        form,
+        page.copyWith(
+          items: {
+            ...page.items,
+            LookSlot.date: item.copyWith(
+              cx: item.left.clamp(8, math.max(8, form.width - 8 - w)) + w / 2,
+              cy: item.top + h / 2,
+              w: w,
+              h: h,
+              size: size,
+            ),
+          },
+        ),
+      );
+    }
+    return to;
+  });
 
   // Adding and taking away
 
@@ -878,7 +1248,10 @@ class PlayerLookEditor extends ChangeNotifier {
       if (!adds) return to;
       if (part.isButton) to = _grown(to);
       final slot = _slots[part];
-      return slot == null ? to : _settled(to, slot);
+      if (slot == null) return to;
+      return look.isLock && slot == LookSlot.lyric
+          ? _tucked(to, slot)
+          : _settled(to, slot);
     });
     final slot = _slots[part];
     if (slot == null) return;
@@ -895,15 +1268,11 @@ class PlayerLookEditor extends ChangeNotifier {
     change((look) => inLayout(layout));
   }
 
-  void align(double align) {
-    if (isFixed(LookSlot.title)) return;
+  void align(double align, [String slot = LookSlot.title]) {
+    if (isFixed(slot)) return;
     change((look) {
       final apart = _apart(look);
-      return _placed(
-        apart,
-        LookSlot.title,
-        _itemIn(apart, LookSlot.title)!.copyWith(align: align),
-      );
+      return _placed(apart, slot, _itemIn(apart, slot)!.copyWith(align: align));
     });
   }
 
@@ -1047,7 +1416,8 @@ class PlayerLookEditor extends ChangeNotifier {
   /// Takes the chosen part off the player.
   void removeSelected() {
     final name = _selected;
-    if (name == null || name == LookSlot.buttons) return;
+    if (name == null) return;
+    if (name == LookSlot.buttons && !_look.isLock) return;
     if (name == background) {
       change(
         (look) => look.copyWith(
@@ -1079,6 +1449,10 @@ class PlayerLookEditor extends ChangeNotifier {
           LookSlot.volume => {...page.parts}..remove(LookPart.volume),
           LookSlot.lyric => {...page.parts}..remove(LookPart.lyricLine),
           LookSlot.next => {...page.parts}..remove(LookPart.nextSong),
+          LookSlot.clock => {...page.parts}..remove(LookPart.clock),
+          LookSlot.date => {...page.parts}..remove(LookPart.date),
+          LookSlot.buttons => {...page.parts}..remove(LookPart.controls),
+          LookSlot.lock => {...page.parts}..remove(LookPart.lock),
           _ => null,
         },
       ),
@@ -1098,17 +1472,36 @@ class PlayerLookEditor extends ChangeNotifier {
     select(null);
     change(
       (look) => look.copyWith(
-        layout: other(const [
-          LookLayout.classic,
-          LookLayout.panel,
-          LookLayout.queue,
-          LookLayout.large,
-          LookLayout.side,
-        ], look.layout),
-        art: other(LookArt.values, look.art),
+        // A lock screen keeps its places: only what stands there changes.
+        layout: look.isLock
+            ? null
+            : other(const [
+                LookLayout.classic,
+                LookLayout.panel,
+                LookLayout.queue,
+                LookLayout.large,
+                LookLayout.side,
+              ], look.layout),
+        clock: look.clock?.copyWith(
+          face: other(const [
+            LookFace.round,
+            LookFace.tall,
+            LookFace.flip,
+            LookFace.tubes,
+            LookFace.dots,
+          ], look.clock!.face),
+          fill: other(LookFill.values, look.clock!.fill),
+          weight: _random.nextDouble(),
+          card: other(LookCard.values, look.clock!.card),
+          glow: other(LookGlow.values, look.clock!.glow),
+        ),
+        art: other([
+          for (final art in LookArt.values)
+            if (!look.isLock || art != LookArt.words) art,
+        ], look.art),
         title: other(LookTitle.values, look.title),
         line: other(LookLine.values, look.line),
-        path: other(LookPath.values, look.path),
+        path: look.isLock ? null : other(LookPath.values, look.path),
         buttons: other(LookButtons.values, look.buttons),
         color: other(const [
           LookColor.cover,

@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:archive/archive.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/models/look_kind.dart';
 import 'package:mornye/models/player_look.dart';
 import 'package:mornye/models/player_look_ready.dart';
 import 'package:mornye/providers/player_look_provider.dart';
@@ -281,7 +282,7 @@ void main() {
         own: [desk.copyWith(id: 'desk-1', base: 'desk')],
       );
       SharedPreferences.setMockInitialValues({
-        PlayerLooksNotifier.prefsKey: jsonEncode(saved.toJson()),
+        LookKind.player.prefsKey: jsonEncode(saved.toJson()),
       });
       final container = ProviderContainer();
       addTearDown(container.dispose);

@@ -24,6 +24,7 @@ import 'package:material_ui/material_ui.dart'
         TextScaler,
         TextStyle;
 import 'package:mornye/controllers/player_look_editor.dart';
+import 'package:mornye/models/look_kind.dart';
 import 'package:mornye/models/player_look.dart';
 import 'package:mornye/models/player_look_ready.dart';
 import 'package:mornye/providers/music_player_provider.dart';
@@ -64,9 +65,7 @@ Future<ProviderContainer> _container({
   String? saved,
   MediaItem? playing,
 }) async {
-  SharedPreferences.setMockInitialValues({
-    PlayerLooksNotifier.prefsKey: ?saved,
-  });
+  SharedPreferences.setMockInitialValues({LookKind.player.prefsKey: ?saved});
   final container = ProviderContainer(
     overrides: [
       currentMediaItemProvider.overrideWithBuild(
@@ -143,7 +142,7 @@ void main() {
 
       await pumpEventQueue();
       final prefs = await SharedPreferences.getInstance();
-      final saved = prefs.getString(PlayerLooksNotifier.prefsKey)!;
+      final saved = prefs.getString(LookKind.player.prefsKey)!;
       expect(PlayerLooks.fromJson(jsonDecode(saved)), looks());
 
       notifier.remove(looks().look);
@@ -597,7 +596,9 @@ void main() {
         ..select(LookSlot.buttons)
         ..removeSelected();
       expect(editor.canUndo, isFalse);
-      for (final part in LookPart.values) {
+      for (final part in LookPart.values.where(
+        (part) => part.isFor(LookForm.phone, lock: false),
+      )) {
         if (editor.look.has(LookForm.phone, part)) editor.toggle(part);
       }
       expect(_layOut(editor.look, LookForm.phone).items.keys, [

@@ -17,6 +17,7 @@ import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/utils/lyrics_timeline.dart';
 import 'package:mornye/widgets/player_look/look_playback.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
+import 'package:mornye/widgets/scroll_edge_fade.dart';
 
 /// The letters of a text at a size.
 typedef LookLetters = TextStyle Function(double size);
@@ -178,6 +179,10 @@ class _LookLyricClockState extends ConsumerState<LookLyricClock> {
 
   @override
   Widget build(BuildContext context) {
+    if (LookPlayback.of(context).lines case final lines?) {
+      _lines = lines;
+      return _shown(context, lines);
+    }
     final output = ref.watch(lyricsOutputOffsetMsProvider);
     final songs = ref.watch(songLyricsOffsetsProvider);
     ref.watch(lyricsTranslationProvider.select((state) => state.results));
@@ -189,20 +194,26 @@ class _LookLyricClockState extends ConsumerState<LookLyricClock> {
         final offset =
             output +
             (songs[songLyricsOffsetKeyOf(metadata.item)]?.offsetMs ?? 0);
-        final lines = _timeline(translation.shown(metadata.lyrics), offset);
-        var position = _position;
-        var index = LyricsParser.activeIndex(lines, position);
-        final early = _early;
-        _early = null;
-        if (early == index + 1 && early! < lines.length) {
-          index = early;
-          position = lines[early].time;
-        }
-        _index = index;
-        _wait();
-        return widget.builder(context, lines, index, position);
+        return _shown(
+          context,
+          _timeline(translation.shown(metadata.lyrics), offset),
+        );
       },
     );
+  }
+
+  Widget _shown(BuildContext context, List<LyricLine> lines) {
+    var position = _position;
+    var index = LyricsParser.activeIndex(lines, position);
+    final early = _early;
+    _early = null;
+    if (early == index + 1 && early! < lines.length) {
+      index = early;
+      position = lines[early].time;
+    }
+    _index = index;
+    _wait();
+    return widget.builder(context, lines, index, position);
   }
 }
 
@@ -338,9 +349,17 @@ class LookWords extends StatelessWidget {
 /// The song's lyrics in a box: one line where it is low, and otherwise the
 /// lines around the one being sung.
 class LookLyricBox extends StatelessWidget {
-  const LookLyricBox({super.key, required this.size, this.sample});
+  const LookLyricBox({
+    super.key,
+    required this.size,
+    this.sample,
+    this.large = false,
+  });
 
   final Size size;
+
+  /// In letters to read from afar, on a lock screen.
+  final bool large;
 
   /// Stands in for the lines of a song without lyrics while a player is put
   /// together.
@@ -354,7 +373,7 @@ class LookLyricBox extends StatelessWidget {
       builder: (context, lines, index, position) =>
           size.height < _low || lines.isEmpty
           ? _single(context, lines, index)
-          : _LyricLines(size: size, lines: lines, index: index),
+          : _LyricLines(size: size, lines: lines, index: index, large: large),
     ),
   );
 
@@ -395,11 +414,13 @@ class _LyricLines extends StatefulWidget {
     required this.size,
     required this.lines,
     required this.index,
+    required this.large,
   });
 
   final Size size;
   final List<LyricLine> lines;
   final int index;
+  final bool large;
 
   @override
   State<_LyricLines> createState() => _LyricLinesState();
@@ -468,7 +489,11 @@ class _LyricLinesState extends State<_LyricLines> {
   Widget build(BuildContext context) {
     final playback = LookPlayback.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final fontSize = (widget.size.width / 14.5).clamp(15.0, 46.0);
+    final fontSize = widget.large
+        ? math
+              .min(widget.size.width / 9.4, widget.size.height / 4.6)
+              .clamp(15.0, 78.0)
+        : (widget.size.width / 14.5).clamp(15.0, 46.0);
     final style = Theme.of(context).textTheme.titleLarge!.copyWith(
       fontSize: fontSize,
       height: 1.22,
@@ -481,37 +506,39 @@ class _LyricLinesState extends State<_LyricLines> {
     );
     return SizedBox.fromSize(
       size: widget.size,
-      child: SingleChildScrollView(
-        controller: _scroll,
-        physics: const NeverScrollableScrollPhysics(),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final (i, line) in widget.lines.indexed)
-              GestureDetector(
-                key: _keys.putIfAbsent(i, GlobalKey.new),
-                behavior: HitTestBehavior.opaque,
-                onTap: () => playback.ref
-                    .read(musicPlayerControllerProvider)
-                    .seek(line.time),
-                child: Padding(
-                  padding: EdgeInsets.only(bottom: fontSize * .55),
-                  child: AnimatedOpacity(
-                    opacity: i == math.max(0, widget.index) ? 1 : .44,
-                    duration: fade.duration,
-                    curve: fade.curve,
-                    child: SizedBox(
-                      width: widget.size.width,
-                      child: Text(
-                        line.text.trim().isEmpty ? '•••' : line.text.trim(),
-                        style: style,
+      child: ScrollEdgeFade(
+        size: fontSize * 1.4,
+        fadeContent: true,
+        child: SingleChildScrollView(
+          controller: _scroll,
+          physics: const NeverScrollableScrollPhysics(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (i, line) in widget.lines.indexed)
+                GestureDetector(
+                  key: _keys.putIfAbsent(i, GlobalKey.new),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => unawaited(playback.seek(line.time)),
+                  child: Padding(
+                    padding: EdgeInsets.only(bottom: fontSize * .55),
+                    child: AnimatedOpacity(
+                      opacity: i == math.max(0, widget.index) ? 1 : .44,
+                      duration: fade.duration,
+                      curve: fade.curve,
+                      child: SizedBox(
+                        width: widget.size.width,
+                        child: Text(
+                          line.text.trim().isEmpty ? '•••' : line.text.trim(),
+                          style: style,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            SizedBox(height: widget.size.height),
-          ],
+              SizedBox(height: widget.size.height),
+            ],
+          ),
         ),
       ),
     );

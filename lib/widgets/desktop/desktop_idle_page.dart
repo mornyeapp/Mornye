@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/models/lock_player_look.dart';
+import 'package:mornye/models/player_look.dart';
 import 'package:mornye/providers/lock_player_wiring.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/lock_player_feed.dart';
@@ -35,6 +36,7 @@ class _DesktopIdlePageState extends ConsumerState<DesktopIdlePage>
 
   late final _feed = widget.feed ?? LockPlayerService.instance.feed;
   late final ProviderSubscription<LockPlayerLook> _settings;
+  late final ProviderSubscription<PlayerLook?> _own;
   Timer? _timer;
 
   /// Whether the page is up, and whether it is still on screen.
@@ -50,6 +52,11 @@ class _DesktopIdlePageState extends ConsumerState<DesktopIdlePage>
     _settings = ref.listenManual(
       settingsProvider.select((settings) => settings.lockPlayer),
       (_, _) => _follow(),
+    );
+    _own = ref.listenManual(
+      ownLockLookProvider,
+      (_, look) => _feed.listFor(look),
+      fireImmediately: true,
     );
     _follow();
   }
@@ -89,6 +96,7 @@ class _DesktopIdlePageState extends ConsumerState<DesktopIdlePage>
   void dispose() {
     if (_follows) _stopFollowing();
     _settings.close();
+    _own.close();
     super.dispose();
   }
 
@@ -179,13 +187,16 @@ class _Page extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final film = ref.watch(lockPlayerFilmProvider);
     final mornye = ref.watch(lockPlayerIsMornyeProvider);
+    final own = ref.watch(ownLockLookProvider);
+    final theme = Theme.of(context);
     return ListenableBuilder(
       listenable: Listenable.merge([feed.state, feed.lyrics]),
       builder: (context, _) => LockPlayerStage(
         state: feed.state.value,
         lyrics: feed.lyrics.value,
         look: look,
-        light: Theme.of(context).brightness == Brightness.light,
+        light: theme.brightness == Brightness.light,
+        own: own == null ? null : (own, theme),
         mornye: mornye,
         film: film,
         leftAlone: true,

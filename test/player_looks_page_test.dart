@@ -9,6 +9,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/look_clock.dart';
+import 'package:mornye/models/look_kind.dart';
 import 'package:mornye/models/player_look.dart';
 import 'package:mornye/models/player_look_ready.dart';
 import 'package:mornye/providers/music_player_provider.dart';
@@ -69,6 +71,7 @@ void main() {
     TextDirection direction = TextDirection.ltr,
     Stream<MediaItem?>? song,
     bool still = true,
+    LookKind kind = LookKind.player,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -96,7 +99,7 @@ void main() {
           ),
           home: Builder(
             builder: (context) => TextButton(
-              onPressed: () => openPlayerLooks(context),
+              onPressed: () => openPlayerLooks(context, kind: kind),
               child: const Text('Open'),
             ),
           ),
@@ -109,7 +112,7 @@ void main() {
     await tester.tap(find.text('Open'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    return () => container.read(playerLooksProvider);
+    return () => container.read(looksProviderOf(kind));
   }
 
   Future<void> settle(WidgetTester tester) async {
@@ -135,6 +138,51 @@ void main() {
     await settle(tester);
     expect(looks().chosen, 'record');
     expect(find.byType(PlayerLooksPage), findsNothing);
+  });
+
+  testWidgets('chooses and changes a lock screen', (tester) async {
+    final looks = await open(tester, kind: LookKind.lock);
+    expect(find.text('Lock screens'), findsOneWidget);
+    expect(find.text('Clock'), findsOneWidget);
+    await next(tester, 3);
+    expect(find.text('Record'), findsOneWidget);
+
+    await tester.tap(find.text('Customize'));
+    await settle(tester);
+    await tester.tap(find.text('Flip'));
+    await settle(tester);
+    expect(looks().own.single.clock!.face, LookFace.flip);
+    // A flip clock has cards in place of what digits are filled with.
+    expect(find.text('Song'), findsNothing);
+    await tester.tap(find.text('Date'));
+    await settle(tester);
+    await tester.tap(find.text('Calendar'));
+    await settle(tester);
+    expect(looks().own.single.clock!.date, LookDate.sheet);
+
+    await tester.tap(find.text('Done'));
+    await settle(tester);
+    expect(looks().look.base, 'record');
+    expect(looks().look.clock!.face, LookFace.flip);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a computer has idle screens, without anything to press', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    await open(tester, size: const Size(1440, 900), kind: LookKind.lock);
+    expect(find.text('Idle screens'), findsOneWidget);
+    await tester.tap(find.text('Customize'));
+    await settle(tester);
+    expect(find.text('Clock'), findsWidgets);
+    expect(find.text('Buttons'), findsNothing);
+    expect(find.text('Unlock'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 12));
+    debugDesktopPlatformOverride = null;
   });
 
   testWidgets('leaves everything as it was when closed', (tester) async {

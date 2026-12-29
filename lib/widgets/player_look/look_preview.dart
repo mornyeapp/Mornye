@@ -45,8 +45,8 @@ class LookPreview extends StatelessWidget {
       height: form == LookForm.computer ? 48 : 56,
     );
     final insets = EdgeInsets.only(
-      top: LookStage.headerOf(form) - header.height,
-      bottom: LookStage.footOf(form),
+      top: look.isLock ? 0 : LookStage.headerOf(form) - header.height,
+      bottom: LookStage.footOf(form, lock: look.isLock),
     );
     final overlay = this.overlay;
     return FittedBox(
@@ -77,7 +77,7 @@ class LookPreview extends StatelessWidget {
               look: look,
               form: form,
               cover: cover,
-              header: header,
+              header: look.isLock ? null : header,
               insets: insets,
               touches: false,
               editing: true,

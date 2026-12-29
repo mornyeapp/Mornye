@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/lock_player_look.dart' show hasLockPlayer;
+import 'package:mornye/models/look_kind.dart';
 import 'package:mornye/models/player_look.dart';
 import 'package:mornye/providers/player_look_provider.dart';
 import 'package:mornye/providers/user_profile_provider.dart';
@@ -31,7 +33,7 @@ Future<void> shareLook(
   required LookForm form,
   required ColorScheme app,
 }) async {
-  final notifier = ref.read(playerLooksProvider.notifier);
+  final notifier = ref.read(looksProviderOf(LookKind.of(look)).notifier);
   final box = context.findRenderObject() as RenderBox?;
   final origin = box == null
       ? null
@@ -76,14 +78,17 @@ void _failed(BuildContext context, Object error) {
   );
 }
 
-/// Keeps the player in the file at [path], or in one that is picked now.
-/// Null where there is none, which is said on the page of [context].
+/// An iPhone and a TV show no lock screen of the app.
+class _NotHere implements Exception {}
+
+/// Keeps the player or the lock screen in the file at [path], or in one that
+/// is picked now. Null where there is none, which is said on the page of
+/// [context].
 Future<PlayerLook?> takeLookFile(
   BuildContext context,
   WidgetRef ref, {
   String? path,
 }) async {
-  final notifier = ref.read(playerLooksProvider.notifier);
   try {
     final Uint8List bytes;
     if (path != null) {
@@ -101,17 +106,21 @@ Future<PlayerLook?> takeLookFile(
       }
       bytes = await picked.readAsBytes();
     }
-    return await notifier.take(await PlayerLookFile.read(bytes));
+    final look = await PlayerLookFile.read(bytes);
+    if (look.isLock && !hasLockPlayer) throw _NotHere();
+    final looks = looksProviderOf(LookKind.of(look));
+    return await ref.read(looks.notifier).take(look);
   } catch (error) {
     debugPrint('takeLookFile: ${error.runtimeType}');
     if (!context.mounted) return null;
+    final l10n = context.l10n;
     showAppSnackBar(
       context,
-      content: Text(
-        error is PlayerLookTooNew
-            ? context.l10n.playerLookFileNewer
-            : context.l10n.playerLookFileFailed,
-      ),
+      content: Text(switch (error) {
+        PlayerLookTooNew() => l10n.playerLookFileNewer,
+        _NotHere() => l10n.lockLookNotHere,
+        _ => l10n.playerLookFileFailed,
+      }),
     );
     return null;
   }
@@ -217,7 +226,11 @@ class _ShareDialogState extends ConsumerState<_ShareDialog> {
     return PopScope(
       canPop: !_writing,
       child: AppAlertDialog(
-        title: Text(l10n.playerLookShareTitle),
+        title: Text(
+          widget.look.isLock
+              ? l10n.lockLookShareTitle
+              : l10n.playerLookShareTitle,
+        ),
         content: SingleChildScrollView(
           child: Padding(
             padding: const EdgeInsets.only(top: 12),

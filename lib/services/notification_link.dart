@@ -8,7 +8,10 @@ enum NotificationPage {
   library,
 
   /// The notice of a new version.
-  update;
+  update,
+
+  /// The lock screens to choose from, after the one in use was held.
+  lockLook;
 
   static NotificationPage? parse(Object? id) {
     for (final page in values) {

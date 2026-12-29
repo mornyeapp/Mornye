@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/foundation.dart' show ValueListenable, setEquals;
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/look_clock.dart';
 import 'package:mornye/models/player_look.dart';
 import 'package:mornye/services/look_pictures.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -14,7 +17,10 @@ import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/look_curve.dart';
 import 'package:mornye/utils/look_layout.dart';
 import 'package:mornye/utils/look_text.dart';
+import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/player_look/look_art.dart';
+import 'package:mornye/widgets/player_look/look_clock.dart';
+import 'package:mornye/widgets/player_look/look_clock_painters.dart';
 import 'package:mornye/widgets/player_look/look_controls.dart';
 import 'package:mornye/widgets/player_look/look_ground.dart';
 import 'package:mornye/widgets/player_look/look_playback.dart';
@@ -24,12 +30,14 @@ import 'package:mornye/widgets/player_look/look_title.dart';
 import 'package:mornye/widgets/player_look/look_words.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
 
-/// Whether [picture] makes the page of [look] dark.
-bool lookPageDark(PlayerLook look, LookPicture? picture) {
+/// Whether [picture] makes the page of [look] dark. Null where the mode of
+/// the app decides: a player on a bright picture follows it, while a lock
+/// screen looks the same day and night.
+bool? lookPageDark(PlayerLook look, LookPicture? picture) {
   final background = look.background;
-  return background != null &&
-      picture != null &&
-      picture.darkUnder(background.fade);
+  if (background == null || picture == null) return null;
+  if (picture.darkUnder(background.fade)) return true;
+  return look.isLock ? false : null;
 }
 
 /// The system's bars over a page in [theme].
@@ -89,15 +97,18 @@ class _LookThemedState extends State<LookThemed> {
           ? base
           : scheme.brightness == base.brightness
           ? scopedTheme(base, scheme)
-          : _darkTheme(base, scheme);
+          : _otherMode(base, scheme);
     }
     return _theme!;
   }
 
-  /// A dark page in the light mode: its icons, sheets and menus are dark too.
-  static ThemeData _darkTheme(ThemeData base, ColorScheme scheme) {
+  /// A dark page in the light mode, or a light one in the dark: its icons,
+  /// sheets and menus are so too.
+  static ThemeData _otherMode(ThemeData base, ColorScheme scheme) {
     final family = base.textTheme.bodyMedium?.fontFamily;
-    return AppTheme.dark(
+    return (scheme.brightness == Brightness.dark
+        ? AppTheme.dark
+        : AppTheme.light)(
       dynamicScheme: scheme,
       fontFamily: family,
       useSystemFont: family == null,
@@ -184,6 +195,7 @@ class LookPlayer extends StatefulWidget {
     this.editing = false,
     this.held,
     this.overlay,
+    this.status = 0,
   });
 
   final PlayerLook look;
@@ -205,12 +217,36 @@ class LookPlayer extends StatefulWidget {
   final String? held;
   final Widget Function(BuildContext context, LookFrame frame)? overlay;
 
+  /// The height of the status bar over a lock screen, which lies under it.
+  final double status;
+
   @override
   State<LookPlayer> createState() => _LookPlayerState();
 }
 
 class _LookPlayerState extends State<LookPlayer> {
   LookStage? _stage;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPictures();
+  }
+
+  @override
+  void didUpdateWidget(LookPlayer old) {
+    super.didUpdateWidget(old);
+    if (!setEquals(old.look.pictures, widget.look.pictures)) {
+      _loadPictures();
+    }
+  }
+
+  /// Stickers only draw what was read before.
+  void _loadPictures() {
+    for (final id in widget.look.pictures) {
+      unawaited(LookPictures.instance.load(id));
+    }
+  }
 
   double get _letters => LookTextScaler.of(context).letters;
 
@@ -258,6 +294,7 @@ class _LookPlayerState extends State<LookPlayer> {
       window,
       top: top,
       bottom: widget.insets.bottom,
+      lock: look.isLock,
     );
     final layout = _layOut(stage);
     final page = look.page(widget.form);
@@ -292,7 +329,10 @@ class _LookPlayerState extends State<LookPlayer> {
             // What shows of the page, without its header.
             room: Rect.fromLTRB(
               16 - shift.dx,
-              LookStage.headerOf(widget.form) - 6,
+              math.max(
+                LookStage.headerOf(widget.form, lock: look.isLock) - 6,
+                widget.status / stage.scale,
+              ),
               view.width - shift.dx - 16,
               view.height - shift.dy - 12,
             ),
@@ -310,10 +350,21 @@ class _LookPlayerState extends State<LookPlayer> {
     );
     final jumps = _stage != null && _stage != stage;
     _stage = stage;
-    final headerEnd = LookStage.headerOf(widget.form);
+    final headerEnd = look.isLock
+        ? widget.status / stage.scale
+        : LookStage.headerOf(widget.form);
     final under = _underHeader(items, layout.order, stickers, headerEnd);
     final dye = LookDye.of(widget.cover.primary);
+    final dial = switch ((items[LookSlot.clock], items[LookSlot.cover])) {
+      (final clock?, final below?) when art != LookArt.words => () {
+        final away = Offset(clock.cx - below.cx, clock.cy - below.cy).distance;
+        final cover = away < below.h / 2;
+        return (cover: cover, past: !cover || clock.w * .465 > below.h / 2);
+      }(),
+      _ => (cover: false, past: true),
+    };
 
+    final swipe = LookSwipe.maybeOf(context);
     Widget placed(String name) {
       final sticker = stickers[name];
       final around = name == LookSlot.line && layout.curved;
@@ -335,21 +386,44 @@ class _LookPlayerState extends State<LookPlayer> {
                   lifted: widget.held == name ? 1 : 0,
                 ),
               )
-            : LookPartView(
-                slot: name,
-                item: item,
-                look: look,
-                parts: page.parts,
-                art: art,
-                cover: widget.cover,
-                touches: widget.touches,
-                editing: widget.editing,
-                titleLines: layout.titleLines,
-                timeInTitle: layout.timeInTitle,
-                lyricInTitle: layout.lyricInTitle,
-                bareParts: layout.bareParts,
-                timeSide: item.cx > stage.page.width / 2 ? -1 : 1,
-                curve: around ? curveOn(item) : null,
+            : _Swiped(
+                offset: switch (name) {
+                  LookSlot.title => swipe,
+                  // One on the edge of the page would leave a gap there.
+                  LookSlot.cover
+                      when art != LookArt.cover ||
+                          item.left > 1 &&
+                              item.left + item.w < stage.page.width - 1 =>
+                    swipe,
+                  _ => null,
+                },
+                scale: stage.scale,
+                child: LookPartView(
+                  slot: name,
+                  item: item,
+                  goal: items[name],
+                  look: look,
+                  parts: page.parts,
+                  art: art,
+                  cover: widget.cover,
+                  touches: widget.touches,
+                  editing: widget.editing,
+                  titleLines: layout.titleLines,
+                  timeInTitle: layout.timeInTitle,
+                  lyricInTitle: layout.lyricInTitle,
+                  bareParts: layout.bareParts,
+                  timeSide: item.cx > stage.page.width / 2 ? -1 : 1,
+                  side: name == LookSlot.clock
+                      ? _digitsSide(items, item, stage.page.width)
+                      : lookSideOf(item, stage.page.width),
+                  edges:
+                      name == LookSlot.line &&
+                      item.left < 12 &&
+                      item.left + item.w > stage.page.width - 12,
+                  pixels: stage.scale * MediaQuery.devicePixelRatioOf(context),
+                  dial: dial,
+                  curve: around ? curveOn(item) : null,
+                ),
               ),
         shade: _shade(name, items, layout, art, stickers),
         shadeBelow: switch (items[name]) {
@@ -414,7 +488,7 @@ class _LookPlayerState extends State<LookPlayer> {
             children: [
               LookGround(
                 background: look.background,
-                header: header == null ? 0 : top,
+                header: header == null ? widget.status : top,
                 texts: look.background == null
                     ? const []
                     : [
@@ -523,8 +597,26 @@ class _LookPlayerState extends State<LookPlayer> {
     LookSlot.buttons => widget.look.buttons == LookButtons.plain,
     LookSlot.parts =>
       widget.look.buttons == LookButtons.plain && !layout.bareParts,
+    LookSlot.date => widget.look.clock?.date != LookDate.sheet,
+    LookSlot.lock => true,
+    // Only behind one that lies over a picture of the page.
+    LookSlot.clock =>
+      widget.look.background != null &&
+          (widget.look.clock?.face.fills ?? false),
     _ => false,
   };
+
+  /// The side three digits keep to: the one of the date in their column.
+  double _digitsSide(Map<String, LookItem> items, LookItem at, double page) {
+    final date = items[LookSlot.date];
+    if (date != null && widget.look.clock!.date != LookDate.sheet) {
+      final shared =
+          math.min(at.left + at.w, date.left + date.w) -
+          math.max(at.left, date.left);
+      if (shared > math.min(at.w, date.w) * .6) return date.align;
+    }
+    return lookSideOf(at, page);
+  }
 
   /// [item] with the times that stand below it.
   LookItem _readable(String slot, LookItem item, LookLayoutResult layout) =>
@@ -568,8 +660,16 @@ class _LookPlayerState extends State<LookPlayer> {
     Map<String, LookSticker> stickers,
   ) {
     final item = items[slot];
-    if (item == null || !_isText(slot, layout)) return 0;
-    final at = Rect.fromLTWH(item.left, item.top, item.w, item.h).deflate(4);
+    if (item == null || slot == LookSlot.clock || !_isText(slot, layout)) {
+      return 0;
+    }
+    var at = Rect.fromLTWH(item.left, item.top, item.w, item.h).deflate(4);
+    // A line on the very edge of the cover needs nothing behind it.
+    if (slot == LookSlot.line && widget.look.isLock) {
+      at = item.standing
+          ? Rect.fromLTRB(at.left + 14, at.top, at.right - 14, at.bottom)
+          : Rect.fromLTRB(at.left, at.top + 14, at.right, at.bottom + 20);
+    }
     for (final name in layout.order) {
       if (name == slot) return 0;
       final below = items[name];
@@ -588,7 +688,7 @@ class _LookPlayerState extends State<LookPlayer> {
     Map<String, LookSticker> stickers,
     double end,
   ) {
-    if (widget.header == null) return null;
+    if (widget.header == null && widget.status == 0) return null;
     String? last;
     for (final name in order) {
       if (name != LookSlot.cover && !stickers.containsKey(name)) continue;
@@ -605,6 +705,7 @@ class LookPartView extends StatelessWidget {
     super.key,
     required this.slot,
     required this.item,
+    this.goal,
     required this.look,
     required this.parts,
     required this.art,
@@ -616,11 +717,18 @@ class LookPartView extends StatelessWidget {
     this.lyricInTitle = false,
     this.bareParts = false,
     this.timeSide = 1,
+    this.side = 0,
+    this.edges = false,
+    this.pixels = 1,
+    this.dial = (cover: false, past: true),
     this.curve,
   });
 
   final String slot;
   final LookItem item;
+
+  /// Where it glides to, if it shows.
+  final LookItem? goal;
   final PlayerLook look;
   final Set<LookPart> parts;
   final LookArt art;
@@ -632,6 +740,16 @@ class LookPartView extends StatelessWidget {
   final bool lyricInTitle;
   final bool bareParts;
   final double timeSide;
+
+  /// See [lookSideOf].
+  final double side;
+
+  /// Whether a lying timeline runs from edge to edge of the page.
+  final bool edges;
+
+  /// Pixels of the screen for one of the page.
+  final double pixels;
+  final LookDialOn dial;
   final LookCurve? curve;
 
   @override
@@ -670,6 +788,7 @@ class LookPartView extends StatelessWidget {
               ? const LookQuality()
               : null,
           timeSide: timeSide,
+          inset: edges ? 20 : 0,
         );
       case LookSlot.buttons:
         return LookTransport(style: look.buttons, size: size);
@@ -686,6 +805,60 @@ class LookPartView extends StatelessWidget {
         return LookLyricBox(
           size: size,
           sample: editing ? context.l10n.playerLookPartLyricLine : null,
+          large: look.isLock,
+        );
+      case LookSlot.clock:
+        // On its way it has the digits of where it goes: a box in between
+        // would put them over each other.
+        final goal = this.goal ?? item;
+        final clock = look.clock!;
+        final fade = AppMotion.effects(
+          context,
+          const AppMotionSpec(Duration(milliseconds: 180), Curves.easeOut),
+        );
+        return AnimatedSwitcher(
+          duration: fade.duration,
+          reverseDuration: fade.duration * .4,
+          switchInCurve: fade.curve,
+          switchOutCurve: Curves.easeIn,
+          layoutBuilder: (current, previous) =>
+              Stack(fit: StackFit.expand, children: [...previous, ?current]),
+          child: FittedBox(
+            key: ValueKey(clock.face),
+            child: SizedBox(
+              width: goal.w,
+              height: goal.h,
+              child: LookClockView(
+                clock: clock,
+                size: Size(goal.w, goal.h),
+                dye: LookDye.of(cover.primary),
+                cover: (side) => LookCoverView(look: look, side: side),
+                scale: pixels,
+                align: side,
+                on: dial,
+              ),
+            ),
+          ),
+        );
+      case LookSlot.date:
+        return LookDateView(
+          date: look.clock!.date,
+          width: goal?.w ?? item.w,
+          room: goal?.size ?? item.size,
+          size: item.size,
+          align: item.align,
+          dye: LookDye.of(cover.primary),
+        );
+      case LookSlot.lock:
+        final scheme = Theme.of(context).colorScheme;
+        return LookKey(
+          icon: const AppIcon(Icons.lock_outline),
+          tooltip: context.l10n.lockPlayerUnlock,
+          onPressed: LookHost.of(context)?.onUnlock,
+          corners: List.filled(4, size.shortestSide / 2),
+          color: scheme.surface.withValues(alpha: 0),
+          foreground: scheme.onSurfaceVariant,
+          iconSize: 23,
         );
       default:
         return LookNextSongs(size: size);
@@ -763,6 +936,45 @@ class _Cover extends StatelessWidget {
   }
 }
 
+/// How far a finger on the page moves the song to the side, in pixels.
+class LookSwipe extends InheritedWidget {
+  const LookSwipe({super.key, required this.offset, required super.child});
+
+  final ValueListenable<double> offset;
+
+  static ValueListenable<double>? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<LookSwipe>()?.offset;
+
+  @override
+  bool updateShouldNotify(LookSwipe old) => offset != old.offset;
+}
+
+/// Moves with [offset]; [child] keeps its state where nothing moves it.
+class _Swiped extends StatelessWidget {
+  const _Swiped({
+    required this.offset,
+    required this.scale,
+    required this.child,
+  });
+
+  static const _still = AlwaysStoppedAnimation<double>(0);
+
+  final ValueListenable<double>? offset;
+  final double scale;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: offset ?? _still,
+    builder: (context, offset, child) => Transform.translate(
+      offset: Offset(offset / scale, 0),
+      transformHitTests: false,
+      child: child,
+    ),
+    child: child,
+  );
+}
+
 /// Moves a part to its new place and fades it in and out.
 class LookPlaced extends StatefulWidget {
   const LookPlaced({
@@ -822,8 +1034,9 @@ class _LookPlacedState extends State<LookPlaced> with TickerProviderStateMixin {
       w: math.max(1, mix(from.w, to.w)),
       h: math.max(1, mix(from.h, to.h)),
       turn: mix(from.turn, to.turn),
-      size: to.size,
-      align: to.align,
+      // So letters grow and go to the other side along with their box.
+      size: math.max(0, mix(from.size, to.size)),
+      align: mix(from.align, to.align),
     );
   }
 
@@ -879,7 +1092,7 @@ class _LookPlacedState extends State<LookPlaced> with TickerProviderStateMixin {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: Listenable.merge([_move, _show]),
     builder: (context, _) {
-      if (_to == null || _show.isDismissed) {
+      if (_to == null || widget.item == null && _show.value == 0) {
         return const Positioned(child: SizedBox());
       }
       final item = _now;

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -11,9 +12,19 @@ import 'package:mornye/widgets/lock_player/lock_player_cover.dart';
 import 'package:mornye/widgets/lock_player/lock_player_layout.dart';
 import 'package:mornye/widgets/lock_player/lock_player_scene.dart';
 
-/// What the page asks of the player. [value] is milliseconds for a seek, and
-/// -1 or 1 for a skip to the song beside this one.
-enum LockPlayerCommand { toggle, next, previous, skip, seek, favorite }
+/// What the page asks of the player. [value] is milliseconds for a seek, how
+/// many songs a skip goes on or back, 1 or 0 for shuffle and the place of the
+/// mode for repeat.
+enum LockPlayerCommand {
+  toggle,
+  next,
+  previous,
+  skip,
+  seek,
+  favorite,
+  shuffle,
+  repeat,
+}
 
 /// The words a screen reader says for the page.
 @immutable
@@ -68,6 +79,7 @@ class LockPlayerView extends StatefulWidget {
     this.onCommand,
     this.onUnlock,
     this.onAside,
+    this.onCustomize,
   });
 
   final LockPlayerState state;
@@ -107,6 +119,9 @@ class LockPlayerView extends StatefulWidget {
   /// The page was pulled down, out of the way of what is under it.
   final VoidCallback? onAside;
 
+  /// The page was held.
+  final VoidCallback? onCustomize;
+
   @override
   State<LockPlayerView> createState() => LockPlayerViewState();
 }
@@ -129,6 +144,7 @@ class LockPlayerViewState extends State<LockPlayerView>
   Timer? _minute;
   Timer? _progress;
   Timer? _leaving;
+  Timer? _hold;
 
   /// The song the page went to by itself, until the player plays it.
   String? _ahead;
@@ -259,6 +275,7 @@ class LockPlayerViewState extends State<LockPlayerView>
     _progress?.cancel();
     _leaving?.cancel();
     _late?.cancel();
+    _hold?.cancel();
     _scene.dispose();
     for (final known in _covers.values) {
       known.cover.dispose();
@@ -507,8 +524,17 @@ class LockPlayerViewState extends State<LockPlayerView>
       _scene.scrubTo(_scene.partAt(point));
     } else if (target != null) {
       _scene.press(target);
+    } else if (widget.onCustomize != null) {
+      _hold = Timer(kLongPressTimeout, _held);
     }
     _drive();
+  }
+
+  void _held() {
+    if (!mounted || _touch == null) return;
+    _endTouch();
+    unawaited(HapticFeedback.mediumImpact());
+    widget.onCustomize?.call();
   }
 
   void _move(PointerMoveEvent event) {
@@ -532,6 +558,7 @@ class LockPlayerViewState extends State<LockPlayerView>
         (way.distance > 8
             ? (way.dx.abs() > way.dy.abs() ? Axis.horizontal : Axis.vertical)
             : null);
+    if (axis != null) _hold?.cancel();
     final seconds = math.max(
       .004,
       (event.timeStamp - touch.at).inMicroseconds / 1e6,
@@ -584,6 +611,7 @@ class LockPlayerViewState extends State<LockPlayerView>
     final touch = _touch;
     _pointer = null;
     _touch = null;
+    _hold?.cancel();
     if (touch == null) return;
     _scene
       ..press(null)

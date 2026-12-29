@@ -2,9 +2,16 @@ import 'dart:math' as math;
 import 'dart:ui' show Offset, Rect, Size;
 
 import 'package:flutter/foundation.dart';
+import 'package:mornye/models/lock_look_ready.dart';
+import 'package:mornye/models/look_clock.dart';
 import 'package:mornye/models/player_look.dart';
 import 'package:mornye/models/player_look_ready.dart';
 import 'package:mornye/utils/look_curve.dart';
+
+/// Where the parts of [look] stand on the page for [form] until they are
+/// moved.
+Map<String, LookItem> lookStartOf(PlayerLook look, LookForm form) =>
+    (look.isLock ? lockLookStart : lookStart)[form]!;
 
 /// The form a window of [size] shows a player in.
 LookForm lookFormFor(Size size, {required bool computer}) =>
@@ -18,17 +25,19 @@ LookForm lookFormFor(Size size, {required bool computer}) =>
 /// size: parts keep their sizes on it, and the whole page is scaled.
 @immutable
 class LookStage {
-  const LookStage._(this.form, this.scale, this.page, this.origin);
+  const LookStage._(this.form, this.lock, this.scale, this.page, this.origin);
 
-  /// [top] is what the window's header takes, [bottom] its lower inset.
+  /// [top] is what the window's header takes, [bottom] its lower inset. A
+  /// [lock] screen has no header and takes the whole window.
   factory LookStage.fit(
     LookForm form,
     Size window, {
     double top = 0,
     double bottom = 0,
+    bool lock = false,
   }) {
-    final header = headerOf(form);
-    final foot = footOf(form);
+    final header = headerOf(form, lock: lock);
+    final foot = footOf(form, lock: lock);
     final room = math.max(window.height - top - bottom, 1.0);
     final scale = math
         .min(window.width / form.width, room / (form.height - header - foot))
@@ -41,6 +50,7 @@ class LookStage {
     );
     return LookStage._(
       form,
+      lock,
       scale,
       Size(width, height),
       Offset((window.width - width * scale) / 2, top - header * scale),
@@ -48,6 +58,7 @@ class LookStage {
   }
 
   final LookForm form;
+  final bool lock;
   final double scale;
   final Size page;
 
@@ -55,22 +66,30 @@ class LookStage {
   final Offset origin;
 
   /// Where the header ends on a form's page, and what its foot keeps free.
-  static double headerOf(LookForm form) => switch (form) {
-    LookForm.phone => 94,
-    LookForm.tablet => 84,
-    LookForm.computer => 54,
-  };
-  static double footOf(LookForm form) => form == LookForm.computer ? 20 : 24;
+  static double headerOf(LookForm form, {bool lock = false}) => lock
+      ? 0
+      : switch (form) {
+          LookForm.phone => 94,
+          LookForm.tablet => 84,
+          LookForm.computer => 54,
+        };
+  static double footOf(LookForm form, {bool lock = false}) => lock
+      ? 0
+      : form == LookForm.computer
+      ? 20
+      : 24;
+
+  double get _header => headerOf(form, lock: lock);
 
   double get _across => page.width / form.width;
   double get _down {
-    final kept = headerOf(form) + footOf(form);
+    final kept = _header + footOf(form, lock: lock);
     return (page.height - kept) / (form.height - kept);
   }
 
   /// [item] of the form's page on this one.
   LookItem place(LookItem item) {
-    final header = headerOf(form);
+    final header = _header;
     return item.copyWith(
       cx: item.cx * _across,
       cy: header + (item.cy - header) * _down,
@@ -81,7 +100,7 @@ class LookStage {
 
   /// [place], the other way.
   LookItem lift(LookItem item) {
-    final header = headerOf(form);
+    final header = _header;
     return item.copyWith(
       cx: item.cx / _across,
       cy: header + (item.cy - header) / _down,
@@ -94,12 +113,13 @@ class LookStage {
   bool operator ==(Object other) =>
       other is LookStage &&
       other.form == form &&
+      other.lock == lock &&
       other.scale == scale &&
       other.page == page &&
       other.origin == origin;
 
   @override
-  int get hashCode => Object.hash(form, scale, page, origin);
+  int get hashCode => Object.hash(form, lock, scale, page, origin);
 }
 
 /// The height of a song's row where text is [letters] as large as usual, and
@@ -153,8 +173,9 @@ class LookLayoutResult {
   final bool curved;
 }
 
-/// Whether [slot] shows on [page].
+/// Whether [slot] shows on [page] of [look].
 bool lookShows(
+  PlayerLook look,
   LookPage page,
   String slot, {
   bool lyrics = true,
@@ -163,11 +184,14 @@ bool lookShows(
   LookSlot.cover => page.parts.contains(LookPart.cover),
   LookSlot.title => page.parts.contains(LookPart.title),
   LookSlot.line => page.parts.contains(LookPart.timeline),
-  LookSlot.buttons => true,
+  LookSlot.buttons => !look.isLock || page.parts.contains(LookPart.controls),
   LookSlot.parts => page.parts.any((part) => part.isButton),
   LookSlot.volume => page.parts.contains(LookPart.volume),
   LookSlot.lyric => lyrics && page.parts.contains(LookPart.lyricLine),
   LookSlot.next => upcoming && page.parts.contains(LookPart.nextSong),
+  LookSlot.clock => page.parts.contains(LookPart.clock),
+  LookSlot.date => page.parts.contains(LookPart.date),
+  LookSlot.lock => page.parts.contains(LookPart.lock),
   _ => false,
 };
 
@@ -219,14 +243,29 @@ LookLayoutResult layOutLook(
   final page = look.page(stage.form);
   final art = lookArtShown(look, lyrics: lyrics);
   bool shows(String slot) =>
-      lookShows(page, slot, lyrics: lyrics, upcoming: upcoming > 0);
+      lookShows(look, page, slot, lyrics: lyrics, upcoming: upcoming > 0);
   final order = lookOrder(page);
   final layout = look.layout;
   final curved = lookCurves(look, page);
 
   if (layout == LookLayout.free) {
-    final start = lookStart[stage.form]!;
-    LookItem at(String slot) => stage.place(page.items[slot] ?? start[slot]!);
+    final start = lookStartOf(look, stage.form);
+    LookItem own(String slot) => page.items[slot] ?? start[slot]!;
+    LookItem at(String slot) => switch (slot) {
+      LookSlot.cover when look.isLock => _edged(stage, own(slot), art.tall),
+      LookSlot.line when look.isLock && shows(LookSlot.cover) => _onEdge(
+        stage,
+        own(slot),
+        own(LookSlot.cover),
+        art.tall,
+      ),
+      LookSlot.clock => fitLookClock(
+        look.clock!,
+        stage.place(own(slot)),
+        stage.page.width,
+      ),
+      _ => stage.place(own(slot)),
+    };
     return LookLayoutResult(
       order: order,
       curved: curved,
@@ -249,6 +288,12 @@ LookLayoutResult layOutLook(
                             !(curved && other == LookSlot.line))
                           at(other),
                     ]),
+                    LookSlot.date => switch (at(slot)) {
+                      final item => item.copyWith(
+                        cy: item.top + look.clock!.dateHeight(item.size) / 2,
+                        h: look.clock!.dateHeight(item.size),
+                      ),
+                    },
                     LookSlot.next when letters > 1 => _withRows(
                       at(slot),
                       letters,
@@ -290,6 +335,85 @@ LookLayoutResult layOutLook(
   });
 }
 
+/// The side of its page a part keeps to when it needs less than its room:
+/// 0 left, .5 the middle, 1 right.
+double lookSideOf(LookItem item, double pageWidth) =>
+    (item.cx / pageWidth * 3 - 1).clamp(0.0, 1.0);
+
+/// How large the digits or the hands of [clock] get in [room].
+Size lookClockSize(LookClock clock, Size room) {
+  final ratio = clock.face.ratio(clock.face.flowIn(room));
+  if (ratio == null || room.isEmpty) return room;
+  final width = math.min(room.width, room.height / ratio);
+  return Size(width, width * ratio);
+}
+
+/// A clock in the room of [item], as large as its digits can get there.
+LookItem fitLookClock(LookClock clock, LookItem item, double pageWidth) {
+  final Size(:width, :height) = lookClockSize(clock, Size(item.w, item.h));
+  final spare = item.w - width;
+  final side = clock.face == LookFace.hands ? .5 : lookSideOf(item, pageWidth);
+  return item.copyWith(
+    cx: item.left + spare * side + width / 2,
+    cy: item.top + height / 2,
+    w: width,
+    h: height,
+  );
+}
+
+/// How far a cover may be from the edge of its page to lie on it.
+const _onEdgeWithin = 1.5;
+
+/// A cover that fills its page from side to side does so in any window.
+LookItem _edged(LookStage stage, LookItem item, double tall) {
+  final placed = stage.place(item);
+  if (item.turn != 0) return placed;
+  final form = stage.form;
+  final half = item.w * tall / 2;
+  // One that reaches past an edge is as large as people made it.
+  bool on(double edge, double at) => (edge - at).abs() <= _onEdgeWithin;
+  final left = on(item.cx - item.w / 2, 0);
+  final right = on(item.cx + item.w / 2, form.width);
+  final top = on(item.cy - half, 0);
+  final bottom = on(item.cy + half, form.height);
+  final page = stage.page;
+  final width = left && right
+      ? page.width
+      : top && bottom
+      ? page.height / tall
+      : item.w;
+  final height = width * tall;
+  return placed.copyWith(
+    w: width,
+    cx: left
+        ? width / 2
+        : right
+        ? page.width - width / 2
+        : null,
+    // A wider one is cut at the top, not over what is below it.
+    cy: top
+        ? (width > item.w && !bottom ? item.w * tall : height) - height / 2
+        : bottom
+        ? page.height - height / 2
+        : null,
+  );
+}
+
+/// A timeline that runs along the edge of the cover stays on it.
+LookItem _onEdge(LookStage stage, LookItem item, LookItem cover, double tall) {
+  final placed = stage.place(item);
+  final shown = _edged(stage, cover, tall);
+  if (cover.turn != 0) return placed;
+  final standing = item.standing;
+  final from = standing
+      ? cover.cx + cover.w / 2 - item.cx
+      : cover.cy + cover.w * tall / 2 - item.cy;
+  if (from.abs() > 6) return placed;
+  return standing
+      ? placed.copyWith(cx: shown.cx + shown.w / 2 - from)
+      : placed.copyWith(cy: shown.cy + shown.w * tall / 2 - from);
+}
+
 /// The strip over a standing panel's cover, for its own two buttons.
 const double standingPanelHead = 52;
 
@@ -318,7 +442,12 @@ const double standingPanelInside = 68;
     size: Size(width, room ?? form.height),
     shows: (slot) =>
         slot != LookSlot.lyric &&
-        lookShows(page, slot, upcoming: upcoming > 0 && form != LookForm.phone),
+        lookShows(
+          look,
+          page,
+          slot,
+          upcoming: upcoming > 0 && form != LookForm.phone,
+        ),
     buttons: page.parts.where((part) => part.isButton).length,
     upcoming: upcoming,
     titleHeight: titleHeight,
@@ -396,7 +525,7 @@ Map<String, LookItem> layOutQueueSong(
   final page = look.page(form);
   final art = lookArtShown(look, lyrics: false);
   final height = lookQueueHeight(form, page.parts, letters);
-  bool shows(String slot) => lookShows(page, slot);
+  bool shows(String slot) => lookShows(look, page, slot);
   LookItem title(double x, double y, double width, double size) =>
       LookItem.box(x, y, width, titleHeight(width, size, 2), size: size);
   LookItem cover(double side) =>

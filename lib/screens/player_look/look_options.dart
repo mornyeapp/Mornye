@@ -4,12 +4,14 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/controllers/player_look_editor.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/look_clock.dart';
 import 'package:mornye/models/player_look.dart';
 import 'package:mornye/models/player_look_ready.dart';
 import 'package:mornye/services/look_pictures.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/look_colors.dart';
 import 'package:mornye/utils/look_curve.dart';
+import 'package:mornye/utils/look_layout.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -17,6 +19,7 @@ import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_look/look_art.dart';
+import 'package:mornye/widgets/player_look/look_clock.dart';
 import 'package:mornye/widgets/player_look/look_controls.dart';
 import 'package:mornye/widgets/player_look/look_names.dart';
 import 'package:mornye/widgets/player_look/look_playback.dart';
@@ -29,6 +32,8 @@ import 'package:mornye/widgets/settings_group.dart';
 
 /// What a player is put together from, one group of choices each.
 enum LookSection {
+  clock,
+  date,
   layout,
   cover,
   pictures,
@@ -38,7 +43,22 @@ enum LookSection {
   parts,
   color;
 
+  /// The groups [look] has on [form]: the parts of a lock screen always stand
+  /// free, and a computer that is left alone has no buttons.
+  static List<LookSection> of(PlayerLook look, LookForm form) => [
+    for (final section in values)
+      if (switch (section) {
+        clock || date => look.isLock,
+        layout => !look.isLock,
+        buttons => !look.isLock || form != LookForm.computer,
+        _ => true,
+      })
+        section,
+  ];
+
   String nameIn(AppLocalizations l10n) => switch (this) {
+    clock => l10n.lockPlayerLookClock,
+    date => l10n.editMetadataFieldDate,
     layout => l10n.playerLookTabLayout,
     cover => l10n.playerLookTabCover,
     pictures => l10n.playerLookTabPictures,
@@ -51,6 +71,8 @@ enum LookSection {
 
   /// The part whose outline shows while these choices are open.
   String? get slot => switch (this) {
+    clock => LookSlot.clock,
+    date => LookSlot.date,
     cover => LookSlot.cover,
     title => LookSlot.title,
     timeline => LookSlot.line,
@@ -59,8 +81,13 @@ enum LookSection {
     _ => null,
   };
 
+  /// Whether it holds a slider, which follows the finger.
+  bool get slides => this == pictures || this == clock;
+
   static LookSection? ofPart(String? name) => switch (name) {
     null => null,
+    LookSlot.clock => clock,
+    LookSlot.date => date,
     LookSlot.cover => cover,
     LookSlot.title => title,
     LookSlot.line => timeline,
@@ -68,7 +95,8 @@ enum LookSection {
     LookSlot.parts ||
     LookSlot.volume ||
     LookSlot.lyric ||
-    LookSlot.next => parts,
+    LookSlot.next ||
+    LookSlot.lock => parts,
     _ => pictures,
   };
 }
@@ -131,6 +159,8 @@ class LookOptions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => switch (section) {
+    LookSection.clock => _clock(context),
+    LookSection.date => _date(context),
     LookSection.layout => _layout(context),
     LookSection.cover => _cover(context),
     LookSection.pictures => _Pictures(editor: editor, host: host),
@@ -140,6 +170,184 @@ class LookOptions extends StatelessWidget {
     LookSection.parts => _parts(context),
     LookSection.color => _color(context),
   };
+
+  Widget _clock(BuildContext context) {
+    final l10n = context.l10n;
+    final clock = _look.clock!;
+    final dye = LookDye.of(cover.primary);
+    final height = _phone ? 84.0 : 96.0;
+    Widget choice<T extends Object>(
+      List<T> values,
+      String Function(T value) name,
+      T selected,
+      LookClock Function(LookClock clock, T value) to,
+    ) => SettingsSegmentedChoice<T>(
+      key: ValueKey(T),
+      options: [
+        for (final value in values)
+          SettingsSegmentOption(value: value, label: name(value)),
+      ],
+      selected: selected,
+      onChanged: (value) => editor.setClock((clock) => to(clock, value)),
+    );
+    return Column(
+      children: [
+        _Grid(
+          across: 3,
+          height: height,
+          children: [
+            for (final face in LookFace.values)
+              _Tile(
+                label: l10n.lookFaceName(face),
+                chosen: clock.face == face,
+                onTap: () =>
+                    editor.setClock((clock) => clock.copyWith(face: face)),
+                child: Center(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final size = lookClockSize(
+                        LookClock(face: face),
+                        Size(constraints.maxWidth - 24, height - 38),
+                      );
+                      return SizedBox.fromSize(
+                        // A thin line of a small tall one could not be seen.
+                        size: face == LookFace.tall
+                            ? Size(size.width, math.min(size.height, 40))
+                            : size,
+                        child: LookClockView(
+                          clock: clock.copyWith(
+                            face: face,
+                            weight: face == LookFace.tall
+                                ? math.max(.4, clock.weight)
+                                : null,
+                          ),
+                          size: size,
+                          dye: dye,
+                          cover: (side) =>
+                              LookCoverView(look: _look, side: side),
+                          scale: MediaQuery.devicePixelRatioOf(context),
+                          align: .5,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        switch (clock.face) {
+          LookFace.round || LookFace.tall || LookFace.dots => choice(
+            LookFill.values,
+            l10n.lookFillName,
+            clock.fill,
+            (clock, fill) => clock.copyWith(fill: fill),
+          ),
+          LookFace.flip => choice(
+            LookCard.values,
+            l10n.lookCardName,
+            clock.card,
+            (clock, card) => clock.copyWith(card: card),
+          ),
+          LookFace.tubes => choice(
+            LookGlow.values,
+            l10n.lookGlowName,
+            clock.glow,
+            (clock, glow) => clock.copyWith(glow: glow),
+          ),
+          LookFace.hands => choice(
+            LookDial.values,
+            l10n.lookDialName,
+            clock.dial,
+            (clock, dial) => clock.copyWith(dial: dial),
+          ),
+        },
+        _Extra(
+          shown: clock.face != LookFace.hands,
+          child: SettingsSegmentedChoice<LookFlow>(
+            options: [
+              for (final flow in LookFlow.values)
+                if (flow != LookFlow.column || clock.face != LookFace.tubes)
+                  SettingsSegmentOption(
+                    value: flow,
+                    label: l10n.lookFlowName(flow),
+                  ),
+            ],
+            selected: editor.clockFlow,
+            onChanged: editor.stand,
+          ),
+        ),
+        _Extra(
+          shown: clock.face.weighs,
+          child: _Slide(
+            name: l10n.lockLookThickness,
+            value: clock.weight,
+            onChanged: (weight) => editor.run(
+              (look) =>
+                  look.copyWith(clock: look.clock!.copyWith(weight: weight)),
+            ),
+            onEnd: editor.endRun,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _date(BuildContext context) {
+    final l10n = context.l10n;
+    final date = _look.clock!.date;
+    final dye = LookDye.of(cover.primary);
+    return Column(
+      children: [
+        _Grid(
+          across: 3,
+          height: _phone ? 96 : 100,
+          children: [
+            for (final to in LookDate.values)
+              _Tile(
+                label: l10n.lookDateName(to),
+                chosen: date == to,
+                onTap: () => editor.setDate(to),
+                child: Center(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final sheet = to == LookDate.sheet;
+                      final size = sheet ? 11.0 : 16.0;
+                      return SizedBox(
+                        width: constraints.maxWidth - 16,
+                        height: LookClock(date: to).dateHeight(size),
+                        child: LookDateView(
+                          date: to,
+                          width: constraints.maxWidth - 16,
+                          size: size,
+                          align: .5,
+                          dye: dye,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        _aligned(context, LookSlot.date),
+      ],
+    );
+  }
+
+  Widget _aligned(BuildContext context, String slot) {
+    final l10n = context.l10n;
+    return SettingsSegmentedChoice<double>(
+      options: [
+        SettingsSegmentOption(value: 0, label: l10n.playerLookLeft),
+        SettingsSegmentOption(value: .5, label: l10n.playerLookCenter),
+        SettingsSegmentOption(value: 1, label: l10n.playerLookRight),
+      ],
+      selected: editor.itemOf(slot)?.align ?? 0,
+      onChanged: (align) => editor.align(align, slot),
+    );
+  }
 
   Widget _layout(BuildContext context) {
     final l10n = context.l10n;
@@ -306,7 +514,6 @@ class LookOptions extends StatelessWidget {
   Widget _title(BuildContext context) {
     final l10n = context.l10n;
     final title = LookPlayback.of(context).title;
-    final align = editor.itemOf(LookSlot.title)?.align ?? 0;
     return Column(
       children: [
         _Grid(
@@ -333,18 +540,7 @@ class LookOptions extends StatelessWidget {
               ),
           ],
         ),
-        _Extra(
-          shown: _free,
-          child: SettingsSegmentedChoice<double>(
-            options: [
-              SettingsSegmentOption(value: 0, label: l10n.playerLookLeft),
-              SettingsSegmentOption(value: .5, label: l10n.playerLookCenter),
-              SettingsSegmentOption(value: 1, label: l10n.playerLookRight),
-            ],
-            selected: align,
-            onChanged: editor.align,
-          ),
-        ),
+        _Extra(shown: _free, child: _aligned(context, LookSlot.title)),
       ],
     );
   }
@@ -471,6 +667,7 @@ class LookOptions extends StatelessWidget {
   Widget _parts(BuildContext context) {
     final page = editor.page;
     final missing = editor.missing;
+    final lock = _look.isLock;
     return SizedBox(
       width: double.infinity,
       child: Wrap(
@@ -478,10 +675,15 @@ class LookOptions extends StatelessWidget {
         runSpacing: 6,
         children: [
           for (final part in LookPart.values)
-            if (_free || part.index >= LookPart.lyrics.index)
+            if (part.isFor(editor.form, lock: lock) &&
+                (_free || part.index >= LookPart.lyrics.index))
               AppChoiceChip(
                 icon: AppIcon(LookTools.iconOf(part), size: 18),
-                label: Text(LookTools.labelOf(context, part)),
+                label: Text(
+                  lock && part == LookPart.lyricLine
+                      ? context.l10n.lockLookPageLyrics
+                      : LookTools.labelOf(context, part),
+                ),
                 selected: page.parts.contains(part) && !missing.contains(part),
                 onSelected: missing.contains(part)
                     ? null
@@ -616,6 +818,43 @@ class _PathSample extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A slider with its name over it. What it changes is one step to undo.
+class _Slide extends StatelessWidget {
+  const _Slide({
+    required this.name,
+    required this.value,
+    required this.onChanged,
+    required this.onEnd,
+  });
+
+  final String name;
+  final double value;
+  final ValueChanged<double> onChanged;
+  final VoidCallback onEnd;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Padding(
+        padding: const EdgeInsets.only(left: 4),
+        child: Text(
+          name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.labelLarge,
+        ),
+      ),
+      AppSlider(
+        value: value.clamp(0, 1),
+        semanticLabel: name,
+        onChanged: onChanged,
+        onChangeEnd: (_) => onEnd(),
+      ),
+    ],
+  );
 }
 
 /// Room that opens for a choice only some players have, [under] the others
@@ -1111,35 +1350,26 @@ class _Pictures extends StatelessWidget {
     final l10n = context.l10n;
     final background = editor.look.background;
     if (background == null) {
-      return _hint(context, l10n.playerLookBackgroundHint);
+      return _hint(
+        context,
+        editor.look.isLock
+            ? l10n.lockLookBackgroundHint
+            : l10n.playerLookBackgroundHint,
+      );
     }
     Widget slider(
       String name,
       double value,
       LookBackground Function(LookBackground background, double value) to,
     ) => Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(left: 4),
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelLarge,
-            ),
-          ),
-          AppSlider(
-            value: value.clamp(0, 1),
-            semanticLabel: name,
-            onChanged: (value) => editor.run(
-              (look) =>
-                  look.copyWith(background: () => to(look.background!, value)),
-            ),
-            onChangeEnd: (_) => editor.endRun(),
-          ),
-        ],
+      child: _Slide(
+        name: name,
+        value: value,
+        onChanged: (value) => editor.run(
+          (look) =>
+              look.copyWith(background: () => to(look.background!, value)),
+        ),
+        onEnd: editor.endRun,
       ),
     );
     return Column(
@@ -1205,7 +1435,12 @@ class _Pictures extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _hint(context, l10n.playerLookStickerHint),
+          _hint(
+            context,
+            editor.look.isLock
+                ? l10n.lockLookStickerHint
+                : l10n.playerLookStickerHint,
+          ),
           _action(
             l10n.playerLookAddWords,
             Icons.title,

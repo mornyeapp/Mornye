@@ -808,6 +808,14 @@ class PlayerPlaybackControls extends ConsumerWidget {
 
 enum PlayerPlaybackMode { autoplay, repeat, shuffle }
 
+/// What a tap on the repeat button sets after [mode].
+AudioServiceRepeatMode nextRepeatMode(AudioServiceRepeatMode? mode) =>
+    switch (mode) {
+      null || AudioServiceRepeatMode.none => AudioServiceRepeatMode.all,
+      AudioServiceRepeatMode.all => AudioServiceRepeatMode.one,
+      _ => AudioServiceRepeatMode.none,
+    };
+
 /// The state and action of [mode], watched by the button that shows it.
 ({bool selected, IconData icon, String tooltip, VoidCallback onPressed})
 watchPlaybackMode(
@@ -815,7 +823,8 @@ watchPlaybackMode(
   WidgetRef ref,
   PlayerPlaybackMode mode,
 ) {
-  final controller = ref.read(musicPlayerControllerProvider);
+  // Only a tap needs the player: the page over the lock screen has none.
+  MusicPlayerController controller() => ref.read(musicPlayerControllerProvider);
   late final bool selected;
   late final IconData icon;
   late final String tooltip;
@@ -839,7 +848,7 @@ watchPlaybackMode(
       tooltip = selected
           ? context.l10n.nowPlayingShuffleOn
           : context.l10n.nowPlayingPlayInOrder;
-      onPressed = () => controller.setShuffle(!selected);
+      onPressed = () => controller().setShuffle(!selected);
     case PlayerPlaybackMode.repeat:
       final repeatMode = ref.watch(
         playbackStateProvider.select(
@@ -855,11 +864,7 @@ watchPlaybackMode(
         AudioServiceRepeatMode.none => context.l10n.nowPlayingRepeatOff,
         _ => context.l10n.nowPlayingRepeatAll,
       };
-      onPressed = () => controller.setRepeatMode(switch (repeatMode) {
-        AudioServiceRepeatMode.none => AudioServiceRepeatMode.all,
-        AudioServiceRepeatMode.all => AudioServiceRepeatMode.one,
-        _ => AudioServiceRepeatMode.none,
-      });
+      onPressed = () => controller().setRepeatMode(nextRepeatMode(repeatMode));
   }
   return (
     selected: selected,

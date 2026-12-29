@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/controllers/player_look_editor.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/look_clock.dart';
 import 'package:mornye/models/player_look.dart';
 import 'package:mornye/screens/player_look/look_options.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -150,8 +151,13 @@ class LookEditorHeader extends StatelessWidget {
 /// The groups of choices on a phone: one row that scrolls, with the chosen
 /// one's ground sliding along.
 class _SectionTabs extends StatefulWidget {
-  const _SectionTabs({required this.section, required this.onSection});
+  const _SectionTabs({
+    required this.sections,
+    required this.section,
+    required this.onSection,
+  });
 
+  final List<LookSection> sections;
   final LookSection section;
   final ValueChanged<LookSection> onSection;
 
@@ -183,7 +189,7 @@ class _SectionTabsState extends State<_SectionTabs> {
   void _reveal() {
     if (!mounted || !_scroll.hasClients) return;
     final position = _scroll.position;
-    final index = widget.section.index;
+    final index = widget.sections.indexOf(widget.section);
     final to =
         (_left(index) + _widths[index] / 2 - position.viewportDimension / 2)
             .clamp(0.0, position.maxScrollExtent);
@@ -210,7 +216,7 @@ class _SectionTabsState extends State<_SectionTabs> {
     final style = theme.textTheme.labelLarge!;
     final scaler = MediaQuery.textScalerOf(context);
     _widths = [
-      for (final section in LookSection.values)
+      for (final section in widget.sections)
         () {
           final painter = TextPainter(
             text: TextSpan(text: section.nameIn(l10n), style: style),
@@ -225,14 +231,14 @@ class _SectionTabsState extends State<_SectionTabs> {
     ];
     final motion = _spatial(context);
     final fade = _fade(context);
-    final index = widget.section.index;
+    final index = widget.sections.indexOf(widget.section);
     return SizedBox(
       height: 56,
       child: SingleChildScrollView(
         controller: _scroll,
         scrollDirection: Axis.horizontal,
         child: SizedBox(
-          width: _left(LookSection.values.length) - _gap + _edge,
+          width: _left(widget.sections.length) - _gap + _edge,
           child: Stack(
             children: [
               AnimatedPositioned(
@@ -249,10 +255,10 @@ class _SectionTabsState extends State<_SectionTabs> {
                   ),
                 ),
               ),
-              for (final section in LookSection.values)
+              for (final (i, section) in widget.sections.indexed)
                 Positioned(
-                  left: _left(section.index),
-                  width: _widths[section.index],
+                  left: _left(i),
+                  width: _widths[i],
                   top: 4,
                   bottom: 4,
                   child: Semantics(
@@ -368,7 +374,11 @@ class LookOptionsSheet extends StatelessWidget {
       child: Column(
         children: [
           const SizedBox(height: 8),
-          _SectionTabs(section: section, onSection: host.onSection),
+          _SectionTabs(
+            sections: LookSection.of(editor.look, editor.form),
+            section: section,
+            onSection: host.onSection,
+          ),
           Expanded(
             child: AnimatedSwitcher(
               duration: fade.duration,
@@ -401,7 +411,7 @@ class LookOptionsSheet extends StatelessWidget {
                     constraints: const BoxConstraints(maxWidth: 560),
                     child: _OnRest(
                       editor: editor,
-                      live: section == LookSection.pictures,
+                      live: section.slides,
                       builder: (context) => LookOptions(
                         section: section,
                         editor: editor,
@@ -500,7 +510,10 @@ class _LookOptionsPaneState extends State<LookOptionsPane> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (final section in LookSection.values)
+              for (final section in LookSection.of(
+                widget.editor.look,
+                widget.editor.form,
+              ))
                 Padding(
                   key: _groups[section],
                   padding: const EdgeInsets.symmetric(vertical: 12),
@@ -524,7 +537,7 @@ class _LookOptionsPaneState extends State<LookOptionsPane> {
                       ),
                       _OnRest(
                         editor: widget.editor,
-                        live: section == LookSection.pictures,
+                        live: section.slides,
                         builder: (context) => LookOptions(
                           section: section,
                           editor: widget.editor,
@@ -596,7 +609,7 @@ class LookEditorToolbar extends StatelessWidget {
         (Icons.tune, l10n.playerLookStyle, onStyle),
       if (sticker?.words != null)
         (Icons.title, l10n.desktopMenuEdit, () => host.onWords(edit: true)),
-      if (selected == LookSlot.title)
+      if (selected == LookSlot.title || selected == LookSlot.date)
         (
           switch (editor.itemOf(selected)?.align ?? 0) {
             < .3 => Icons.format_align_left,
@@ -609,10 +622,12 @@ class LookEditorToolbar extends StatelessWidget {
               < .3 => .5,
               < .8 => 1,
               _ => 0,
-            }),
+            }, selected),
           ),
         ),
       if (editor.turns(selected) && !background ||
+          selected == LookSlot.clock &&
+              editor.look.clock!.face != LookFace.hands ||
           const {
             LookSlot.buttons,
             LookSlot.line,
@@ -628,7 +643,7 @@ class LookEditorToolbar extends StatelessWidget {
         ),
       if (sticker != null)
         (Icons.copy, l10n.trackOptionCopy, editor.copySticker),
-      if (selected != LookSlot.buttons)
+      if (selected != LookSlot.buttons || editor.look.isLock)
         (Icons.delete_outline, l10n.dialogRemove, editor.removeSelected),
     ];
   }

@@ -19,7 +19,8 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Change every part of it**: Choose the cover, the timeline, the buttons, the title and the colors, then drag any part anywhere, make it larger or turn it. The text follows the size set on your device.
 - **A timeline of any shape**: The timeline can go around the record, run half around it, follow the edge of the cover or stand upright, and you can still drag it to seek.
 - **Your own pictures on the player**: Add a picture as the background, on the record or as a sticker, and write a few words of your own. Backups keep your pictures too.
-- **Share the player you made**: Save it as a file with its pictures and your name, send it to a friend, and they use it right after opening the file. Where a photo was taken is never in it.
+- **Put your own lock screen together**: In the Material style, the lock screen player on Android and the idle screen on computers now come in eleven looks, such as a record right under the time, a flip clock with a cassette or your own picture behind a thin clock, and you can change every part of them. Hold the lock screen, or open *Look* in its settings.
+- **Share the player or the lock screen you made**: Save it as a file with its pictures and your name, send it to a friend, and they use it right after opening the file. Where a photo was taken is never in it.
 - **Widgets and lock screen in the Cupertino style**: The widgets, the lock screen player on Android and the idle screen on computers now have a look of their own in the Cupertino style; the widgets have one *Play* or *Pause* button, and larger ones a list you can play from.
 - **Choose your animations**: Mornye leaves out some animations on slower devices. In *Settings > Appearance*, *Animations* can now turn on all of them anyway, or only the parts you pick, such as the player or the lyrics.
 - **Stereo Dolby on a USB DAC**: With *USB DAC* as the output on Android 14 or later, stereo AC-4 and E-AC-3 songs now reach the DAC without the system's resampling, if your phone can decode them.
@@ -51,6 +52,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 - **App icon with Mornye Link**: On Android, a new app icon now also appears while the phone is paired with a computer or shares its music, and Link stays connected.
 - **A line on the lock screen player**: No dark line shows across the clock or the cover any more while you open and close the lyrics.
+- **Lock screen player after an update**: When the app was updated while its player was on the lock screen, the player now shows again on the next lock.
 - **Lyrics after a start from headphones**: On Android, a song you start from your headphones or the car while Mornye is closed now shows the lyrics from the *.lrc* file beside it.
 - **The title on its way to the queue**: In the Material style on phones, the title and artist no longer darken for a moment while you open and close *Up next* in the player.
 - **The artist on the way to the player**: In the Material style on phones, the artist no longer fades out and back in while the player opens from the mini player or closes into it, and the title's letters change smoothly.

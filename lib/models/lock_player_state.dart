@@ -1,3 +1,4 @@
+import 'package:audio_service/audio_service.dart' show AudioServiceRepeatMode;
 import 'package:flutter/foundation.dart';
 
 /// A song as the lock screen player shows it.
@@ -111,12 +112,16 @@ class LockPlayerState {
     this.song,
     this.previous,
     this.next,
+    this.later = const [],
+    this.index = 0,
     this.playing = false,
     this.position = Duration.zero,
     this.at = 0,
     this.speed = 0,
     this.loved = false,
     this.canLove = false,
+    this.shuffled = false,
+    this.repeat = AudioServiceRepeatMode.none,
   });
 
   factory LockPlayerState.fromMap(Map<Object?, Object?> map) {
@@ -128,18 +133,32 @@ class LockPlayerState {
       song: song('song'),
       previous: song('previous'),
       next: song('next'),
+      later: [
+        for (final song in map['later'] as List<Object?>? ?? const [])
+          if (song is Map<Object?, Object?>) LockPlayerSong.fromMap(song),
+      ],
+      index: (map['index'] as num? ?? 0).toInt(),
       playing: map['playing'] == true,
       position: Duration(milliseconds: (map['position'] as num? ?? 0).toInt()),
       at: (map['at'] as num? ?? 0).toInt(),
       speed: (map['speed'] as num? ?? 0).toDouble(),
       loved: map['loved'] == true,
       canLove: map['canLove'] == true,
+      shuffled: map['shuffled'] == true,
+      repeat:
+          AudioServiceRepeatMode.values.asNameMap()[map['repeat']] ??
+          AudioServiceRepeatMode.none,
     );
   }
 
   final LockPlayerSong? song;
   final LockPlayerSong? previous;
   final LockPlayerSong? next;
+
+  /// The songs after [next], for a page that lists them, and the place of
+  /// [song] in the queue.
+  final List<LockPlayerSong> later;
+  final int index;
   final bool playing;
   final Duration position;
 
@@ -150,6 +169,8 @@ class LockPlayerState {
 
   /// Only songs go to Loved, not episodes or stations.
   final bool canLove;
+  final bool shuffled;
+  final AudioServiceRepeatMode repeat;
 
   /// Seconds into the song at the wall clock time [now].
   double secondsAt(int now) {
@@ -164,6 +185,8 @@ class LockPlayerState {
     bool? playing,
     bool? loved,
     Duration? position,
+    bool? shuffled,
+    AudioServiceRepeatMode? repeat,
     required int at,
   }) {
     final plays = playing ?? this.playing;
@@ -171,6 +194,8 @@ class LockPlayerState {
       song: song,
       previous: previous,
       next: next,
+      later: later,
+      index: index,
       playing: plays,
       position:
           position ?? Duration(milliseconds: (secondsAt(at) * 1000).round()),
@@ -182,6 +207,29 @@ class LockPlayerState {
           : speed,
       loved: loved ?? this.loved,
       canLove: canLove,
+      shuffled: shuffled ?? this.shuffled,
+      repeat: repeat ?? this.repeat,
+    );
+  }
+
+  /// The song [way] places from this one at its start, before the player
+  /// answers. Null where none is known there.
+  LockPlayerState? skipped(int way, {required int at}) {
+    final songs = [?previous, ?song, ?next, ...later];
+    final to = (previous == null ? 0 : 1) + way;
+    if (song == null || way == 0 || to < 0 || to >= songs.length) return null;
+    return LockPlayerState(
+      song: songs[to],
+      previous: to == 0 ? null : songs[to - 1],
+      next: songs.elementAtOrNull(to + 1),
+      later: songs.skip(to + 2).toList(),
+      index: index + way,
+      playing: playing,
+      at: at,
+      speed: !playing || speed > 0 ? speed : 1,
+      canLove: canLove,
+      shuffled: shuffled,
+      repeat: repeat,
     );
   }
 
@@ -189,11 +237,15 @@ class LockPlayerState {
     'song': song?.toMap(),
     'previous': previous?.toMap(),
     'next': next?.toMap(),
+    'later': [for (final song in later) song.toMap()],
+    'index': index,
     'playing': playing,
     'position': position.inMilliseconds,
     'at': at,
     'speed': speed,
     'loved': loved,
     'canLove': canLove,
+    'shuffled': shuffled,
+    'repeat': repeat.name,
   };
 }

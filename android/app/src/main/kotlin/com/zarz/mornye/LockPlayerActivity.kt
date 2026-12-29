@@ -30,6 +30,12 @@ class LockPlayerActivity : FlutterActivity() {
         super.getFlutterShellArgs().also { args -> flutterRendererShellArgs().forEach(args::add) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // After an update Android brings the page back with no app to tell it what plays. It
+        // would stay empty, and keep the next one from opening.
+        if (!LockPlayer.wanted()) {
+            finish()
+            return super.onCreate(savedInstanceState)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
         } else {
@@ -61,6 +67,10 @@ class LockPlayerActivity : FlutterActivity() {
                     "command" -> LockPlayer.command(call.arguments)
                     "unlock" -> unlock()
                     "aside" -> leave()
+                    // The app opens where its lock screens are chosen.
+                    "customize" -> unlock {
+                        applicationContext.startActivity(appActionIntent(this, AppActionBridge.PAGE_LOCK_LOOK))
+                    }
                 }
                 result.success(null)
             }
@@ -94,11 +104,18 @@ class LockPlayerActivity : FlutterActivity() {
         overridePendingTransition(0, 0)
     }
 
-    private fun unlock() {
+    /** Asks for the phone's own unlocking, then does [then]. */
+    private fun unlock(then: () -> Unit = {}) {
         val keyguard = getSystemService(KeyguardManager::class.java)
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !keyguard.isKeyguardLocked) return leave()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !keyguard.isKeyguardLocked) {
+            then()
+            return leave()
+        }
         keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
-            override fun onDismissSucceeded() = leave()
+            override fun onDismissSucceeded() {
+                then()
+                leave()
+            }
 
             override fun onDismissCancelled() = settle()
 

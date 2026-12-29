@@ -71,6 +71,33 @@ class _Face {
   final String length;
 }
 
+/// The song's cover, or the picture people put in its place, [side] wide.
+class LookCoverView extends StatelessWidget {
+  const LookCoverView({super.key, required this.look, required this.side});
+
+  final PlayerLook look;
+  final double side;
+
+  @override
+  Widget build(BuildContext context) {
+    if (look.picture case final id?) return LookOwnCover(id: id);
+    final fade = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 280), Curves.easeOut),
+    );
+    final width = side * MediaQuery.devicePixelRatioOf(context);
+    return PlayerArtwork(
+      artUri: LookPlayback.of(context).artUri,
+      colorScheme: Theme.of(context).colorScheme,
+      cacheWidth: width > PlayerArtwork.miniCacheWidth
+          ? PlayerArtwork.transitionCacheWidth(context)
+          : PlayerArtwork.miniCacheWidth,
+      iconSize: side * .28,
+      crossfade: fade,
+    );
+  }
+}
+
 /// What stands for the song's cover: the cover itself, a record, a
 /// turntable, a CD, a cassette or the words being sung.
 class LookArtView extends ConsumerStatefulWidget {
@@ -336,23 +363,7 @@ class _LookArtViewState extends ConsumerState<LookArtView>
 
   Widget _cover(double side) {
     final finish = widget.look.finish(LookArt.cover);
-    final fade = AppMotion.effects(
-      context,
-      const AppMotionSpec(Duration(milliseconds: 280), Curves.easeOut),
-    );
-    final id = widget.look.picture;
-    final width = side * MediaQuery.devicePixelRatioOf(context);
-    final cover = id != null
-        ? LookOwnCover(id: id)
-        : PlayerArtwork(
-            artUri: _now!.uri,
-            colorScheme: Theme.of(context).colorScheme,
-            cacheWidth: width > PlayerArtwork.miniCacheWidth
-                ? PlayerArtwork.transitionCacheWidth(context)
-                : PlayerArtwork.miniCacheWidth,
-            iconSize: side * .28,
-            crossfade: fade,
-          );
+    final cover = LookCoverView(look: widget.look, side: side);
     if (finish == LookFinish.print) {
       return CustomPaint(
         painter: LookPaperPainter(),

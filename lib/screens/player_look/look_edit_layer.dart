@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/controllers/player_look_editor.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/look_clock.dart';
 import 'package:mornye/models/player_look.dart';
 import 'package:mornye/services/look_pictures.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -59,7 +60,8 @@ class _LookEditLayerState extends State<LookEditLayer> {
   Offset _at(Offset local) => local - _frame.shift;
 
   bool _isDisc(String? name) =>
-      name == LookSlot.cover && _editor.look.art.round;
+      name == LookSlot.cover && _editor.look.art.round ||
+      name == LookSlot.clock && _editor.look.clock?.face == LookFace.hands;
 
   _Mark? _markOf(String? name) {
     final item = _frame.items[name];
@@ -96,12 +98,17 @@ class _LookEditLayerState extends State<LookEditLayer> {
   Offset? _handle(Size page) {
     final name = _editor.selected;
     if (name == null || _editor.isFixed(name)) return null;
+    if (name == LookSlot.lock) return null;
     final mark = _markOf(name);
     if (mark == null) return null;
-    if (!_editor.turns(name)) return mark.corner(1, 1);
+    final disc = _isDisc(name);
+    if (!_editor.turns(name)) {
+      return disc
+          ? mark.center + Offset.fromDirection(math.pi / 4, mark.radius)
+          : mark.corner(1, 1);
+    }
     final edge = 14 / widget.scale;
     final view = (Offset.zero & page).deflate(edge / 2);
-    final disc = _isDisc(name);
     if (!disc) {
       for (final (x, y) in const [(1, 1), (1, -1), (-1, 1), (-1, -1)]) {
         final corner = mark.corner(x.toDouble(), y.toDouble());

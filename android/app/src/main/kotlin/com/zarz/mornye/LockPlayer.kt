@@ -105,7 +105,8 @@ internal object LockPlayer : FlutterEngine.EngineLifecycleListener {
         if ((what == "look" || what == "state") && !isLit()) review()
     }
 
-    private fun wanted() = wantsLockPlayer(shown["look"] as? Map<*, *>, shown["state"] as? Map<*, *>)
+    internal fun wanted() =
+        wantsLockPlayer(shown["look"] as? Map<*, *>, shown["state"] as? Map<*, *>)
 
     /** With the screen off: brings the page, or takes it away. */
     private fun review() {

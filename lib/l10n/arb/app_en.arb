@@ -22444,5 +22444,161 @@
         "type": "String"
       }
     }
+  },
+  "lockLooks": "Lock screens",
+  "@lockLooks": {
+    "description": "Title of the page with the lock screens to choose from"
+  },
+  "lockLooksIdle": "Idle screens",
+  "@lockLooksIdle": {
+    "description": "Title of the page with the screens a computer shows while nobody uses it"
+  },
+  "lockLookNameDial": "Dial",
+  "@lockLookNameDial": {
+    "description": "Name of a lock screen whose record is a clock with hands"
+  },
+  "lockLookNameBedside": "Bedside",
+  "@lockLookNameBedside": {
+    "description": "Name of a lock screen with a flip clock, as on a bedside table"
+  },
+  "lockLookNameFill": "Fill",
+  "@lockLookNameFill": {
+    "description": "Name of a lock screen whose digits fill up while the song plays"
+  },
+  "lockLookNameBoard": "Board",
+  "@lockLookNameBoard": {
+    "description": "Name of a lock screen with the dots of an old bus or station sign"
+  },
+  "lockLookAboutClock": "The cover shows through the time",
+  "@lockLookAboutClock": {
+    "description": "Line under the name of the lock screen Clock"
+  },
+  "lockLookAboutCover": "The song runs along the edge of its cover",
+  "@lockLookAboutCover": {
+    "description": "Line under the name of the lock screen Cover"
+  },
+  "lockLookAboutLyrics": "The line being sung, as large as it fits",
+  "@lockLookAboutLyrics": {
+    "description": "Line under the name of the lock screen Lyrics"
+  },
+  "lockLookAboutRecord": "A record right under the time",
+  "@lockLookAboutRecord": {
+    "description": "Line under the name of the lock screen Record"
+  },
+  "lockLookAboutWindow": "Your own picture behind a thin clock",
+  "@lockLookAboutWindow": {
+    "description": "Line under the name of the lock screen Window"
+  },
+  "lockLookAboutDial": "The record is the clock",
+  "@lockLookAboutDial": {
+    "description": "Line under the name of the lock screen Dial"
+  },
+  "lockLookAboutBedside": "A flip clock, a calendar and a cassette",
+  "@lockLookAboutBedside": {
+    "description": "Line under the name of the lock screen Bedside"
+  },
+  "lockLookAboutTubes": "Glowing wires in glass, for the night",
+  "@lockLookAboutTubes": {
+    "description": "Line under the name of the lock screen Tubes"
+  },
+  "lockLookAboutFill": "The digits fill up as the song plays",
+  "@lockLookAboutFill": {
+    "description": "Line under the name of the lock screen Fill"
+  },
+  "lockLookAboutBoard": "Dots that turn over, as on a bus",
+  "@lockLookAboutBoard": {
+    "description": "Line under the name of the lock screen Board"
+  },
+  "lockLookAboutDesk": "The time behind the things on a desk",
+  "@lockLookAboutDesk": {
+    "description": "Line under the name of the lock screen Desk"
+  },
+  "lockLookFaceTall": "Tall",
+  "@lockLookFaceTall": {
+    "description": "A clock with tall, narrow digits"
+  },
+  "lockLookFaceFlip": "Flip",
+  "@lockLookFaceFlip": {
+    "description": "A clock with cards that fall over"
+  },
+  "lockLookFaceTubes": "Tubes",
+  "@lockLookFaceTubes": {
+    "description": "A clock of glass tubes with glowing digits; also the name of a lock screen"
+  },
+  "lockLookFaceDots": "Dots",
+  "@lockLookFaceDots": {
+    "description": "A clock whose digits are made of dots"
+  },
+  "lockLookFaceHands": "Hands",
+  "@lockLookFaceHands": {
+    "description": "A clock with hands"
+  },
+  "lockLookWarm": "Warm",
+  "@lockLookWarm": {
+    "description": "Color of glowing digits: the warm orange of real tubes"
+  },
+  "lockLookDialMarks": "Marks",
+  "@lockLookDialMarks": {
+    "description": "Lines around a clock with hands"
+  },
+  "lockLookDialNumbers": "Numbers",
+  "@lockLookDialNumbers": {
+    "description": "Numbers around a clock with hands"
+  },
+  "lockLookDialOnly": "Hands only",
+  "@lockLookDialOnly": {
+    "description": "A clock with hands and nothing around them"
+  },
+  "lockLookDateLong": "Long",
+  "@lockLookDateLong": {
+    "description": "The date written in full"
+  },
+  "lockLookDateShort": "Short",
+  "@lockLookDateShort": {
+    "description": "The date in short"
+  },
+  "lockLookDateSheet": "Calendar",
+  "@lockLookDateSheet": {
+    "description": "The date as the sheet of a calendar"
+  },
+  "lockLookOneLine": "One line",
+  "@lockLookOneLine": {
+    "description": "The clock's digits stand in one line"
+  },
+  "lockLookTwoLines": "Two lines",
+  "@lockLookTwoLines": {
+    "description": "The clock's hours stand over the minutes"
+  },
+  "lockLookThickness": "Thickness",
+  "@lockLookThickness": {
+    "description": "Name of a slider for how thick the clock's digits are"
+  },
+  "lockLookPageLyrics": "Lyrics on the page",
+  "@lockLookPageLyrics": {
+    "description": "Part of a lock screen: the lyrics always show on it"
+  },
+  "lockLookCrowded": "Little room is left. Move or shrink a part",
+  "@lockLookCrowded": {
+    "description": "Message when a new part covers others because nothing is free"
+  },
+  "lockLookBackgroundHint": "Fills the page behind everything else",
+  "@lockLookBackgroundHint": {
+    "description": "Hint before a picture is chosen as the background of a lock screen"
+  },
+  "lockLookStickerHint": "Tap a picture to put it on the page",
+  "@lockLookStickerHint": {
+    "description": "Hint before a picture is put on a lock screen"
+  },
+  "lockLookShareTitle": "Share this design",
+  "@lockLookShareTitle": {
+    "description": "Button and title of the dialog that saves a lock screen people made as a file for someone else"
+  },
+  "lockLookOpenFile": "Open a design file",
+  "@lockLookOpenFile": {
+    "description": "Menu item that adds a lock screen or a player someone shared as a file"
+  },
+  "lockLookNotHere": "This is a lock screen. It works on Android and on computers.",
+  "@lockLookNotHere": {
+    "description": "Message when a shared lock screen is opened on an iPhone or a TV, which cannot show it"
   }
 }

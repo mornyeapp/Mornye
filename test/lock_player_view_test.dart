@@ -62,6 +62,7 @@ class _Page {
                   asked.add('${command.name} $value'),
               onUnlock: () => asked.add('unlock'),
               onAside: () => asked.add('aside'),
+              onCustomize: () => asked.add('customize'),
             );
           },
         ),
@@ -204,6 +205,38 @@ void main() {
     expect(page.asked, ['toggle 0', 'favorite 0', 'seek 0', 'skip 1']);
     expect(find.bySemanticsLabel('Song c, Artist'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('held beside its buttons it asks to be changed', (tester) async {
+    final page = _Page();
+    await page.pump(tester);
+    await _wait(tester);
+    Future<TestGesture> hold(Offset at, [Offset moved = Offset.zero]) async {
+      final finger = await tester.startGesture(at);
+      await tester.pump(const Duration(milliseconds: 100));
+      await finger.moveBy(moved);
+      await _wait(tester, 700);
+      return finger;
+    }
+
+    const middle = Offset(200, 420);
+    final still = await hold(middle, const Offset(2, 2));
+    expect(page.asked, ['customize']);
+    // The finger that held it does nothing more.
+    await still.moveBy(const Offset(0, -300));
+    await still.up();
+    await _wait(tester);
+    expect(page.asked, ['customize']);
+
+    page.asked.clear();
+    for (final (at, moved) in [
+      (middle, const Offset(0, -30)),
+      (tester.getCenter(find.bySemanticsLabel('Pause')), Offset.zero),
+    ]) {
+      await (await hold(at, moved)).cancel();
+    }
+    await _wait(tester);
+    expect(page.asked, isEmpty);
   });
 
   testWidgets('up unlocks, down steps aside, a little does neither', (
