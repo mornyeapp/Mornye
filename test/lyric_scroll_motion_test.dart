@@ -88,10 +88,10 @@ void main() {
       final third = tester.getTopLeft(find.text('Row 3')).dy;
       clock.forward();
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 160));
       final firstLag = tester.getTopLeft(find.text('Row 1')).dy - first;
       final thirdLag = tester.getTopLeft(find.text('Row 3')).dy - third;
-      expect(thirdLag, greaterThan(firstLag));
+      expect(thirdLag, greaterThan(firstLag + 8));
       expect(thirdLag, greaterThan(0));
       await tester.pumpAndSettle();
       expect(tester.getTopLeft(find.text('Row 1')).dy, first);

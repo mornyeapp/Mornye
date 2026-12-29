@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
+import 'package:mornye/utils/lyrics_timeline.dart';
 import 'package:mornye/widgets/lyric_supplement_transition.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
 
@@ -73,7 +74,9 @@ void main() {
         }
 
         final preview = ValueNotifier<Duration?>(
-          Duration(milliseconds: gap * 2 - 10),
+          Duration(milliseconds: gap * 2) -
+              lyricsLineLead -
+              const Duration(milliseconds: 10),
         );
         addTearDown(preview.dispose);
         final theme = mornye
@@ -152,13 +155,31 @@ void main() {
         }
 
         final frames = [await light()];
-        preview.value = Duration(milliseconds: gap * 2);
+        preview.value = Duration(milliseconds: gap * 2) - lyricsLineLead;
         await tester.pump();
         for (var frame = 0; frame < 27; frame++) {
           frames.add(await light());
           await tester.pump(const Duration(milliseconds: 16));
         }
         expect(frames.first, greaterThan(0));
+        // The line has come in: it is the bright one now.
+        expect(
+          tester
+              .widget<AnimatedOpacity>(
+                find
+                    .ancestor(
+                      of: find.byWidgetPredicate(
+                        (widget) =>
+                            widget is Semantics &&
+                            widget.properties.label == 'cccc words',
+                      ),
+                      matching: find.byType(AnimatedOpacity),
+                    )
+                    .first,
+              )
+              .opacity,
+          1,
+        );
         final most = math.max(frames.first, frames.last);
         for (final now in frames) {
           expect(now, lessThan(most * 1.06), reason: '$frames');
@@ -175,7 +196,7 @@ void main() {
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
         final preview = ValueNotifier<Duration?>(
-          const Duration(milliseconds: 5990),
+          const Duration(milliseconds: 5990) - lyricsLineLead,
         );
         addTearDown(preview.dispose);
         final theme = mornye
@@ -259,7 +280,7 @@ void main() {
         }
 
         final frames = [await brightest()];
-        preview.value = const Duration(seconds: 6);
+        preview.value = const Duration(seconds: 6) - lyricsLineLead;
         await tester.pump();
         for (var frame = 0; frame < 27; frame++) {
           frames.add(await brightest());
@@ -271,6 +292,7 @@ void main() {
           expect(leaving, lessThan(darkest + 5), reason: '$frames');
           darkest = math.min(darkest, leaving);
         }
+        expect(frames.last.$1, lessThan(frames.first.$1));
         // The next one never drops far below where it starts and ends.
         final rest = math.min(frames.first.$2, frames.last.$2);
         for (final (_, arriving) in frames) {

@@ -113,31 +113,99 @@ void main() {
     });
   });
 
-  group('lines started in the pause before them', () {
-    List<LyricLine> shown(String lrc) => lyricsStartedInPauses(
+  group('lines started ahead of their first word', () {
+    List<LyricLine> shown(String lrc) => lyricsStartedAhead(
       lyricsWithDisplayEnds(
         lyricsTimelineWithGaps(LyricsParser.parse(lrc).lines),
-        pause: lyricsPauseLead,
       ),
     );
     List<int> starts(List<LyricLine> lines) => [
       for (final line in lines) line.time.inMilliseconds,
     ];
+    List<(int, int?)> timed(List<LyricWord> words) => [
+      for (final word in words)
+        (word.time.inMilliseconds, word.end?.inMilliseconds),
+    ];
 
-    test('a line comes up to 300 ms early, its words on time', () {
+    test('a line comes up 400 ms early, its words on time', () {
       final lines = shown('''
 [00:01.00]<00:01.00>First<00:02.00>
 [00:03.00]<00:03.00>Second<00:03.90>
 [00:04.00]<00:04.00>Third<00:05.00>
 [00:05.00]<00:05.00>Fourth<00:06.00>
 ''');
-      // A long pause, one of 100 ms and none.
-      expect(starts(lines), [700, 2700, 3900, 5000]);
+      // After a long pause, one of 100 ms and none.
+      expect(starts(lines), [600, 2600, 3600, 4600]);
       expect(lines[1].words.single.time, const Duration(seconds: 3));
-      expect(lines[1].end, const Duration(milliseconds: 3900));
+      // The word before is done in time; the last one keeps its own.
+      expect(lines[0].end, const Duration(seconds: 2));
+      expect(lines[1].end, const Duration(milliseconds: 3600));
+      expect(lines[1].words.single.end, const Duration(milliseconds: 3600));
+      expect(lines[3].words.single.end, const Duration(seconds: 6));
     });
 
-    test('a line waits for everything before it to be sung', () {
+    test('quick lines hurry their last words by no more than 120 ms', () {
+      final lines = shown('''
+[00:01.00]<00:01.00>one <00:01.18>two <00:01.36>three <00:01.54>four <00:01.72>five<00:01.90>
+[00:01.90]<00:01.90>next <00:02.10>one<00:03.00>
+''');
+      expect(starts(lines), [600, 1710]);
+      expect(timed(lines[0].words), [
+        (1000, null),
+        (1180, null),
+        (1360, null),
+        (1480, null),
+        (1600, 1710),
+      ]);
+      expect(lines[1].words.first.time, const Duration(milliseconds: 1900));
+    });
+
+    test('a last word keeps its start and 40% of its time', () {
+      final lines = shown('''
+[00:01.00]<00:01.00>Only<00:01.50>
+[00:01.60]<00:01.60>Next<00:02.60>
+''');
+      expect(timed(lines[0].words), [(1000, 1200)]);
+      expect(starts(lines), [600, 1200]);
+    });
+
+    test('a pronunciation and a translation are done with their line', () {
+      LyricWord word(int from, int to, String text) => LyricWord(
+        time: Duration(milliseconds: from),
+        end: Duration(milliseconds: to),
+        text: text,
+      );
+      final lines = lyricsStartedAhead([
+        LyricLine(
+          time: const Duration(seconds: 1),
+          end: const Duration(seconds: 3),
+          text: 'Sung line',
+          words: [word(1000, 2000, 'Sung '), word(2000, 3000, 'line')],
+          romanization: 'Read so',
+          romanizationWords: [
+            word(1000, 2000, 'Read '),
+            word(2000, 3000, 'so'),
+          ],
+          translation: 'It means',
+          translationWords: [
+            word(1000, 2500, 'It '),
+            word(2500, 3000, 'means'),
+          ],
+        ),
+        LyricLine(
+          time: const Duration(seconds: 3),
+          end: const Duration(seconds: 4),
+          text: 'Next',
+          words: [word(3000, 4000, 'Next')],
+        ),
+      ]);
+      expect(starts(lines), [600, 2600]);
+      expect(timed(lines[0].words), [(1000, 2000), (2000, 2600)]);
+      expect(timed(lines[0].romanizationWords), [(1000, 2000), (2000, 2600)]);
+      expect(timed(lines[0].translationWords), [(1000, 2300), (2300, 2600)]);
+    });
+
+    test('a line waits for a voice that sings on beside it', () {
       const lines = [
         LyricLine(
           time: Duration(seconds: 1),
@@ -154,24 +222,33 @@ void main() {
         LyricLine(time: Duration(seconds: 8), text: 'After an unknown end'),
         LyricLine(time: Duration(seconds: 8), text: 'Together'),
       ];
-      expect(starts(lyricsStartedInPauses(lines)), [
-        700,
-        2000,
-        5000,
-        8000,
-        8000,
-      ]);
+      expect(starts(lyricsStartedAhead(lines)), [600, 2000, 5000, 8000, 8000]);
     });
 
-    test('an estimated last word leaves a pause, never a long one', () {
-      final lines = shown('''
-[00:01.00]<00:01.00>Hold <00:01.40>on
-[00:04.50]<00:04.50>Quick <00:04.80>one
-[00:05.60]<00:05.60>Next<00:06.00>
-''');
-      expect(lines[0].words.last.end, const Duration(milliseconds: 4200));
-      expect(lines[1].words.last.end, const Duration(milliseconds: 5400));
-      expect(starts(lines), [700, 4200, 5400]);
+    test('a backing part never hurries its lead', () {
+      LyricLine line(int from, int to, String text, {bool backing = false}) =>
+          LyricLine(
+            time: Duration(milliseconds: from),
+            end: Duration(milliseconds: to),
+            text: text,
+            words: [
+              LyricWord(
+                time: Duration(milliseconds: from),
+                end: Duration(milliseconds: to),
+                text: text,
+              ),
+            ],
+            isBackground: backing,
+          );
+      final lines = lyricsStartedAhead([
+        line(1000, 3000, 'Lead'),
+        line(3000, 4000, 'Echo', backing: true),
+        line(4000, 5000, 'Next'),
+      ]);
+      expect(starts(lines), [600, 3000, 3600]);
+      expect(lines[0].end, const Duration(seconds: 3));
+      // It is done itself before the view moves on.
+      expect(lines[1].end, const Duration(milliseconds: 3600));
     });
 
     test('a countdown runs out as its line starts', () {
@@ -180,8 +257,9 @@ void main() {
 [00:12.00]<00:12.00>Second<00:13.00>
 ''');
       expect(lines[1].text, isEmpty);
-      expect(starts(lines), [700, 2000, 11700]);
-      expect(lines[1].end, const Duration(milliseconds: 11700));
+      expect(starts(lines), [600, 2000, 11600]);
+      expect(lines[0].end, const Duration(seconds: 2));
+      expect(lines[1].end, const Duration(milliseconds: 11600));
     });
   });
 

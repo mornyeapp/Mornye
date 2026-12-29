@@ -36,7 +36,13 @@ class LyricScrollMotion extends SingleChildRenderObjectWidget {
   final int motionRevision;
   final double previousProgress;
 
-  static const duration = Duration(milliseconds: 800);
+  static const duration = Duration(seconds: 1);
+
+  /// How much later each row follows the one above it, for the first
+  /// [_trailingRows]: the lines pull each other up. Going back they close in
+  /// on each other instead, so they keep nearer together.
+  static const _trail = 0.055, _trailBack = 0.035;
+  static const _trailingRows = 7;
 
   /// The list scroll to a new line. It starts from rest with no acceleration
   /// either and settles without overshoot. A plain critically damped spring
@@ -91,7 +97,11 @@ class _RenderLyricScrollMotion extends RenderProxyBox {
     _distance = enabled && motion.rowsAfterFocus > 0
         ? motion.distance.clamp(-96.0, 96.0)
         : 0;
-    _delay = motion.rowsAfterFocus.clamp(1, 6) * 0.035;
+    _delay =
+        motion.rowsAfterFocus.clamp(1, LyricScrollMotion._trailingRows) *
+        (_distance > 0
+            ? LyricScrollMotion._trail
+            : LyricScrollMotion._trailBack);
     final progress = _initialOffset == 0 && _distance == 0
         ? null
         : motion.progress;

@@ -189,13 +189,9 @@ List<LyricLine> lyricsTimelineWithGaps(Iterable<LyricLine> lines) {
 /// word keeps sweeping slowly into it. A distant line usually follows a break:
 /// the word then ends after a duration derived from the line's own pace.
 /// Apply after [lyricsTimelineWithGaps]; countdown rows never use estimates.
-///
-/// An estimated word before a near line leaves it up to [pause], for
-/// [lyricsStartedInPauses], and never more than a quarter of its own time.
 List<LyricLine> lyricsWithDisplayEnds(
   List<LyricLine> timeline, {
   Duration nearGap = const Duration(seconds: 4),
-  Duration pause = Duration.zero,
 }) {
   final result = <LyricLine>[];
   for (var i = 0; i < timeline.length; i++) {
@@ -216,7 +212,6 @@ List<LyricLine> lyricsWithDisplayEnds(
               line.words,
               _nextBoundary(timeline, i),
               nearGap,
-              pause,
             );
       words = [
         ...line.words.take(line.words.length - 1),
@@ -238,43 +233,83 @@ LyricLine _retimed(
   Duration time,
   Duration? end, {
   List<LyricWord>? words,
+  List<LyricWord>? romanizationWords,
+  List<LyricWord>? translationWords,
 }) => LyricLine(
   time: time,
   end: end,
   text: line.text,
   words: words ?? line.words,
   romanization: line.romanization,
-  romanizationWords: line.romanizationWords,
-  translationWords: line.translationWords,
+  romanizationWords: romanizationWords ?? line.romanizationWords,
+  translationWords: translationWords ?? line.translationWords,
   translation: line.translation,
   voice: line.voice,
   isBackground: line.isBackground,
   vocalGroup: line.vocalGroup,
 );
 
-/// How far into the pause before it a line may start in the player: most of
-/// the way it scrolls.
-const lyricsPauseLead = Duration(milliseconds: 300);
+/// How long before its first word a line starts in the player: most of the
+/// way it scrolls.
+const lyricsLineLead = Duration(milliseconds: 400);
 
-/// Starts each line up to [lead] early, in the pause before it, so the view
-/// has moved by its first word. A line never starts while anything before it
-/// is still sung, nor after a line whose end is not known. Words keep their
-/// times. Apply after [lyricsWithDisplayEnds].
-List<LyricLine> lyricsStartedInPauses(
+/// A line may start early over a voice that ends this soon after it.
+const _touchingVoices = Duration(milliseconds: 100);
+
+/// Starts each line up to [lead] before its first word, so the view has moved
+/// by then. Where the singing goes on until that word, the last words before
+/// it are colored faster; see [_HurriedEnding]. A line never starts early
+/// over a voice that sings on beside it, nor after an end that is not known.
+/// Apply after [lyricsWithDisplayEnds].
+List<LyricLine> lyricsStartedAhead(
   List<LyricLine> lines, {
-  Duration lead = lyricsPauseLead,
+  Duration lead = lyricsLineLead,
 }) {
   final result = <LyricLine>[];
-  var sungUntil = Duration.zero;
+  // The lines that may still be sung when the next one starts.
+  var sung = <({int index, Duration end, bool hurried})>[];
   var endKnown = true;
   for (var i = 0; i < lines.length;) {
     final time = lines[i].time;
-    final early = time - lead;
-    final start = !endKnown || sungUntil >= time
-        ? time
-        : early > sungUntil
-        ? early
-        : sungUntil;
+    var next = i;
+    while (next < lines.length && lines[next].time == time) {
+      next++;
+    }
+    // Only a line the view moves to hurries the one before it.
+    final moves = lines
+        .getRange(i, next)
+        .any((line) => !line.isBackground && line.text.isNotEmpty);
+    final early = time > lead ? time - lead : Duration.zero;
+    sung = [
+      for (final voice in sung)
+        if (voice.end > early) voice,
+    ];
+    var start = endKnown ? early : time;
+    final endings = <int, _HurriedEnding>{};
+    for (final (:index, :end, :hurried) in sung) {
+      if (start >= time) break;
+      final ending = moves && !hurried && end - time <= _touchingVoices
+          ? _HurriedEnding.of(result[index], end)
+          : null;
+      if (ending != null) endings[index] = ending;
+      final free = ending?.earliestEnd ?? end;
+      if (free > start) start = free;
+    }
+    if (start >= time) {
+      start = time;
+    } else {
+      sung = [
+        for (final voice in sung)
+          if (endings.containsKey(voice.index) && voice.end > start)
+            (index: voice.index, end: start, hurried: true)
+          else
+            voice,
+      ];
+      endings.forEach((index, ending) {
+        if (ending.sungEnd > start) result[index] = ending.endingAt(start);
+      });
+    }
+
     final before = result.lastOrNull;
     if (before != null && before.text.isEmpty) {
       // A countdown runs out as its line starts.
@@ -282,21 +317,98 @@ List<LyricLine> lyricsStartedInPauses(
     }
     endKnown = true;
     // Singers who start together stay together.
-    for (; i < lines.length && lines[i].time == time; i++) {
+    for (; i < next; i++) {
       final line = lines[i];
-      final sung = line.words.lastOrNull?.end;
-      final end = sung != null && sung > time ? sung : line.end;
+      final last = line.words.lastOrNull?.end;
+      final end = last != null && last > time ? last : line.end;
       if (line.text.isNotEmpty) {
         if (end == null) {
           endKnown = false;
-        } else if (end > sungUntil) {
-          sungUntil = end;
+        } else {
+          sung.add((index: result.length, end: end, hurried: false));
         }
       }
       result.add(_retimed(line, start, end));
     }
   }
   return List.unmodifiable(result);
+}
+
+/// The end of a line colored faster than it is sung. The last word keeps its
+/// start and at least 40% of its time. Where that is not enough, on quick
+/// lines, the last three words move up a little, less than the ear notices.
+class _HurriedEnding {
+  _HurriedEnding._(this.line, this.sungEnd, this._from, this._last);
+
+  static const _fastest = Duration(milliseconds: 110);
+  static const _mostAhead = Duration(milliseconds: 120);
+
+  /// Null where [line] has no timed words.
+  static _HurriedEnding? of(LyricLine line, Duration sungEnd) {
+    final words = line.words.isNotEmpty ? line.words : line.romanizationWords;
+    if (words.isEmpty || words.last.time >= sungEnd) return null;
+    final from = words[words.length < 3 ? 0 : words.length - 3].time;
+    final last = words.last.time;
+    return _HurriedEnding._(line, sungEnd, from < last ? from : last, last);
+  }
+
+  final LyricLine line;
+  final Duration sungEnd;
+
+  /// Where the last three words and the last one start.
+  final Duration _from;
+  final Duration _last;
+
+  /// The least time the last word is colored in.
+  Duration get _shortest {
+    final whole = sungEnd - _last;
+    final part = whole * 0.4;
+    final least = part > _fastest ? part : _fastest;
+    return least < whole ? least : whole;
+  }
+
+  Duration get earliestEnd {
+    final third = (_last - _from) ~/ 3;
+    return _last + _shortest - (third < _mostAhead ? third : _mostAhead);
+  }
+
+  LyricLine endingAt(Duration end) {
+    final latest = end - _shortest;
+    final last = latest < _last ? latest : _last;
+    Duration between(
+      Duration t,
+      (Duration, Duration) a,
+      (Duration, Duration) b,
+    ) {
+      final part = (t - a.$1).inMicroseconds / (b.$1 - a.$1).inMicroseconds;
+      return a.$2 + (b.$2 - a.$2) * part;
+    }
+
+    // Words of the pronunciation and the translation keep to those sung.
+    Duration moved(Duration time) => time >= sungEnd
+        ? end
+        : time > _last
+        ? between(time, (_last, last), (sungEnd, end))
+        : time > _from
+        ? between(time, (_from, _from), (_last, last))
+        : time;
+    List<LyricWord> words(List<LyricWord> words) => [
+      for (final word in words)
+        LyricWord(
+          time: moved(word.time),
+          end: word.end == null ? null : moved(word.end!),
+          text: word.text,
+        ),
+    ];
+    return _retimed(
+      line,
+      line.time,
+      end,
+      words: words(line.words),
+      romanizationWords: words(line.romanizationWords),
+      translationWords: words(line.translationWords),
+    );
+  }
 }
 
 /// The next lead line or countdown after [index]; backing parts and singers
@@ -314,7 +426,6 @@ Duration _estimatedFinalWordEnd(
   List<LyricWord> words,
   Duration? next,
   Duration nearGap,
-  Duration pause,
 ) {
   final start = words.last.time;
   final paces = <int>[
@@ -329,10 +440,7 @@ Duration _estimatedFinalWordEnd(
   if (next <= start) {
     return start + Duration(milliseconds: pace.clamp(150, 400));
   }
-  if (next - start <= nearGap) {
-    final quarter = (next - start) ~/ 4;
-    return next - (pause < quarter ? pause : quarter);
-  }
+  if (next - start <= nearGap) return next;
   return estimate;
 }
 

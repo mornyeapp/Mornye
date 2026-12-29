@@ -2755,8 +2755,8 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(await wordPixels(), firstWord);
 
-    // The break counts down to the line's arrival, 300 ms before it is sung.
-    for (final (milliseconds, alpha) in [(33233, 0.25), (36467, 1.0)]) {
+    // The break counts down to the line's arrival, 400 ms before it is sung.
+    for (final (milliseconds, alpha) in [(33200, 0.25), (36400, 1.0)]) {
       await preview(milliseconds);
       final dot = tester.widget<AnimatedContainer>(
         find.byKey(const ValueKey('lyric-gap-dot-1')),
@@ -7255,8 +7255,8 @@ void main() {
         ),
         matching: find.byType(CustomPaint),
       );
-      // The next lead comes 300 ms before it is sung.
-      for (final milliseconds in [1500, 2500, 6699, 6700, 8000, 6699]) {
+      // The next lead comes 400 ms before it is sung.
+      for (final milliseconds in [1500, 2500, 6599, 6600, 8000, 6599]) {
         playback.add(
           PlaybackState(
             playing: false,
@@ -7265,7 +7265,7 @@ void main() {
           ),
         );
         await settlePlayer(tester);
-        final text = milliseconds < 6700 ? 'Held' : 'Next';
+        final text = milliseconds < 6600 ? 'Held' : 'Next';
         expect(timed(text), findsOneWidget);
         final opacity = tester.widget<AnimatedOpacity>(
           find

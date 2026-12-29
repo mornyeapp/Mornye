@@ -148,7 +148,8 @@ void main() {
       });
     });
 
-    testWidgets('lyrics with a word sweep change on time', (tester) async {
+    testWidgets('a line with a word sweep moves up before the one it follows '
+        'is sung', (tester) async {
       final now = DateTime(2026);
       await withClock(Clock(() => now), () async {
         await pumpLyrics(
@@ -179,11 +180,10 @@ void main() {
             ],
           ),
         );
-        // Inside the 243 ms a line-synced song would already have changed.
-        await report(tester, 3900);
+        // 400 ms for the move and the frame's 33 ms, without a pause.
+        await report(tester, 3600 - 33 - 5);
         expect(emphasis(tester, 'Second phrase'), lessThan(1));
-        // The frame's 33 ms still applies.
-        await report(tester, 4000 - 33 + 1);
+        await report(tester, 3600 - 33 + 1);
         expect(emphasis(tester, 'Second phrase'), 1);
         expect(emphasis(tester, 'First phrase'), lessThan(1));
         // The sung line sharpens at once, as it brightens; the line before
@@ -242,10 +242,10 @@ void main() {
             ],
           ),
         );
-        await report(tester, 3700 - 33 - 5);
+        await report(tester, 3600 - 33 - 5);
         expect(emphasis(tester, 'First phrase'), 1);
         expect(emphasis(tester, 'Second phrase'), lessThan(1));
-        await report(tester, 3700 - 33 + 1);
+        await report(tester, 3600 - 33 + 1);
         expect(emphasis(tester, 'Second phrase'), 1);
         expect(emphasis(tester, 'First phrase'), lessThan(1));
         // Sharing or tapping it still goes to where it is sung.

@@ -244,8 +244,8 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
   /// through, which read as lyrics behind the song when it began on time.
   bool _easedLineChanges = false;
 
-  /// A word sweep keeps exact time, so its lines only start early where the
-  /// singing pauses; see [lyricsStartedInPauses].
+  /// A word sweep keeps exact time, so its lines start early by moving the
+  /// end of the one before; see [lyricsStartedAhead].
   bool _wordTimed = false;
 
   /// When each of [_lines] is sung, which may be after it is shown.
@@ -623,14 +623,13 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     _lineLayoutKey = null;
     _lines = lyricsWithDisplayEnds(
       lyricsTimelineWithGaps(lyricsShiftedBy(widget.lyrics.lines, _offset)),
-      pause: lyricsPauseLead,
     );
     _lineDirections = lyricLineDirections(_lines.map((line) => line.text));
     _wordTimed = _lines.any(
       (line) => line.hasWordTiming || line.romanizationWords.isNotEmpty,
     );
     _sungStarts = [for (final line in _lines) line.time];
-    if (_wordTimed) _lines = lyricsStartedInPauses(_lines);
+    if (_wordTimed) _lines = lyricsStartedAhead(_lines);
     _timeline = LyricTimelineIndex(_lines);
     _rowReveal.stop();
     _conditionalLines = [

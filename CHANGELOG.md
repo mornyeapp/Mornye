@@ -45,6 +45,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **The player on tablets**: In the Cupertino style, the mini player now also has shuffle, repeat, lyrics, *Up next* and the menu of the song. With the tablet on its side, the full player shows a large cover beside the lyrics or the queue, with its buttons in the corners of the screen, and lyrics are larger to read from further away.
 - **Settings on tablets**: In the Cupertino style, the list of subjects now stays beside the page you open.
 - **Albums and playlists on tablets**: In the Cupertino style, the title and the buttons stand beside the cover, so the songs start higher on the page.
+- **Lyrics a step ahead**: In both styles, the next line of lyrics timed word by word now moves up just before it is sung instead of with its first word, and the lines below follow one after another.
 - **A shorter sort menu**: The Library's sort menu now names each order once; choose it again to turn it around.
 - **Dolby surround beside a USB DAC**: On Android, Dolby songs with more than two channels now go straight to the playback engine with spatial audio while a DAC or the hi-res player is set as the output.
 

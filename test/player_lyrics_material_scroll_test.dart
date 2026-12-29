@@ -1029,7 +1029,7 @@ void main() {
                 final next = centre(tester, 31);
                 // Between the frame that changes the line and the one that
                 // hands its rows over, they read a little further along.
-                expect(last - next, inInclusiveRange(-1.5, 12));
+                expect(last - next, inInclusiveRange(-3, 12));
                 last = next;
               }
               expect(last, closeTo(400, 1));
