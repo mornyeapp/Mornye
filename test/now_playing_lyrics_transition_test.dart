@@ -1146,6 +1146,84 @@ void main() {
     }
   }
 
+  // A tablet on its side, one with a larger interface, then foldables.
+  for (final size in const [
+    Size(1067, 667),
+    Size(853, 533),
+    Size(859, 954),
+    Size(933, 704),
+  ]) {
+    testWidgets('the Material cover moves over the title for the lyrics at '
+        '$size and back', (tester) async {
+      await pumpNowPlaying(tester, theme: AppTheme.light(), size: size);
+      mediaItems.add(item('first'));
+      await settlePlayer(tester);
+
+      final artwork = find.descendant(
+        of: find.byKey(const ValueKey('material-player-cover')),
+        matching: find.byType(PlayerArtwork),
+      );
+      final title = find.byType(PlayerMetadataTitle);
+      final toggle = find.byKey(const ValueKey('material-lyrics-toggle'));
+      final rest = tester.getRect(artwork);
+      final cover = tester.renderObject(artwork);
+      expect(rest.center.dx, lessThan(size.width / 2));
+
+      Future<void> turn() async {
+        await tester.tap(toggle);
+        for (var i = 0; i < 40; i++) {
+          await completeLyrics(tester);
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(
+            tester.getRect(artwork).overlaps(tester.getRect(title)),
+            isFalse,
+          );
+        }
+        await settlePlayer(tester);
+      }
+
+      await turn();
+      final moved = tester.getRect(artwork);
+      final words = tester.getRect(title);
+      expect(tester.renderObject(artwork), same(cover));
+      expect(moved.left, moreOrLessEquals(size.width / 2 + 28));
+      expect(moved.bottom, lessThan(words.top));
+      expect(moved.shortestSide, greaterThanOrEqualTo(120));
+      expect(
+        tester.getRect(find.byType(SyncedLyricsView)).right,
+        lessThan(moved.left),
+      );
+      expect(find.byType(PlayerPlaybackControls), findsOneWidget);
+
+      await turn();
+      expect(tester.renderObject(artwork), same(cover));
+      expect(tester.getRect(artwork), rectMoreOrLessEquals(rest));
+      expect(find.byType(SyncedLyricsView), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a foldable held upright has one full-screen cover to fly', (
+    tester,
+  ) async {
+    await pumpNowPlaying(
+      tester,
+      theme: AppTheme.light(),
+      size: const Size(859, 954),
+    );
+    mediaItems.add(item('first'));
+    ProviderScope.containerOf(
+      tester.element(find.byType(NowPlayingScreen)),
+    ).read(settingsProvider.notifier).setPlayerCoverStyle('fullscreen');
+    await settlePlayer(tester);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is Hero && widget.tag == kNowPlayingArtworkHeroTag,
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('Material plays motion artwork only as the full-screen cover', (
     tester,
   ) async {

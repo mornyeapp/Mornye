@@ -16,6 +16,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
+import 'package:mornye/widgets/material_wide_player.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_compact_bar.dart';
 import 'package:mornye/widgets/player_fitted_pane.dart';
@@ -233,8 +234,12 @@ class MaterialPlayerLayout extends StatelessWidget {
           ),
         );
 
-        Widget artworkAt(double artSize, {double? decodeSize}) =>
-            fullScreenArtwork
+        // [restAt] is the part of a paused cover that stays as it shrinks.
+        Widget artworkAt(
+          double artSize, {
+          double? decodeSize,
+          Alignment restAt = Alignment.center,
+        }) => fullScreenArtwork
             ? const PlayerArtworkDragRegion(
                 child: ColoredBox(
                   color: Colors.transparent,
@@ -284,6 +289,7 @@ class MaterialPlayerLayout extends StatelessWidget {
                                   : 0.0;
                               return Transform.scale(
                                 scale: 1 + (restingScale - 1) * progress,
+                                alignment: restAt,
                                 child: cover,
                               );
                             },
@@ -297,6 +303,7 @@ class MaterialPlayerLayout extends StatelessWidget {
                         );
                         return AnimatedScale(
                           scale: restingScale,
+                          alignment: restAt,
                           duration: motion.duration,
                           curve: motion.curve,
                           // A phone's cover grows out of the mini player's
@@ -330,6 +337,21 @@ class MaterialPlayerLayout extends StatelessWidget {
                 ),
               );
 
+        // The card's widest side in [room], and the side its height allows.
+        ({double width, double side}) cardIn(BuildContext context, Size room) {
+          final width = math.min(
+            playerCoverMaxSize(
+              MediaQuery.sizeOf(context),
+              userScale: AdaptiveUiScale.userOf(context),
+            ),
+            room.width - 64,
+          );
+          return (
+            width: width,
+            side: math.max(0.0, math.min(width, room.height - 24)),
+          );
+        }
+
         Widget cover() => LayoutBuilder(
           key: const ValueKey('material-player-cover'),
           builder: (context, area) => Consumer(
@@ -337,33 +359,26 @@ class MaterialPlayerLayout extends StatelessWidget {
               final scale = ref.watch(
                 settingsProvider.select((s) => s.playerCoverSize),
               );
-              final width = math.min(
-                playerCoverMaxSize(
-                  MediaQuery.sizeOf(context),
-                  userScale: AdaptiveUiScale.userOf(context),
-                ),
-                area.maxWidth - 64,
-              );
-              final side = math.max(0.0, math.min(width, area.maxHeight - 24));
+              final card = cardIn(context, area.biggest);
               // Beside the lyrics the cover grows as the bars fold. Share
               // one decode at its widest size through the whole motion.
               return artworkAt(
-                side * scale,
-                decodeSize: artworkBesideLyrics ? width * scale : null,
+                card.side * scale,
+                decodeSize: artworkBesideLyrics ? card.width * scale : null,
               );
             },
           ),
         );
 
+        Widget lyricsPanel() => KeyedSubtree(
+          key: const ValueKey('material-player-lyrics'),
+          child: lyrics,
+        );
+
         Widget visual() => _PlayerPanels(
           mediaId: mediaItem.id,
           lyrics: showLyrics,
-          child: showLyrics
-              ? KeyedSubtree(
-                  key: const ValueKey('material-player-lyrics'),
-                  child: lyrics,
-                )
-              : _belowBar(cover()),
+          child: showLyrics ? lyricsPanel() : _belowBar(cover()),
         );
 
         // Tablet/landscape: artwork pane left, metadata and controls right,
@@ -432,6 +447,53 @@ class MaterialPlayerLayout extends StatelessWidget {
                   ),
                 ),
               ],
+            );
+          }
+          if (!short &&
+              !fullScreenArtwork &&
+              MaterialWidePlayer.fits(context, height)) {
+            final pane = Size(constraints.maxWidth / 2, height);
+            return Consumer(
+              builder: (context, ref, _) {
+                final side =
+                    cardIn(context, pane).side *
+                    ref.watch(
+                      settingsProvider.select((s) => s.playerCoverSize),
+                    );
+                return MaterialWidePlayer(
+                  lyricsOpen: showLyrics,
+                  top: barHeight,
+                  lyrics: _PlayerPanels(
+                    mediaId: mediaItem.id,
+                    lyrics: showLyrics,
+                    child: showLyrics ? lyricsPanel() : const SizedBox.expand(),
+                  ),
+                  coverSide: side,
+                  coverBuilder: (current, open) => KeyedSubtree(
+                    key: const ValueKey('material-player-cover'),
+                    child: artworkAt(
+                      current,
+                      decodeSize: side,
+                      // Over the title a paused cover keeps the edge and
+                      // the air they share.
+                      restAt: Alignment.lerp(
+                        Alignment.center,
+                        AlignmentDirectional.bottomStart.resolve(
+                          Directionality.of(context),
+                        ),
+                        open,
+                      )!,
+                    ),
+                  ),
+                  controls: _metadataAndControls(
+                    context,
+                    compact: true,
+                    foldVolume:
+                        showLyrics &&
+                        MaterialWidePlayer.foldsVolume(context, height),
+                  ),
+                );
+              },
             );
           }
           return Row(
@@ -594,6 +656,7 @@ class MaterialPlayerLayout extends StatelessWidget {
     bool showVolume = true,
     bool showMetadata = true,
     bool showControls = true,
+    bool foldVolume = false,
   }) {
     final titleResize = AppMotion.spatialSlow(
       context,
@@ -763,15 +826,18 @@ class MaterialPlayerLayout extends StatelessWidget {
             // The player menu can hide it; the hardware buttons still apply.
             // The gap stays so the transport keeps its room above the
             // footer. A phone shows it only once chosen.
-            Consumer(
-              builder: (context, ref, _) => Padding(
-                padding: EdgeInsets.only(top: compact ? 8 : 12),
-                child:
-                    ref.watch(
-                      settingsProvider.select((s) => s.playerShowVolume),
-                    )
-                    ? const PlayerVolumeControl()
-                    : null,
+            PlayerLyricsControlsCollapse(
+              hidden: foldVolume,
+              child: Consumer(
+                builder: (context, ref, _) => Padding(
+                  padding: EdgeInsets.only(top: compact ? 8 : 12),
+                  child:
+                      ref.watch(
+                        settingsProvider.select((s) => s.playerShowVolume),
+                      )
+                      ? const PlayerVolumeControl()
+                      : null,
+                ),
               ),
             )
           else if (compact)

@@ -42,8 +42,10 @@ void main() {
     WidgetTester tester, {
     required bool playing,
     double dragged = 0,
+    bool lyrics = false,
+    Size size = const Size(800, 400),
   }) async {
-    tester.view.physicalSize = const Size(800, 400);
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final metadata = PlayerMetadataController(
@@ -106,7 +108,7 @@ void main() {
             metadata: metadata,
             seekPreview: seekPreview,
             colorScheme: Theme.of(context).colorScheme,
-            showLyrics: false,
+            showLyrics: lyrics,
             lyricsBuilder: (_) => const SizedBox.expand(),
             onOpenQueue: () {},
           ),
@@ -285,6 +287,42 @@ void main() {
       await checkFlight();
       navigator.currentState!.pop();
       await checkFlight();
+    });
+  }
+
+  for (final playing in [true, false]) {
+    testWidgets('a tablet\'s cover beside the lyrics flies from its place '
+        'over the title (playing: $playing)', (tester) async {
+      final (navigator, player) = await pumpPlayer(
+        tester,
+        playing: playing,
+        lyrics: true,
+        size: const Size(1067, 667),
+      );
+      navigator.currentState!.push(player);
+      await tester.pump();
+      expect(await fly(tester), isNotEmpty);
+      await tester.pumpAndSettle();
+      final cover = find.descendant(
+        of: find.byKey(const ValueKey('material-player-cover')),
+        matching: find.byType(PlayerArtwork),
+      );
+      final rest = tester.getRect(cover);
+      expect(rest.left, moreOrLessEquals(1067 / 2 + 28));
+
+      navigator.currentState!.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1));
+      final flying = tester.getRect(
+        find.descendant(
+          of: find.byKey(_flight),
+          matching: find.byType(PlayerArtwork),
+        ),
+      );
+      expect(flying, rectMoreOrLessEquals(rest, epsilon: 3));
+      expect(await fly(tester), isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
     });
   }
 

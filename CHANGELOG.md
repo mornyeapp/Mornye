@@ -46,6 +46,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **The timeline and volume bar in the Cupertino style**: On phones and tablets, dragging moves the song or the volume from where it is, wherever on the bar you start, so a stray touch no longer jumps to another part or turns the music up; a quick tap still jumps there.
 - **The Cupertino style on tablets**: The tabs now stand at the top of the page, and a button turns them into a sidebar with your pins, Library, playlists and profile. Covers are larger, while bars and buttons no longer take more room than they need.
 - **The player on tablets**: In the Cupertino style, the mini player now also has shuffle, repeat, lyrics, *Up next* and the menu of the song. With the tablet on its side, the full player shows a large cover beside the lyrics or the queue, with its buttons in the corners of the screen, and lyrics are larger to read from further away.
+- **The cover stays beside the lyrics**: In the Material style, on a tablet on its side or an open foldable, the cover now moves over the title and the buttons when you open the lyrics, instead of going away.
 - **Settings on tablets**: In the Cupertino style, the list of subjects now stays beside the page you open.
 - **Albums and playlists on tablets**: In the Cupertino style, the title and the buttons stand beside the cover, so the songs start higher on the page.
 - **Lyrics a step ahead**: In both styles, the next line of lyrics timed word by word now moves up just before it is sung instead of with its first word, and the lines below follow one after another.

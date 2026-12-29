@@ -17,6 +17,7 @@ import 'package:mornye/routes/player_morph.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/raster_snapshots.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
     show desktopSoftwareRenderingFor;
@@ -112,8 +113,9 @@ class MaterialPlayerBackdrop extends StatelessWidget {
                     mediaItem.extras?['trackArtworkAnimation'] != null),
           )
         : _BlurredCover(artUri: artUri, colorScheme: colorScheme);
-    // Landscape keeps the sharp cover and its Hero in the player pane.
-    if (size.width > size.height) return background;
+    // Landscape and a foldable's two panes keep the sharp cover and its Hero
+    // in the player.
+    if (size.width > size.height || playerLandscape(size)) return background;
     final appBarHeight = MediaQuery.paddingOf(context).top + kToolbarHeight;
     // The cover and its shade fade together on the effects spring when the
     // lyrics cover them.
