@@ -31,6 +31,7 @@ class RewindSounds {
   final held = <String, String>{};
   final requests = <String>[];
   Future<void>? resolving;
+  Future<void>? openingStream;
   NetworkPlaybackCache? cache;
   Future<void> Function(String)? beforePlay;
   bool seekable = true;
@@ -58,6 +59,7 @@ class RewindSounds {
         createCastDeck: (_, _) => RewindDeck('cast'),
         createPreviewDeck: (id) {
           final deck = RewindDeck(id, broken: broken)
+            ..openingStream = openingStream
             ..beforePlay = beforePlay
             ..seekable = seekable;
           voices.add(deck);
@@ -106,6 +108,8 @@ class RewindDeck implements PlaybackDeck {
   final files = <String>[];
   final seeks = <Duration>[];
   final volumes = <double>[];
+  Future<void>? openingStream;
+  int cancellations = 0;
   Future<void> Function(String)? beforePlay;
   bool seekable = true;
   bool disposed = false;
@@ -152,8 +156,11 @@ class RewindDeck implements PlaybackDeck {
   @override
   Future<void> setPlaybackRate(double rate) async {}
   @override
-  Future<void> setNetworkSource(String url, {bool arriving = false}) async =>
-      files.add(url);
+  Future<void> setNetworkSource(String url, {bool arriving = false}) async {
+    files.add(url);
+    if (openingStream case final ready?) await ready;
+  }
+
   @override
   Future<void> setFileSource(
     String path, {
@@ -176,7 +183,10 @@ class RewindDeck implements PlaybackDeck {
   }
 
   @override
-  Future<void> cancelPreparation() async {}
+  Future<void> cancelPreparation() async {
+    cancellations++;
+  }
+
   @override
   Future<void> resume() async {
     if (beforePlay != null) await beforePlay!(files.last);

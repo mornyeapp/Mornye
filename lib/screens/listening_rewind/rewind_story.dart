@@ -626,12 +626,49 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
   /// Gives every page its song once the Library told which ones it has.
   Future<void> _songsFound(Map<String, PlayableMedia> owned) async {
     _found = owned;
-    if (owned.isEmpty && !_musicChosen) return;
     final on = await ref.read(listeningRewindMusicProvider.future);
     if (!mounted || !identical(owned, _found)) return;
+
+    // Most stories never need a second Library read. If even the opening
+    // shortlist runs out, keep looking in listening order, a batch at a time.
+    final ranked = _rewind!.summary.tracks;
+    final suited = _suited!;
+    late final asked = {for (final t in suited.totals) t.track.key};
+    late final tried = {for (final song in owned.values) song.source};
+    var next = 0;
+    Future<Map<String, PlayableMedia>> findMore() async {
+      bool current() => mounted && identical(owned, _found);
+      while (current() && next < ranked.length) {
+        final batch = <ListeningTotal>[];
+        while (batch.length < 60 && next < ranked.length) {
+          final total = ranked[next++];
+          if (!asked.contains(total.track.key)) batch.add(total);
+        }
+        if (batch.isEmpty) break;
+        final lookup = listeningRewindSongsProvider(ShownSongs(batch));
+        final reading = ref.listenManual(lookup, (_, _) {});
+        try {
+          final found = await ref.read(lookup.future);
+          if (!current()) break;
+          final other = {
+            for (final entry in found.entries)
+              if (tried.add(entry.value.source)) entry.key: entry.value,
+          };
+          if (other.isNotEmpty) return other;
+        } finally {
+          reading.close();
+        }
+      }
+      return const {};
+    }
+
     _music
       ..page = _index
-      ..songs = RewindSongs([for (final page in _pages) page.music], owned);
+      ..songs = RewindSongs(
+        [for (final page in _pages) page.music],
+        owned,
+        findMore: findMore,
+      );
     // The Library tells again when it changes; the choice stays.
     if (_musicChosen) return;
     _musicChosen = true;

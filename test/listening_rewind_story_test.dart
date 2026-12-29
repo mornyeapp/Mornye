@@ -141,6 +141,7 @@ Future<void> _open(
   double text = 1,
   TextDirection? direction,
   RewindSounds? sounds,
+  bool Function(ListeningTrack track)? inLibrary,
   Widget Function(Widget child)? around,
 }) async {
   tester.view
@@ -160,12 +161,13 @@ Future<void> _open(
         listeningRewindCoversProvider.overrideWith(
           (ref, period) async => covers,
         ),
-        // With sounds every song of the year is in the Library.
+        // With sounds, default to having every song of the year.
         shownSongsInLibraryProvider.overrideWith(
           (ref, shown) async => [
             if (sounds != null)
               for (final total in shown.totals)
-                (track: total.track, item: _owned(total.track)),
+                if (inLibrary?.call(total.track) ?? true)
+                  (track: total.track, item: _owned(total.track)),
           ],
         ),
         if (sounds != null)
@@ -1093,6 +1095,76 @@ void main() {
         await tester.pumpWidget(const SizedBox());
         await hear(tester, () => later.voices.every((deck) => deck.disposed));
       });
+    }
+
+    testWidgets(
+      'a missing top track keeps its ranking while another song plays',
+      (tester) async {
+        final sounds = RewindSounds();
+        final rewind = rewindOf(listeningYear(), ListeningRewindPeriod.year);
+        final top = rewind.summary.tracks.first.track;
+        sounds.broken.add(top.key);
+        await _open(tester, rewind: rewind, sounds: sounds);
+        await hear(tester, () => sounds.playing.isNotEmpty);
+        while (!_told(tester).contains('Your top song')) {
+          await _next(tester);
+        }
+        await _run(tester, .25);
+        await hear(tester, () => caption() != null);
+        // The previous page can still be audible during the crossfade.
+        await _run(tester, 1);
+        await hear(tester, () => sounds.playing.length == 1);
+        final heard = rewind.summary.tracks
+            .singleWhere((song) => song.track.key == sounds.playing.single)
+            .track;
+        expect(heard.key, isNot(top.key));
+        expect(caption(), '${heard.title} · ${heard.artist}');
+        expect(_told(tester), contains(top.title));
+        expect(rewind.summary.tracks.first.track.key, top.key);
+        await tester.pumpWidget(const SizedBox());
+        await hear(tester, () => sounds.voices.every((deck) => deck.disposed));
+      },
+    );
+
+    for (final broken in [false, true]) {
+      testWidgets(
+        'searches past the highlights only when needed (broken: $broken)',
+        (tester) async {
+          final sounds = RewindSounds();
+          final rewind = rewindOf([
+            for (var i = 0; i < 183; i++)
+              listeningRow(DateTime(2026), i, 200 - i)
+                ..['artist'] = 'Artist $i'
+                ..['album'] = 'Album $i',
+          ], ListeningRewindPeriod.year);
+          final checked = <String>[];
+          final first = rewind.summary.tracks.first.track;
+          final other = rewind.summary.tracks[125].track;
+          if (broken) sounds.broken.add(first.key);
+          await _open(
+            tester,
+            rewind: rewind,
+            sounds: sounds,
+            inLibrary: (track) {
+              checked.add(track.key);
+              return track.key == other.key || broken && track.key == first.key;
+            },
+          );
+          await hear(tester, () => sounds.playing.isNotEmpty);
+          expect(sounds.playing, [other.key]);
+          expect(caption(), '${other.title} · ${other.artist}');
+          expect(checked.toSet(), hasLength(checked.length));
+          expect(
+            checked,
+            isNot(contains(rewind.summary.tracks.last.track.key)),
+          );
+          await tester.pumpWidget(const SizedBox());
+          await hear(
+            tester,
+            () => sounds.voices.every((deck) => deck.disposed),
+          );
+        },
+      );
     }
 
     testWidgets('has no button without a song in the Library', (tester) async {

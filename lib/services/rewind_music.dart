@@ -23,12 +23,16 @@ final _log = AppLogger('RewindMusic');
 /// Which of the listener's own songs plays on each page of a Rewind.
 ///
 /// [_pages] holds the songs that suit a page, the best first. A page without
-/// any lets the song before it go on. A page with a single one names that
-/// song, so it stays quiet when the Library no longer has it.
+/// any lets the song before it go on. When a page's choices are unavailable,
+/// it borrows another song from this Rewind without changing the rankings.
 class RewindSongs {
-  RewindSongs(this._pages, Map<String, PlayableMedia> owned)
-    : _owned = {...owned},
-      _picked = List.filled(_pages.length, null) {
+  RewindSongs(
+    this._pages,
+    Map<String, PlayableMedia> owned, {
+    Future<Map<String, PlayableMedia>> Function()? findMore,
+  }) : _findMore = findMore,
+       _owned = {...owned},
+       _picked = List.filled(_pages.length, null) {
     // Whoever has the least to choose from picks first, so the pages play
     // different songs and none takes the one another page names.
     final order = [for (var i = 0; i < _pages.length; i++) i]
@@ -37,14 +41,20 @@ class RewindSongs {
         return less != 0 ? less : a - b;
       });
     order.forEach(_pick);
+    _fillGaps();
   }
 
   final List<List<ListeningTrack>> _pages;
   final Map<String, PlayableMedia> _owned;
   final List<String?> _picked;
+  final Future<Map<String, PlayableMedia>> Function()? _findMore;
 
   int get length => _pages.length;
   bool get isEmpty => _picked.every((key) => key == null);
+
+  bool _hasLocalAlternative(PlayableMedia song) => _owned.values.any(
+    (other) => other.source != song.source && !other.isNetwork,
+  );
 
   List<String> _choices(int page) => [
     for (final track in _pages[page])
@@ -52,21 +62,61 @@ class RewindSongs {
   ];
 
   /// The best song no other page has, or the one the fewest have.
-  void _pick(int page) {
+  void _pick(int page, {Iterable<String>? alternatives}) {
     _picked[page] = null;
+    final choices = alternatives ?? _choices(page);
+    if (choices.isEmpty) return;
+    final uses = <String, int>{};
+    for (final key in _picked) {
+      if (_owned[key]?.source case final source?) {
+        uses[source] = (uses[source] ?? 0) + 1;
+      }
+    }
     int? fewest;
-    for (final key in _choices(page)) {
-      final pages = _picked.where((picked) => picked == key).length;
+    for (final key in choices) {
+      final pages = uses[_owned[key]!.source] ?? 0;
       if (fewest != null && pages >= fewest) continue;
       fewest = pages;
       _picked[page] = key;
+      if (pages == 0) break;
+    }
+  }
+
+  /// Keep the original choices first. A substitute should sound different
+  /// from its neighbours, even when two history keys resolve to one file.
+  void _fillGaps() {
+    if (_owned.isEmpty) return;
+    for (var i = 0; i < length; i++) {
+      if (_picked[i] != null || _pages[i].isEmpty) continue;
+      final previous = this[i - 1]?.source;
+      final nextKey = _picked.skip(i + 1).whereType<String>().firstOrNull;
+      final next = _owned[nextKey]?.source;
+      final others = _owned.keys.where(
+        (key) => _owned[key]!.source != previous,
+      );
+      if (others.isEmpty) {
+        _picked[i] = _owned.keys.first;
+        continue;
+      }
+      // Prefer a local substitute to asking another disconnected peer.
+      final local = others.where((key) => !_owned[key]!.isNetwork);
+      final choices = local.isNotEmpty ? local : others;
+      final fresh = choices.where((key) => _owned[key]!.source != next);
+      _pick(i, alternatives: fresh.isNotEmpty ? fresh : choices);
+    }
+  }
+
+  /// Only look beyond the pages' own songs after all of them failed.
+  Future<void> _refill() async {
+    if (_findMore case final find?) {
+      _owned.addAll(await find());
+      _fillGaps();
     }
   }
 
   PlayableMedia? operator [](int page) {
     for (var i = math.min(page, length - 1); i >= 0; i--) {
       if (_picked[i] case final key?) return _owned[key];
-      if (_pages[i].length == 1) return null;
     }
     return null;
   }
@@ -81,6 +131,7 @@ class RewindSongs {
     for (var i = 0; i < _picked.length; i++) {
       if (gone.contains(_picked[i])) _pick(i);
     }
+    _fillGaps();
   }
 }
 
@@ -196,7 +247,7 @@ class RewindMusic extends ChangeNotifier {
     if (_left) return;
     notifyListeners();
     _sync();
-    if (value.isEmpty) unawaited(_giveBack());
+    if (value.isEmpty) unawaited(_exhausted(value));
   }
 
   set page(int value) {
@@ -286,9 +337,23 @@ class RewindMusic extends ChangeNotifier {
   }
 
   void _failed(PlayableMedia song) {
-    _songs?.remove(song);
-    if (_song?.source == song.source) _play(_songs?[_page], retry: true);
-    if (_songs?.isEmpty ?? true) unawaited(_giveBack());
+    final songs = _songs;
+    if (_left || songs == null || _song?.source != song.source) return;
+    songs.remove(song);
+    _play(songs[_page], retry: true);
+    if (songs.isEmpty) unawaited(_exhausted(songs));
+  }
+
+  Future<void> _exhausted(RewindSongs songs) async {
+    try {
+      await songs._refill();
+    } catch (error) {
+      _log.w('Could not look up more Rewind songs: $error');
+    }
+    if (_left || !identical(_songs, songs)) return;
+    if (songs.isEmpty) return _giveBack();
+    notifyListeners();
+    _sync();
   }
 
   void _again(PlayableMedia song) {
@@ -403,6 +468,10 @@ class _Voice {
 
   static const _fade = Duration(milliseconds: 800);
   static const _tick = Duration(milliseconds: 40);
+
+  // A peer's regular timeout can outlast several pages. Give it a shorter
+  // window when there is a local song to hear instead.
+  static const _peerWait = Duration(seconds: 2);
 
   /// A song without a chorus to find starts this far in, past its opening.
   static const _start = .3;
@@ -576,11 +645,17 @@ class _Voice {
     }
     if (_disposed || !identical(_song, song)) return;
     final cancelled = _resolving = Completer<String?>();
+    final remote =
+        source.startsWith('network://') ||
+        (song.originSource?.startsWith('network://') ?? false);
+    final canSwitch =
+        remote && (_music._songs?._hasLocalAlternative(song) ?? false);
     try {
-      final found = await Future.any<String?>([
+      final lookup = Future.any<String?>([
         _source(source, song.originSource),
         cancelled.future,
       ]);
+      final found = await (canSwitch ? lookup.timeout(_peerWait) : lookup);
       if (found == null || _disposed || !identical(_song, song)) return;
       source = found;
     } finally {
@@ -609,9 +684,16 @@ class _Voice {
     await deck.configureOutput();
     await deck.setVolume(0);
     if (streams) {
-      await deck
-          .setNetworkSource(source, arriving: arriving)
-          .timeout(const Duration(seconds: 10));
+      try {
+        await deck
+            .setNetworkSource(source, arriving: arriving)
+            .timeout(canSwitch ? _peerWait : const Duration(seconds: 10));
+      } on TimeoutException {
+        if (!_disposed && identical(_song, song)) {
+          await deck.cancelPreparation();
+        }
+        rethrow;
+      }
     } else if (isContentUri(source)) {
       final lease = await _tools.openPlaybackLease(source);
       if (lease == null) throw StateError('The document cannot be opened');

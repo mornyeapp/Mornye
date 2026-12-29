@@ -110,7 +110,7 @@ void main() {
       expect(_played(songs), ['B', 'C', 'Top']);
     });
 
-    test('is silence when the one it names is gone', () {
+    test('a missing named song borrows another from the same story', () {
       final songs = _plan(
         [
           ['A'],
@@ -121,7 +121,43 @@ void main() {
         ],
         missing: {'Gone', 'Lost'},
       );
-      expect(_played(songs), ['A', null, null, 'B', 'B']);
+      expect(_played(songs), ['A', 'C', 'C', 'B', 'A']);
+    });
+
+    test('a missing first song can use the only playable track', () {
+      final songs = _plan(
+        [
+          ['Gone'],
+          [],
+          ['B'],
+        ],
+        missing: {'Gone'},
+      );
+      expect(_played(songs), ['B', 'B', 'B']);
+      songs.remove(_song('B'));
+      expect(_played(songs), [null, null, null]);
+      expect(songs.isEmpty, isTrue);
+    });
+
+    test('different history keys for one file do not count as a change', () {
+      final songs = RewindSongs(
+        [
+          [_heard('A')],
+          [_heard('Gone')],
+          [_heard('B'), _heard('C')],
+        ],
+        {
+          'A': _song('A'),
+          'moved': _song('A'),
+          'B': _song('B'),
+          'C': _song('C'),
+        },
+      );
+      expect(_played(songs), ['A', 'C', 'B']);
+      songs.remove(_song('C'));
+      expect(_played(songs), ['A', 'B', 'B']);
+      songs.remove(_song('A'));
+      expect(_played(songs), ['B', 'B', 'B']);
     });
 
     test('is another one after it failed to play', () {
@@ -133,7 +169,7 @@ void main() {
       songs.remove(_song('A'));
       expect(_played(songs), ['B', 'B']);
       songs.remove(_song('B'));
-      expect(_played(songs), [null, 'C']);
+      expect(_played(songs), ['C', 'C']);
     });
 
     test('comes again only when there is no other, and then in turns', () {
@@ -498,6 +534,107 @@ void main() {
       music.dispose();
       await _until(() => sounds.voices.every((deck) => deck.disposed));
     });
+
+    for (final failure in ['offline', 'lookup', 'stream']) {
+      test(
+        'a missing Link highlight starts a different song and labels it ($failure)',
+        () async {
+          const missing = 'network://phone/gone.flac';
+          final lateReply = Completer<void>();
+          if (failure != 'offline') {
+            sounds.remote[missing] = 'http://127.0.0.1:5001/late.flac';
+          }
+          if (failure == 'lookup') sounds.resolving = lateReply.future;
+          if (failure == 'stream') sounds.openingStream = lateReply.future;
+          final songs = RewindSongs(
+            [
+              [_heard('Unavailable')],
+              [_heard('B'), _heard('C')],
+            ],
+            {
+              'Unavailable': const PlayableMedia(
+                id: 'old',
+                source: missing,
+                title: 'Unavailable',
+                artist: 'Band',
+              ),
+              'Elsewhere': const PlayableMedia(
+                id: 'remote',
+                source: 'network://phone/other.flac',
+                title: 'Elsewhere',
+                artist: 'Band',
+              ),
+              'B': _song('B'),
+              'C': _song('C'),
+            },
+          );
+          final music = RewindMusic(sounds.runtime())
+            ..songs = songs
+            ..on = true;
+          addTearDown(music.dispose);
+          final captions = <String?>[];
+          music.addListener(() => captions.add(music.song?.title));
+          try {
+            await _until(() => sounds.playing.isNotEmpty);
+          } finally {
+            lateReply.complete();
+          }
+          await Future<void>.delayed(Duration.zero);
+          expect(sounds.playing, ['/music/C.flac']);
+          expect(music.song?.title, 'C');
+          expect(captions, isNot(contains('Unavailable')));
+          expect(sounds.requests, [missing]);
+          if (failure == 'stream') expect(sounds.voices.first.cancellations, 1);
+          expect(songs[1]?.title, 'B');
+        },
+      );
+    }
+
+    test('a late lookup cannot replace a newer story', () async {
+      final pending = Completer<Map<String, PlayableMedia>>();
+      final music = RewindMusic(sounds.runtime())
+        ..songs = RewindSongs(
+          [
+            [_heard('Gone')],
+          ],
+          const {},
+          findMore: () => pending.future,
+        )
+        ..on = true;
+      addTearDown(music.dispose);
+      music.songs = _one('/music/New.flac');
+      await _until(() => sounds.playing.isNotEmpty);
+      pending.complete({'Old': _song('Old')});
+      await Future<void>.delayed(Duration.zero);
+      expect(sounds.playing, ['/music/New.flac']);
+      expect(music.song?.source, '/music/New.flac');
+    });
+
+    test(
+      'a failed highlight switches songs without resuming the main queue',
+      () async {
+        final runtime = sounds.runtime();
+        final handler = await runtime.initialize();
+        await handler.setQueueAndPlay([_song('Mine')]);
+        await _until(() => handler.playbackState.value.playing);
+        final music = RewindMusic(runtime)
+          ..songs = _plan([
+            ['A'],
+            ['B'],
+          ])
+          ..on = true;
+        addTearDown(music.dispose);
+        await _until(() => sounds.playing.contains('/music/A.flac'));
+        sounds.voices.first.failStream();
+        await _until(() => sounds.playing.contains('/music/B.flac'));
+        expect(music.song?.title, 'B');
+        expect(handler.playbackState.value.playing, isFalse);
+        sounds.voices.firstWhere((voice) => voice.sounds).failStream();
+        await _until(() => handler.playbackState.value.playing);
+        expect(music.available, isFalse);
+        expect(music.song, isNull);
+      },
+    );
 
     test('a song that ends starts again', () async {
       final music = RewindMusic(sounds.runtime())
