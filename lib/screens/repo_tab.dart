@@ -16,7 +16,6 @@ import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/repo_provider.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
@@ -67,12 +66,8 @@ class _RepoTabState extends ConsumerState<RepoTab> with RepoActions<RepoTab> {
   }
 
   Future<void> _initialize() async {
-    if (_isInitialized) return;
+    if (!mounted || _isInitialized) return;
     _isInitialized = true;
-
-    final cacheDir = await getApplicationCacheDirectory();
-
-    if (!mounted) return;
 
     final repo = ref.read(repoProvider);
     // A background check may have initialized the store while offline.
@@ -80,7 +75,7 @@ class _RepoTabState extends ConsumerState<RepoTab> with RepoActions<RepoTab> {
       await ref.read(repoProvider.notifier).refresh();
       return;
     }
-    await ref.read(repoProvider.notifier).initialize(cacheDir.path);
+    await ref.read(repoProvider.notifier).initializeToDefaultPaths();
   }
 
   @override
@@ -120,6 +115,7 @@ class _RepoTabState extends ConsumerState<RepoTab> with RepoActions<RepoTab> {
       repoProvider.select((s) => s.knowsRepositories),
     );
     final error = ref.watch(repoProvider.select((s) => s.error));
+    final ready = ref.watch(repoProvider.select((s) => s.isInitialized));
     final busyIds = ref.watch(repoProvider.select((s) => s.busyIds));
     final hasRegistryUrl = ref.watch(
       repoProvider.select((s) => s.hasRegistryUrls),
@@ -244,6 +240,8 @@ class _RepoTabState extends ConsumerState<RepoTab> with RepoActions<RepoTab> {
             // ones are still being read.
             if (!knowsRepositories)
               const SliverToBoxAdapter()
+            else if (!ready && error != null && !hasRegistryUrl)
+              SliverFillRemaining(child: _buildErrorState(error, colorScheme))
             else if (!hasRegistryUrl)
               SliverLayoutBuilder(
                 builder: (context, constraints) {

@@ -137,6 +137,7 @@ class ShelfRepo extends RepoNotifier {
   bool _installSucceeds = true;
   final installed = <(String, String?)>[];
   final updated = <String>[];
+  final refreshes = <bool>[];
 
   void failInstalls() => _installSucceeds = false;
 
@@ -146,11 +147,12 @@ class ShelfRepo extends RepoNotifier {
   void put(RepoState next) => state = next;
 
   @override
-  Future<void> initialize(String cacheDir) async {}
+  Future<void> initializeToDefaultPaths() async {}
 
   /// Finds out what is no longer installed, as the real one does.
   @override
   Future<void> refresh({bool forceRefresh = false}) async {
+    refreshes.add(forceRefresh);
     final here = {
       for (final copy in ref.read(extensionProvider).extensions) copy.id,
     };

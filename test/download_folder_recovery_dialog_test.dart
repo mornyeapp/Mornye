@@ -126,6 +126,8 @@ void main() {
     expect(queue.retried, ['failed-download']);
   });
 
+  const rejectedOutput =
+      'PlatformException(ERROR, Output directory overlaps extension storage, null, null)';
   for (final mornye in [false, true]) {
     for (final failure in [
       (
@@ -155,6 +157,20 @@ void main() {
         type: DownloadErrorType.permission,
         network: '',
         reselect: true,
+      ),
+      (
+        name: 'output overlaps private extension storage',
+        error: rejectedOutput,
+        type: DownloadErrorType.unknown,
+        network: '',
+        reselect: true,
+      ),
+      (
+        name: 'extension sandbox rejection',
+        error: 'Use relative paths within extension sandbox',
+        type: DownloadErrorType.permission,
+        network: '',
+        reselect: false,
       ),
       (
         name: 'connection failure',
@@ -218,9 +234,11 @@ void main() {
         await tester.pumpAndSettle();
         final context = tester.element(find.byType(QueueTab));
         final l10n = context.l10n;
-        final message = failure.error == safPermissionLostErrorMessage
-            ? l10n.downloadErrorSafPermissionLost
-            : l10n.downloadErrorFolderAccessLost;
+        final message = switch (failure.error) {
+          safPermissionLostErrorMessage => l10n.downloadErrorSafPermissionLost,
+          rejectedOutput => l10n.setupAppFolderNotAllowed,
+          _ => l10n.downloadErrorFolderAccessLost,
+        };
         if (failure.reselect) expect(find.text(message), findsOneWidget);
 
         await tester.tap(find.text('Song'));

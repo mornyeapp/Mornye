@@ -484,6 +484,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
       item.networkDownloadFolder.isEmpty &&
       !isExtensionSandboxPathError(item.error) &&
       (item.errorType == DownloadErrorType.permission ||
+          isDownloadDirectoryOverlap(item.error) ||
           item.error == safPermissionLostErrorMessage ||
           item.error == downloadFolderAccessLostErrorMessage);
 
@@ -496,7 +497,9 @@ extension _QueueTabItemWidgets on _QueueTabState {
       return raw!;
     }
     if (_requiresFolderReselection(item)) {
-      return downloadFolderAccessLostErrorMessage;
+      return isDownloadDirectoryOverlap(raw)
+          ? downloadDirectoryOverlapErrorMessage
+          : downloadFolderAccessLostErrorMessage;
     }
     return item.errorMessage;
   }
@@ -515,6 +518,9 @@ extension _QueueTabItemWidgets on _QueueTabState {
     }
     if (raw == downloadFolderAccessLostErrorMessage) {
       return context.l10n.downloadErrorFolderAccessLost;
+    }
+    if (raw == downloadDirectoryOverlapErrorMessage) {
+      return context.l10n.setupAppFolderNotAllowed;
     }
     if (raw.startsWith(notFoundOnProviderPrefix)) {
       return context.l10n.downloadErrorNotFoundOnProvider(

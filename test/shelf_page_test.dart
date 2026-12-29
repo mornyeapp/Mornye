@@ -76,6 +76,47 @@ void main() {
     });
   }
 
+  for (final (mornye, saved) in [
+    (false, true),
+    (false, false),
+    (true, true),
+    (true, false),
+  ]) {
+    testWidgets('a desktop store startup failure offers a retry '
+        '(mornye=$mornye, saved=$saved)', (tester) async {
+      final (repo, _) = await pumpShelf(
+        tester,
+        const RepoTab(),
+        size: shelfComputer,
+        computer: true,
+        mornye: mornye,
+        copies: const [],
+        repo: const RepoState(),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      if (!mornye) expect(find.byType(ShelfListSkeleton), findsOneWidget);
+      final urls = [if (saved) shelfRegistry];
+      repo.put(RepoState(registryUrls: urls, error: 'Storage unavailable'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ShelfListSkeleton), findsNothing);
+      expect(find.text('Failed to load repository'), findsOneWidget);
+      expect(find.text('Add Repository'), findsNothing);
+      await tester.tap(find.text('Retry'));
+      await tester.pump();
+      expect(repo.refreshes, [true]);
+      repo.put(
+        RepoState(
+          isInitialized: true,
+          registryUrls: urls,
+          extensions: saved ? shelfOffers : const [],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Failed to load repository'), findsNothing);
+      expect(find.text(saved ? 'Harbour' : 'Add Repository'), findsWidgets);
+    });
+  }
+
   testWidgets('the first extensions come over their placeholders, and the tabs '
       'grow in', (tester) async {
     const loading = RepoState(registryUrls: [shelfRegistry], isLoading: true);

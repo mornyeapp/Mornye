@@ -348,6 +348,96 @@ void main() {
   });
 
   test(
+    'refresh retries a failed startup and loads saved repositories once',
+    () async {
+      const url = 'https://example.com/registry.json';
+      SharedPreferences.setMockInitialValues({'store_registry_url': url});
+      final notifier = _DelayedExtensionNotifier().._failInitialization = true;
+      notifier._ready.complete();
+      final container = ProviderContainer(
+        overrides: [extensionProvider.overrideWith(() => notifier)],
+      );
+      addTearDown(container.dispose);
+      final calls = <String>[];
+      messenger.setMockMethodCallHandler(backend, (call) async {
+        if (call.method == 'setLoggingEnabled') return null;
+        calls.add(call.method);
+        if (call.method == 'getRepoCatalog') {
+          final args = call.arguments as Map<Object?, Object?>;
+          expect(args['force_refresh'], isTrue);
+          return {
+            'sources': [
+              {'registry_url': url, 'name': 'Example'},
+            ],
+            'extensions': <Map<String, dynamic>>[],
+          };
+        }
+        return null;
+      });
+      final repository = container.read(repoProvider.notifier);
+      await repository.initialize('/cache/store');
+      expect(
+        container.read(repoProvider).error,
+        contains('Native initialization failed'),
+      );
+      expect(calls, isEmpty);
+      notifier._failInitialization = false;
+      await Future.wait([
+        repository.refresh(forceRefresh: true),
+        repository.refresh(forceRefresh: true),
+      ]);
+      expect(calls, [
+        'initExtensionRepo',
+        'setRepoRegistryUrls',
+        'getRepoCatalog',
+      ]);
+      final state = container.read(repoProvider);
+      expect(state.isInitialized, isTrue);
+      expect(state.registryUrls, [url]);
+      expect(state.error, isNull);
+      expect(state.isLoading, isFalse);
+    },
+  );
+
+  test(
+    'repository cache lookup failures are visible and retry together',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final notifier = _DelayedExtensionNotifier().._ready.complete();
+      final container = ProviderContainer(
+        overrides: [extensionProvider.overrideWith(() => notifier)],
+      );
+      addTearDown(container.dispose);
+      var lookups = 0;
+      messenger.setMockMethodCallHandler(paths, (call) async {
+        if (call.method == 'getApplicationCacheDirectory') {
+          if (++lookups == 1) throw PlatformException(code: 'cache_missing');
+          return '${root.path}/cache';
+        }
+        return '${root.path}/support';
+      });
+      var opens = 0;
+      messenger.setMockMethodCallHandler(backend, (call) async {
+        if (call.method == 'initExtensionRepo') opens++;
+        return null;
+      });
+      final repository = container.read(repoProvider.notifier);
+      await repository.initializeToDefaultPaths();
+      expect(container.read(repoProvider).error, contains('cache_missing'));
+      expect(container.read(repoProvider).isLoading, isFalse);
+      expect(opens, 0);
+      await Future.wait([
+        repository.refresh(forceRefresh: true),
+        repository.initializeToDefaultPaths(),
+      ]);
+      expect(lookups, 2);
+      expect(opens, 1);
+      expect(container.read(repoProvider).isInitialized, isTrue);
+      expect(container.read(repoProvider).error, isNull);
+    },
+  );
+
+  test(
     'adding a repository retries initialization before changing the URL',
     () async {
       SharedPreferences.setMockInitialValues({});

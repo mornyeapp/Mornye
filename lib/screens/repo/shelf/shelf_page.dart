@@ -358,11 +358,14 @@ class _ShelfPageState extends ConsumerState<ShelfPage>
       );
     }
     final waits =
-        !store.offers && items.isEmpty && (!store.ready || store.awaits);
+        !store.offers &&
+        items.isEmpty &&
+        store.error == null &&
+        (!store.ready || store.awaits);
     // Saved repositories that are still being read are not missing.
-    final invites = !waits && store.known && !store.sourced;
     final fails =
-        !waits && store.sourced && !store.offers && store.error != null;
+        !store.offers && store.error != null && (!store.ready || store.sourced);
+    final invites = !waits && !fails && store.known && !store.sourced;
     final view = _View(
       page: this,
       items: items,

@@ -570,51 +570,59 @@ class RepoNotifier extends Notifier<RepoState> {
   }
 
   /// Initializes the store with the app's cache directory.
-  Future<void> initializeToDefaultPaths() async {
-    if (state.isInitialized) return;
-    final cacheDir = _cacheDir ?? (await getApplicationCacheDirectory()).path;
-    await initialize(cacheDir);
-  }
+  Future<void> initializeToDefaultPaths() => _startInitialization();
 
-  Future<void> initialize(String cacheDir) {
+  Future<void> initialize(String cacheDir) =>
+      _startInitialization(cacheDir: cacheDir);
+
+  Future<void> _startInitialization({
+    String? cacheDir,
+    bool forceRefresh = false,
+  }) {
     if (state.isInitialized) return Future<void>.value();
-    _cacheDir = cacheDir;
-    return _initialization ??= _initialize(cacheDir).whenComplete(() {
-      _initialization = null;
-    });
+    return _initialization ??= _initialize(cacheDir, forceRefresh: forceRefresh)
+        .whenComplete(() {
+          _initialization = null;
+        });
   }
 
-  Future<void> _initialize(String cacheDir) async {
-    final savedUrls = await savedRegistryUrls();
-    await _loadPins();
-
-    state = state.copyWith(
-      isLoading: true,
-      clearError: true,
-      registryUrls: savedUrls,
-    );
-
+  Future<void> _initialize(
+    String? cacheDir, {
+    required bool forceRefresh,
+  }) async {
     try {
+      cacheDir ??= _cacheDir ?? (await getApplicationCacheDirectory()).path;
+      _cacheDir = cacheDir;
+      final savedUrls = await savedRegistryUrls();
+      await _loadPins();
+      if (!ref.mounted) return;
+      state = state.copyWith(
+        isLoading: true,
+        clearError: true,
+        registryUrls: savedUrls,
+      );
+
       await ref.read(extensionProvider.notifier).ensureInitialized();
       await PlatformBridge.initExtensionRepo(cacheDir);
 
       if (savedUrls.isNotEmpty) {
         await PlatformBridge.setRepoRegistryUrls(savedUrls);
-        await refresh();
+        await _refreshCatalog(forceRefresh: forceRefresh);
       }
 
       state = state.copyWith(isInitialized: true, isLoading: false);
       _log.i('Extension store initialized (${savedUrls.length} repositories)');
     } catch (e) {
       _log.e('Failed to initialize store: $e');
-      state = state.copyWith(isLoading: false, error: e.toString());
+      if (ref.mounted) {
+        state = state.copyWith(isLoading: false, error: e.toString());
+      }
     }
   }
 
   Future<void> _ensureInitializedForChange() async {
     if (state.isInitialized) return;
-    final cacheDir = _cacheDir ?? (await getApplicationCacheDirectory()).path;
-    await initialize(cacheDir);
+    await initializeToDefaultPaths();
     if (!state.isInitialized) {
       throw StateError(
         state.error ?? 'Extension repository initialization failed',
@@ -792,7 +800,16 @@ class RepoNotifier extends Notifier<RepoState> {
     _log.i('Extension $extensionId now follows $registryUrl');
   }
 
-  Future<void> refresh({bool forceRefresh = false}) async {
+  Future<void> refresh({bool forceRefresh = false}) {
+    // Retry must first reopen a failed store and restore its saved URLs.
+    // Initialization fetches the first catalog and shares it with other callers.
+    if (!state.isInitialized) {
+      return _startInitialization(forceRefresh: forceRefresh);
+    }
+    return _refreshCatalog(forceRefresh: forceRefresh);
+  }
+
+  Future<void> _refreshCatalog({required bool forceRefresh}) async {
     state = state.copyWith(isLoading: true, clearError: true);
 
     try {

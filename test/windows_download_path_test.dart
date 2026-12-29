@@ -20,6 +20,16 @@ void main() {
   });
 
   group('isStorageWriteFailure', () {
+    test('an overlapping folder requires the user to choose a new location', () {
+      const message =
+          'PlatformException(ERROR, Output directory overlaps extension storage, null, null)';
+      expect(isDownloadDirectoryOverlap(message), isTrue);
+      expect(
+        isStorageWriteFailure(errorType: 'permission', errorMessage: message),
+        isFalse,
+      );
+    });
+
     test('does not treat extension sandbox path rejection as folder loss', () {
       expect(
         isStorageWriteFailure(

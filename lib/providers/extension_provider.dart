@@ -44,14 +44,8 @@ class ExtensionNotifier extends Notifier<ExtensionState> {
 
   @override
   ExtensionState build() {
-    ref.listen<AppSettings>(settingsProvider, (previous, next) {
-      if (state.isInitialized &&
-          (previous?.downloadDirectory != next.downloadDirectory ||
-              previous?.downloadDirectoryBookmark !=
-                  next.downloadDirectoryBookmark ||
-              previous?.storageMode != next.storageMode)) {
-        unawaited(_syncDownloadDirectory(next));
-      }
+    ref.listen(settingsProvider.select(_outputDirectory), (_, path) {
+      if (state.isInitialized) unawaited(_syncDownloadDirectory(path));
     });
     _appLifecycleListener ??= AppLifecycleListener(
       onDetach: _scheduleLifecycleCleanup,
@@ -66,19 +60,23 @@ class ExtensionNotifier extends Notifier<ExtensionState> {
     return const ExtensionState();
   }
 
-  Future<void> _syncDownloadDirectory(AppSettings settings) {
+  // External scopes are acquired only for the file or download operation.
+  static String _outputDirectory(AppSettings settings) =>
+      settings.storageMode == 'app' &&
+          settings.downloadDirectoryBookmark.isEmpty
+      ? settings.downloadDirectory.trim()
+      : '';
+
+  Future<void> _syncDownloadDirectory(String candidate) {
     _downloadDirectorySync = _downloadDirectorySync
         .then((_) async {
           if (!PlatformBridge.supportsCoreBackend) return;
-          final candidate = settings.downloadDirectory.trim();
-          final path =
-              settings.storageMode == 'app' &&
-                  settings.downloadDirectoryBookmark.isEmpty &&
-                  isAbsoluteLocalPath(candidate) &&
-                  await Directory(candidate).exists()
-              ? candidate
-              : '';
           try {
+            final path =
+                isAbsoluteLocalPath(candidate) &&
+                    await Directory(candidate).exists()
+                ? candidate
+                : '';
             await PlatformBridge.setDownloadDirectory(path);
           } catch (_) {
             // An invalid new selection must not leave the old permanent grant.
@@ -183,18 +181,6 @@ class ExtensionNotifier extends Notifier<ExtensionState> {
       final settings = ref.read(settingsProvider.notifier);
       await settings.ensureLoaded();
       final snapshot = ref.read(settingsProvider);
-      final outputDirectory = snapshot.downloadDirectory.trim();
-      final allowedDirectories = <String>[];
-      // External scopes are acquired by the file/download operation. Missing
-      // output folders are resolved by the queue and must not prevent startup.
-      if (snapshot.storageMode == 'app' &&
-          snapshot.downloadDirectoryBookmark.isEmpty &&
-          isAbsoluteLocalPath(outputDirectory)) {
-        final directory = Directory(outputDirectory);
-        if (await directory.exists()) {
-          allowedDirectories.add(directory.path);
-        }
-      }
       if (Platform.isAndroid) {
         try {
           await PlatformBridge.prepareRuntimeState(dataDir);
@@ -208,8 +194,11 @@ class ExtensionNotifier extends Notifier<ExtensionState> {
         masterKey: masterKey,
         lyricsProviders: snapshot.lyricsProviders,
         lyricsFetchOptions: snapshot.lyricsFetchOptions,
-        allowedDirectories: allowedDirectories,
       );
+      // Start with private storage only. A rejected download folder must not
+      // prevent loading installed extensions or opening the repository.
+      final output = _outputDirectory(ref.read(settingsProvider));
+      await _syncDownloadDirectory(output);
       final loaded = await loadExtensions(extensionsDir);
       final loadError = state.error;
       if (!loaded) {
@@ -231,7 +220,9 @@ class ExtensionNotifier extends Notifier<ExtensionState> {
         isLoading: false,
         error: loadError,
       );
-      await _syncDownloadDirectory(ref.read(settingsProvider));
+      // The settings listener starts handling changes once we are ready.
+      final current = _outputDirectory(ref.read(settingsProvider));
+      if (current != output) await _syncDownloadDirectory(current);
       _log.i('Extension system initialized');
     } catch (e) {
       _log.e('Failed to initialize extension system: $e');

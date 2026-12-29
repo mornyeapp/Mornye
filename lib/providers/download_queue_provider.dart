@@ -1763,7 +1763,8 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
         lowerMsg.contains('no results')) {
       return DownloadErrorType.notFound;
     }
-    if (lowerMsg.contains('permission') ||
+    if (isDownloadDirectoryOverlap(errorMsg) ||
+        lowerMsg.contains('permission') ||
         lowerMsg.contains('operation not permitted') ||
         lowerMsg.contains('access denied')) {
       return DownloadErrorType.permission;
