@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One row from three columns: cover, title and a thin progress line, then the controls. -->
+<!-- One wide row: cover, title and a thin progress line, then the controls. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/player_widget_root" android:layout_width="match_parent" android:layout_height="match_parent">
     <ImageView android:id="@+id/player_widget_background" android:layout_width="match_parent" android:layout_height="match_parent"
         android:scaleType="fitXY" android:src="@drawable/widget_shape_container" android:tint="@color/widgetBackground" android:importantForAccessibility="no" />
     <ImageView android:id="@+id/player_widget_rim" android:layout_width="match_parent" android:layout_height="match_parent"
         android:scaleType="fitXY" android:src="@drawable/widget_shape_rim" android:visibility="gone" android:importantForAccessibility="no" />
+    <!-- In a low row the controls reach into the padding. -->
     <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
-        android:gravity="center_vertical" android:orientation="horizontal"
+        android:clipToPadding="false" android:gravity="center_vertical" android:orientation="horizontal"
         android:paddingStart="10dp" android:paddingTop="10dp" android:paddingEnd="12dp" android:paddingBottom="10dp">
         <ImageView android:id="@+id/player_widget_art" android:layout_width="wrap_content" android:layout_height="match_parent"
             android:adjustViewBounds="true" android:maxWidth="64dp" android:scaleType="fitCenter" android:src="@drawable/widget_art_placeholder" android:importantForAccessibility="no" />

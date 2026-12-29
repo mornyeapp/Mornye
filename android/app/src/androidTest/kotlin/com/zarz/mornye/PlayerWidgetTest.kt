@@ -155,6 +155,7 @@ class PlayerWidgetTest {
                     // a launcher allows comes first.
                     val sizes = listOf(
                         40 to 40, 93 to 102, 93 to 420, 140 to 156, 180 to 102, 373 to 102,
+                        230 to 102, 276 to 102, 276 to 56, 553 to 51,
                         120 to 120, 180 to 204, 300 to 160, 373 to 204, 220 to 350, 373 to 420,
                     )
                     val cases = listOf(PLAYER_WIDGET_DETAILED, PLAYER_WIDGET_CLASSIC).flatMap { look ->
@@ -185,16 +186,15 @@ class PlayerWidgetTest {
                             assertNotNull("RemoteViews failed at $width x $height, $theme", titleView)
                             assertEquals(title, titleView.text.toString())
                             assertTrue(view.findViewById<android.view.View>(R.id.player_widget_play).isEnabled)
-                            // The cover sizes keep play alone; a strip shows
-                            // previous and next only from four cells.
+                            // Every row of four cells has previous and next; the cover sizes keep play alone.
                             val previous = view.findViewById<android.view.View>(R.id.player_widget_previous)
-                            val skips = size != PlayerWidgetSize.MINI && size != PlayerWidgetSize.TINY &&
-                                size != PlayerWidgetSize.CLASSIC_COMPACT
-                            assertEquals("previous at $width x $height, $look", skips, previous != null)
-                            if (previous != null) assertTrue(!previous.isEnabled)
-                            if (size == PlayerWidgetSize.STRIP) {
-                                assertEquals(if (width >= 340) View.VISIBLE else View.GONE, previous!!.visibility)
+                            val next = view.findViewById<android.view.View>(R.id.player_widget_next)
+                            val skips = playerWidgetIsRow(width, height) || size != PlayerWidgetSize.MINI &&
+                                size != PlayerWidgetSize.TINY && size != PlayerWidgetSize.CLASSIC_COMPACT
+                            for (button in listOf(previous, next)) {
+                                assertEquals("skips at $width x $height, $look", skips, button?.visibility == View.VISIBLE)
                             }
+                            if (skips) assertTrue(!previous.isEnabled && next.isEnabled)
                             val showsRim = clear > 0 && size != PlayerWidgetSize.TINY
                             assertEquals(
                                 if (showsRim) View.VISIBLE else View.GONE,

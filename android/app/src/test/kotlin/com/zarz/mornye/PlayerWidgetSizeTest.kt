@@ -55,18 +55,46 @@ class PlayerWidgetSizeTest {
     fun aSingleRowIsAStripOrTheCoverWithPlay() {
         // Two cells of one row keep the filled cover with title and play.
         assertEquals(PlayerWidgetSize.MINI, playerWidgetSize(180, 102))
-        assertEquals(PlayerWidgetSize.STRIP, playerWidgetSize(275, 102))
+        assertEquals(PlayerWidgetSize.MINI, playerWidgetSize(229, 102))
+        assertEquals(PlayerWidgetSize.STRIP, playerWidgetSize(372, 102))
         assertEquals(PlayerWidgetSize.STRIP, playerWidgetSize(470, 110))
+        // Four cells of a five column launcher put the buttons below the title, or beside it in a low row.
+        assertEquals(PlayerWidgetSize.STRIP_STACKED, playerWidgetSize(276, 102))
+        assertEquals(PlayerWidgetSize.STRIP_STACKED, playerWidgetSize(230, 80))
+        assertEquals(PlayerWidgetSize.STRIP_LOW, playerWidgetSize(276, 56))
+        assertEquals(PlayerWidgetSize.STRIP, playerWidgetSize(553, 51))
     }
 
     @Test
     fun onlyLayoutsWithRoomShowTheProgressLine() {
         assertTrue(playerWidgetShowsProgress(PlayerWidgetSize.IMMERSIVE, 420))
         assertTrue(playerWidgetShowsProgress(PlayerWidgetSize.STRIP, 102))
+        assertTrue(playerWidgetShowsProgress(PlayerWidgetSize.STRIP, 51))
+        assertTrue(playerWidgetShowsProgress(PlayerWidgetSize.STRIP_STACKED, 102))
         assertTrue(playerWidgetShowsProgress(PlayerWidgetSize.WIDE, 148))
         assertFalse(playerWidgetShowsProgress(PlayerWidgetSize.WIDE, 140))
         assertFalse(playerWidgetShowsProgress(PlayerWidgetSize.COVER, 204))
         assertFalse(playerWidgetShowsProgress(PlayerWidgetSize.TINY, 102))
+        assertFalse(playerWidgetShowsProgress(PlayerWidgetSize.STRIP, 40))
+        assertFalse(playerWidgetShowsProgress(PlayerWidgetSize.STRIP_STACKED, 84))
+        assertFalse(playerWidgetShowsProgress(PlayerWidgetSize.STRIP_LOW, 56))
+    }
+
+    @Test
+    fun aRowTooLowForTwoLinesKeepsTheTitleAlone() {
+        fun shown(look: String, width: Int, height: Int) =
+            playerWidgetShowsArtist(playerWidgetLayoutSize(look, width, height), width, height)
+        for ((width, height) in listOf(372 to 102, 276 to 120, 372 to 204, 180 to 60)) {
+            assertTrue("detailed at $width x $height", shown(PLAYER_WIDGET_DETAILED, width, height))
+            assertTrue("classic at $width x $height", shown(PLAYER_WIDGET_CLASSIC, width, height))
+        }
+        for ((width, height) in listOf(553 to 51, 276 to 56)) {
+            assertFalse("detailed at $width x $height", shown(PLAYER_WIDGET_DETAILED, width, height))
+            assertFalse("classic at $width x $height", shown(PLAYER_WIDGET_CLASSIC, width, height))
+        }
+        // The detailed row puts its line and its buttons there instead.
+        assertFalse(shown(PLAYER_WIDGET_DETAILED, 276, 102))
+        assertTrue(shown(PLAYER_WIDGET_CLASSIC, 276, 102))
     }
 
     @Test
@@ -100,6 +128,8 @@ class PlayerWidgetSizeTest {
         assertEquals(10, playerWidgetClassicPadding(373, 72))
         assertEquals(0, playerWidgetClassicPadding(52, 300))
         assertEquals(0, playerWidgetClassicPadding(40, 40))
+        // A low row shrinks the button first.
+        assertEquals(6, playerWidgetClassicPadding(553, 51, play = 39))
     }
 
     @Test

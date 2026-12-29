@@ -17,6 +17,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Bundle
 import android.os.Build
@@ -41,7 +42,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * three are the classic look, which has no progress line or extras.
  */
 internal enum class PlayerWidgetSize {
-    IMMERSIVE, WIDE, NARROW, TALL, COVER, MINI, STRIP, TINY,
+    IMMERSIVE, WIDE, NARROW, TALL, COVER, MINI, STRIP, STRIP_STACKED, STRIP_LOW, TINY,
     CLASSIC_WIDE, CLASSIC_TALL, CLASSIC_COMPACT,
 }
 
@@ -59,6 +60,13 @@ internal fun playerWidgetLook(stored: String?): String = when (stored) {
     else -> PLAYER_WIDGET_COVERS
 }
 
+/** From this width in dp a single row has room for previous, play and next. */
+internal const val PLAYER_WIDGET_ROW_WIDTH = 230
+
+/** Whether a [width] by [height] dp widget is a single row with all three buttons. */
+internal fun playerWidgetIsRow(width: Int, height: Int): Boolean =
+    width >= PLAYER_WIDGET_ROW_WIDTH && height < 130
+
 /** The smallest side, in dp, the classic look was made for. */
 internal const val PLAYER_WIDGET_CLASSIC_MIN = 120
 
@@ -72,9 +80,9 @@ internal fun playerWidgetClassicSize(width: Int, height: Int): PlayerWidgetSize 
     else -> PlayerWidgetSize.CLASSIC_COMPACT
 }
 
-/** The classic filled cover's padding in dp, less where its 52 dp play button would not fit. */
-internal fun playerWidgetClassicPadding(width: Int, height: Int): Int =
-    ((minOf(width, height) - 52) / 2).coerceIn(0, 12)
+/** The classic filled cover's padding in dp, less where its play button of [play] dp would not fit. */
+internal fun playerWidgetClassicPadding(width: Int, height: Int, play: Int = 52): Int =
+    ((minOf(width, height) - play) / 2).coerceIn(0, 12)
 
 /** How far a [width] by [height] dp widget shrinks to fit the settings sheet's preview. */
 internal fun playerWidgetPreviewScale(width: Int, height: Int, maxWidth: Int, maxHeight: Int): Float =
@@ -90,7 +98,12 @@ internal fun playerWidgetLayoutSize(look: String?, width: Int, height: Int): Pla
  */
 internal fun playerWidgetSize(width: Int, height: Int): PlayerWidgetSize = when {
     width < 130 -> PlayerWidgetSize.TINY
-    height < 130 -> if (width >= 250) PlayerWidgetSize.STRIP else PlayerWidgetSize.MINI
+    playerWidgetIsRow(width, height) -> when {
+        width >= 340 -> PlayerWidgetSize.STRIP
+        height >= 80 -> PlayerWidgetSize.STRIP_STACKED
+        else -> PlayerWidgetSize.STRIP_LOW
+    }
+    height < 130 -> PlayerWidgetSize.MINI
     height >= 330 && width >= 250 -> PlayerWidgetSize.IMMERSIVE
     height < 240 && width >= 340 -> PlayerWidgetSize.WIDE
     height < 240 && width >= 230 -> PlayerWidgetSize.NARROW
@@ -101,14 +114,26 @@ internal fun playerWidgetSize(width: Int, height: Int): PlayerWidgetSize = when 
 
 private val progressSizes = setOf(
     PlayerWidgetSize.IMMERSIVE, PlayerWidgetSize.WIDE, PlayerWidgetSize.NARROW,
-    PlayerWidgetSize.TALL, PlayerWidgetSize.STRIP,
+    PlayerWidgetSize.TALL, PlayerWidgetSize.STRIP, PlayerWidgetSize.STRIP_STACKED,
 )
 private val timedSizes = setOf(PlayerWidgetSize.IMMERSIVE, PlayerWidgetSize.WIDE, PlayerWidgetSize.TALL)
+private val stripSizes = setOf(PlayerWidgetSize.STRIP, PlayerWidgetSize.STRIP_STACKED, PlayerWidgetSize.STRIP_LOW)
 
 /** Whether [size] at [height] dp has room for its progress line. */
 internal fun playerWidgetShowsProgress(size: PlayerWidgetSize, height: Int): Boolean = when (size) {
     PlayerWidgetSize.WIDE, PlayerWidgetSize.NARROW -> height >= 144
+    PlayerWidgetSize.STRIP -> height >= 48
+    PlayerWidgetSize.STRIP_STACKED -> height >= 96
     else -> size in progressSizes
+}
+
+/** Whether [size] at [width] by [height] dp has room for the artist below the title. */
+internal fun playerWidgetShowsArtist(size: PlayerWidgetSize, width: Int, height: Int): Boolean = when (size) {
+    PlayerWidgetSize.STRIP -> height >= 72
+    PlayerWidgetSize.STRIP_STACKED -> height >= 114
+    PlayerWidgetSize.STRIP_LOW -> false
+    PlayerWidgetSize.CLASSIC_COMPACT -> height >= 80 || !playerWidgetIsRow(width, height)
+    else -> true
 }
 
 /**
@@ -354,7 +379,7 @@ class PlayerWidgetProvider : AppWidgetProvider() {
                 }
                 val size = playerWidgetLayoutSize(style.look, width, height)
                 val views = RemoteViews(context.packageName, layout(size))
-                setText(context, views, state)
+                setText(context, views, state, alone = style.artist && !playerWidgetShowsArtist(size, width, height))
                 setProgress(views, state, size, height, now)
                 manager.partiallyUpdateAppWidget(id, views)
             }
@@ -426,6 +451,8 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             PlayerWidgetSize.COVER -> R.layout.widget_player_cover
             PlayerWidgetSize.MINI -> R.layout.widget_player_compact
             PlayerWidgetSize.STRIP -> R.layout.widget_player_strip
+            PlayerWidgetSize.STRIP_STACKED -> R.layout.widget_player_strip_stacked
+            PlayerWidgetSize.STRIP_LOW -> R.layout.widget_player_strip_low
             PlayerWidgetSize.TINY -> R.layout.widget_player_tiny
             PlayerWidgetSize.CLASSIC_WIDE -> R.layout.widget_player_classic_wide
             PlayerWidgetSize.CLASSIC_TALL -> R.layout.widget_player_classic
@@ -453,8 +480,14 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        internal fun setText(context: Context, views: RemoteViews, state: JSONObject) {
-            views.setTextViewText(R.id.player_widget_title, state.optString("title").ifEmpty { context.getString(R.string.player_widget_name) })
+        /** Where the title stands [alone], a lyric line meant for the artist's place takes the title's. */
+        internal fun setText(context: Context, views: RemoteViews, state: JSONObject, alone: Boolean = false) {
+            val below = alone && state.optBoolean("lyric") && state.optString("title") == state.optString("songTitle")
+            views.setTextViewText(
+                R.id.player_widget_title,
+                state.optString(if (below) "artist" else "title")
+                    .ifEmpty { context.getString(R.string.player_widget_name) },
+            )
             views.setTextViewText(
                 R.id.player_widget_artist,
                 if (state.optBoolean("canPlay")) state.optString("artist") else context.getString(R.string.player_widget_empty),
@@ -508,6 +541,8 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             } else 28 * density
             val size = playerWidgetLayoutSize(look, width, height)
             val classicCompact = size == PlayerWidgetSize.CLASSIC_COMPACT
+            // The classic filled cover has room for the skips in a row alone.
+            val classicRow = classicCompact && playerWidgetIsRow(width, height)
             val compact = size == PlayerWidgetSize.COVER || size == PlayerWidgetSize.MINI || classicCompact
             val tiny = size == PlayerWidgetSize.TINY
             val views = RemoteViews(context.packageName, layout(size))
@@ -521,8 +556,9 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             views.setViewVisibility(R.id.player_widget_rim, if (rim > 0) View.VISIBLE else View.GONE)
             views.setInt(R.id.player_widget_rim, "setColorFilter", colors.onContainer)
             views.setInt(R.id.player_widget_rim, "setImageAlpha", rim)
-            setText(context, views, state)
-            if (!tiny) views.setViewVisibility(R.id.player_widget_artist, if (showArtist) View.VISIBLE else View.GONE)
+            val artist = showArtist && playerWidgetShowsArtist(size, width, height)
+            setText(context, views, state, alone = showArtist && !artist)
+            if (!tiny) views.setViewVisibility(R.id.player_widget_artist, if (artist) View.VISIBLE else View.GONE)
             // Over a full-bleed cover the text sits on a dark scrim.
             val overCover = compact && cover != null
             views.setTextColor(R.id.player_widget_title, if (overCover) Color.WHITE else colors.onContainer)
@@ -533,7 +569,8 @@ class PlayerWidgetProvider : AppWidgetProvider() {
                 size == PlayerWidgetSize.COVER ->
                     filledCover(context, cover, width, height, density, corner, colors, if (showArtist) 110 else 92)
                 compact -> filledCover(context, cover, width, height, density, corner, colors, 0, classicCompact)
-                cover != null -> roundedCover(cover)
+                // A strip shows it 64 dp wide, the others as large as Dart writes it.
+                cover != null -> roundedCover(cover, if (size in stripSizes) (64 * density).toInt() else 512)
                 else -> placeholder(context, colors)
             }
             ownedBitmaps?.add(artBitmap)
@@ -572,19 +609,20 @@ class PlayerWidgetProvider : AppWidgetProvider() {
                 bind(R.id.player_widget_play, R.id.player_widget_play_shape, R.id.player_widget_play_icon,
                     if (playing) R.drawable.ic_widget_pause else R.drawable.ic_widget_play, colors.primary, colors.onPrimary, "toggle")
             }
-            if (classicCompact) {
+            if (classicRow) {
+                fitClassicRow(views, width, height, density)
+            } else if (classicCompact) {
                 fitClassicCompact(views, width, height, density)
-            } else if (size != PlayerWidgetSize.MINI && !tiny) {
+            }
+            if (classicRow || !classicCompact && size != PlayerWidgetSize.MINI && !tiny) {
                 bind(R.id.player_widget_previous, R.id.player_widget_previous_shape, R.id.player_widget_previous_icon,
                     R.drawable.ic_widget_previous, colors.tonal, colors.onTonal, "previous")
                 bind(R.id.player_widget_next, R.id.player_widget_next_shape, R.id.player_widget_next_icon,
                     R.drawable.ic_widget_next, colors.tonal, colors.onTonal, "next")
             }
-            if (size == PlayerWidgetSize.STRIP) {
-                // Three columns keep the title readable with play alone.
-                val skip = if (width >= 340) View.VISIBLE else View.GONE
-                views.setViewVisibility(R.id.player_widget_previous, skip)
-                views.setViewVisibility(R.id.player_widget_next, skip)
+            if (size == PlayerWidgetSize.STRIP_LOW && width < 250) {
+                // The title needs the cover's room.
+                views.setViewVisibility(R.id.player_widget_art, View.GONE)
             }
             if (size in progressSizes) {
                 if (Build.VERSION.SDK_INT >= 31) {
@@ -673,6 +711,28 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             }
         }
 
+        /** The classic filled cover as a single row, with previous and next around play. */
+        private fun fitClassicRow(views: RemoteViews, width: Int, height: Int, density: Float) {
+            fun px(dp: Int) = (dp * density).toInt()
+            // A widget may resize a view only from Android 12.
+            val resizes = Build.VERSION.SDK_INT >= 31
+            val play = if (resizes) minOf(52, height - 12) else 52
+            val padding = playerWidgetClassicPadding(width, height, play)
+            // Low rows have round ends, which the words stay clear of.
+            val side = maxOf(padding, 8)
+            val skip = minOf(40, height - 14)
+            views.setViewPadding(R.id.player_widget_classic_row, px(side), px(padding), px(side), px(padding))
+            if (height < 80) views.setViewPadding(R.id.player_widget_classic_text, px(4), 0, px(4), 0)
+            for ((id, dp) in listOf(
+                R.id.player_widget_previous to skip, R.id.player_widget_play to play, R.id.player_widget_next to skip,
+            )) {
+                views.setViewVisibility(id, View.VISIBLE)
+                if (!resizes) continue
+                views.setViewLayoutWidth(id, dp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+                views.setViewLayoutHeight(id, dp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+            }
+        }
+
         fun seed(state: JSONObject) = state.optLong("background", 0xff292433).toInt()
 
         class Palette(
@@ -732,20 +792,21 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             )
         }
 
-        private fun roundedCover(source: Bitmap): Bitmap {
-            // Avoid upscaling the 256px artwork written by Dart; skip extra copy when already square.
-            val size = minOf(source.width, source.height, 256).coerceAtLeast(1)
-            val scaled = if (source.width == size && source.height == size) {
-                source
+        /** [source] as a square with round corners, [most] pixels wide at most. */
+        private fun roundedCover(source: Bitmap, most: Int): Bitmap {
+            val shorter = minOf(source.width, source.height)
+            val size = minOf(shorter, most).coerceAtLeast(1)
+            // Halved first where it shrinks a lot, or fine details turn rough.
+            val scaled = if (shorter >= size * 2) {
+                Bitmap.createScaledBitmap(source, source.width / 2, source.height / 2, true)
             } else {
-                Bitmap.createScaledBitmap(source, size, size, true)
+                source
             }
             val result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             // Expressive covers use large corners: about a fifth of the side.
             val radius = size * 0.2f
-            Canvas(result).drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = BitmapShader(scaled, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-            })
+            val area = RectF(0f, 0f, size.toFloat(), size.toFloat())
+            Canvas(result).drawRoundRect(area, radius, radius, OutsideArt.picture(scaled, area))
             if (scaled !== source) scaled.recycle()
             return result
         }

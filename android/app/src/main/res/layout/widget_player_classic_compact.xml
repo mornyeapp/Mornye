@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Classic look, 2x2 and other small sizes: the cover fills the widget; title and a play button sit on a scrim. -->
+<!-- Classic look, 2x2 and other small sizes: the cover fills the widget; title and a play button sit on a scrim.
+     A single row has previous and next too. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/player_widget_root" android:layout_width="match_parent" android:layout_height="match_parent">
     <ImageView android:id="@+id/player_widget_background" android:layout_width="match_parent" android:layout_height="match_parent"
@@ -20,12 +21,26 @@
                 android:layout_marginTop="2dp" android:ellipsize="end" android:fontFamily="sans-serif-medium" android:singleLine="true"
                 android:text="@string/player_widget_empty" android:textColor="#D9FFFFFF" android:textSize="12sp" />
         </LinearLayout>
+        <FrameLayout android:id="@+id/player_widget_previous" android:layout_width="40dp" android:layout_height="40dp"
+            android:layout_marginEnd="6dp" android:visibility="gone" android:contentDescription="@string/player_widget_previous">
+            <ImageView android:id="@+id/player_widget_previous_shape" android:layout_width="match_parent" android:layout_height="match_parent"
+                android:scaleType="fitXY" android:src="@drawable/widget_shape_circle" android:tint="@color/widgetAccentContainer" android:importantForAccessibility="no" />
+            <ImageView android:id="@+id/player_widget_previous_icon" android:layout_width="22dp" android:layout_height="22dp" android:layout_gravity="center"
+                android:src="@drawable/ic_widget_previous" android:importantForAccessibility="no" />
+        </FrameLayout>
         <FrameLayout android:id="@+id/player_widget_play" android:layout_width="52dp" android:layout_height="52dp"
             android:contentDescription="@string/player_widget_play">
             <ImageView android:id="@+id/player_widget_play_shape" android:layout_width="match_parent" android:layout_height="match_parent"
                 android:scaleType="fitXY" android:src="@drawable/widget_shape_pill" android:tint="@color/widgetAccent" android:importantForAccessibility="no" />
             <ImageView android:id="@+id/player_widget_play_icon" android:layout_width="26dp" android:layout_height="26dp" android:layout_gravity="center"
                 android:src="@drawable/ic_widget_play" android:tint="@color/widgetOnAccent" android:importantForAccessibility="no" />
+        </FrameLayout>
+        <FrameLayout android:id="@+id/player_widget_next" android:layout_width="40dp" android:layout_height="40dp"
+            android:layout_marginStart="6dp" android:visibility="gone" android:contentDescription="@string/player_widget_next">
+            <ImageView android:id="@+id/player_widget_next_shape" android:layout_width="match_parent" android:layout_height="match_parent"
+                android:scaleType="fitXY" android:src="@drawable/widget_shape_circle" android:tint="@color/widgetAccentContainer" android:importantForAccessibility="no" />
+            <ImageView android:id="@+id/player_widget_next_icon" android:layout_width="22dp" android:layout_height="22dp" android:layout_gravity="center"
+                android:src="@drawable/ic_widget_next" android:importantForAccessibility="no" />
         </FrameLayout>
     </LinearLayout>
 </FrameLayout>

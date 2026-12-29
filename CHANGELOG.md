@@ -33,6 +33,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 ### Improved
 
 - **The Mornye style is now called Cupertino**: Mornye is the name of the app, so the style beside *Material* in *Settings > Appearance* has a name of its own; your choice stays as it is.
+- **Previous, play and next on every wide widget**: On Android, the player widget four cells wide and one cell high now has all three buttons in *Covers*, *Detailed* and *Classic*, on phones with small cells too, and covers on larger *Detailed* and *Classic* widgets are sharper.
 - **Songs in the Cupertino style**: On phones and tablets, *Songs* in the Library is now a calm list with sorting and filters in menus and letters down the side to jump; hold a song to lift it and see what you can do with it.
 - **Picking several songs in the Cupertino style**: The bars themselves now turn into the actions, with a bin beside them, and computers get one slim line instead of a panel.
 - **New artist pages in the Cupertino style**: On phones, tablets and computers, *Artists* in the Library lists every artist by letter with your favorites first, and an artist opens as a full page with their picture, newest album, most played songs and albums.

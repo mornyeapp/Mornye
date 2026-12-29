@@ -116,6 +116,8 @@ internal data class Tones(
     val onAccent: Int,
     val tonal: Int,
     val onTonal: Int,
+    /** A button on [tonal]. */
+    val raised: Int,
 ) {
     val track: Int get() = ColorUtils.setAlphaComponent(on, 0x26)
 }
@@ -298,6 +300,7 @@ internal object OutsideArt {
             onAccent = tone(hue, min(s, 0.55f), 0.15f),
             tonal = tone(hue, min(s, 0.38f), 0.28f),
             onTonal = tone(hue, min(s, 0.40f), 0.92f),
+            raised = tone(hue, min(s, 0.36f), 0.37f),
         ) else Tones(
             card = tone(hue, s.coerceIn(least, 0.75f), 0.89f),
             on = tone(hue, min(s, 0.35f), 0.11f),
@@ -306,6 +309,7 @@ internal object OutsideArt {
             onAccent = Color.WHITE,
             tonal = tone(hue, s.coerceIn(least, 0.6f), 0.81f),
             onTonal = tone(hue, min(s, 0.5f), 0.14f),
+            raised = tone(hue, s.coerceIn(least, 0.5f), 0.71f),
         )
     }
 

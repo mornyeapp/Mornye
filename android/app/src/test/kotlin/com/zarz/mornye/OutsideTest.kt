@@ -104,13 +104,39 @@ class OutsideTest {
                 assertTrue("$name: $place", place.right <= width + 0.5f && place.bottom <= height + 0.5f)
             }
             for ((command, place) in plan.buttons) {
-                assertTrue("$name: $command is ${place.width} wide", place.width >= 36)
+                // Only a row lower than the buttons makes them smaller.
+                assertTrue("$name: $command is ${place.width} wide", place.width >= minOf(36, height - 12))
                 assertFalse("$name: $command under Play", place.right > plan.play.left && place.y in plan.play.top..plan.play.bottom &&
                     place.left < plan.play.right)
             }
             assertTrue("$name: words", plan.form == CoversPlan.Form.CELL || plan.text.width >= 50)
             assertTrue("$name: rows", plan.rows <= next && plan.pieces <= next)
         }
+    }
+
+    @Test
+    fun `every row of the covers layout has previous, play and next beside its words`() {
+        for (width in PLAYER_WIDGET_ROW_WIDTH..900) for (height in 40..129) {
+            val plan = CoversPlan(width.toFloat(), height.toFloat(), next = 4, artist = true)
+            val name = "$width x $height"
+            assertEquals(name, CoversPlan.Form.ROW, plan.form)
+            val places = plan.buttons.toMap()
+            assertEquals(name, setOf("previous", "next"), places.keys)
+            val previous = places.getValue("previous")
+            val next = places.getValue("next")
+            assertTrue("$name: order", previous.right <= next.left)
+            // Words end before the buttons begin, beside them or above them.
+            val lines = if (plan.artist) (plan.titleSize + plan.artistSize) * 1.18f + 3 else plan.titleSize * 1.18f
+            val bottom = plan.text.top + lines
+            assertTrue("$name: words on the cover", plan.text.left >= plan.picture.right)
+            assertTrue("$name: words from ${plan.text.top}", plan.text.top >= 0 && bottom <= height)
+            for (place in listOf(previous, next, plan.play)) {
+                assertTrue("$name: words on $place", plan.text.right <= place.left || bottom <= place.top)
+                assertTrue("$name: cover on $place", plan.picture.right <= place.left)
+            }
+        }
+        // Four columns of a phone name the artist too.
+        assertTrue(CoversPlan(372f, 96f, next = 4, artist = true).artist)
     }
 
     /** A phone set to small text gives a widget 526 by 877 dp, which is no tablet's. */

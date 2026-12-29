@@ -48,7 +48,7 @@ internal class CoversPlan(val width: Float, val height: Float, next: Int, artist
 
     val form: Form = when {
         width < 130 -> Form.CELL
-        height < 130 -> if (width < 250) Form.HALF else Form.ROW
+        height < 130 -> if (width < PLAYER_WIDGET_ROW_WIDTH) Form.HALF else Form.ROW
         width < 300 && height < 300 -> Form.SQUARE
         width >= 300 && height < 290 -> Form.WIDE
         // A phone set to small text is as wide in dp as a tablet, so the shape counts too.
@@ -88,6 +88,9 @@ internal class CoversPlan(val width: Float, val height: Float, next: Int, artist
     val buttons: List<Pair<String, Box>>
     val group: Boolean
 
+    /** Whether the artist has a line of its own. */
+    val artist: Boolean
+
     /** The progress line, or the row that fills up. */
     val line: Box?
     val times: Box?
@@ -104,6 +107,7 @@ internal class CoversPlan(val width: Float, val height: Float, next: Int, artist
         var group = false
         var line: Box? = null
         var times: Box? = null
+        var both = artist
         val text: Box
         val play: Box
         val sizes: Pair<Float, Float>
@@ -121,16 +125,59 @@ internal class CoversPlan(val width: Float, val height: Float, next: Int, artist
                 sizes = 15f to 12f
             }
             Form.ROW -> {
-                val radius = min(28f, middle - 6)
-                val skips = width >= 300
-                val end = width - 38
-                picture = Box(8f, 8f, height - 8, height - 8)
-                play = Box.around(if (skips) end - 52 else end, middle, radius)
-                val half = min(22f, middle)
-                if (skips) buttons = listOf("next" to Box(end - 20, middle - half, end + 20, middle + half))
-                text = Box(height + 4, middle - 19 + alone, width - if (skips) 122 else 76, height)
                 line = all
-                sizes = 16f to 13f
+                fun cover(from: Float, side: Float) = Box(from, middle - side / 2, from + side, middle + side / 2)
+                fun skips(previous: Float, next: Float, y: Float, wide: Float, high: Float) =
+                    listOf("previous" to previous, "next" to next).map { (command, x) ->
+                        command to Box(x - wide / 2, y - high / 2, x + wide / 2, y + high / 2)
+                    }
+                if (height < 80) {
+                    // Too low for two storeys: everything stands side by side.
+                    val each = min(if (width < 340) 36f else 40f, height - 12)
+                    val next = width - (if (width < 340) 8 else 12) - each / 2
+                    val step = each + 5
+                    picture = cover(6f, min(height - 12, width - 199))
+                    play = Box.around(next - step, middle, each / 2 + 2)
+                    buttons = skips(next - 2 * step, next, middle, each, each)
+                    val left = picture.right + 9
+                    val right = next - 2 * step - each / 2 - 6
+                    both = artist && right - left > 150
+                    text = Box(left, middle - if (both) 17 else 8, right, height)
+                    sizes = (if (both) 15f else 14f) to 12f
+                } else if (width >= 470) {
+                    picture = cover(8f, height - 16)
+                    play = Box.around(width - 100, middle, 28f)
+                    buttons = skips(width - 160, width - 40, middle, 52f, 44f)
+                    text = Box(picture.right + 12, middle - 20 + alone, width - 202, height)
+                    sizes = 17f to 13f
+                } else {
+                    // The words above, the buttons below them.
+                    picture = cover(8f, min(height - 16, width - 180))
+                    val left = picture.right + 12
+                    val right: Float
+                    val top: Float
+                    if (width < 340) {
+                        val high = if (height < 96) 36f else 40f
+                        val y = height - (if (height < 96) 9 else 13) - high / 2
+                        right = width - 12
+                        val each = (right - left - 60) / 2
+                        play = Box.around((left + right) / 2, y, high / 2 + if (height < 96) 4 else 5)
+                        buttons = skips(left + each / 2, right - each / 2, y, each, high)
+                        // Play reaches higher than the two beside it.
+                        top = play.top
+                    } else {
+                        play = Box.around(width - 37, middle, 27f)
+                        right = play.left - 8
+                        // Four columns are often 96 dp high: buttons this low leave the artist room.
+                        val y = height - (height - 90).coerceIn(8f, 12f) - 19
+                        val each = min(60f, (right - left - 4) / 2)
+                        buttons = skips(left + each / 2, left + each * 1.5f + 4, y, each, 38f)
+                        top = y - 19
+                    }
+                    both = artist && top >= 48
+                    text = Box(left, if (both) max(11f, (top - 36) / 2) else (top - 19) / 2, right, height)
+                    sizes = 16f to 12f
+                }
             }
             Form.SQUARE -> {
                 val radius = min(26f, width * 0.16f)
@@ -201,6 +248,7 @@ internal class CoversPlan(val width: Float, val height: Float, next: Int, artist
         this.rowsArea = rowsArea
         this.buttons = buttons
         this.group = group
+        this.artist = both
         this.line = line
         this.times = times
         this.text = text
