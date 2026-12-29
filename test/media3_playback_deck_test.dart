@@ -370,6 +370,26 @@ void main() {
     expect(deck.state, PlaybackDeckState.playing);
   });
 
+  test(
+    'a delayed seek reply cannot overwrite a newer seek on the same stream',
+    () async {
+      final positions = <Duration>[];
+      deck.onPositionChanged.listen(positions.add);
+      await deck.setNetworkSource('http://127.0.0.1:1234/song.opus');
+      final reply = Completer<Object?>();
+      native.replies['seek'] = (_) => reply.future;
+      final first = deck.seek(const Duration(seconds: 30));
+      await _settle();
+      expect(native.count('seek'), 1);
+      native.replies.remove('seek');
+      await deck.seek(const Duration(seconds: 5));
+      reply.complete(null);
+      await first;
+      await _settle();
+      expect(positions, [const Duration(seconds: 5)]);
+    },
+  );
+
   for (final gapless in [false, true]) {
     test(
       'a delayed seek cannot move the next song (gapless: $gapless)',

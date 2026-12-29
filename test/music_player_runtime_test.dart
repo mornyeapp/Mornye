@@ -464,9 +464,12 @@ class _DelayedSeekDeck extends _Deck {
   final seekStarted = Completer<void>();
   final seekBarrier = Completer<void>();
   final seekSources = <String>[];
+  final requests = <Duration>[];
 
   @override
   Future<void> seek(Duration value) async {
+    requests.add(value);
+    if (seekStarted.isCompleted) return super.seek(value);
     seekStarted.complete();
     await seekBarrier.future;
     seekSources.add(sources.last);
@@ -3353,6 +3356,184 @@ void main() {
       expect(store.clears, 0);
     });
   }
+
+  group('Android network seek', () {
+    const stream = PlayableMedia(
+      id: 'remote',
+      source: 'network://fixture/subsonic/song/example.opus',
+      title: 'Stream',
+      artist: 'Artist',
+    );
+    const proxy = 'http://127.0.0.1:1234/raw.opus';
+    const target = Duration(seconds: 41);
+
+    for (final command in ['pause', 'next', 'stop']) {
+      test('$command interrupts an unacknowledged seek', () async {
+        final deck = _DelayedSeekDeck();
+        final nextDeck = _Deck();
+        var first = true;
+        final handler = await _runtime(
+          createDeck: (_) {
+            if (!first) return nextDeck;
+            first = false;
+            return deck;
+          },
+          isAndroid: true,
+          resolveNetworkSource: (_) async => proxy,
+        ).initialize();
+        await handler.setQueueAndPlay([stream, _track]);
+        expect(deck.state, PlaybackDeckState.playing);
+        final pending = handler.seek(target);
+        await deck.seekStarted.future;
+        final transport = switch (command) {
+          'pause' => handler.pause(),
+          'next' => handler.skipToNext(),
+          _ => handler.stop(),
+        };
+        try {
+          await Future.wait([
+            pending,
+            transport,
+          ]).timeout(const Duration(seconds: 1));
+          expect(deck.seekBarrier.isCompleted, isFalse);
+          if (command == 'pause') {
+            expect(deck.state, PlaybackDeckState.paused);
+            expect(handler.playbackState.value.playing, isFalse);
+          } else if (command == 'next') {
+            expect(handler.mediaItem.value?.id, _track.id);
+            expect(handler.playbackState.value.playing, isTrue);
+          } else {
+            expect(handler.mediaItem.value, isNull);
+          }
+        } finally {
+          deck.seekBarrier.complete();
+          await Future.wait([pending, transport]);
+          await _settle();
+        }
+        expect(deck.seekSources, ['stream $proxy']);
+        if (command == 'next') {
+          expect(nextDeck.sources, [_track.source]);
+          expect(nextDeck.position, Duration.zero);
+          expect(handler.playbackState.value.updatePosition, Duration.zero);
+        }
+      });
+    }
+
+    test('play while paused does not wait for an earlier seek', () async {
+      final deck = _DelayedSeekDeck();
+      final handler = await _runtime(
+        createDeck: (_) => deck,
+        isAndroid: true,
+        resolveNetworkSource: (_) async => proxy,
+      ).initialize();
+      await handler.setQueueAndPlay([stream]);
+      await handler.pause();
+      final pending = handler.seek(target);
+      await deck.seekStarted.future;
+      try {
+        await handler.play().timeout(const Duration(seconds: 1));
+        expect(deck.state, PlaybackDeckState.playing);
+      } finally {
+        deck.seekBarrier.complete();
+        await pending;
+      }
+    });
+
+    test(
+      'only the latest scrub is sent after a stalled network seek',
+      () async {
+        final deck = _DelayedSeekDeck();
+        final handler = await _runtime(
+          createDeck: (_) => deck,
+          isAndroid: true,
+          resolveNetworkSource: (_) async => proxy,
+        ).initialize();
+        await handler.setQueueAndPlay([stream]);
+        final first = handler.seek(target);
+        await deck.seekStarted.future;
+        const latest = Duration(seconds: 9);
+        try {
+          await Future.wait([
+            first,
+            handler.seek(const Duration(seconds: 33)),
+            handler.seek(latest),
+          ]).timeout(const Duration(seconds: 1));
+          expect(deck.requests, [target, latest]);
+          expect(deck.position, latest);
+        } finally {
+          deck.seekBarrier.completeError(TimeoutException('late'));
+          await _settle();
+        }
+        expect(handler.playbackState.value.updatePosition, latest);
+      },
+    );
+
+    for (final restoring in [false, true]) {
+      test(
+        'missing acknowledgement never commits a false position (restore: $restoring)',
+        () async {
+          final deck = _DelayedSeekDeck();
+          final handler = await _runtime(
+            createDeck: (_) => deck,
+            isAndroid: true,
+            resolveNetworkSource: (_) async => proxy,
+          ).initialize();
+          if (restoring) {
+            await handler.restoreSession(
+              items: [stream],
+              index: 0,
+              position: target,
+              shuffle: false,
+            );
+          } else {
+            await handler.setQueueAndPlay([stream]);
+          }
+          final time = VirtualTime();
+          try {
+            await time.run(
+              () => restoring ? handler.play() : handler.seek(target),
+            );
+            expect(time.now, lessThan(const Duration(seconds: 5)));
+            expect(deck.requests, [target]);
+            expect(deck.state, PlaybackDeckState.playing);
+            expect(handler.playbackState.value.updatePosition, Duration.zero);
+          } finally {
+            deck.seekBarrier.completeError(TimeoutException('late'));
+            await _settle();
+          }
+          await handler.pause();
+          expect(deck.state, PlaybackDeckState.paused);
+        },
+      );
+    }
+
+    test(
+      'an Opus stream chooses a range-capable player, then returns to the default',
+      () async {
+        final primary = _Deck();
+        final media3 = _Deck();
+        final handler = await _runtime(
+          isAndroid: true,
+          settings: const AppSettings(media3Engine: false, pauseOnMute: false),
+          createDeck: (_) => Media3EngineDeck(
+            audioplayers: primary,
+            createMedia3: () => media3,
+          ),
+          resolveNetworkSource: (_) async => proxy,
+        ).initialize();
+        await handler.setQueueAndPlay([stream, _track]);
+        await handler.seek(target);
+        expect(media3.sources, ['stream $proxy']);
+        expect(media3.position, target);
+        await handler.pause();
+        expect(media3.state, PlaybackDeckState.paused);
+        await handler.play();
+        await handler.skipToNext();
+        expect(primary.sources, [_track.source]);
+        expect(primary.state, PlaybackDeckState.playing);
+      },
+    );
+  });
 
   test('a pending seek cannot move the next song', () async {
     final deck = _DelayedSeekDeck();

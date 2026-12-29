@@ -31,6 +31,7 @@ abstract class ChannelPlaybackDeck implements PlaybackDeck {
   bool _loaded = false;
   Completer<void>? _preparation;
   int _token = 0;
+  int _seekRevision = 0;
   Duration? _positionInterval;
   bool Function()? _positionWanted;
   Timer? _positionTimer;
@@ -184,8 +185,11 @@ abstract class ChannelPlaybackDeck implements PlaybackDeck {
 
   Future<void> _publishPosition() async {
     final token = _token;
+    final revision = _seekRevision;
     final position = await getCurrentPosition();
-    if (token == _token && position != null) _positions.add(position);
+    if (token == _token && revision == _seekRevision && position != null) {
+      _positions.add(position);
+    }
   }
 
   /// A gapless transition also invalidates replies for the previous song.
@@ -304,6 +308,7 @@ abstract class ChannelPlaybackDeck implements PlaybackDeck {
   @override
   Future<void> pause() async {
     if (disposed || _created == null) return;
+    _seekRevision++;
     final token = _token;
     await invoke<void>('pause', const {}, token);
     if (token != _token) return;
@@ -317,8 +322,10 @@ abstract class ChannelPlaybackDeck implements PlaybackDeck {
   Future<void> seek(Duration position) async {
     if (disposed) return;
     final token = _token;
+    // An earlier seek can still reply after a newer scrub on the same song.
+    final revision = ++_seekRevision;
     await invoke<void>('seek', {'positionMs': position.inMilliseconds}, token);
-    if (token == _token) _positions.add(position);
+    if (token == _token && revision == _seekRevision) _positions.add(position);
   }
 
   @override

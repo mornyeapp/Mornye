@@ -549,7 +549,8 @@ class _MixerFile extends DeckSource {
 
 /// Android's music deck: audioplayers, or media3 while
 /// [playbackMedia3Engine] is on. ALAC and Dolby audio also take media3 for
-/// its bundled decoder. Live stations take media3 either way: the
+/// its bundled decoder. Streamed Opus uses its seekable Ogg extractor.
+/// Live stations take media3 either way: the
 /// platform player never finishes preparing a live AAC stream, whose bitrate
 /// it cannot tell. Sources for the native USB and AAudio
 /// outputs ([DeckSource.needsNativeOutput]) stay on audioplayers, which hosts
@@ -671,6 +672,15 @@ class Media3EngineDeck extends SwitchingPlaybackDeck {
       return;
     }
     if (playbackMedia3Engine.value || source.needsNativeOutput) return;
+    // MediaPlayer may treat a progressive Ogg Opus file as live before
+    // buffering its end. Media3 indexes it through HTTP byte ranges. A
+    // file still arriving from a paired phone has its own seek protocol.
+    if (source.network &&
+        !source.arriving &&
+        (format == 'opus' || fileExtension(source.location) == 'opus')) {
+      _softwareDecoderSources[source] = true;
+      return;
+    }
     _softwareDecoderSources[source] = source.network
         ? (format == 'm4a' ||
               media3StreamFormat(source.location, unknownCodec: format == null))

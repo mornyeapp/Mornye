@@ -349,6 +349,50 @@ void main() {
   );
 
   test(
+    'a raw Opus seek can read the end before the first read returns',
+    () async {
+      server.song['suffix'] = 'opus';
+      server.song['contentType'] = 'audio/ogg';
+      server.audio = List.generate(131072, (index) => index % 251);
+      final source = NetworkStorageService.source(
+        'fixture',
+        SubsonicSong(server.song).path,
+      );
+      final url = Uri.parse(await storage.resolve(source, playback: true));
+      expect(url.path, endsWith('.opus'));
+      final http = HttpClient();
+      Future<HttpClientResponse> open(String range) async {
+        final request = await http.getUrl(url);
+        request.headers.set(HttpHeaders.rangeHeader, range);
+        return request.close();
+      }
+
+      const limit = Duration(seconds: 5);
+      server.blockMethod = 'stream';
+      final first = open('bytes=0-').then((response) => response.drain<void>());
+      try {
+        await server.held.future.timeout(limit);
+        server.blockMethod = null;
+        final seek = await open('bytes=121000-121049').timeout(limit);
+        expect(seek.statusCode, HttpStatus.partialContent);
+        expect(
+          seek.headers.value(HttpHeaders.contentRangeHeader),
+          'bytes 121000-121049/131072',
+        );
+        expect(
+          await seek.expand((chunk) => chunk).toList().timeout(limit),
+          server.audio!.sublist(121000, 121050),
+        );
+        expect(server.requests.last.queryParameters['format'], 'raw');
+        expect(server.release.isCompleted, isFalse);
+      } finally {
+        server.release.complete();
+        await first.timeout(limit).whenComplete(() => http.close(force: true));
+      }
+    },
+  );
+
+  test(
     'stream and artwork use fresh authentication, support range and restore',
     () async {
       final song = SubsonicSong(server.song);

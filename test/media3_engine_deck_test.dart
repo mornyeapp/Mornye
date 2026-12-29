@@ -286,6 +286,37 @@ void main() {
     expect(deck.activeDeck, same(audioplayers));
   });
 
+  test(
+    'streamed Opus uses media3 for seeks, including queued and opaque URLs',
+    () async {
+      const stream = 'http://127.0.0.1:1234/song.OPUS?version=1';
+      await deck.setNetworkSource(stream);
+      expect(deck.activeDeck, same(media3.single));
+      const opaque = 'https://example.com/stream/123';
+      deck.rememberSourceFormat(opaque, 'opus');
+      expect(
+        await deck.queueNextSource(opaque, volume: 1, onStarted: () {}),
+        isTrue,
+      );
+      deck.rememberSourceFormat(opaque, 'opus');
+      await deck.setNetworkSource(opaque);
+      expect(deck.activeDeck, same(media3.single));
+      await deck.setNetworkSource(opaque);
+      expect(deck.activeDeck, same(audioplayers));
+    },
+  );
+
+  test(
+    'local, arriving and cleartext LAN Opus keep their original route',
+    () async {
+      await deck.setFileSource('/song.opus');
+      await deck.setNetworkSource('http://127.0.0.1/song.opus', arriving: true);
+      await deck.setNetworkSource('http://192.168.1.2/song.opus');
+      expect(media3, isEmpty);
+      expect(deck.activeDeck, same(audioplayers));
+    },
+  );
+
   test('reports what the deck playing now does with speed and pitch', () async {
     var notices = 0;
     void counted() => notices++;
@@ -497,6 +528,9 @@ void main() {
 
     await deck.setFileSource('/two.flac');
     expect(audioplayers.calls.last, 'file /two.flac');
+    playbackMedia3Engine.value = false;
+    await deck.setNetworkSource('http://127.0.0.1/song.opus');
+    expect(audioplayers.calls.last, 'url http://127.0.0.1/song.opus');
     expect(created, 1);
   });
 

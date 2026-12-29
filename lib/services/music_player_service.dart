@@ -314,6 +314,9 @@ class MusicPlayerHandler extends BaseAudioHandler
   bool _reloadingAfterServerDied = false;
   Future<void>? _activePlayOperation;
   Future<void> _sourceChangeTail = Future<void>.value();
+  int _seekRequest = 0;
+  Completer<void>? _pendingStreamSeek;
+  PlaybackDeck? _interruptedStreamDeck;
   Future<void>? _usbRelease;
   Timer? _sleepTimer;
   Timer? _listeningTimer;
@@ -1209,6 +1212,7 @@ class MusicPlayerHandler extends BaseAudioHandler
   }
 
   Future<void> _cancelPreparation() {
+    _interruptStreamSeek();
     _formats.cancelPreparation();
     return _player.cancelPreparation();
   }
@@ -1220,6 +1224,9 @@ class MusicPlayerHandler extends BaseAudioHandler
   }
 
   Future<void> _disposeDeck(PlaybackDeck player) async {
+    if (identical(player, _interruptedStreamDeck)) {
+      _interruptedStreamDeck = null;
+    }
     final subscriptions = _playerSubscriptions.remove(player);
     if (subscriptions == null) return;
     for (final subscription in subscriptions) {
@@ -3416,6 +3423,15 @@ class MusicPlayerHandler extends BaseAudioHandler
         await _player.stop();
         safPlayerLyrics.release(_player);
         if (!_isCurrentPlayRequest(generation, media)) return;
+        // A late native seek must never reach a replacement song. Only
+        // retire the player when we had to abandon its acknowledgement.
+        if (identical(_player, _interruptedStreamDeck)) {
+          await _disposeDeck(_player);
+          if (_disposed) return;
+          _player = _createDeck('music-player-stream-$generation');
+          _listenToPlayer(_player);
+          if (!_isCurrentPlayRequest(generation, media)) return;
+        }
         await _loadIndex(
           generation,
           media,
@@ -3476,7 +3492,7 @@ class MusicPlayerHandler extends BaseAudioHandler
   /// Starts [path] and returns what plays: [path], or a FLAC copy when
   /// the local engine cannot open it. A CUE track passes its [audio] file
   /// and [clip].
-  Future<String> _startResolvedSource(
+  Future<({String path, Duration start})> _startResolvedSource(
     String path,
     int generation,
     PlayableMedia media,
@@ -3541,10 +3557,16 @@ class MusicPlayerHandler extends BaseAudioHandler
         );
       }
       opening = false;
-      if (!_isCurrentPlayRequest(generation, media)) return path;
-      if (position != null) {
-        await _player.seek(position);
-        if (!_isCurrentPlayRequest(generation, media)) return path;
+      var start = position ?? Duration.zero;
+      if (_isCurrentPlayRequest(generation, media) &&
+          position != null &&
+          !await _seekPlayer(position, path)) {
+        // Keep the source playable, but only actual position ticks can
+        // confirm how far a player with no seek acknowledgement got.
+        start = Duration.zero;
+      }
+      if (!_isCurrentPlayRequest(generation, media)) {
+        return (path: path, start: start);
       }
       if (!startPaused) await _player.resume();
       if (!_isCurrentPlayRequest(generation, media)) {
@@ -3557,7 +3579,7 @@ class MusicPlayerHandler extends BaseAudioHandler
         // this song, even though the output preference stays on Hi-Res.
         usbAudioStatus.value = const UsbAudioStatus(reason: 'unsupported');
       }
-      return path;
+      return (path: path, start: start);
     } catch (error) {
       if (!_isCurrentPlayRequest(generation, media)) rethrow;
       final mixer = _failures.androidFallback(file, path, error);
@@ -3670,7 +3692,7 @@ class MusicPlayerHandler extends BaseAudioHandler
 
     if (recordHistory) _recordPlayHistory(_index);
 
-    final effectiveStartPosition = normalizedPlaybackResumePosition(
+    var effectiveStartPosition = normalizedPlaybackResumePosition(
       requestedStart,
       duration: media.duration,
     );
@@ -3863,7 +3885,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       if (playbackLease != null) safPlayerLyrics.transfer(read, _player);
       try {
         openingSource = true;
-        resolved = await _startResolvedSource(
+        final opened = await _startResolvedSource(
           resolved,
           generation,
           media,
@@ -3873,6 +3895,8 @@ class MusicPlayerHandler extends BaseAudioHandler
           clip: cue?.clip,
           androidMixer: androidMixer,
         );
+        resolved = opened.path;
+        effectiveStartPosition = opened.start;
         if (playbackLease != null) {
           await PlatformBridge.closeContentUriPlaybackLease(
             playbackLease.token,
@@ -3923,7 +3947,7 @@ class MusicPlayerHandler extends BaseAudioHandler
         await _player.setVolume(normalizationVolume);
         if (!_isCurrentPlayRequest(generation, media)) return;
         _normalizationVolume = normalizationVolume;
-        await _startResolvedSource(
+        final opened = await _startResolvedSource(
           fallback,
           generation,
           media,
@@ -3933,6 +3957,8 @@ class MusicPlayerHandler extends BaseAudioHandler
           clip: cue?.clip,
           androidMixer: mixer,
         );
+        resolved = opened.path;
+        effectiveStartPosition = opened.start;
         safPlayerLyrics.release(_player);
       }
       openingSource = false;
@@ -4299,6 +4325,7 @@ class MusicPlayerHandler extends BaseAudioHandler
   Future<void> play() => _play();
 
   Future<void> _play({bool spoken = false}) async {
+    if (_sourceReady) _interruptStreamSeek();
     _playbackAutomation.manualPlaybackRequested();
     final activeOperation = _activePlayOperation;
     if (activeOperation != null) {
@@ -4549,10 +4576,51 @@ class MusicPlayerHandler extends BaseAudioHandler
     await seek(chapters[index].start);
   }
 
+  void _interruptStreamSeek() {
+    final pending = _pendingStreamSeek;
+    if (pending != null && !pending.isCompleted) pending.complete();
+  }
+
+  bool _canInterruptSeek(String? path) =>
+      _dependencies.isAndroid &&
+      !_cast.active &&
+      !_player.isDirect &&
+      !_waitingForSeekAudio &&
+      path != null &&
+      _isHttpSource(path);
+
+  /// Android can accept a network seek without ever acknowledging it. Let
+  /// newer controls release the transport queue immediately. Never let a
+  /// late response publish the requested position for a different song.
+  Future<bool> _seekPlayer(Duration position, String? path) async {
+    final player = _player;
+    final seek = player.seek(position);
+    if (!_canInterruptSeek(path)) {
+      await seek;
+      return true;
+    }
+    final interrupted = _pendingStreamSeek = Completer<void>();
+    try {
+      await Future.any([
+        seek,
+        interrupted.future,
+      ]).timeout(const Duration(seconds: 3));
+      if (!interrupted.isCompleted) return true;
+    } on TimeoutException {
+      _log.w('Streaming seek was not acknowledged');
+    } finally {
+      if (identical(_pendingStreamSeek, interrupted)) _pendingStreamSeek = null;
+    }
+    _interruptedStreamDeck = player;
+    return false;
+  }
+
   @override
   Future<void> seek(Duration position) async {
     // A station plays live; there is nowhere to seek to.
     if (_currentKind.isLive) return;
+    final request = ++_seekRequest;
+    _interruptStreamSeek();
     if (_dependencies.isAndroid) _backgroundPlayback.reset();
     final generation = _playRequestGeneration;
     if (_player case ClipPlaybackDeck(
@@ -4574,7 +4642,10 @@ class MusicPlayerHandler extends BaseAudioHandler
         await _persistSession(position: position);
         return;
       }
-      final seek = _player.seek(position);
+      final current = _current;
+      final path = current == null ? null : _failures.pathFor(current);
+      if (request != _seekRequest && _canInterruptSeek(path)) return;
+      final seek = _seekPlayer(position, path);
       final waiting = _waitingForSeekAudio;
       if (waiting) {
         // Keep the scrubber where it was released without advancing synced
@@ -4597,8 +4668,8 @@ class MusicPlayerHandler extends BaseAudioHandler
           }
           rethrow;
         }
-      } else {
-        await seek;
+      } else if (!await seek) {
+        return;
       }
       if (generation != _playRequestGeneration || _disposed) return;
       if (!waiting) _broadcastPosition(position, force: true);
@@ -5219,6 +5290,7 @@ class MusicPlayerHandler extends BaseAudioHandler
   }
 
   Future<void> _dispose() async {
+    _interruptStreamSeek();
     _cancelPendingQueue();
     TrackArtworkFolder.instance.removeListener(_covers.refreshTrackArtwork);
     _autoplay.reset();

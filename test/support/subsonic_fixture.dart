@@ -52,6 +52,10 @@ class SubsonicFixture {
   bool repeatPage = false;
   String? redirect;
   List<int>? audio;
+
+  /// Hold a response starting at zero after a playable prefix. Range
+  /// requests into the rest of the song can still finish independently.
+  int? holdAudioAfterBytes;
   List<int>? cover;
 
   /// The OpenSubsonic `type` of every response (`mornye` for a desktop).
@@ -179,7 +183,19 @@ class SubsonicFixture {
         response.headers.set('accept-ranges', 'bytes');
         final bytes = media.sublist(part.start, part.end + 1);
         response.contentLength = bytes.length;
-        response.add(bytes);
+        final prefix = holdAudioAfterBytes;
+        if (isAudio &&
+            part.start == 0 &&
+            prefix != null &&
+            bytes.length > prefix) {
+          response.add(bytes.sublist(0, prefix));
+          await response.flush();
+          if (!held.isCompleted) held.complete();
+          await release.future;
+          response.add(bytes.sublist(prefix));
+        } else {
+          response.add(bytes);
+        }
       } else {
         final query = request.uri.queryParameters;
         final songs = library;
