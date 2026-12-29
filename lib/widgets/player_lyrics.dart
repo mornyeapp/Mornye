@@ -61,6 +61,10 @@ const _mornyeLyricFontSize = 34.0;
 /// around it.
 const _lineEmphasis = Duration(milliseconds: 420);
 
+/// How opaque Mornye's lines around the current one are, and its words that
+/// are not sung yet.
+const _mornyeWaitingOpacity = 0.48, _mornyePendingOpacity = 0.4;
+
 /// Material lyric sizes on desktop, where the lyrics panel is far wider than
 /// a phone. Null keeps the text theme's size (phones and tablets).
 double? get _materialLyricFontSize => isDesktopPlatform ? 32 : null;
@@ -1734,19 +1738,35 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
               final end = line.end;
               final quickPhrase =
                   !mornye && end != null && end - line.time <= _lineEmphasis;
+              // Mornye's word-timed line lights up in step with the copy it
+              // replaces, whatever the pace of the move.
+              final emphasis = mornye && timed && motion > Duration.zero
+                  ? LyricArrivalCurve.duration
+                  : motion;
               // An existing switcher keeps its outgoing child and its old
               // reverse duration even if the new duration is zero.
               if (_animateRows && hasSweep && !quickPhrase) {
                 content = AnimatedSwitcher(
                   // The first word is already being sung as the line appears.
-                  duration: Duration(milliseconds: timed ? 160 : 320),
+                  duration: timed
+                      ? LyricArrivalCurve.copyDuration
+                      : const Duration(milliseconds: 320),
                   // The sung copy leaves as the plain one arrives. The plain
                   // one stays longer, while the line is still brightening.
-                  reverseDuration: Duration(milliseconds: timed ? 320 : 260),
+                  reverseDuration: timed
+                      ? const Duration(milliseconds: 320)
+                      : mornye
+                      ? LyricArrivalCurve.duration
+                      : const Duration(milliseconds: 260),
                   switchInCurve: LyricHandOverCurve.arrival,
-                  switchOutCurve: LyricHandOverCurve(
-                    timed && mornye ? 0.9 : 0.5,
-                  ),
+                  switchOutCurve: !mornye
+                      ? const LyricHandOverCurve(0.5)
+                      : timed
+                      ? const LyricHandOverCurve(0.9)
+                      : const LyricArrivalCurve(
+                          waiting: _mornyeWaitingOpacity,
+                          pending: _mornyePendingOpacity,
+                        ),
                   transitionBuilder: mornye
                       ? LyricBlur.fadeTransition
                       : AnimatedSwitcher.defaultTransitionBuilder,
@@ -1787,7 +1807,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                 );
                 content = TweenAnimationBuilder<double>(
                   tween: Tween(end: sigma),
-                  duration: motion,
+                  duration: emphasis,
                   // A word-timed line sharpens at once, as it brightens.
                   curve: timed ? Curves.easeOutCubic : Curves.easeInOutCubic,
                   child: content,
@@ -1844,9 +1864,11 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                       // changes as focus moves, so the fade keeps its state.
                       child: AnimatedOpacity(
                         opacity: mornye
-                            ? (isActive || highContrast ? 1 : 0.48)
+                            ? (isActive || highContrast
+                                  ? 1
+                                  : _mornyeWaitingOpacity)
                             : (isActive ? 1.0 : (isPast ? 0.55 : 0.85)),
-                        duration: motion,
+                        duration: emphasis,
                         // A word-timed line brightens at once for the same
                         // reason; other lines brighten as they arrive.
                         curve: timed

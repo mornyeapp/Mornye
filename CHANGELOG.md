@@ -54,6 +54,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **A line on the lock screen player**: No dark line shows across the clock or the cover any more while you open and close the lyrics.
 - **Lock screen player after an update**: When the app was updated while its player was on the lock screen, the player now shows again on the next lock.
 - **Lyrics after a start from headphones**: On Android, a song you start from your headphones or the car while Mornye is closed now shows the lyrics from the *.lrc* file beside it.
+- **Lyrics that lit up too early**: In the Cupertino style, the next line of lyrics timed word by word no longer flashes for a moment as it moves up, most of all in fast songs.
 - **The title on its way to the queue**: In the Material style on phones, the title and artist no longer darken for a moment while you open and close *Up next* in the player.
 - **The artist on the way to the player**: In the Material style on phones, the artist no longer fades out and back in while the player opens from the mini player or closes into it, and the title's letters change smoothly.
 - **Covers on Discord sooner**: *Discord Rich Presence* now shows a song's cover as soon as it is found, most often together with the title, instead of up to 15 seconds later.
