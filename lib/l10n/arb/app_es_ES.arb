@@ -8921,6 +8921,8 @@
   "listeningStatsClear": "Estadísticas de escucha claras",
   "listeningStatsClearError": "No se pudieron borrar las estadísticas de escucha. Inténtalo de nuevo.",
   "listeningStatsClearDescription": "¿Deseas eliminar todas las estadísticas de escucha de este dispositivo? Tu música y tus listas de reproducción se conservarán.",
+  "listeningStatsRemoveSong": "Quitar de las estadísticas",
+  "listeningStatsRemoveSongMessage": "¿Eliminar el tiempo de escucha y las reproducciones de «{title}» ({period})? La canción se conserva.",
   "libraryArtistsEmpty": "Los artistas aparecerán aquí cuando descargues música o analices una biblioteca local.",
   "listeningRewind": "Rewind",
   "listeningRewindDescription": "Revive lo más destacado de tus últimas semanas y meses",

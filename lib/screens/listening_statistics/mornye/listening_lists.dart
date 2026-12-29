@@ -12,8 +12,10 @@ import 'package:mornye/screens/listening_statistics/mornye/round_button.dart';
 import 'package:mornye/screens/listening_statistics/moving_stack.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/library_artist_picture.dart';
+import 'package:mornye/widgets/played_song_menu.dart';
 import 'package:mornye/widgets/played_songs_actions.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
@@ -127,6 +129,7 @@ class ListeningSongs extends ConsumerWidget {
     required this.songs,
     required this.rows,
     required this.period,
+    required this.stretch,
     required this.look,
     required this.words,
     required this.onOpenAll,
@@ -142,6 +145,9 @@ class ListeningSongs extends ConsumerWidget {
 
   /// The name of what they were heard in, for a playlist.
   final String period;
+
+  /// The days they were heard in.
+  final ListeningStretch stretch;
   final ListeningLook look;
   final ListeningWords words;
   final VoidCallback onOpenAll;
@@ -208,10 +214,11 @@ class ListeningSongs extends ConsumerWidget {
                   height: row,
                   child: ListeningSongRow(
                     total: total,
+                    songs: list,
+                    stretch: stretch,
                     look: look,
                     words: words,
                     last: index == shown.length - 1,
-                    onTap: list.playFrom(total.track),
                   ),
                 ),
             ],
@@ -240,23 +247,27 @@ class _NoMusic extends StatelessWidget {
   );
 }
 
-class ListeningSongRow extends StatelessWidget {
+class ListeningSongRow extends ConsumerWidget {
   const ListeningSongRow({
     super.key,
     required this.total,
+    required this.songs,
+    required this.stretch,
     required this.look,
     required this.words,
     required this.last,
-    required this.onTap,
+    this.onRemoved,
   });
 
   final ListeningTotal total;
+  final PlayedSongsList songs;
+  final ListeningStretch stretch;
   final ListeningLook look;
   final ListeningWords words;
   final bool last;
 
-  /// Null when the song is no longer in the Library.
-  final VoidCallback? onTap;
+  /// Runs once its menu took it out of the record.
+  final VoidCallback? onRemoved;
 
   /// Large text leaves no room for the time at the row's end.
   static bool _stacks(BuildContext context) =>
@@ -275,7 +286,23 @@ class ListeningSongRow extends StatelessWidget {
           : 0);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) => DesktopContextMenuRegion(
+    touch: true,
+    onContextMenu: (position) => showPlayedSongMenu(
+      context,
+      ref,
+      position,
+      songs: songs,
+      track: total.track,
+      stretch: stretch,
+      onRemoved: onRemoved,
+    ),
+    child: Builder(builder: _row),
+  );
+
+  Widget _row(BuildContext context) {
+    // Null when the song is no longer in the Library.
+    final onTap = songs.playFrom(total.track);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final desk = look.desk;

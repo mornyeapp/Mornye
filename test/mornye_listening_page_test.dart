@@ -395,6 +395,26 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final desktop in [false, true]) {
+    testWidgets('the menu of a song asks before it leaves the statistics '
+        '(computer: $desktop)', (tester) async {
+      await _open(tester, desktop: desktop, size: desktop ? _computer : _phone);
+      final song = find.text(_songs(tester).first);
+      await (desktop
+          ? tester.tap(
+              song,
+              buttons: kSecondaryButton,
+              kind: PointerDeviceKind.mouse,
+            )
+          : tester.longPress(song));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove from statistics'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('(Last 7 days)?'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('a screen reader hears the day and steps to the next', (
     tester,
   ) async {

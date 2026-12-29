@@ -8875,6 +8875,8 @@
   "listeningStatsClear": "清除聆聽統計",
   "listeningStatsClearError": "無法清除聆聽統計，請重試。",
   "listeningStatsClearDescription": "要刪除此裝置上的所有聆聽統計嗎？音樂檔案與播放清單會保留。",
+  "listeningStatsRemoveSong": "從統計中移除",
+  "listeningStatsRemoveSongMessage": "要刪除「{title}」的聆聽時間和播放次數嗎（{period}）？歌曲本身會保留。",
   "libraryArtistsEmpty": "下載音樂或掃描本機音樂庫後，演唱者就會顯示在這裡。",
   "listeningRewind": "聆聽回顧",
   "listeningRewindDescription": "回顧最近幾週與幾個月的聆聽亮點",

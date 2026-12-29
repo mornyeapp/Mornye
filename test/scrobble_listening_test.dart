@@ -64,6 +64,29 @@ void main() {
     expect(scrobbles, hasLength(1));
   });
 
+  test('a computer that slept does not scrobble the song it stopped in', () {
+    listening = ScrobbleListening(
+      elapsed: () => elapsed,
+      now: () => start.add(elapsed),
+      onNowPlaying: announcements.add,
+      onScrobble: (track, timestamp) => scrobbles.add((track, timestamp)),
+      latestTick: const Duration(minutes: 1),
+    );
+    listening.update(track(), state(), enabled: true);
+    elapsed = const Duration(seconds: 30);
+    listening.update(track(), state(position: 30), enabled: true);
+    elapsed += const Duration(hours: 9);
+    listening.tick();
+    expect(scrobbles, isEmpty);
+    // The rest of the half still has to be heard.
+    elapsed += const Duration(seconds: 89);
+    listening.tick();
+    expect(scrobbles, isEmpty);
+    elapsed += const Duration(seconds: 1);
+    listening.tick();
+    expect(scrobbles, hasLength(1));
+  });
+
   test('half the song counts at any playback speed', () {
     PlaybackState at(double speed) => state().copyWith(speed: speed);
     listening.update(track(), at(2), enabled: true);

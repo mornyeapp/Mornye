@@ -403,12 +403,14 @@ MenuSubject libraryTrackMenuSubject(
 }
 
 /// The menu of one library song where rows have no selection of their own.
+/// [more] ends it.
 Future<void> showLibrarySongMenu(
   BuildContext context,
   WidgetRef ref,
   UnifiedLibraryItem song,
   Offset position, {
   required VoidCallback onPlay,
+  List<ContextMenuAction> more = const [],
 }) {
   final page = Scaffold.of(context).context;
   return showContextMenu(
@@ -417,28 +419,31 @@ Future<void> showLibrarySongMenu(
     title: song.trackName,
     subtitle: song.artistName,
     subject: libraryTrackMenuSubject(context, [song]),
-    groups: libraryTrackMenuGroups(
-      context,
-      ref,
-      items: [song],
-      onPlay: onPlay,
-      onDone: () {},
-      onOpenDetails: () async {
-        await prepareTrackDetailsCover(
-          page,
-          song.filePath,
-          fallback: song.localCoverPath ?? song.coverUrl,
-        );
-        if (!page.mounted) return;
-        await pushPage<void>(
-          page,
-          (_) => TrackMetadataScreen(
-            item: song.historyItem,
-            localItem: song.localItem,
-          ),
-        );
-      },
-    ),
+    groups: [
+      ...libraryTrackMenuGroups(
+        context,
+        ref,
+        items: [song],
+        onPlay: onPlay,
+        onDone: () {},
+        onOpenDetails: () async {
+          await prepareTrackDetailsCover(
+            page,
+            song.filePath,
+            fallback: song.localCoverPath ?? song.coverUrl,
+          );
+          if (!page.mounted) return;
+          await pushPage<void>(
+            page,
+            (_) => TrackMetadataScreen(
+              item: song.historyItem,
+              localItem: song.localItem,
+            ),
+          );
+        },
+      ),
+      more,
+    ],
   );
 }
 

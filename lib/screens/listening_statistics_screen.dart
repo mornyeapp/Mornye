@@ -70,10 +70,7 @@ class _ListeningStatisticsScreenState
     setState(() => _clearing = true);
     try {
       await listeningRecorder.clear(ListeningStatisticsStore.instance.clear);
-      ref.invalidate(listeningSummaryProvider);
-      ref.invalidate(listeningChartProvider);
-      ref.invalidate(listeningBarProvider);
-      listeningRewindProviders.forEach(ref.invalidate);
+      listeningRecordProviders.forEach(ref.invalidate);
     } catch (_) {
       if (mounted) {
         showAppSnackBar(

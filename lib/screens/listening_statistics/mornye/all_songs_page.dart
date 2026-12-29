@@ -7,14 +7,16 @@ import 'package:mornye/screens/listening_statistics/mornye/listening_look.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/played_song_menu.dart';
 import 'package:mornye/widgets/played_songs_actions.dart';
 
 /// Every song of what the statistics showed, the one heard longest first.
-class ListeningAllSongsPage extends ConsumerWidget {
+class ListeningAllSongsPage extends ConsumerStatefulWidget {
   const ListeningAllSongsPage({
     super.key,
     required this.songs,
     required this.period,
+    required this.stretch,
     required this.today,
   });
 
@@ -22,13 +24,32 @@ class ListeningAllSongsPage extends ConsumerWidget {
 
   /// The name of what they were heard in.
   final String period;
+  final ListeningStretch stretch;
   final DateTime today;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ListeningAllSongsPage> createState() =>
+      _ListeningAllSongsPageState();
+}
+
+class _ListeningAllSongsPageState extends ConsumerState<ListeningAllSongsPage> {
+  late List<ListeningTotal> _songs = widget.songs;
+
+  void _drop(ListeningTotal total) {
+    if (!mounted) return;
+    setState(() {
+      _songs = [
+        for (final song in _songs)
+          if (song.track.key != total.track.key) song,
+      ];
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final title = context.l10n.listeningStatsTopTracks;
-    final list = PlayedSongsList.watch(ref, songs);
-    final words = ListeningWords.of(context, today);
+    final list = PlayedSongsList.watch(ref, _songs);
+    final words = ListeningWords.of(context, widget.today);
     return Scaffold(
       body: LayoutBuilder(
         builder: (context, constraints) {
@@ -48,14 +69,14 @@ class ListeningAllSongsPage extends ConsumerWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          period,
+                          widget.period,
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(fontSize: look.bodySize),
                         ),
                       ),
                       ListeningSongButtons(
                         songs: list,
-                        playlist: '$title · $period',
+                        playlist: '$title · ${widget.period}',
                         size: look.buttonSize,
                       ),
                     ],
@@ -66,13 +87,15 @@ class ListeningAllSongsPage extends ConsumerWidget {
                 padding: EdgeInsets.symmetric(horizontal: look.edge),
                 sliver: SliverFixedExtentList.builder(
                   itemExtent: ListeningSongRow.heightOf(context, look),
-                  itemCount: songs.length,
+                  itemCount: _songs.length,
                   itemBuilder: (context, index) => ListeningSongRow(
-                    total: songs[index],
+                    total: _songs[index],
+                    songs: list,
+                    stretch: widget.stretch,
                     look: look,
                     words: words,
-                    last: index == songs.length - 1,
-                    onTap: list.playFrom(songs[index].track),
+                    last: index == _songs.length - 1,
+                    onRemoved: () => _drop(_songs[index]),
                   ),
                 ),
               ),

@@ -8730,6 +8730,8 @@
   "listeningStatsClear": "清除收听统计",
   "listeningStatsClearError": "无法清除收听统计，请重试。",
   "listeningStatsClearDescription": "删除此设备上的所有收听统计？你的音乐和播放列表将保留。",
+  "listeningStatsRemoveSong": "从统计中移除",
+  "listeningStatsRemoveSongMessage": "要删除“{title}”的收听时长和播放次数吗（{period}）？歌曲本身会保留。",
   "libraryArtistsEmpty": "下载音乐或扫描本地乐库后，艺术家将显示在这里。",
   "listeningRewind": "收听回顾",
   "listeningRewindDescription": "回顾你最近几周和几个月的精彩时刻",

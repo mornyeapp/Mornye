@@ -26,10 +26,12 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_refresh_indicator.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart'
     show LoadedSliverFadeIn;
+import 'package:mornye/widgets/played_song_menu.dart';
 import 'package:mornye/widgets/played_songs_actions.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -682,6 +684,12 @@ class _ListeningTouchPageState extends ConsumerState<ListeningTouchPage> {
     final period = lists.bar == null
         ? words.window(window)
         : words.bar(window, lists.bar!, short: true);
+    final days = lists.bar == null ? null : window.bar(lists.bar!);
+    final stretch = (
+      start: days?.start ?? window.start,
+      end: days?.end ?? window.end,
+      name: period,
+    );
     // Offered but not ready lasts for the few frames of a lookup. The buttons
     // keep their colours through it, or they would blink with every bar.
     void waiting() {}
@@ -741,15 +749,28 @@ class _ListeningTouchPageState extends ConsumerState<ListeningTouchPage> {
                 start: 0,
                 top: index * (row + 2),
                 height: row,
-                child: _SongRow(
-                  total: total,
-                  artist: words.artist(total.track),
-                  time: listeningTime(l10n, total.milliseconds),
-                  timeBelow: large,
-                  first: index == 0,
-                  last: index == shown.length - 1,
-                  cacheWidth: cacheWidth,
-                  onTap: songs.playFrom(total.track),
+                child: Builder(
+                  builder: (row) => DesktopContextMenuRegion(
+                    touch: true,
+                    onContextMenu: (position) => showPlayedSongMenu(
+                      row,
+                      ref,
+                      position,
+                      songs: songs,
+                      track: total.track,
+                      stretch: stretch,
+                    ),
+                    child: _SongRow(
+                      total: total,
+                      artist: words.artist(total.track),
+                      time: listeningTime(l10n, total.milliseconds),
+                      timeBelow: large,
+                      first: index == 0,
+                      last: index == shown.length - 1,
+                      cacheWidth: cacheWidth,
+                      onTap: songs.playFrom(total.track),
+                    ),
+                  ),
                 ),
               ),
           ],

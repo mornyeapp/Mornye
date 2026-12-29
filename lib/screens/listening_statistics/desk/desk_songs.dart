@@ -12,9 +12,8 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart'
     show isContextMenuKey;
-import 'package:mornye/widgets/desktop/library_track_menu.dart'
-    show showLibrarySongMenu;
 import 'package:mornye/widgets/mini_player_handoff.dart';
+import 'package:mornye/widgets/played_song_menu.dart';
 import 'package:mornye/widgets/played_songs_actions.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/settings_group.dart' show settingsGroupColor;
@@ -39,12 +38,16 @@ class DeskSongs extends StatelessWidget {
     super.key,
     required this.songs,
     required this.shown,
+    required this.stretch,
     required this.words,
     required this.form,
   });
 
   final PlayedSongsList songs;
   final List<ListeningTotal> shown;
+
+  /// The days they were heard in.
+  final ListeningStretch stretch;
   final ListeningWords words;
   final DeskSongForm form;
 
@@ -80,6 +83,7 @@ class DeskSongs extends StatelessWidget {
               child: _DeskSongRow(
                 songs: songs,
                 total: total,
+                stretch: stretch,
                 words: words,
                 form: form,
                 first: index == 0,
@@ -96,6 +100,7 @@ class _DeskSongRow extends ConsumerStatefulWidget {
   const _DeskSongRow({
     required this.songs,
     required this.total,
+    required this.stretch,
     required this.words,
     required this.form,
     required this.first,
@@ -104,6 +109,7 @@ class _DeskSongRow extends ConsumerStatefulWidget {
 
   final PlayedSongsList songs;
   final ListeningTotal total;
+  final ListeningStretch stretch;
   final ListeningWords words;
   final DeskSongForm form;
   final bool first;
@@ -158,14 +164,14 @@ class _DeskSongRowState extends ConsumerState<_DeskSongRow> {
   }
 
   void _menu(Offset position) {
-    final item = widget.songs.itemOf(_track);
-    if (item == null) return;
     unawaited(
-      showLibrarySongMenu(
+      showPlayedSongMenu(
         context,
         ref,
-        item,
         position,
+        songs: widget.songs,
+        track: _track,
+        stretch: widget.stretch,
         onPlay: () => unawaited(_play()),
       ),
     );
@@ -304,9 +310,7 @@ class _DeskSongRowState extends ConsumerState<_DeskSongRow> {
                     : canPlay
                     ? () => unawaited(_play())
                     : null,
-                onSecondaryTapUp: canPlay
-                    ? (details) => _menu(details.globalPosition)
-                    : null,
+                onSecondaryTapUp: (details) => _menu(details.globalPosition),
                 onHover: (pointed) => setState(() => _pointed = pointed),
                 child: row,
               ),

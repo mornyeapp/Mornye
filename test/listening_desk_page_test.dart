@@ -318,6 +318,51 @@ void main() {
     expect(playback.played.last.start, 1);
   });
 
+  testWidgets('the menu of a song asks before it leaves the chosen days', (
+    tester,
+  ) async {
+    await pumpListeningDesk(tester, rows: _rows);
+    Future<void> ask(String song) async {
+      final row = find.descendant(
+        of: find.byType(DeskSongs),
+        matching: find.text(song),
+      );
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      await tester.tap(row, buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove from statistics'));
+      await tester.pumpAndSettle();
+    }
+
+    final week = _songs(tester).first;
+    await ask(week);
+    expect(find.textContaining('“$week” (Last 7 days)?'), findsOneWidget);
+    // No leads back to the menu, which Escape closes.
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await _press(tester, LogicalKeyboardKey.escape);
+    expect(find.text('Remove from statistics'), findsNothing);
+
+    await tester.ensureVisible(find.byType(DeskBars));
+    await tester.pumpAndSettle();
+    final mouse = await _mouse(tester);
+    await mouse.moveTo(_bar(tester, 4, 7));
+    await mouse.down(_bar(tester, 4, 7));
+    await mouse.up();
+    // A second click would open a month.
+    await tester.pump(const Duration(milliseconds: 450));
+    await _settle(tester);
+    final day = _songs(tester).first;
+    await ask(day);
+    expect(find.textContaining('“$day” (December 23)?'), findsOneWidget);
+    // Yes closes the menu as well.
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove from statistics'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the week before comes over the bars and stays on a click', (
     tester,
   ) async {

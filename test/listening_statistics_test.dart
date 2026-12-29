@@ -138,6 +138,57 @@ void main() {
     },
   );
 
+  test('a computer that slept adds none of the night', () async {
+    var elapsed = Duration.zero;
+    final writes = <ListeningDelta>[];
+    final recorder = ListeningRecorder(
+      write: (batch) async => writes.addAll(batch),
+      elapsed: () => elapsed,
+      now: () => DateTime(2026, 10, 2).add(elapsed),
+      longestGap: const Duration(minutes: 1),
+    );
+    Future<void> pass(Duration time) async {
+      elapsed += time;
+      await recorder.flush();
+    }
+
+    recorder.update(_one, playing: true);
+    await pass(const Duration(seconds: 10));
+    // The clock went on through hibernation with the song still playing.
+    await pass(const Duration(hours: 15, minutes: 45));
+    await pass(const Duration(seconds: 10));
+    await pass(const Duration(seconds: 10));
+    expect(writes.map((delta) => delta.milliseconds), [10000, 10000, 10000]);
+    expect(writes.map((delta) => delta.plays), [0, 0, 1]);
+  });
+
+  test('a song leaves the days asked for and no other', () async {
+    final db = await openLinkListeningDatabase(
+      await linkSyncTempDirectory(),
+      'remove',
+    );
+    for (final (day, track) in [
+      ('2026-10-01', _one),
+      ('2026-10-02', _one),
+      ('2026-10-02', _two),
+      ('2026-10-03', _one),
+    ]) {
+      await writeListeningDeltas(db, [ListeningDelta(day, track, 60000, 1)]);
+    }
+    await deleteListeningSong(
+      db,
+      _one.key,
+      DateTime(2026, 10, 2),
+      DateTime(2026, 10, 3),
+    );
+    final rows = await db.query('listening', orderBy: 'day, track_key');
+    expect(rows.map((row) => (row['day'], row['track_key'])), [
+      ('2026-10-01', 'one'),
+      ('2026-10-02', 'two'),
+      ('2026-10-03', 'one'),
+    ]);
+  });
+
   test('splits midnight and excludes disabled collection', () async {
     var elapsed = Duration.zero;
     final start = DateTime(2026, 10, 1, 23, 59, 50);

@@ -8878,6 +8878,8 @@
   "listeningStatsClear": "Cancella statistiche di ascolto",
   "listeningStatsClearError": "Impossibile cancellare le statistiche di ascolto. Riprova.",
   "listeningStatsClearDescription": "Cancellare tutte le statistiche di ascolto su questo dispositivo? La tua musica e le playlist verranno mantenute.",
+  "listeningStatsRemoveSong": "Rimuovi dalle statistiche",
+  "listeningStatsRemoveSongMessage": "Eliminare il tempo di ascolto e le riproduzioni di “{title}” ({period})? Il brano resta.",
   "libraryArtistsEmpty": "Gli artisti appariranno qui dopo che scarichi musica o esegui la scansione di una libreria locale.",
   "listeningRewind": "Rewind",
   "listeningRewindDescription": "Rivivi i momenti salienti delle tue ultime settimane e mesi",

@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/listening_rewind_provider.dart';
-import 'package:mornye/providers/listening_statistics_provider.dart';
 import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/features/link_computer_permissions.dart';
 import 'package:mornye/services/link/link_client_api.dart';
@@ -52,10 +51,8 @@ final linkHistoryFlushProvider = Provider<Future<void> Function()>(
 );
 
 /// Reloads the statistics screens after peer listening was applied.
-void refreshLinkListeningProviders(Ref ref) {
-  ref.invalidate(listeningSummaryProvider);
-  listeningRewindProviders.forEach(ref.invalidate);
-}
+void refreshLinkListeningProviders(Ref ref) =>
+    listeningRecordProviders.forEach(ref.invalidate);
 
 /// What the phone's sync is doing, for the Link UI.
 class LinkSyncStatus {

@@ -7,6 +7,7 @@ import 'package:mornye/services/link/sync/link_history_sync_schema.dart';
 import 'package:mornye/services/listening_cover_store.dart';
 import 'package:mornye/services/sqlite_helpers.dart' as sqlite;
 import 'package:mornye/utils/artist_utils.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/library_artist_name.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/string_utils.dart';
@@ -162,12 +163,19 @@ class ListeningRecorder {
     required this.elapsed,
     required this.now,
     this.covers,
+    this.longestGap,
   });
 
   final Future<void> Function(List<ListeningDelta>) write;
   final Duration Function() elapsed;
   final DateTime Function() now;
   final ListeningCoverStore? covers;
+
+  /// The player calls [flush] every 10 seconds, so with a longer gap than
+  /// this the computer slept with the song still playing, and none of the
+  /// gap counts. Windows runs [elapsed] on through sleep and hibernation.
+  final Duration? longestGap;
+
   (String, String?, Uri?)? _coverFor;
   Future<String?>? _thumbnail;
   bool _retryCover = false;
@@ -266,7 +274,8 @@ class ListeningRecorder {
       return;
     }
     var time = (end - previous).inMilliseconds;
-    if (time <= 0) return;
+    final longest = longestGap;
+    if (time <= 0 || longest != null && end - previous > longest) return;
     // Keep a midnight boundary in the correct day without letting wall-clock
     // adjustments manufacture extra listening time.
     var cursor = startDate ?? date;
@@ -474,6 +483,9 @@ class ListeningStatisticsStore {
     return own;
   }
 
+  Future<void> removeSong(String key, DateTime start, DateTime end) async =>
+      deleteListeningSong(await _open(), key, start, end);
+
   Future<void> clear() async {
     await (await _open()).transaction((txn) async {
       await txn.delete('listening');
@@ -495,6 +507,19 @@ class ListeningStatisticsStore {
     Map<String, List<Map<String, Object?>>> tables,
   ) async => restoreListeningBackup(await _open(), tables);
 }
+
+/// Deletes what was heard of the song [key] from [start] up to [end]. The
+/// synced totals stay, so a paired device does not bring it back.
+Future<void> deleteListeningSong(
+  DatabaseExecutor db,
+  String key,
+  DateTime start,
+  DateTime end,
+) => db.delete(
+  'listening',
+  where: 'track_key = ? AND day >= ? AND day < ?',
+  whereArgs: [key, listeningDay(start), listeningDay(end)],
+);
 
 const _backupTables = ['listening', listeningSyncTable];
 
@@ -766,4 +791,5 @@ final listeningRecorder = ListeningRecorder(
   covers: ListeningCoverStore.instance,
   elapsed: () => _listeningClock.elapsed,
   now: DateTime.now,
+  longestGap: isDesktopPlatform ? const Duration(minutes: 1) : null,
 );

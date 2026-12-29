@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/providers/listening_statistics_provider.dart';
 import 'package:mornye/providers/played_songs_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/link/link_source_names.dart';
@@ -164,4 +165,12 @@ final listeningRewindProviders = [
   listeningRewindCoversProvider,
   listeningRewindPeriodsProvider,
   listeningRewindSpotlightProvider,
+];
+
+/// The same with the statistics themselves.
+final listeningRecordProviders = [
+  listeningSummaryProvider,
+  listeningChartProvider,
+  listeningBarProvider,
+  ...listeningRewindProviders,
 ];

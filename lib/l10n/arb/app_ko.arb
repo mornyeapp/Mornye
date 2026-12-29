@@ -8704,6 +8704,8 @@
   "listeningStatsClear": "청취 통계 지우기",
   "listeningStatsClearError": "청취 통계 지울 수 없습니다. 다시 시도하세요",
   "listeningStatsClearDescription": "이 기기에서 모든 청취 통계를 삭제하시겠습니까? 음악과 재생목록은 유지됩니다",
+  "listeningStatsRemoveSong": "통계에서 삭제",
+  "listeningStatsRemoveSongMessage": "“{title}”의 청취 시간과 재생 횟수를 삭제할까요({period})? 노래 자체는 유지됩니다.",
   "libraryArtistsEmpty": "음악을 다운로드하거나 로컬 라이브러리를 검색하면 여기에 아티스트가 표시됩니다",
   "listeningRewind": "되돌아보기",
   "listeningRewindDescription": "최근 몇 주, 몇 달 동안의 하이라이트를 다시 경험하세요",

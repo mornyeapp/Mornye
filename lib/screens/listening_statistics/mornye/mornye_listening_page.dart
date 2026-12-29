@@ -28,6 +28,7 @@ import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart'
     show LoadedSliverFadeIn;
+import 'package:mornye/widgets/played_song_menu.dart' show ListeningStretch;
 
 /// Listening statistics in the Mornye style: one chart of who filled each
 /// day, and a figure, songs and artists that speak about what is picked in it.
@@ -273,13 +274,19 @@ class _MornyeListeningPageState extends ConsumerState<MornyeListeningPage> {
     }
   }
 
-  void _openAll(ListeningWords words, String period, List<ListeningTotal> all) {
+  void _openAll(
+    ListeningWords words,
+    String period,
+    ListeningStretch stretch,
+    List<ListeningTotal> all,
+  ) {
     unawaited(
       Navigator.of(context).push(
         slidePageRoute<void>(
           page: ListeningAllSongsPage(
             songs: all.take(ListeningSongs.longList).toList(),
             period: period,
+            stretch: stretch,
             today: _today,
           ),
         ),
@@ -502,14 +509,21 @@ class _MornyeListeningPageState extends ConsumerState<MornyeListeningPage> {
         final period = share == null
             ? when
             : '${shareName(words, shares, share)} · $when';
+        final days = bar == null ? null : window.bar(bar);
+        final stretch = (
+          start: days?.start ?? window.start,
+          end: days?.end ?? window.end,
+          name: when,
+        );
         return ListeningSongs(
           songs: all,
           // Its height stays, so that nothing below moves under a finger.
           rows: math.min(look.songs, shares.songs().length),
           period: period,
+          stretch: stretch,
           look: look,
           words: words,
-          onOpenAll: () => _openAll(words, period, all),
+          onOpenAll: () => _openAll(words, period, stretch, all),
         );
       },
     );

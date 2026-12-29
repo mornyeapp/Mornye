@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/scrobbling/scrobble_listening.dart';
 import 'package:mornye/services/scrobbling/scrobble_store.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 
 enum ScrobbleProblem {
   connection,
@@ -57,6 +58,7 @@ abstract class Scrobbler<S extends ScrobbleAccount> extends ChangeNotifier {
       now: _now,
       onNowPlaying: (track) => unawaited(_announce(track)),
       onScrobble: (track, started) => unawaited(_enqueue(track, started)),
+      latestTick: isDesktopPlatform ? const Duration(minutes: 1) : null,
     );
   }
 

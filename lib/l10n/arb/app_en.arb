@@ -14910,6 +14910,22 @@
   "listeningStatsClear": "Clear listening statistics",
   "listeningStatsClearError": "Could not clear listening statistics. Please try again.",
   "listeningStatsClearDescription": "Delete all listening statistics on this device? Your music and playlists will be kept.",
+  "listeningStatsRemoveSong": "Remove from statistics",
+  "@listeningStatsRemoveSong": {
+    "description": "Menu item and dialog title: takes one song out of the listening statistics of the days shown"
+  },
+  "listeningStatsRemoveSongMessage": "Delete the listening time and plays of “{title}” ({period})? The song itself is kept.",
+  "@listeningStatsRemoveSongMessage": {
+    "description": "Question before a song leaves the listening statistics; period names the days, such as Last 7 days or 29 Dec",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "period": {
+        "type": "String"
+      }
+    }
+  },
   "libraryArtistsEmpty": "Artists appear here once you download music or scan a local library.",
   "listeningRewind": "Rewind",
   "listeningRewindDescription": "Relive the highlights of your recent weeks and months",

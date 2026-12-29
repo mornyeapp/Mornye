@@ -8626,6 +8626,8 @@
   "listeningStatsClear": "Clear listening statistics",
   "listeningStatsClearError": "Could not clear listening statistics. Please try again.",
   "listeningStatsClearDescription": "Delete all listening statistics on this device? Your music and playlists will be kept.",
+  "listeningStatsRemoveSong": "Aus der Statistik entfernen",
+  "listeningStatsRemoveSongMessage": "Hörzeit und Wiedergaben von „{title}“ löschen ({period})? Der Song selbst bleibt erhalten.",
   "libraryArtistsEmpty": "Artists appear here once you download music or scan a local library.",
   "listeningRewind": "Rewind",
   "listeningRewindDescription": "Relive the highlights of your recent weeks and months",

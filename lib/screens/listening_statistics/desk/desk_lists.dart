@@ -15,6 +15,7 @@ import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/played_song_menu.dart' show ListeningStretch;
 import 'package:mornye/widgets/played_songs_actions.dart';
 
 /// How a computer's page is set, by the room it has.
@@ -75,6 +76,16 @@ class _DeskListsState extends ConsumerState<DeskLists> {
     return span == null
         ? widget.words.window(window)
         : widget.words.span(window, span.from, span.to, short: true);
+  }
+
+  ListeningStretch get _stretch {
+    final window = widget.spans.chart.window;
+    final span = widget.span;
+    return (
+      start: span == null ? window.start : window.bar(span.from).start,
+      end: span == null ? window.end : window.bar(span.to).end,
+      name: _period,
+    );
   }
 
   Widget _heading(BuildContext context, String title, {bool named = false}) {
@@ -295,6 +306,7 @@ class _DeskListsState extends ConsumerState<DeskLists> {
             child: DeskSongs(
               songs: songs,
               shown: shown,
+              stretch: _stretch,
               words: widget.words,
               form: form,
             ),

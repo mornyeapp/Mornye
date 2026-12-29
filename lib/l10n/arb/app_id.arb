@@ -11060,6 +11060,8 @@
   "listeningStatsClear": "Hapus statistik mendengarkan",
   "listeningStatsClearError": "Statistik mendengarkan tidak dapat dihapus. Silakan coba lagi.",
   "listeningStatsClearDescription": "Hapus semua statistik mendengarkan di perangkat ini? Musik dan playlist tetap tersimpan.",
+  "listeningStatsRemoveSong": "Hapus dari statistik",
+  "listeningStatsRemoveSongMessage": "Hapus waktu dengar dan jumlah pemutaran “{title}” ({period})? Lagunya sendiri tetap ada.",
   "libraryArtistsEmpty": "Artis muncul di sini setelah kamu mengunduh musik atau memindai koleksi lokal.",
   "listeningRewind": "Rewind",
   "listeningRewindDescription": "Lihat lagi momen menarik dari minggu dan bulan terakhir",

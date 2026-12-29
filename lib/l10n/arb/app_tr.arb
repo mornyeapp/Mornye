@@ -8882,6 +8882,8 @@
   "listeningStatsClear": "Dinleme istatistiklerini temizle",
   "listeningStatsClearError": "Dinleme istatistikleri temizlenemedi. Lütfen tekrar deneyin.",
   "listeningStatsClearDescription": "Bu cihazdaki tüm dinleme istatistikleri silinsin mi? Müzikleriniz ve çalma listeleriniz korunur.",
+  "listeningStatsRemoveSong": "İstatistiklerden kaldır",
+  "listeningStatsRemoveSongMessage": "“{title}” için dinleme süresi ve çalma sayısı silinsin mi ({period})? Şarkının kendisi korunur.",
   "libraryArtistsEmpty": "Müzik indirdiğinizde veya yerel bir kitaplığı taradığınızda sanatçılar burada görünür.",
   "listeningRewind": "Geri Bakış",
   "listeningRewindDescription": "Son haftalarınızın ve aylarınızın öne çıkanlarını yeniden yaşayın",

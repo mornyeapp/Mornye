@@ -25,6 +25,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Choose your animations**: Mornye leaves out some animations on slower devices. In *Settings > Appearance*, *Animations* can now turn on all of them anyway, or only the parts you pick, such as the player or the lyrics.
 - **Stereo Dolby on a USB DAC**: With *USB DAC* as the output on Android 14 or later, stereo AC-4 and E-AC-3 songs now reach the DAC without the system's resampling, if your phone can decode them.
 - **Date added and date modified**: The Library can now sort songs and albums by either date, and songs you add from now on keep the day they came in after a rescan or a change to their tags.
+- **Take a song out of your statistics**: Right-click or hold a song in *Listening statistics* and choose *Remove from statistics* to delete its time in the days shown.
 
 ### Improved
 
@@ -51,6 +52,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Fixed
 
+- **Listening time while the computer sleeps**: Hours of sleep or hibernation with a song open no longer count as listening.
 - **App icon with Mornye Link**: On Android, a new app icon now also appears while the phone is paired with a computer or shares its music, and Link stays connected.
 - **A line on the lock screen player**: No dark line shows across the clock or the cover any more while you open and close the lyrics.
 - **Lock screen player after an update**: When the app was updated while its player was on the lock screen, the player now shows again on the next lock.

@@ -75,12 +75,17 @@ class ScrobbleListening {
     required this.now,
     required this.onNowPlaying,
     required this.onScrobble,
+    this.latestTick,
   });
 
   final Duration Function() elapsed;
   final DateTime Function() now;
   final void Function(ScrobbleTrack track) onNowPlaying;
   final void Function(ScrobbleTrack track, DateTime started) onScrobble;
+
+  /// How long after [untilScrobble] a tick can come. A later one means the
+  /// computer slept with the song still playing, which is no listening.
+  final Duration? latestTick;
   Object? _instance;
   ScrobbleTrack? _track;
   Duration? _mark;
@@ -155,11 +160,16 @@ class ScrobbleListening {
 
   void tick() {
     final mark = elapsed();
-    if (_playing && _mark != null && mark > _mark!) {
+    if (_playing && _mark != null && mark > _mark! && !_slept(mark - _mark!)) {
       _listened += (mark - _mark!) * _speed;
     }
     _mark = mark;
     _submitIfEligible();
+  }
+
+  bool _slept(Duration passed) {
+    final due = untilScrobble, latest = latestTick;
+    return due != null && latest != null && passed > due + latest;
   }
 
   /// How far [elapsed] must advance after the last update or tick before

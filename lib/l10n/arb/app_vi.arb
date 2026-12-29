@@ -8891,6 +8891,8 @@
   "listeningStatsClear": "Xóa thống kê nghe nhạc",
   "listeningStatsClearError": "Không thể xóa thống kê nghe nhạc. Vui lòng thử lại.",
   "listeningStatsClearDescription": "Xóa toàn bộ thống kê nghe nhạc trên thiết bị này? Các tệp nhạc và danh sách phát của bạn vẫn được giữ nguyên.",
+  "listeningStatsRemoveSong": "Xóa khỏi thống kê",
+  "listeningStatsRemoveSongMessage": "Xóa thời gian nghe và số lượt nghe của “{title}” ({period})? Bài hát vẫn được giữ lại.",
   "libraryArtistsEmpty": "Nghệ sĩ sẽ xuất hiện tại đây sau khi bạn tải nhạc hoặc quét thư viện trên máy.",
   "listeningRewind": "Tua lại",
   "listeningRewindDescription": "Sống lại những khoảnh khắc âm nhạc đáng nhớ trong các tuần và tháng gần đây",
