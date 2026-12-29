@@ -11347,6 +11347,8 @@
   "autoMixCrossfading": "Crossfade",
   "playbackAutomation": "Pemutaran otomatis",
   "playbackPauseOnMute": "Jeda saat volume nol",
+  "playbackPauseOnSleep": "Jeda saat komputer tidur",
+  "playbackPauseOnSleepDescription": "Juga saat hibernasi. Lagu tetap dijeda setelah komputer bangun.",
   "snackbarPlaybackMuted": "Volume media nol. Lagu dijeda. Tekan play lagi untuk tetap memutar.",
   "@snackbarPlaybackMuted": {
     "description": "Shown after mute automation pauses playback; another explicit play request can override the pause."

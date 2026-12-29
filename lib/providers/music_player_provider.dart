@@ -675,6 +675,15 @@ class MusicPlayerController {
     if (remote == null) await _handler?.stop(keepResume: true);
   }
 
+  /// Pauses this device's own player, also while its song still loads. A
+  /// song on another device plays on.
+  Future<void> pauseHere() async {
+    if (remote != null) return;
+    final handler = _handler;
+    if (handler == null || !handler.playbackState.value.playing) return;
+    await handler.pause();
+  }
+
   /// Hides a paused player, retaining its queue and position for Home's Resume.
   Future<void> dismiss() async {
     if (remote != null) return;

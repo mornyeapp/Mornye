@@ -384,6 +384,16 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       self?.saveWindowFrame()
       self?.closeMiniPlayer(animate: false)
     }
+
+    // The page can pause the song first (lib/services/desktop_sleep.dart).
+    // Sleep is announced on the workspace's own center only.
+    NSWorkspace.shared.notificationCenter.addObserver(
+      forName: NSWorkspace.willSleepNotification,
+      object: nil,
+      queue: .main
+    ) { [weak self] _ in
+      self?.windowChannel?.invokeMethod("systemSleep", arguments: nil)
+    }
   }
 
   /// Shrinks the window into a small floating panel of [size], or resizes

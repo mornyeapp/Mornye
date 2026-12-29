@@ -8844,6 +8844,8 @@
   "autoMixCrossfading": "Crossfade",
   "playbackAutomation": "Automatic playback",
   "playbackPauseOnMute": "Pause when muted",
+  "playbackPauseOnSleep": "スリープ時に一時停止",
+  "playbackPauseOnSleepDescription": "休止状態でも一時停止します。復帰後も曲は止まったままです。",
   "snackbarPlaybackMuted": "Media volume is zero. Playback paused. Press play again to continue.",
   "@snackbarPlaybackMuted": {
     "description": "Shown after mute automation pauses playback; another explicit play request can override the pause."

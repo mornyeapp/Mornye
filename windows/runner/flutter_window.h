@@ -117,6 +117,7 @@ class FlutterWindow : public Win32Window {
   flutter::EncodableList pending_audio_;
   bool audio_ready_ = false;
   std::set<int> hot_keys_;
+  HPOWERNOTIFY sleep_notice_ = nullptr;
   std::optional<flutter::EncodableValue> tray_menu_;
   bool tray_visible_ = false;
   bool tray_quitting_ = false;

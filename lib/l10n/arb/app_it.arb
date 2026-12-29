@@ -9142,6 +9142,8 @@
   "autoMixCrossfading": "Dissolvenza incrociata",
   "playbackAutomation": "Riproduzione automatica",
   "playbackPauseOnMute": "Sospendi quando silenziato",
+  "playbackPauseOnSleep": "Metti in pausa quando il computer va in sospensione",
+  "playbackPauseOnSleepDescription": "Anche in ibernazione. Il brano resta in pausa al risveglio.",
   "snackbarPlaybackMuted": "Il volume multimediale è a zero. Riproduzione sospesa. Premi play per continuare.",
   "@snackbarPlaybackMuted": {
     "description": "Shown after mute automation pauses playback; another explicit play request can override the pause."

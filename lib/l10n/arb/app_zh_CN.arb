@@ -9017,6 +9017,8 @@
   "autoMixCrossfading": "交叉淡入淡出",
   "playbackAutomation": "自动播放",
   "playbackPauseOnMute": "静音时暂停",
+  "playbackPauseOnSleep": "电脑睡眠时暂停",
+  "playbackPauseOnSleepDescription": "休眠时也会暂停。唤醒后歌曲仍保持暂停。",
   "snackbarPlaybackMuted": "媒体音量为零。播放已暂停。再次按播放以继续。",
   "@snackbarPlaybackMuted": {
     "description": "Shown after mute automation pauses playback; another explicit play request can override the pause."

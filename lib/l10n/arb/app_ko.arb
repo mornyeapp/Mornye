@@ -8968,6 +8968,8 @@
   "autoMixCrossfading": "크로스페이드",
   "playbackAutomation": "자동 재생",
   "playbackPauseOnMute": "음소거 시 일시 정지",
+  "playbackPauseOnSleep": "컴퓨터가 절전 모드로 전환될 때 일시 정지",
+  "playbackPauseOnSleepDescription": "최대 절전 모드에서도 적용됩니다. 다시 켜져도 노래는 일시 정지 상태입니다.",
   "snackbarPlaybackMuted": "미디어 음량이 0입니다. 재생이 일시 정지되었습니다. 계속하려면 다시 재생 버튼을 누르세요.",
   "@snackbarPlaybackMuted": {
     "description": "Shown after mute automation pauses playback; another explicit play request can override the pause."

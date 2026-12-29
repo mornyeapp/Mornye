@@ -9109,6 +9109,8 @@
   "autoMixCrossfading": "Плавный переход",
   "playbackAutomation": "Автовоспроизведение",
   "playbackPauseOnMute": "Пауза при отключении звука",
+  "playbackPauseOnSleep": "Пауза при переходе компьютера в сон",
+  "playbackPauseOnSleepDescription": "Также при гибернации. После пробуждения песня остаётся на паузе.",
   "snackbarPlaybackMuted": "Громкость равна нулю. Воспроизведение приостановлено. Нажмите ещё раз, чтобы продолжить.",
   "@snackbarPlaybackMuted": {
     "description": "Shown after mute automation pauses playback; another explicit play request can override the pause."

@@ -14,6 +14,7 @@ import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/media_progress.dart';
 import 'package:mornye/services/music_player_service.dart';
 import 'package:mornye/services/playback_deck.dart';
+import 'package:mornye/services/remote_playback.dart';
 import 'package:mornye/services/song_tempo_store.dart';
 import 'package:mornye/services/stream_gateway.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -42,6 +43,8 @@ class _Gateway implements StreamGateway {
   @override
   ValueListenable<LiveStreamInfo?> get live => info;
 }
+
+class _OtherDevice extends Fake implements RemotePlayback {}
 
 /// Keeps every saved queue; nothing reaches a database.
 class _Sessions extends Fake implements AppStateDatabase {
@@ -847,6 +850,20 @@ void main() {
         finished: true,
         pause: true,
       );
+      expect(handler.playbackState.value.playing, isFalse);
+      expect(handler.mediaItem.value?.id, _bookPart(0).id);
+    });
+
+    kindTest('pauses before the computer sleeps, not another device', () async {
+      native.durations[_bookPart(0).source] = 60 * 60000;
+      await handler.setQueueAndPlay([_bookPart(0)]);
+      await until(() => native.playing.contains('music-player'));
+      await MusicPlayerController(
+        runtime: runtime,
+        remote: _OtherDevice.new,
+      ).pauseHere();
+      expect(handler.playbackState.value.playing, isTrue);
+      await MusicPlayerController(runtime: runtime).pauseHere();
       expect(handler.playbackState.value.playing, isFalse);
       expect(handler.mediaItem.value?.id, _bookPart(0).id);
     });

@@ -390,6 +390,8 @@ void main() {
     testWidgets('Controls names only what a computer has', (tester) async {
       await _pumpWhole(tester, SettingsPart.controls, width: 1000);
       expect(find.text(l10n.playbackShuffleWhenEmpty), findsOneWidget);
+      expect(find.text(l10n.playbackPauseOnSleep), findsOneWidget);
+      expect(find.text(l10n.playbackPauseOnSleepDescription), findsOneWidget);
       expect(find.text(l10n.playbackPauseOnMute), findsNothing);
       expect(find.text(l10n.playbackOnHeadphonesConnected), findsNothing);
       expect(find.text(l10n.playbackVibration), findsNothing);

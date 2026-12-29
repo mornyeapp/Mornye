@@ -17,6 +17,8 @@ finish-args:
   - --filesystem=xdg-run/app/com.discordapp.Discord/discord-ipc-0
   - --talk-name=org.freedesktop.Notifications
   - --talk-name=org.freedesktop.secrets
+  # Tells when the computer goes to sleep.
+  - --system-talk-name=org.freedesktop.login1
   - --own-name=org.mpris.MediaPlayer2.mornye
   - --own-name=org.mpris.MediaPlayer2.mornye.*
 

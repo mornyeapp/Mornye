@@ -9155,6 +9155,8 @@
   "autoMixCrossfading": "Chuyển bài mượt mà",
   "playbackAutomation": "Tự động phát",
   "playbackPauseOnMute": "Tự động phát",
+  "playbackPauseOnSleep": "Tạm dừng khi máy tính ngủ",
+  "playbackPauseOnSleepDescription": "Cả khi ngủ đông. Bài hát vẫn tạm dừng khi máy hoạt động lại.",
   "snackbarPlaybackMuted": "Âm lượng media đang ở mức 0 nên nhạc đã tạm dừng. Nhấn Phát lần nữa để tiếp tục nghe.",
   "@snackbarPlaybackMuted": {
     "description": "Shown after mute automation pauses playback; another explicit play request can override the pause."

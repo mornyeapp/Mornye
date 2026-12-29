@@ -15137,6 +15137,14 @@
     }
   },
   "playbackPauseOnMuteDescription": "Pause at zero media volume and resume when raised. Manual pauses stay paused. Standard audio output only.",
+  "playbackPauseOnSleep": "Pause when the computer sleeps",
+  "@playbackPauseOnSleep": {
+    "description": "Switch in Settings > Playback > Automatic playback, on computers only"
+  },
+  "playbackPauseOnSleepDescription": "Also when it hibernates. The song stays paused after waking.",
+  "@playbackPauseOnSleepDescription": {
+    "description": "Description of the Pause when the computer sleeps switch; 'it' is the computer"
+  },
   "playbackOnHeadphonesConnected": "Play when headphones or a car connect",
   "playbackOnHeadphonesConnectedDescription": "Resume the current song when wired or Bluetooth headphones, or a car over Bluetooth, connect. Disconnecting pauses playback. Built-in player only.",
   "@playbackOnHeadphonesConnectedDescription": {

@@ -287,6 +287,7 @@ class AppSettings {
   @JsonKey(fromJson: loudVolumeLevelFromJson)
   final int loudVolumeLevel; // One of [loudVolumeLevels].
   final bool pauseOnMute;
+  final bool pauseOnSleep; // Computers only.
   // One of [headphoneResumeModes].
   @JsonKey(readValue: readHeadphoneResume, fromJson: headphoneResumeFromJson)
   final String headphoneResume;
@@ -856,6 +857,7 @@ class AppSettings {
     this.confirmLoudVolume = true,
     this.loudVolumeLevel = 80,
     this.pauseOnMute = true,
+    this.pauseOnSleep = false,
     this.headphoneResume = 'off',
     this.shuffleLibraryWhenEmpty = true,
     this.stopWhenClearedFromRecents = false,
@@ -1123,6 +1125,7 @@ class AppSettings {
     bool? confirmLoudVolume,
     int? loudVolumeLevel,
     bool? pauseOnMute,
+    bool? pauseOnSleep,
     String? headphoneResume,
     bool? shuffleLibraryWhenEmpty,
     bool? stopWhenClearedFromRecents,
@@ -1356,6 +1359,7 @@ class AppSettings {
       confirmLoudVolume: confirmLoudVolume ?? this.confirmLoudVolume,
       loudVolumeLevel: loudVolumeLevel ?? this.loudVolumeLevel,
       pauseOnMute: pauseOnMute ?? this.pauseOnMute,
+      pauseOnSleep: pauseOnSleep ?? this.pauseOnSleep,
       headphoneResume: headphoneResume ?? this.headphoneResume,
       shuffleLibraryWhenEmpty:
           shuffleLibraryWhenEmpty ?? this.shuffleLibraryWhenEmpty,

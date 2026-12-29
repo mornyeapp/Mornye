@@ -9175,6 +9175,8 @@
   "autoMixCrossfading": "Плавний перехід",
   "playbackAutomation": "Автовідтворення",
   "playbackPauseOnMute": "Ставити на паузу, коли звук вимкнено",
+  "playbackPauseOnSleep": "Пауза, коли комп'ютер засинає",
+  "playbackPauseOnSleepDescription": "Також під час гібернації. Після пробудження пісня лишається на паузі.",
   "snackbarPlaybackMuted": "Гучність мультимедіа дорівнює нулю. Відтворення зупинено. Натисніть «Відтворити» знову, щоб продовжити.",
   "@snackbarPlaybackMuted": {
     "description": "Shown after mute automation pauses playback; another explicit play request can override the pause."

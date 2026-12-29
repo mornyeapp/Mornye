@@ -749,6 +749,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setPauseOnMute(bool enabled) =>
       _commit(state.copyWith(pauseOnMute: enabled));
 
+  void setPauseOnSleep(bool enabled) =>
+      _commit(state.copyWith(pauseOnSleep: enabled));
+
   void setHeadphoneResume(String mode) {
     if (!headphoneResumeModes.contains(mode)) return;
     _commit(state.copyWith(headphoneResume: mode));

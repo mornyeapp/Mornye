@@ -961,7 +961,21 @@ class SettingsSearchCatalog {
                  'car',
                ],
              ),
-           ],
+           ] else
+             SettingsSearchEntry(
+               icon: Icons.bedtime_outlined,
+               title: l10n.playbackPauseOnSleep,
+               subtitle: l10n.playbackPauseOnSleepDescription,
+               keywords: const [
+                 'sleep',
+                 'hibernate',
+                 'suspend',
+                 'standby',
+                 'lid',
+                 'wake',
+                 'pause',
+               ],
+             ),
            SettingsSearchEntry(
              icon: Icons.shuffle,
              title: l10n.playbackShuffleWhenEmpty,

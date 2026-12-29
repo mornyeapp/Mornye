@@ -56,6 +56,7 @@ import 'package:mornye/services/share_intent_service.dart';
 import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/desktop_icon_progress.dart';
+import 'package:mornye/services/desktop_sleep.dart';
 import 'package:mornye/services/discord_presence_service.dart';
 import 'package:mornye/services/app_actions.dart';
 import 'package:mornye/services/notification_service.dart';
@@ -370,6 +371,7 @@ class _MainShellState extends ConsumerState<MainShell>
   }
 
   ProviderSubscription<void>? _iconProgress;
+  ProviderSubscription<void>? _sleepPause;
   late final List<ProviderSubscription<Object?>> _outside;
 
   @override
@@ -381,6 +383,7 @@ class _MainShellState extends ConsumerState<MainShell>
     final container = ProviderScope.containerOf(context, listen: false);
     if (isDesktopPlatform) {
       _iconProgress = container.listen(desktopIconProgressProvider, (_, _) {});
+      _sleepPause = container.listen(desktopSleepPauseProvider, (_, _) {});
     }
     final look = container.listen(
       outsideWiringProvider,
@@ -755,6 +758,7 @@ class _MainShellState extends ConsumerState<MainShell>
   @override
   void dispose() {
     _iconProgress?.close();
+    _sleepPause?.close();
     for (final subscription in _outside) {
       subscription.close();
     }

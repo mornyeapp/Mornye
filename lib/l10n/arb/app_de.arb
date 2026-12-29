@@ -8890,6 +8890,8 @@
   "autoMixCrossfading": "Crossfade",
   "playbackAutomation": "Automatic playback",
   "playbackPauseOnMute": "Pause when muted",
+  "playbackPauseOnSleep": "Pausieren, wenn der Computer schläft",
+  "playbackPauseOnSleepDescription": "Auch im Ruhezustand. Der Titel bleibt nach dem Aufwachen pausiert.",
   "snackbarPlaybackMuted": "Media volume is zero. Playback paused. Press play again to continue.",
   "@snackbarPlaybackMuted": {
     "description": "Shown after mute automation pauses playback; another explicit play request can override the pause."

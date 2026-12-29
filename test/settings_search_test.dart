@@ -356,10 +356,12 @@ void main() {
 
     final phone = titles(SettingsSearchCatalog(l10n).playback);
     expect(phone, containsAll([l10n.musicHaptics, l10n.playbackPauseOnMute]));
+    expect(phone, isNot(contains(l10n.playbackPauseOnSleep)));
     debugDesktopPlatformOverride = true;
     final desktop = SettingsSearchCatalog(l10n, mornye: true);
     expect(titles(desktop.playback), isNot(contains(l10n.musicHaptics)));
     expect(titles(desktop.playback), isNot(contains(l10n.playbackPauseOnMute)));
+    expect(titles(desktop.playback), contains(l10n.playbackPauseOnSleep));
     expect(titles(desktop.appearance), contains(l10n.appearanceAmoledDark));
 
     expect(titles(desktop.files), contains(l10n.allFilesAccess));

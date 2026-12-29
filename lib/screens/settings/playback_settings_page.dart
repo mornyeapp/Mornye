@@ -143,6 +143,7 @@ PlaybackSettingsSection playbackSectionFor(
         l10n.playbackAutomation: controls,
         l10n.playbackOnHeadphonesConnected: controls,
         l10n.playbackPauseOnMute: controls,
+        l10n.playbackPauseOnSleep: controls,
         l10n.playbackShuffleWhenEmpty: controls,
         l10n.playbackStopWhenCleared: controls,
         l10n.settingsSpokenSection: controls,
@@ -550,7 +551,12 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
         title: context.l10n.playbackAutomation,
         children: [
           // Mute and headphone routes come from mobile system audio.
-          if (!isDesktopPlatform) ...[_pauseOnMuteRow(), _headphoneResumeRow()],
+          if (isDesktopPlatform)
+            _pauseOnSleepRow()
+          else ...[
+            _pauseOnMuteRow(),
+            _headphoneResumeRow(),
+          ],
           _shuffleWhenEmptyRow(),
           if (recentsOption) _stopWhenClearedRow(),
         ],
@@ -917,7 +923,12 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
       connected: true,
       children: [
         // Mute and headphone routes come from mobile system audio.
-        if (!isDesktopPlatform) ...[_headphoneResumeRow(), _pauseOnMuteRow()],
+        if (isDesktopPlatform)
+          _pauseOnSleepRow()
+        else ...[
+          _headphoneResumeRow(),
+          _pauseOnMuteRow(),
+        ],
         _shuffleWhenEmptyRow(),
         if (recentsOption) _stopWhenClearedRow(),
       ],
@@ -1330,6 +1341,16 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     enabled: settings.playerMode == 'internal' && !_unchanged,
     onChanged: (value) =>
         ref.read(settingsProvider.notifier).setPauseOnMute(value),
+  );
+
+  Widget _pauseOnSleepRow() => SettingsSwitchItem(
+    icon: Icons.bedtime_outlined,
+    title: context.l10n.playbackPauseOnSleep,
+    subtitle: context.l10n.playbackPauseOnSleepDescription,
+    value: settings.pauseOnSleep,
+    enabled: settings.playerMode == 'internal',
+    onChanged: (value) =>
+        ref.read(settingsProvider.notifier).setPauseOnSleep(value),
   );
 
   Widget _headphoneResumeRow() => _HeadphoneResumeChoice(

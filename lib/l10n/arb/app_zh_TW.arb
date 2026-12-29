@@ -9139,6 +9139,8 @@
   "autoMixCrossfading": "交叉淡化",
   "playbackAutomation": "自動播放",
   "playbackPauseOnMute": "靜音時暫停",
+  "playbackPauseOnSleep": "電腦睡眠時暫停",
+  "playbackPauseOnSleepDescription": "休眠時也會暫停。喚醒後歌曲仍保持暫停。",
   "snackbarPlaybackMuted": "媒體音量為零，已暫停播放。再次按下播放即可繼續。",
   "@snackbarPlaybackMuted": {
     "description": "Shown after mute automation pauses playback; another explicit play request can override the pause."

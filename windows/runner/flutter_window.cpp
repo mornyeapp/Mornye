@@ -446,6 +446,10 @@ bool FlutterWindow::OnCreate() {
           result->NotImplemented();
         }
       });
+  // Asked for by name, as a computer with modern standby may not tell of
+  // its sleep otherwise.
+  sleep_notice_ = RegisterSuspendResumeNotification(
+      GetHandle(), DEVICE_NOTIFY_WINDOW_HANDLE);
   SetChildContent(view);
   LogAccessibility(L"SetChildContent returned");
 
@@ -516,6 +520,10 @@ void FlutterWindow::RunAppAction(const std::string& action) {
 void FlutterWindow::OnDestroy() {
   for (int id : hot_keys_) UnregisterHotKey(GetHandle(), id);
   hot_keys_.clear();
+  if (sleep_notice_ != nullptr) {
+    UnregisterSuspendResumeNotification(sleep_notice_);
+    sleep_notice_ = nullptr;
+  }
   dolby_media_players_ = nullptr;
   taskbar_controls_ = nullptr;
   taskbar_channel_ = nullptr;
@@ -833,6 +841,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
             Win32Window::MessageHandler(hwnd, message, wparam, lparam);
         RefreshFrame(hwnd);
         return result;
+      }
+      break;
+    case WM_POWERBROADCAST:
+      // The page can pause the song first (lib/services/desktop_sleep.dart).
+      // A second notice of the same sleep changes nothing.
+      if (wparam == PBT_APMSUSPEND && window_channel_) {
+        window_channel_->InvokeMethod("systemSleep", nullptr);
       }
       break;
     case WM_FONTCHANGE:

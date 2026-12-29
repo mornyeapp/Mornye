@@ -9146,6 +9146,8 @@
   "autoMixCrossfading": "Crossfade yapılıyor",
   "playbackAutomation": "Otomatik oynatma",
   "playbackPauseOnMute": "Sessizken duraklat",
+  "playbackPauseOnSleep": "Bilgisayar uyuduğunda duraklat",
+  "playbackPauseOnSleepDescription": "Hazırda bekletmede de geçerlidir. Uyanınca şarkı duraklatılmış kalır.",
   "snackbarPlaybackMuted": "Medya ses düzeyi sıfır. Oynatma duraklatıldı. Devam etmek için oynat'a tekrar basın.",
   "@snackbarPlaybackMuted": {
     "description": "Shown after mute automation pauses playback; another explicit play request can override the pause."

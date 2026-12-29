@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart' show RenderMouseRegion;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:mornye/services/desktop_sleep.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -328,6 +329,8 @@ void listenDesktopWindowFullScreen() {
       await onDesktopTrayAction?.call(call.arguments as String);
     } else if (call.method == 'trayCard' && call.arguments is num) {
       return onDesktopTrayCard?.call((call.arguments as num).toDouble());
+    } else if (call.method == 'systemSleep') {
+      reportDesktopSleep();
     } else if (call.method == 'windowFrameChanged') {
       _receiveWindowFrame(call.arguments);
     } else if (call.method == 'windowButtonsChanged') {
