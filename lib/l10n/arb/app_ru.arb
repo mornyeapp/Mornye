@@ -8449,6 +8449,16 @@
   "@landscapeLyricsArtworkDescription": {
     "description": "Subtitle explaining the Material landscape lyrics layout setting"
   },
+  "songMixerTitle": "Вокал и инструменты",
+  "songPartVocals": "Вокал",
+  "songPartMusic": "Музыка",
+  "songMixerWhole": "Вся песня",
+  "songMixerMusicOnly": "Только музыка",
+  "songMixerVocalsOnly": "Только вокал",
+  "songMixerPreparing": "Разделяем песню",
+  "songMixerUnavailable": "Эту песню нельзя разделить",
+  "songMixerSetting": "Микшер в меню текста",
+  "songMixerSettingHint": "Делайте вокал или музыку тише во время прослушивания",
   "compactPlayer": "Компактный плеер",
   "@compactPlayer": {
     "description": "Material player setting: idle lyrics shrink the player to a slim bar instead of hiding it"

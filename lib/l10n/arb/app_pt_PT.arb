@@ -8251,6 +8251,16 @@
   "@landscapeLyricsArtworkDescription": {
     "description": "Subtitle explaining the Material landscape lyrics layout setting"
   },
+  "songMixerTitle": "Voz e instrumentos",
+  "songPartVocals": "Voz",
+  "songPartMusic": "Música",
+  "songMixerWhole": "Música inteira",
+  "songMixerMusicOnly": "Só instrumental",
+  "songMixerVocalsOnly": "Só voz",
+  "songMixerPreparing": "A separar a música",
+  "songMixerUnavailable": "Não é possível separar esta música",
+  "songMixerSetting": "Misturador no menu da letra",
+  "songMixerSettingHint": "Baixe a voz ou a música enquanto uma faixa toca",
   "compactPlayer": "Compact player",
   "@compactPlayer": {
     "description": "Material player setting: idle lyrics shrink the player to a slim bar instead of hiding it"

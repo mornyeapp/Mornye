@@ -8486,6 +8486,16 @@
   "@landscapeLyricsArtworkDescription": {
     "description": "Subtitle explaining the Material landscape lyrics layout setting"
   },
+  "songMixerTitle": "Vokal ve enstrümanlar",
+  "songPartVocals": "Vokal",
+  "songPartMusic": "Müzik",
+  "songMixerWhole": "Tüm şarkı",
+  "songMixerMusicOnly": "Yalnızca müzik",
+  "songMixerVocalsOnly": "Yalnızca vokal",
+  "songMixerPreparing": "Şarkı ayrılıyor",
+  "songMixerUnavailable": "Bu şarkı ayrılamıyor",
+  "songMixerSetting": "Şarkı sözleri menüsünde mikser",
+  "songMixerSettingHint": "Şarkı çalarken vokali veya müziği kısın",
   "compactPlayer": "Kompakt oynatıcı",
   "@compactPlayer": {
     "description": "Material player setting: idle lyrics shrink the player to a slim bar instead of hiding it"

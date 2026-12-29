@@ -9,10 +9,12 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/lyrics_translation_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
+import 'package:mornye/providers/song_mixer_provider.dart';
 import 'package:mornye/services/lyrics_ai_client.dart';
 import 'package:mornye/services/lyrics_translation.dart';
 import 'package:mornye/services/lyrics_translation_languages.dart';
 import 'package:mornye/services/network_storage_service.dart';
+import 'package:mornye/services/song_parts.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
@@ -39,6 +41,8 @@ import 'package:mornye/widgets/sheet_choice_settle.dart';
 import 'package:mornye/widgets/sheet_pages.dart';
 import 'package:mornye/widgets/song_menu/menu_kind.dart';
 import 'package:mornye/widgets/song_menu/song_menu_sheet.dart';
+import 'package:mornye/widgets/song_mixer/mixer_scope.dart';
+import 'package:mornye/widgets/song_mixer/mixer_style.dart';
 
 final _log = AppLogger('LyricsOptions');
 
@@ -177,6 +181,8 @@ class _LyricsLanguageListState extends State<_LyricsLanguageList>
   }
 }
 
+typedef PlayerOptionsColors = ({Color on, Color fill});
+
 /// A round player options button's glyph and fill: a light veil at rest,
 /// nearly solid while its menu or editor is open. Material eases between.
 class PlayerOptionsTint extends StatelessWidget {
@@ -184,11 +190,15 @@ class PlayerOptionsTint extends StatelessWidget {
     super.key,
     required this.colorScheme,
     required this.open,
+    this.mark,
     required this.builder,
   });
 
   final ColorScheme colorScheme;
   final bool open;
+
+  /// In place of the veil, for something the button keeps in sight.
+  final PlayerOptionsColors? mark;
   final Widget Function(
     BuildContext context,
     Color foreground,
@@ -198,33 +208,39 @@ class PlayerOptionsTint extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final on = colorScheme.onSurface;
+    final colors = open
+        ? (on: colorScheme.surface, fill: on.withValues(alpha: 0.85))
+        : mark ?? (on: on, fill: on.withValues(alpha: 0.16));
     if (!materialRefreshedLayout(context)) {
-      return builder(
-        context,
-        open ? colorScheme.surface : colorScheme.onSurface,
-        colorScheme.onSurface.withValues(alpha: open ? 0.85 : 0.16),
-      );
+      return builder(context, colors.on, colors.fill);
     }
     final motion = AppMotion.effectsFast(
       context,
       const AppMotionSpec(Duration.zero, Curves.linear),
     );
-    return TweenAnimationBuilder<double>(
-      tween: Tween(end: open ? 1 : 0),
+    return TweenAnimationBuilder<PlayerOptionsColors>(
+      tween: _OptionsColorsTween(end: colors),
       duration: motion.duration,
       curve: motion.curve,
-      builder: (context, t, _) => builder(
-        context,
-        Color.lerp(colorScheme.onSurface, colorScheme.surface, t)!,
-        colorScheme.onSurface.withValues(alpha: 0.16 + 0.69 * t),
-      ),
+      builder: (context, colors, _) => builder(context, colors.on, colors.fill),
     );
   }
 }
 
-/// The player's lyrics menu: pronunciation and translation toggles, AI
-/// translation once a provider is set up, and the timing of synced lyrics.
-/// Hidden when it would offer nothing.
+class _OptionsColorsTween extends Tween<PlayerOptionsColors> {
+  _OptionsColorsTween({super.end});
+
+  @override
+  PlayerOptionsColors lerp(double t) => (
+    on: Color.lerp(begin!.on, end!.on, t)!,
+    fill: Color.lerp(begin!.fill, end!.fill, t)!,
+  );
+}
+
+/// The menu over the player's lyrics: the mixer, pronunciation and
+/// translation toggles, AI translation once a provider is set up, and the
+/// timing of synced lyrics. Hidden when it would offer nothing.
 class LyricsOptionsButton extends ConsumerStatefulWidget {
   const LyricsOptionsButton({
     super.key,
@@ -258,6 +274,18 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
   ValueListenable<(int, bool)>? _activity;
   ParsedLyrics? _lastLyrics;
 
+  /// The mixer the menu opens; null where the song cannot be taken apart.
+  SongMixerController? _mixer;
+
+  /// Whether a part of the song is turned down, which the button shows.
+  bool _mixed = playbackSongLevels.value != SongLevels.whole;
+
+  @override
+  void initState() {
+    super.initState();
+    playbackSongLevels.addListener(_onLevels);
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -271,8 +299,14 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
   @override
   void dispose() {
     _hideTimer?.cancel();
+    playbackSongLevels.removeListener(_onLevels);
     _activity?.removeListener(_reveal);
     super.dispose();
+  }
+
+  void _onLevels() {
+    final mixed = playbackSongLevels.value != SongLevels.whole;
+    if (mixed != _mixed) setState(() => _mixed = mixed);
   }
 
   void _scheduleHide() {
@@ -319,6 +353,11 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
     final apiKey =
         ref.watch(lyricsAiKeyProvider(selectedSettings.provider)).value ?? '';
     final ready = lyricsAiReady(ref.read(settingsProvider), apiKey);
+    final mixer = SongMixerScope.maybeOf(context);
+    _mixer = mixer != null && ref.watch(songMixerAvailableProvider)
+        ? mixer
+        : null;
+    final mixing = _mixer != null && (_mixer!.open || _mixed);
     // The button sits over lyric text, so it fades whether or not the
     // player's own controls stay. Accessible navigation keeps it unless
     // hiding was chosen there.
@@ -326,11 +365,13 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
         !isAndroidTv &&
         (!LyricsAccessibility.accessibleNavigationOf(context) ||
             selectedSettings.autoHideA11y);
-    return ListenableBuilder(
+    final options = ListenableBuilder(
       listenable: widget.metadata,
       builder: (context, _) {
         final button = _buildButton(context, job, ready);
-        final canHide = autoHide && button != null && _activity != null;
+        // It stays while it says that a part is turned down.
+        final canHide =
+            autoHide && button != null && _activity != null && !mixing;
         final lyrics = widget.metadata.lyrics;
         if (_canHide != canHide || !identical(_lastLyrics, lyrics)) {
           _canHide = canHide;
@@ -363,6 +404,7 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
         );
       },
     );
+    return SongMixerAnchor(mixer: _mixer, child: options);
   }
 
   /// Leaves while the next song's lyrics load, and comes back with them.
@@ -391,7 +433,9 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
     bool ready,
   ) {
     final metadata = widget.metadata;
-    if (metadata.loading || metadata.lyrics.isEmpty) return null;
+    if (metadata.loading || metadata.lyrics.isEmpty) {
+      return _mixer == null ? null : _mixerButton(context);
+    }
     final canEdit = canEditPlayerLyrics(metadata);
     final canChoose = canChoosePlayerLyrics(metadata);
     final original = metadata.lyrics;
@@ -429,19 +473,26 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
         canTranslate ||
         translating ||
         canEditTranslation;
-    if (!language && !timing && !canChoose) {
+    if (_mixer != null) {
+      if (_mixer!.open || !language && !timing && !canChoose && !canEdit) {
+        return _mixerButton(context);
+      }
+    } else if (!language && !timing && !canChoose) {
       return canEdit ? _editButton(context) : null;
     }
     final percent = ((job?.progress ?? 0) * 100).round();
+    // Without language choices, or with more than those, a language glyph
+    // would mislead.
+    final languageOnly = language && _mixer == null;
     return _openTint(
       context,
       (buttonContext, foreground, background) => AppIconButton.filledTonal(
-        // Without language choices the menu holds timing (and editing), so
-        // a language glyph would mislead.
-        key: ValueKey(language ? 'lyrics-language-options' : 'lyrics-options'),
+        key: ValueKey(
+          languageOnly ? 'lyrics-language-options' : 'lyrics-options',
+        ),
         tooltip: translating
             ? context.l10n.nowPlayingTranslatingLyrics(percent)
-            : language
+            : languageOnly
             ? context.l10n.nowPlayingLyricsLanguageOptions
             : context.l10n.lyricsOffsetOptions,
         icon: translating
@@ -455,9 +506,10 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
                   wavy: false,
                 ),
               )
-            : language
+            : languageOnly
             ? const AppIcon.adaptive(Icons.translate_rounded)
             : const AppIcon.adaptive(Icons.tune_rounded),
+        isSelected: _mixer == null ? null : _mixed,
         style: IconButton.styleFrom(
           foregroundColor: foreground,
           backgroundColor: background,
@@ -479,6 +531,25 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
     );
   }
 
+  /// The button while the mixer is all it opens, or is open to be closed.
+  Widget _mixerButton(BuildContext context) => _openTint(
+    context,
+    (context, foreground, background) => Semantics(
+      expanded: _mixer?.open,
+      child: AppIconButton.filledTonal(
+        key: const ValueKey('lyrics-options'),
+        tooltip: context.l10n.songMixerTitle,
+        icon: const AppIcon.adaptive(Icons.tune_rounded),
+        isSelected: _mixed || (_mixer?.open ?? false),
+        style: IconButton.styleFrom(
+          foregroundColor: foreground,
+          backgroundColor: background,
+        ),
+        onPressed: () => _mixer?.toggle(),
+      ),
+    ),
+  );
+
   /// The button alone when editing is the only option, as for plain lyrics.
   Widget _editButton(BuildContext context) => _openTint(
     context,
@@ -498,11 +569,24 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
     BuildContext context,
     Widget Function(BuildContext context, Color foreground, Color background)
     builder,
-  ) => PlayerOptionsTint(
-    colorScheme: widget.colorScheme,
-    open: _open,
-    builder: builder,
-  );
+  ) {
+    final mixer = _mixer;
+    final style = mixer == null
+        ? null
+        : MixerStyle.of(context, widget.colorScheme);
+    return PlayerOptionsTint(
+      colorScheme: widget.colorScheme,
+      open: _open,
+      mark: style == null
+          ? null
+          : mixer!.open
+          ? style.open
+          : _mixed
+          ? style.changed
+          : null,
+      builder: builder,
+    );
+  }
 
   Future<void> _edit() async {
     _setOpen(true);
@@ -544,7 +628,9 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
     final inTarget = translations.inTargetLanguage(original);
     final showsBoth = settings.playerShowPronunciation;
     final romanizedMain = settings.lyricsRomanizedMainLine;
+    final mix = songLevelsLabel(l10n, playbackSongLevels.value);
     final actions = <(String, String, IconData)>[
+      if (_mixer != null) ('mixer', l10n.songMixerTitle, Icons.mic),
       if (pronunciation) ...[
         // The line under the main one: the original while they are swapped.
         (
@@ -623,7 +709,7 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
     try {
       final anchor = mornyeMenuAnchor(buttonContext);
       if (materialRefreshedLayout(context)) {
-        await _showSongMenu(buttonContext, original, actions, anchor);
+        await _showSongMenu(buttonContext, original, actions, anchor, mix);
         return;
       }
       var menuWidth = 240.0;
@@ -643,6 +729,11 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
       }
       final String? action;
       if (context.isMornye) {
+        // The mixer is about the song; the rest is about its lyrics.
+        final groups = [
+          for (final mixer in [true, false])
+            actions.where((action) => (action.$1 == 'mixer') == mixer),
+        ];
         action = await showMornyeContextMenu<String>(
           context: buttonContext,
           anchor: anchor,
@@ -651,14 +742,17 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
           builder: (menuContext) => MornyeContextMenu(
             dense: true,
             groups: [
-              [
-                for (final (value, label, icon) in actions)
-                  MornyeMenuAction(
-                    icon: icon,
-                    label: label,
-                    onPressed: () => Navigator.of(menuContext).pop(value),
-                  ),
-              ],
+              for (final group in groups)
+                if (group.isNotEmpty)
+                  [
+                    for (final (value, label, icon) in group)
+                      MornyeMenuAction(
+                        icon: icon,
+                        label: label,
+                        subtitle: value == 'mixer' && _mixed ? mix : null,
+                        onPressed: () => Navigator.of(menuContext).pop(value),
+                      ),
+                  ],
             ],
           ),
         );
@@ -689,6 +783,7 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
     ParsedLyrics original,
     List<(String, String, IconData)> actions,
     Rect? anchor,
+    String mix,
   ) async {
     Future<void>? work;
     await showSongMenu(
@@ -713,7 +808,9 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
               ContextMenuAction(
                 icon: icon,
                 label: label,
+                value: value == 'mixer' ? mix : null,
                 kind: switch (value) {
+                  'mixer' ||
                   'pronunciation' ||
                   'mainLine' ||
                   'translation' => MenuKind.value,
@@ -738,6 +835,16 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
     final settings = ref.read(settingsProvider);
     final notifier = ref.read(settingsProvider.notifier);
     switch (action) {
+      case 'mixer':
+        // A phone's menu lies where the mixer opens, so it leaves first.
+        if (materialPhoneLayout(context) &&
+            !MediaQuery.disableAnimationsOf(context)) {
+          await Future<void>.delayed(
+            MotionPace.duration(const Duration(milliseconds: 160)),
+          );
+          if (!mounted) return;
+        }
+        _mixer?.toggle();
       case 'pronunciation':
         notifier.setPlayerShowPronunciation(!settings.playerShowPronunciation);
       case 'mainLine':

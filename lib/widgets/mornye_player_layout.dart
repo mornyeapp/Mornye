@@ -30,6 +30,8 @@ import 'package:mornye/widgets/playback_source_label.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:mornye/widgets/player_track_swipe.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
+import 'package:mornye/widgets/song_mixer/mixer_pane.dart';
+import 'package:mornye/widgets/song_mixer/mixer_scope.dart';
 
 const _mornyeContentInset = mornyeLyricsContentInset;
 const _mornyeHeaderButtonSize = 48.0;
@@ -340,7 +342,11 @@ class MornyePlayerLayout extends ConsumerWidget {
                 Consumer(
                   builder: (context, ref, child) {
                     final forward =
-                        !insetArtwork || ref.watch(playbackPlayingProvider);
+                        !insetArtwork ||
+                        ref.watch(playbackPlayingProvider) ||
+                        // The small cover beside the open mixer keeps its size.
+                        artworkOnly &&
+                            (SongMixerScope.maybeOf(context)?.open ?? false);
                     // The cover springs forward with the music and goes back
                     // without a bounce.
                     final step = motion.duration == Duration.zero
@@ -478,6 +484,9 @@ class MornyePlayerLayout extends ConsumerWidget {
                 ),
                 controlsHeldOpen: lyricsOptionsOpen,
                 onPageChanged: onPageChanged,
+                mediaItem: mediaItem,
+                seekPreview: seekPreview,
+                colorScheme: colorScheme,
                 artwork: landscapeArtwork,
                 header: landscapeHeader,
                 lyrics: landscapeLyrics,
@@ -559,23 +568,34 @@ class MornyePlayerLayout extends ConsumerWidget {
           ),
           // In a short window the lyrics and the queue take the controls'
           // room; the transport is one tap back on the player page.
-          child: PlayerLyricsControlsCollapse(
-            hidden: short && compactStage,
-            child: hideControls(
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  controls(),
-                  // A short window has no row for the volume; the keys set it.
-                  if (showVolume && !short) ...[
-                    SizedBox(height: volumeGap - transportShift + headroom),
-                    PlayerVolumeControl(
-                      key: artworkKeys.volume,
-                      foreground: foreground.onSurface,
-                    ),
-                  ],
-                  SizedBox(height: showVolume && !short ? 4 : 8 + headroom),
-                ],
+          child: Builder(
+            builder: (context) => PlayerLyricsControlsCollapse(
+              hidden:
+                  short &&
+                  compactStage &&
+                  !(SongMixerScope.maybeOf(context)?.open ?? false),
+              child: hideControls(
+                SongMixerDock(
+                  mediaItem: mediaItem,
+                  seekPreview: seekPreview,
+                  colorScheme: foreground,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      controls(),
+                      // A short window has no row for the volume; the keys
+                      // set it.
+                      if (showVolume && !short) ...[
+                        SizedBox(height: volumeGap - transportShift + headroom),
+                        PlayerVolumeControl(
+                          key: artworkKeys.volume,
+                          foreground: foreground.onSurface,
+                        ),
+                      ],
+                      SizedBox(height: showVolume && !short ? 4 : 8 + headroom),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),

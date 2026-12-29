@@ -10,6 +10,7 @@ import 'package:mornye/utils/logger.dart';
 import 'package:mornye/services/direct_usb_handover.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/playback_equalizer.dart';
+import 'package:mornye/services/song_parts.dart';
 
 final _log = AppLogger('AudioOutput');
 
@@ -266,13 +267,14 @@ PlaybackDeckState _deckState(PlayerState state) => switch (state) {
 /// The audioplayers deck (Android, iOS, macOS), with Android's native USB
 /// path. Each prepare owns a token so delayed native events cannot affect a
 /// new song.
-class AudioplayersPlaybackDeck implements PlaybackDeck {
+class AudioplayersPlaybackDeck implements PlaybackDeck, SongPartsDeck {
   AudioplayersPlaybackDeck({
     required String playerId,
     bool? nativeAvailable,
     bool? equalizerAvailable,
     bool? spatialAudioAvailable,
     bool? pitchAvailable,
+    bool? songPartsAvailable,
   }) : _ordinary = AudioPlayer(playerId: playerId),
        // The Darwin fork's tap is shared source, so macOS has it as well.
        // isDesktopPlatform keeps host-run tests on the mobile default.
@@ -298,12 +300,18 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
            (Platform.isAndroid ||
                Platform.isIOS ||
                (isDesktopPlatform && Platform.isMacOS)),
+       // Only the Darwin fork takes songs apart, with a unit of the system.
+       _songPartsAvailable =
+           songPartsAvailable ??
+           (Platform.isIOS || (isDesktopPlatform && Platform.isMacOS)),
        _nativeAvailable = nativeAvailable ?? Platform.isAndroid {
     playbackEqualizer.addListener(_equalizerChanged);
     playbackMixGainChanges.addListener(_outputVolumeChanged);
     playbackSpatialAudio.addListener(_spatialAudioChanged);
     playbackSpeed.addListener(_speedChanged);
     playbackPitch.addListener(_pitchChanged);
+    playbackSongLevels.addListener(_songLevelsChanged);
+    playbackSongLevelsArmed.addListener(_songLevelsChanged);
     _subscriptions.addAll([
       _ordinary.onPlayerStateChanged.listen((value) {
         if (!_direct) _states.add(_deckState(value));
@@ -609,6 +617,88 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
     if (failed == _pitchFailed) return;
     _pitchFailed = failed;
     if (!_direct) notifyPlaybackTempoSupportChanged();
+  }
+
+  static Future<bool>? _songPartsSupported;
+
+  /// Whether this system can take the singer out of a song (iOS 18, macOS
+  /// 15). Asked once: the first answer takes a moment.
+  static Future<bool> songPartsSupported() => _songPartsSupported ??= () async {
+    if (!Platform.isIOS && !(isDesktopPlatform && Platform.isMacOS)) {
+      return false;
+    }
+    try {
+      return await const MethodChannel(
+            'xyz.luan/audioplayers.global',
+          ).invokeMethod<bool>('vocalsSupported', const <String, dynamic>{}) ??
+          false;
+    } catch (error) {
+      _log.w('Song parts unavailable: $error');
+      return false;
+    }
+  }();
+
+  final bool _songPartsAvailable;
+
+  /// The levels last sent; the fork starts with the whole song and keeps
+  /// them for later sources.
+  (SongLevels, bool) _songLevelsSent = (SongLevels.whole, false);
+  bool _songLevelsWriting = false;
+
+  @override
+  bool get takesSongsApart => _songPartsAvailable && !_direct;
+
+  void _songLevelsChanged() => unawaited(_syncSongLevels());
+
+  /// A slider moves faster than the fork answers: only the latest levels are
+  /// sent once it has.
+  Future<void> _syncSongLevels() async {
+    if (!_songPartsAvailable || _songLevelsWriting) return;
+    _songLevelsWriting = true;
+    try {
+      while (!_disposed) {
+        final wanted = (
+          playbackSongLevels.value,
+          playbackSongLevelsArmed.value,
+        );
+        if (wanted == _songLevelsSent) return;
+        _songLevelsSent = wanted;
+        await _ordinary.getDuration();
+        if (_disposed) return;
+        await _effects
+            .invokeMethod<void>('setVocals', {
+              'playerId': _ordinary.playerId,
+              'voice': wanted.$1.vocals,
+              'music': wanted.$1.music,
+              'armed': wanted.$2,
+            })
+            .timeout(const Duration(seconds: 5));
+      }
+    } catch (error) {
+      // The fork says so itself in its next reading.
+      _log.w('Song parts unavailable for this source: $error');
+    } finally {
+      _songLevelsWriting = false;
+    }
+  }
+
+  @override
+  Future<SongPartsReading> readSongParts() async {
+    if (!takesSongsApart) return SongPartsReading.off;
+    try {
+      final reply = await _effects.invokeMapMethod<String, dynamic>(
+        'getVocals',
+        {'playerId': _ordinary.playerId},
+      );
+      return SongPartsReading(
+        SongPartsState.values.asNameMap()[reply?['state']] ??
+            SongPartsState.off,
+        vocals: (reply?['voice'] as num?)?.toDouble() ?? 0,
+        music: (reply?['music'] as num?)?.toDouble() ?? 0,
+      );
+    } catch (_) {
+      return const SongPartsReading(SongPartsState.unavailable);
+    }
   }
 
   /// The rate [setPlaybackRate] gave, before [playbackSpeed].
@@ -1307,6 +1397,8 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
     playbackSpatialAudio.removeListener(_spatialAudioChanged);
     playbackSpeed.removeListener(_speedChanged);
     playbackPitch.removeListener(_pitchChanged);
+    playbackSongLevels.removeListener(_songLevelsChanged);
+    playbackSongLevelsArmed.removeListener(_songLevelsChanged);
     _equalizerTimer?.cancel();
     reportEqualizerError(_ordinary.playerId, null);
     await stop();

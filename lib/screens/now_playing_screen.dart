@@ -103,6 +103,8 @@ import 'package:mornye/widgets/desktop/context_menu.dart'
     show ContextMenuAction, contextMenuPositionBelow;
 import 'package:mornye/widgets/sleep_timer/sleep_timer_dim.dart';
 import 'package:mornye/widgets/sleep_timer/sleep_timer_pill.dart';
+import 'package:mornye/widgets/song_mixer/mixer_pane.dart';
+import 'package:mornye/widgets/song_mixer/mixer_scope.dart';
 import 'package:mornye/widgets/song_share_sheet.dart';
 import 'package:mornye/widgets/mornye_player_background.dart';
 import 'package:mornye/widgets/mornye_artwork_contrast.dart';
@@ -297,6 +299,9 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
   bool _lyricsOptionsOpen = false;
   bool _audioOutputOpen = false;
 
+  /// Shown in place of the controls or the cover, beside the lyrics.
+  final _mixer = SongMixerController();
+
   /// Whether an animated cover may fill the screen, as the last build found.
   bool _coverMayFill = false;
   bool _statusBarHidden = false;
@@ -345,6 +350,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
   void initState() {
     super.initState();
     _lyricsTranslation = ref.read(lyricsTranslationProvider.notifier);
+    _mixer.addListener(_onMixerChanged);
     if (widget.embedded) desktopInspectorPanel.addListener(_onInspectorChanged);
     _mediaItemSub = ref.listenManual<AsyncValue<MediaItem?>>(
       currentMediaItemProvider,
@@ -543,6 +549,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     _artworkRoute?.readArtwork = null;
     _lyricsIdleTimer?.cancel();
     _lyricsRoomBelow.dispose();
+    _mixer.dispose();
     _coverControls.dispose();
     if (_statusBarHidden) AppStatusBar.release();
     _mediaItemSub?.close();
@@ -561,7 +568,10 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      SongMixerScope(controller: _mixer, child: _buildPage(context));
+
+  Widget _buildPage(BuildContext context) {
     if (widget.docked case final form?) return _dockedPlayer(context, form);
     if (!ref.watch(playerUiEnabledProvider)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -851,7 +861,10 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                     inside: lyrics
                         ? KeyedSubtree(
                             key: const ValueKey('look-panel-lyrics'),
-                            child: _lyricsSection(scheme, isActive: true),
+                            child: SongMixerShelf(
+                              colorScheme: scheme,
+                              child: _lyricsSection(scheme, isActive: true),
+                            ),
                           )
                         : queue
                         ? DesktopMaterialQueue(
@@ -1319,7 +1332,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                             compact: _compactArtworkKey,
                           ),
                           lyricsControlsHidden: _lyricsControlsHidden,
-                          lyricsOptionsOpen: _lyricsOptionsOpen,
+                          lyricsOptionsOpen: _lyricsOptionsOpen || _mixer.open,
                           lyricsBuilder: (showOptions) => kind.isSpoken
                               ? _currentPage == 1
                                     ? PlayerTranscript(
@@ -1403,207 +1416,183 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                       ),
               ),
               _autoHidingLyricsControls(
-                PlayerQueueSwipeRegion(
-                  onOpenQueue: () => _showQueueSheet(context, colorScheme),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (mornye && !_landscape)
-                        FractionallySizedBox(
-                          widthFactor: kind.isSpoken ? 0.92 : 0.72,
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              if (!kind.isSong)
-                                PlayerSleepButton(colorScheme: colorScheme),
-                              if (!kind.isLive)
-                                IconButton(
-                                  tooltip: _currentPage == 1
-                                      ? context.l10n.nowPlayingTabPlayer
-                                      : kind.isSpoken
-                                      ? context.l10n.nowPlayingTranscript
-                                      : context.l10n.nowPlayingTabLyrics,
-                                  isSelected: _showsPage(1),
+                SongMixerFold(
+                  // Beside a second pane the mixer leaves the buttons alone.
+                  enabled: !playerLandscape(MediaQuery.sizeOf(context)),
+                  child: PlayerQueueSwipeRegion(
+                    onOpenQueue: () => _showQueueSheet(context, colorScheme),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (mornye && !_landscape)
+                          FractionallySizedBox(
+                            widthFactor: kind.isSpoken ? 0.92 : 0.72,
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                if (!kind.isSong)
+                                  PlayerSleepButton(colorScheme: colorScheme),
+                                if (!kind.isLive)
+                                  IconButton(
+                                    tooltip: _currentPage == 1
+                                        ? context.l10n.nowPlayingTabPlayer
+                                        : kind.isSpoken
+                                        ? context.l10n.nowPlayingTranscript
+                                        : context.l10n.nowPlayingTabLyrics,
+                                    isSelected: _showsPage(1),
+                                    color: Colors.white,
+                                    style: IconButton.styleFrom(
+                                      backgroundColor: _showsPage(1)
+                                          ? Colors.white.withValues(alpha: 0.16)
+                                          : Colors.transparent,
+                                    ),
+                                    icon: const AppIcon(
+                                      CupertinoIcons.quote_bubble,
+                                    ),
+                                    onPressed: _toggleMornyeLyrics,
+                                  ),
+                                AudioOutputButton(
                                   color: Colors.white,
+                                  onPickerChanged: (open) {
+                                    if (!mounted) return;
+                                    setState(() => _audioOutputOpen = open);
+                                    _scheduleLyricsControlsHide();
+                                    if (!open) _coverControls.restart();
+                                  },
+                                ),
+                                // The row spreads its buttons apart, so the
+                                // Devices entry only takes a slot when paired.
+                                if (ref.watch(linkPhoneClientProvider) != null)
+                                  const LinkDevicesButton(color: Colors.white),
+                                IconButton(
+                                  tooltip: context.l10n.nowPlayingUpNext,
+                                  color: Colors.white,
+                                  isSelected: _showsPage(2),
                                   style: IconButton.styleFrom(
-                                    backgroundColor: _showsPage(1)
+                                    backgroundColor: _showsPage(2)
                                         ? Colors.white.withValues(alpha: 0.16)
                                         : Colors.transparent,
                                   ),
                                   icon: const AppIcon(
-                                    CupertinoIcons.quote_bubble,
+                                    CupertinoIcons.list_bullet,
                                   ),
-                                  onPressed: _toggleMornyeLyrics,
+                                  onPressed: () =>
+                                      _setMornyePage(_currentPage == 2 ? 0 : 2),
                                 ),
-                              AudioOutputButton(
-                                color: Colors.white,
-                                onPickerChanged: (open) {
-                                  if (!mounted) return;
-                                  setState(() => _audioOutputOpen = open);
-                                  _scheduleLyricsControlsHide();
-                                  if (!open) _coverControls.restart();
-                                },
-                              ),
-                              // The row spreads its buttons apart, so the
-                              // Devices entry only takes a slot when paired.
-                              if (ref.watch(linkPhoneClientProvider) != null)
-                                const LinkDevicesButton(color: Colors.white),
-                              IconButton(
-                                tooltip: context.l10n.nowPlayingUpNext,
-                                color: Colors.white,
-                                isSelected: _showsPage(2),
-                                style: IconButton.styleFrom(
-                                  backgroundColor: _showsPage(2)
-                                      ? Colors.white.withValues(alpha: 0.16)
-                                      : Colors.transparent,
-                                ),
-                                icon: const AppIcon(CupertinoIcons.list_bullet),
-                                onPressed: () =>
-                                    _setMornyePage(_currentPage == 2 ? 0 : 2),
-                              ),
-                            ],
-                          ),
-                        )
-                      else if (!mornye)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 28),
-                          child: LayoutBuilder(
-                            builder: (context, footer) {
-                              // Four segments and their gaps; a narrow phone
-                              // narrows them evenly instead of overflowing.
-                              final segment = math.min(
-                                PlayerPlaybackModeToolbar.segmentWidth,
-                                (footer.maxWidth - 3 * context.tokens.gapSm) /
-                                    4,
-                              );
-                              return Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  // A station keeps a place among its stations
-                                  // and a sleep timer here; talk its sleep timer.
-                                  if (kind.isLive) ...[
-                                    PlayerStationFavoriteButton(
-                                      mediaItem: mediaItem,
-                                      width: segment,
-                                      color: colorScheme.onSurfaceVariant,
-                                      pillScheme: footerScheme,
-                                    ),
-                                    PlayerSleepButton(
-                                      colorScheme: colorScheme,
-                                      width: segment,
-                                      pillScheme: footerScheme,
-                                    ),
-                                  ] else if (kind.isSpoken) ...[
-                                    PlayerSleepButton(
-                                      colorScheme: colorScheme,
-                                      width: segment,
-                                      pillScheme: footerScheme,
-                                    ),
-                                    // A pill like the lyrics toggle of a song.
-                                    ExpressiveIconButton(
-                                      key: const ValueKey(
-                                        'material-transcript-toggle',
-                                      ),
-                                      tooltip: _currentPage == 1
-                                          ? context.l10n.nowPlayingTabPlayer
-                                          : context.l10n.nowPlayingTranscript,
-                                      selected: _showsPage(1),
-                                      width: segment,
-                                      foregroundColor: _showsPage(1)
-                                          ? footerScheme.onPrimaryContainer
-                                          : colorScheme.onSurfaceVariant,
-                                      backgroundColor: _showsPage(1)
-                                          ? footerScheme.primaryContainer
-                                          : footerScheme.surfaceContainerHigh,
-                                      icon: const AppIcon(
-                                        Icons.subtitles_outlined,
-                                      ),
-                                      onPressed: _toggleMaterialLyrics,
-                                    ),
-                                  ] else ...[
-                                    // Filled pills like the shuffle and repeat
-                                    // segments between them.
-                                    ExpressiveIconButton(
-                                      key: const ValueKey(
-                                        'material-lyrics-toggle',
-                                      ),
-                                      tooltip: _currentPage == 1
-                                          ? context.l10n.nowPlayingTabPlayer
-                                          : context.l10n.nowPlayingTabLyrics,
-                                      selected: _showsPage(1),
-                                      width: segment,
-                                      foregroundColor: _showsPage(1)
-                                          ? footerScheme.onPrimaryContainer
-                                          : colorScheme.onSurfaceVariant,
-                                      backgroundColor: _showsPage(1)
-                                          ? footerScheme.primaryContainer
-                                          : footerScheme.surfaceContainerHigh,
-                                      icon: const AppIcon(
-                                        Icons.lyrics_outlined,
-                                      ),
-                                      onPressed: _toggleMaterialLyrics,
-                                    ),
-                                    UpNextPart(
-                                      role: UpNextPartRole.modes,
-                                      child: PlayerPlaybackModeToolbar(
-                                        colorScheme: footerScheme,
+                              ],
+                            ),
+                          )
+                        else if (!mornye)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 28),
+                            child: LayoutBuilder(
+                              builder: (context, footer) {
+                                // Four segments and their gaps; a narrow phone
+                                // narrows them evenly instead of overflowing.
+                                final segment = math.min(
+                                  PlayerPlaybackModeToolbar.segmentWidth,
+                                  (footer.maxWidth - 3 * context.tokens.gapSm) /
+                                      4,
+                                );
+                                return Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    // A station keeps a place among its stations
+                                    // and a sleep timer here; talk its sleep timer.
+                                    if (kind.isLive) ...[
+                                      PlayerStationFavoriteButton(
+                                        mediaItem: mediaItem,
                                         width: segment,
+                                        color: colorScheme.onSurfaceVariant,
+                                        pillScheme: footerScheme,
                                       ),
+                                      PlayerSleepButton(
+                                        colorScheme: colorScheme,
+                                        width: segment,
+                                        pillScheme: footerScheme,
+                                      ),
+                                    ] else if (kind.isSpoken) ...[
+                                      PlayerSleepButton(
+                                        colorScheme: colorScheme,
+                                        width: segment,
+                                        pillScheme: footerScheme,
+                                      ),
+                                      // A pill like the lyrics toggle of a song.
+                                      ExpressiveIconButton(
+                                        key: const ValueKey(
+                                          'material-transcript-toggle',
+                                        ),
+                                        tooltip: _currentPage == 1
+                                            ? context.l10n.nowPlayingTabPlayer
+                                            : context.l10n.nowPlayingTranscript,
+                                        selected: _showsPage(1),
+                                        width: segment,
+                                        foregroundColor: _showsPage(1)
+                                            ? footerScheme.onPrimaryContainer
+                                            : colorScheme.onSurfaceVariant,
+                                        backgroundColor: _showsPage(1)
+                                            ? footerScheme.primaryContainer
+                                            : footerScheme.surfaceContainerHigh,
+                                        icon: const AppIcon(
+                                          Icons.subtitles_outlined,
+                                        ),
+                                        onPressed: _toggleMaterialLyrics,
+                                      ),
+                                    ] else ...[
+                                      // Filled pills like the shuffle and repeat
+                                      // segments between them.
+                                      ExpressiveIconButton(
+                                        key: const ValueKey(
+                                          'material-lyrics-toggle',
+                                        ),
+                                        tooltip: _currentPage == 1
+                                            ? context.l10n.nowPlayingTabPlayer
+                                            : context.l10n.nowPlayingTabLyrics,
+                                        selected: _showsPage(1),
+                                        width: segment,
+                                        foregroundColor: _showsPage(1)
+                                            ? footerScheme.onPrimaryContainer
+                                            : colorScheme.onSurfaceVariant,
+                                        backgroundColor: _showsPage(1)
+                                            ? footerScheme.primaryContainer
+                                            : footerScheme.surfaceContainerHigh,
+                                        icon: const AppIcon(
+                                          Icons.lyrics_outlined,
+                                        ),
+                                        onPressed: _toggleMaterialLyrics,
+                                      ),
+                                      UpNextPart(
+                                        role: UpNextPartRole.modes,
+                                        child: PlayerPlaybackModeToolbar(
+                                          colorScheme: footerScheme,
+                                          width: segment,
+                                        ),
+                                      ),
+                                    ],
+                                    AudioOutputButton(
+                                      color: colorScheme.onSurfaceVariant,
+                                      backgroundColor:
+                                          footerScheme.surfaceContainerHigh,
+                                      width: segment,
+                                      // A phone's header has no Devices button.
+                                      linkDevices: materialPhone,
                                     ),
                                   ],
-                                  AudioOutputButton(
-                                    color: colorScheme.onSurfaceVariant,
-                                    backgroundColor:
-                                        footerScheme.surfaceContainerHigh,
-                                    width: segment,
-                                    // A phone's header has no Devices button.
-                                    linkDevices: materialPhone,
-                                  ),
-                                ],
-                              );
-                            },
-                          ),
-                        ),
-                      // Landscape has no row to spare; the toolbar's devices
-                      // button shows the device there. Short phones' lyrics
-                      // keep the room an empty row would take.
-                      if (!_twoPane) ...[
-                        if (materialPhone && !reservesPlayingOnRow) ...[
-                          // Only while the sound goes elsewhere: nothing
-                          // waits empty under the footer.
-                          _PlayingOnRoom(
-                            child: LinkPlayingOnLabel(
-                              height: _playingOnRowHeight,
-                              idle: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                ),
-                                child: PlaybackRouteLabel(
-                                  color: playingOnColor,
-                                  style: playingOnStyle,
-                                  height: _playingOnRowHeight,
-                                ),
-                              ),
+                                );
+                              },
                             ),
                           ),
-                          const SizedBox(height: 8),
-                        ] else if (!reservesPlayingOnRow) ...[
-                          LinkPlayingOnLabel(
-                            color: mornye ? Colors.white : null,
-                          ),
-                          const SizedBox(height: 8),
-                        ] else
-                          SizedBox(
-                            key: const ValueKey('link-playing-on-row'),
-                            height: _playingOnRowHeight,
-                            child: Center(
+                        // Landscape has no row to spare; the toolbar's devices
+                        // button shows the device there. Short phones' lyrics
+                        // keep the room an empty row would take.
+                        if (!_twoPane) ...[
+                          if (materialPhone && !reservesPlayingOnRow) ...[
+                            // Only while the sound goes elsewhere: nothing
+                            // waits empty under the footer.
+                            _PlayingOnRoom(
                               child: LinkPlayingOnLabel(
-                                color: mornye ? Colors.white : null,
                                 height: _playingOnRowHeight,
-                                // Where the music plays and where it comes
-                                // from read from one place: a receiver or
-                                // a wireless speaker first, then the source.
                                 idle: Padding(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 12,
@@ -1611,24 +1600,54 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                                   child: PlaybackRouteLabel(
                                     color: playingOnColor,
                                     style: playingOnStyle,
-                                    glyphSize: mornye ? 13 : 16,
-                                    // A phone names the source in its Audio
-                                    // info sheet instead.
-                                    idle: materialPhone
-                                        ? null
-                                        : PlaybackSourceLabel(
-                                            item: mediaItem,
-                                            color: playingOnColor,
-                                            style: playingOnStyle,
-                                            padding: EdgeInsets.zero,
-                                          ),
+                                    height: _playingOnRowHeight,
                                   ),
                                 ),
                               ),
                             ),
-                          ),
+                            const SizedBox(height: 8),
+                          ] else if (!reservesPlayingOnRow) ...[
+                            LinkPlayingOnLabel(
+                              color: mornye ? Colors.white : null,
+                            ),
+                            const SizedBox(height: 8),
+                          ] else
+                            SizedBox(
+                              key: const ValueKey('link-playing-on-row'),
+                              height: _playingOnRowHeight,
+                              child: Center(
+                                child: LinkPlayingOnLabel(
+                                  color: mornye ? Colors.white : null,
+                                  height: _playingOnRowHeight,
+                                  // Where the music plays and where it comes
+                                  // from read from one place: a receiver or
+                                  // a wireless speaker first, then the source.
+                                  idle: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                    child: PlaybackRouteLabel(
+                                      color: playingOnColor,
+                                      style: playingOnStyle,
+                                      glyphSize: mornye ? 13 : 16,
+                                      // A phone names the source in its Audio
+                                      // info sheet instead.
+                                      idle: materialPhone
+                                          ? null
+                                          : PlaybackSourceLabel(
+                                              item: mediaItem,
+                                              color: playingOnColor,
+                                              style: playingOnStyle,
+                                              padding: EdgeInsets.zero,
+                                            ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
                 collapse: true,
@@ -1940,6 +1959,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
 
   void _toggleMaterialLyrics() {
     if (_toggleInspector(1)) return;
+    _mixer.close();
     setState(() {
       _currentPage = _currentPage == 1 ? 0 : 1;
       _showLyricsControls();
@@ -1963,6 +1983,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
 
   void _setMornyePage(int page) {
     if (_toggleInspector(page)) return;
+    _mixer.close();
     setState(() {
       _currentPage = page;
       _showLyricsControls();
@@ -2011,6 +2032,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       _lyricsAutoHideEnabled &&
       _currentPage == 1 &&
       !(_upNext.currentState?.stage.awake.value ?? false) &&
+      !_mixer.open &&
       ref.read(playbackPlayingProvider);
 
   /// Names what keeps the controls from hiding when lyrics open, so a log
@@ -2030,6 +2052,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       if (_lyricsPointers.isNotEmpty) 'touch held',
       if (_upNext.currentState?.stage.awake.value ?? false) 'up next open',
       if (_lyricsOptionsOpen) 'lyrics menu open',
+      if (_mixer.open) 'mixer open',
       if (_audioOutputOpen) 'audio output menu open',
     ];
     if (blockers.isEmpty) return;
@@ -2104,6 +2127,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
   bool _onLyricsScroll(ScrollUpdateNotification notification) {
     if (_currentPage != 1 ||
         !_lyricsAutoHideLayout ||
+        _mixer.open ||
         notification.dragDetails == null ||
         notification.metrics.axis != Axis.vertical) {
       return false;
@@ -2310,6 +2334,12 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     if (open) _lyricsIdleTimer?.cancel();
     setState(() => _lyricsOptionsOpen = open);
     if (!open) _scheduleLyricsControlsHide();
+  }
+
+  void _onMixerChanged() {
+    if (!mounted) return;
+    setState(_mixer.open ? _showLyricsControls : () {});
+    _scheduleLyricsControlsHide();
   }
 
   Future<void> _openExternally(String source) async {

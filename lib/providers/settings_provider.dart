@@ -25,6 +25,7 @@ import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/folder_path_template.dart';
 import 'package:mornye/services/download_file_recovery.dart';
 import 'package:mornye/services/secure_storage_options.dart';
+import 'package:mornye/services/song_parts.dart';
 import 'package:mornye/utils/artist_utils.dart';
 import 'package:mornye/utils/audio_format_utils.dart';
 import 'package:mornye/utils/audio_conversion_utils.dart';
@@ -926,6 +927,12 @@ class SettingsNotifier extends Notifier<AppSettings> {
 
   void setCompactPlayer(bool enabled) =>
       _commit(state.copyWith(compactPlayer: enabled));
+
+  /// Without the mixer nothing could bring a silenced part back.
+  void setSongMixer(bool enabled) {
+    if (!enabled) playbackSongLevels.value = SongLevels.whole;
+    _commit(state.copyWith(songMixer: enabled));
+  }
 
   void setUsbBitPerfect(bool enabled) =>
       _commit(state.copyWith(usbBitPerfect: enabled));

@@ -8184,6 +8184,16 @@
   "@landscapeLyricsArtworkDescription": {
     "description": "Subtitle explaining the Material landscape lyrics layout setting"
   },
+  "songMixerTitle": "ボーカルと楽器",
+  "songPartVocals": "ボーカル",
+  "songPartMusic": "音楽",
+  "songMixerWhole": "曲全体",
+  "songMixerMusicOnly": "音楽のみ",
+  "songMixerVocalsOnly": "ボーカルのみ",
+  "songMixerPreparing": "曲を分離しています",
+  "songMixerUnavailable": "この曲は分離できません",
+  "songMixerSetting": "歌詞メニューにミキサーを表示",
+  "songMixerSettingHint": "曲の再生中にボーカルや音楽の音量を下げられます",
   "compactPlayer": "Compact player",
   "@compactPlayer": {
     "description": "Material player setting: idle lyrics shrink the player to a slim bar instead of hiding it"

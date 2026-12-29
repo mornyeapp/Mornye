@@ -12,6 +12,7 @@ import 'package:mornye/providers/lyrics_translation_provider.dart'
 import 'package:mornye/providers/profile_overview_provider.dart'
     show ProfileTraitFact, profileTraitsProvider;
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/providers/song_mixer_provider.dart';
 import 'package:mornye/providers/user_profile_provider.dart';
 import 'package:mornye/screens/settings/profile_settings_page.dart';
 import 'package:mornye/screens/settings/profile_share_screen.dart'
@@ -192,6 +193,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
   bool? _cachedLinkListed;
   bool? _cachedMornye;
   bool? _cachedHolidaySeason;
+  bool? _cachedSongMixer;
   List<_Group>? _cachedGroups;
   final _query = ValueNotifier('');
   late final AppRemoteConfigService _remoteConfigService =
@@ -288,12 +290,14 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     // Search leaves out the rows only the other style shows.
     final mornye = context.isMornye;
     final holidaySeason = ref.read(holidaySeasonProvider);
+    final songMixer = ref.read(songPartsSupportedProvider);
     if (identical(_cachedLocalizations, l10n) &&
         _cachedBuiltInPlayer == builtInPlayer &&
         _cachedShowsRadioTab == settings.showsRadioTab &&
         _cachedLinkListed == linkListed &&
         _cachedMornye == mornye &&
         _cachedHolidaySeason == holidaySeason &&
+        _cachedSongMixer == songMixer &&
         _cachedGroups != null) {
       return _cachedGroups!;
     }
@@ -307,6 +311,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       showsRadioTab: settings.showsRadioTab,
       holidaySeason: holidaySeason,
       performanceMode: ref.read(frameBoostSupportedProvider),
+      songMixer: songMixer,
       mornye: mornye,
     );
     final donate = _Destination(
@@ -625,6 +630,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     _cachedLinkListed = linkListed;
     _cachedMornye = mornye;
     _cachedHolidaySeason = holidaySeason;
+    _cachedSongMixer = songMixer;
     _cachedGroups = groups;
     return groups;
   }
@@ -766,6 +772,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     );
     ref.watch(settingsProvider.select((s) => s.showsRadioTab));
     ref.watch(holidaySeasonProvider);
+    ref.watch(songPartsSupportedProvider);
     if (!Platform.isAndroid && !builtInPlayer) {
       ref.watch(settingsLinkInUseProvider);
     }

@@ -166,6 +166,7 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
   autoHideLyricsControlsWithAccessibility:
       json['autoHideLyricsControlsWithAccessibility'] as bool? ?? false,
   compactPlayer: json['compactPlayer'] as bool? ?? false,
+  songMixer: json['songMixer'] as bool? ?? true,
   isFirstLaunch: json['isFirstLaunch'] as bool? ?? true,
   checkForUpdates: json['checkForUpdates'] as bool? ?? true,
   updateChannel: json['updateChannel'] as String? ?? 'stable',
@@ -498,6 +499,7 @@ Map<String, dynamic> _$AppSettingsToJson(
   'autoHideLyricsControlsWithAccessibility':
       instance.autoHideLyricsControlsWithAccessibility,
   'compactPlayer': instance.compactPlayer,
+  'songMixer': instance.songMixer,
   'isFirstLaunch': instance.isFirstLaunch,
   'checkForUpdates': instance.checkForUpdates,
   'updateChannel': instance.updateChannel,

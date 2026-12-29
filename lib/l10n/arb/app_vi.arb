@@ -8495,6 +8495,16 @@
   "@landscapeLyricsArtworkDescription": {
     "description": "Subtitle explaining the Material landscape lyrics layout setting"
   },
+  "songMixerTitle": "Giọng hát và nhạc cụ",
+  "songPartVocals": "Giọng hát",
+  "songPartMusic": "Nhạc",
+  "songMixerWhole": "Cả bài hát",
+  "songMixerMusicOnly": "Chỉ nhạc",
+  "songMixerVocalsOnly": "Chỉ giọng hát",
+  "songMixerPreparing": "Đang tách bài hát",
+  "songMixerUnavailable": "Không thể tách bài hát này",
+  "songMixerSetting": "Bộ trộn trong menu lời bài hát",
+  "songMixerSettingHint": "Giảm giọng hát hoặc nhạc khi bài hát đang phát",
   "compactPlayer": "Trình phát thu gọn",
   "@compactPlayer": {
     "description": "Material player setting: idle lyrics shrink the player to a slim bar instead of hiding it"

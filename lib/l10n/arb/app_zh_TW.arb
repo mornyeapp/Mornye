@@ -8479,6 +8479,16 @@
   "@landscapeLyricsArtworkDescription": {
     "description": "Subtitle explaining the Material landscape lyrics layout setting"
   },
+  "songMixerTitle": "人聲與樂器",
+  "songPartVocals": "人聲",
+  "songPartMusic": "音樂",
+  "songMixerWhole": "完整歌曲",
+  "songMixerMusicOnly": "僅音樂",
+  "songMixerVocalsOnly": "僅人聲",
+  "songMixerPreparing": "正在分離歌曲",
+  "songMixerUnavailable": "無法分離這首歌",
+  "songMixerSetting": "歌詞選單中的混音器",
+  "songMixerSettingHint": "播放歌曲時可調低人聲或音樂",
   "compactPlayer": "精簡播放器",
   "@compactPlayer": {
     "description": "Material player setting: idle lyrics shrink the player to a slim bar instead of hiding it"

@@ -32,6 +32,7 @@ import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:mornye/widgets/player_title_shade.dart';
 import 'package:mornye/widgets/player_track_crossfade.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
+import 'package:mornye/widgets/song_mixer/mixer_pane.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
 import 'package:mornye/widgets/up_next/up_next_stage.dart';
 
@@ -394,7 +395,15 @@ class MaterialPlayerLayout extends StatelessWidget {
             return Row(
               key: const ValueKey('material-landscape-artwork-lyrics'),
               children: [
-                Expanded(child: cover()),
+                Expanded(
+                  child: _mixerOver(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 32,
+                      vertical: 16,
+                    ),
+                    cover(),
+                  ),
+                ),
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 16),
@@ -485,9 +494,17 @@ class MaterialPlayerLayout extends StatelessWidget {
                       )!,
                     ),
                   ),
+                  mediaItem: mediaItem,
+                  colorScheme: colorScheme,
+                  title: _metadataAndControls(
+                    context,
+                    compact: true,
+                    showControls: false,
+                  ),
                   controls: _metadataAndControls(
                     context,
                     compact: true,
+                    showMetadata: false,
                     foldVolume:
                         showLyrics &&
                         MaterialWidePlayer.foldsVolume(context, height),
@@ -502,11 +519,13 @@ class MaterialPlayerLayout extends StatelessWidget {
               if (short)
                 Expanded(
                   child: _belowBar(
-                    PlayerFittedPane(
-                      children: _metadataAndControls(
-                        context,
-                        compact: true,
-                        showVolume: false,
+                    _mixerOver(
+                      PlayerFittedPane(
+                        children: _metadataAndControls(
+                          context,
+                          compact: true,
+                          showVolume: false,
+                        ),
                       ),
                     ),
                   ),
@@ -514,15 +533,17 @@ class MaterialPlayerLayout extends StatelessWidget {
               else
                 Expanded(
                   child: _belowBar(
-                    SingleChildScrollView(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(minHeight: height - 32),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: _metadataAndControls(
-                            context,
-                            compact: true,
+                    _mixerOver(
+                      SingleChildScrollView(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(minHeight: height - 32),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: _metadataAndControls(
+                              context,
+                              compact: true,
+                            ),
                           ),
                         ),
                       ),
@@ -543,7 +564,10 @@ class MaterialPlayerLayout extends StatelessWidget {
             child: showLyrics
                 ? KeyedSubtree(
                     key: const ValueKey('material-player-lyrics'),
-                    child: lyrics,
+                    child: _mixerOver(
+                      padding: EdgeInsets.fromLTRB(24, barHeight, 24, 0),
+                      lyrics,
+                    ),
                   )
                 // Larger text than the window holds scrolls.
                 : _belowBar(
@@ -594,11 +618,16 @@ class MaterialPlayerLayout extends StatelessWidget {
               ),
               PlayerLyricsControlsCollapse(
                 hidden: immersive && showLyrics,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: titleGap),
-                  child: PlayerQueueSwipeRegion(
-                    onOpenQueue: onOpenQueue,
-                    child: showVolume ? withVolume : withoutVolume,
+                child: SongMixerDock(
+                  mediaItem: mediaItem,
+                  seekPreview: seekPreview,
+                  colorScheme: colorScheme,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: titleGap),
+                    child: PlayerQueueSwipeRegion(
+                      onOpenQueue: onOpenQueue,
+                      child: showVolume ? withVolume : withoutVolume,
+                    ),
                   ),
                 ),
               ),
@@ -625,6 +654,19 @@ class MaterialPlayerLayout extends StatelessWidget {
       },
     );
   }
+
+  /// [child], which makes way for the mixer in its own room.
+  Widget _mixerOver(
+    Widget child, {
+    EdgeInsets padding = const EdgeInsets.fromLTRB(28, 8, 28, 0),
+  }) => SongMixerDock(
+    mediaItem: mediaItem,
+    seekPreview: seekPreview,
+    colorScheme: colorScheme,
+    fill: true,
+    padding: padding,
+    child: child,
+  );
 
   /// [child] changing size on [motion]. Reduced motion takes no time, which
   /// `AnimatedSize` cannot lay out, so the child then resizes by itself.

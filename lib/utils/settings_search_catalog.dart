@@ -68,8 +68,9 @@ class SettingsSearchCatalog {
   /// [mornye] false leaves out the rows only the Mornye style shows, true
   /// those only Material shows; null keeps both. [holidaySeason] lists the
   /// holiday snow's switch, [performanceMode] the one for phones that take
-  /// hints about their processor. Without [classicPlayer] what is said of its
-  /// cover leads to the player's design, where the cover is set then.
+  /// hints about their processor, [songMixer] the one for systems that take
+  /// songs apart. Without [classicPlayer] what is said of its cover leads to
+  /// the player's design, where the cover is set then.
   SettingsSearchCatalog(
     AppLocalizations l10n, {
     bool androidAudio = false,
@@ -77,6 +78,7 @@ class SettingsSearchCatalog {
     bool showsRadioTab = false,
     bool holidaySeason = false,
     bool performanceMode = false,
+    bool songMixer = false,
     bool classicPlayer = true,
     bool? mornye,
   }) : extensions = [
@@ -900,6 +902,21 @@ class SettingsSearchCatalog {
                'cover colours',
              ],
            ),
+           if (songMixer)
+             SettingsSearchEntry(
+               icon: Icons.mic,
+               title: l10n.songMixerSetting,
+               subtitle: l10n.songMixerSettingHint,
+               keywords: const [
+                 'karaoke',
+                 'vocals',
+                 'instrumental',
+                 'singer',
+                 'stems',
+                 'lyrics',
+                 'sing',
+               ],
+             ),
            if (!isDesktopPlatform) ...[
              SettingsSearchEntry(
                icon: Icons.splitscreen_outlined,

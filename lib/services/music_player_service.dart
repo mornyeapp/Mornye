@@ -54,6 +54,7 @@ import 'package:mornye/services/network_playback_cache.dart';
 import 'package:mornye/services/network_storage_service.dart'
     show subsonicSongIdFromPath;
 import 'package:mornye/services/playback_deck.dart';
+import 'package:mornye/services/song_parts.dart';
 import 'package:mornye/services/playback_equalizer.dart';
 import 'package:mornye/services/queue_dedup.dart';
 import 'package:mornye/services/sleep_fade.dart';
@@ -1721,13 +1722,25 @@ class MusicPlayerHandler extends BaseAudioHandler
           ? 1
           : playbackSpeed.value);
 
-  /// Publishes [playbackTempoSupport] and [playbackGainSupport] for the deck
-  /// playing now.
+  /// How far the deck playing now is with taking its song apart.
+  Future<SongPartsReading> readSongParts() async => switch (_activeDeck) {
+    final SongPartsDeck deck => deck.readSongParts(),
+    _ => SongPartsReading.off,
+  };
+
+  /// Publishes [playbackTempoSupport], [playbackGainSupport] and
+  /// [playbackTakesSongsApart] for the deck playing now.
   void _publishTempoSupport() {
     if (_disposed) return;
     final current = musicPlayerRuntime.handler;
     if (current != null && !identical(current, this)) return;
     playbackTempoSupport.value = _player.tempoSupport;
+    playbackTakesSongsApart.value =
+        !_cast.active &&
+        switch (_activeDeck) {
+          final SongPartsDeck deck => deck.takesSongsApart,
+          _ => false,
+        };
     playbackGainSupport.value = _cast.active || !_gainApplies
         ? PlaybackGainSupport.none
         : switch (_activeDeck) {

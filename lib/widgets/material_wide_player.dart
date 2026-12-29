@@ -1,12 +1,18 @@
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
+import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/widgets/song_mixer/mixer_pane.dart';
+import 'package:mornye/widgets/song_mixer/mixer_scope.dart';
+import 'package:mornye/widgets/song_mixer/mixer_stage.dart';
 
 /// The Material player on a tablet held on its side. The cover fills the
 /// first pane; when the lyrics take that pane, it moves over the title and
-/// the controls in the second one, and back when they close.
+/// the controls in the second one, and back when they close. The mixer takes
+/// the cover's and the title's place there.
 class MaterialWidePlayer extends StatelessWidget {
   const MaterialWidePlayer({
     super.key,
@@ -14,6 +20,9 @@ class MaterialWidePlayer extends StatelessWidget {
     required this.lyrics,
     required this.coverSide,
     required this.coverBuilder,
+    required this.mediaItem,
+    required this.colorScheme,
+    required this.title,
     required this.controls,
     this.top = 0,
   });
@@ -67,7 +76,12 @@ class MaterialWidePlayer extends StatelessWidget {
   /// the title (1).
   final Widget Function(double side, double open) coverBuilder;
 
-  /// The title and the controls, from top to bottom.
+  /// What the mixer names, in its colours.
+  final MediaItem mediaItem;
+  final ColorScheme colorScheme;
+
+  /// The title and, under it, the controls, each from top to bottom.
+  final List<Widget> title;
   final List<Widget> controls;
 
   /// How much of the top the page's bar covers.
@@ -89,48 +103,77 @@ class MaterialWidePlayer extends StatelessWidget {
         ),
       ),
     ];
+    final title = RepaintBoundary(
+      child: Column(mainAxisSize: MainAxisSize.min, children: this.title),
+    );
     return TweenAnimationBuilder<double>(
       tween: Tween(end: lyricsOpen ? 1 : 0),
       duration: MaterialMotionScope.allows(context, MaterialMotionTier.mid)
           ? MotionPace.duration(_spring.duration)
           : Duration.zero,
       curve: _spring,
-      builder: (context, open, _) => CustomMultiChildLayout(
-        delegate: _WidePlayerLayout(
-          open: open,
-          top: top,
-          coverSide: coverSide,
-          direction: direction,
-        ),
-        children: [
-          ...still,
-          LayoutId(
-            id: _Part.cover,
-            child: LayoutBuilder(
-              builder: (context, area) => coverBuilder(area.maxWidth, open),
-            ),
+      builder: (context, open, _) => SongMixerMotion(
+        builder: (context, mixer) => CustomMultiChildLayout(
+          delegate: _WidePlayerLayout(
+            open: open,
+            mixer: mixer,
+            top: top,
+            coverSide: coverSide,
+            direction: direction,
+            thumbFor: (height) => SongMixerPane.thumbFor(context, height),
           ),
-        ],
+          children: [
+            ...still,
+            LayoutId(
+              id: _Part.title,
+              child: SongMixerLeaving(open: mixer, child: title),
+            ),
+            if (mixer > 0)
+              LayoutId(
+                id: _Part.mixer,
+                child: SongMixerPane(
+                  open: mixer,
+                  colorScheme: colorScheme,
+                  heading: mediaItem,
+                ),
+              ),
+            LayoutId(
+              id: _Part.cover,
+              child: LayoutBuilder(
+                builder: (context, area) => coverBuilder(area.maxWidth, open),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-enum _Part { lyrics, controls, cover }
+enum _Part { lyrics, title, controls, mixer, cover }
 
 class _WidePlayerLayout extends MultiChildLayoutDelegate {
   _WidePlayerLayout({
     required this.open,
+    required this.mixer,
     required this.top,
     required this.coverSide,
     required this.direction,
+    required this.thumbFor,
   });
 
   /// From the cover's own pane (0) to its place over the title (1).
   final double open;
+
+  /// From the cover and the title (0) to the mixer (1).
+  final double mixer;
   final double top;
   final double coverSide;
   final TextDirection direction;
+  final double Function(double height) thumbFor;
+
+  /// The mixer takes free room over the cover up to this height.
+  static const _mixerHeight = 440.0;
 
   @override
   void performLayout(Size size) {
@@ -148,10 +191,20 @@ class _WidePlayerLayout extends MultiChildLayoutDelegate {
     layoutChild(_Part.lyrics, BoxConstraints.tight(Size(pane, size.height)));
     place(_Part.lyrics, 0, 0, pane);
 
-    final controls = layoutChild(
-      _Part.controls,
+    final title = layoutChild(
+      _Part.title,
       BoxConstraints(minWidth: pane, maxWidth: pane, maxHeight: height),
     ).height;
+    final controls =
+        title +
+        layoutChild(
+          _Part.controls,
+          BoxConstraints(
+            minWidth: pane,
+            maxWidth: pane,
+            maxHeight: height - title,
+          ),
+        ).height;
     final room =
         height -
         controls -
@@ -189,20 +242,35 @@ class _WidePlayerLayout extends MultiChildLayoutDelegate {
     }
     final late = open <= 0 ? open : math.pow(open, bend).toDouble();
 
-    final side = math.max(0.0, at(coverSide, small, early));
+    var side = math.max(0.0, at(coverSide, small, early));
+    var coverStart = at(closedStart, openStart, late);
+    var coverTop = at(closedTop, openTop, early);
+    if (hasChild(_Part.mixer)) {
+      final end = openTitle + title;
+      final mixerTop = math.min(
+        openTop,
+        math.max(top + MaterialWidePlayer.margin, end - _mixerHeight),
+      );
+      layoutChild(
+        _Part.mixer,
+        BoxConstraints.tight(Size(line, end - mixerTop)),
+      );
+      place(_Part.mixer, openStart, mixerTop, line);
+      side = math.max(0, lerpDouble(side, thumbFor(end - mixerTop), mixer)!);
+      coverStart = lerpDouble(coverStart, openStart, mixer)!;
+      coverTop = lerpDouble(coverTop, mixerTop, mixer)!;
+    }
     layoutChild(_Part.cover, BoxConstraints.tight(Size.square(side)));
-    place(
-      _Part.cover,
-      at(closedStart, openStart, late),
-      at(closedTop, openTop, early),
-      side,
-    );
-    place(_Part.controls, pane, at(closedTitle, openTitle, early), pane);
+    place(_Part.cover, coverStart, coverTop, side);
+    final titleTop = at(closedTitle, openTitle, early);
+    place(_Part.title, pane, titleTop, pane);
+    place(_Part.controls, pane, titleTop + title, pane);
   }
 
   @override
   bool shouldRelayout(_WidePlayerLayout old) =>
       open != old.open ||
+      mixer != old.mixer ||
       top != old.top ||
       coverSide != old.coverSide ||
       direction != old.direction;

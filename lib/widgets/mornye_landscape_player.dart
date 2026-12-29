@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
@@ -14,9 +15,12 @@ import 'package:mornye/widgets/mornye_player_background.dart'
     show mornyePlayerPanelMotion;
 import 'package:mornye/widgets/player_fitted_pane.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
+import 'package:mornye/widgets/song_mixer/mixer_pane.dart';
+import 'package:mornye/widgets/song_mixer/mixer_stage.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/playback_seek_preview.dart';
 
 const _landscapeMargin = EdgeInsets.symmetric(horizontal: 16, vertical: 24);
 
@@ -54,6 +58,9 @@ class MornyeLandscapePlayer extends StatefulWidget {
     this.leadingAction,
     this.tablet = false,
     this.roomBelow = const AlwaysStoppedAnimation(0),
+    this.mediaItem,
+    this.seekPreview,
+    this.colorScheme,
   });
 
   /// See [mornyeTabletPlayer].
@@ -65,6 +72,11 @@ class MornyeLandscapePlayer extends StatefulWidget {
 
   /// In place of the lyrics button, for an item without lyrics.
   final Widget? leadingAction;
+
+  /// What the mixer needs, which opens over the cover; null without one.
+  final MediaItem? mediaItem;
+  final PlaybackSeekPreview? seekPreview;
+  final ColorScheme? colorScheme;
 
   final Widget artwork;
   final Widget header;
@@ -380,20 +392,25 @@ class _MornyeLandscapePlayerState extends State<MornyeLandscapePlayer> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Flexible(
-                          child: SizedBox(
-                            width: cover,
-                            height: cover,
-                            child: widget.artwork,
+                          child: SongMixerStage(
+                            mediaItem: widget.mediaItem,
+                            colorScheme:
+                                widget.colorScheme ??
+                                Theme.of(context).colorScheme,
+                            side: cover,
+                            gap: 20,
+                            centered: true,
+                            inset: _columnInset,
+                            cover: (_) => widget.artwork,
+                            title: Padding(
+                              // The dots end over the timeline's end.
+                              padding: const EdgeInsetsDirectional.only(
+                                start: _columnInset,
+                                end: _columnInset - 12,
+                              ),
+                              child: widget.header,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 20),
-                        Padding(
-                          // The dots end over the timeline's end.
-                          padding: const EdgeInsetsDirectional.only(
-                            start: _columnInset,
-                            end: _columnInset - 12,
-                          ),
-                          child: widget.header,
                         ),
                         widget.controls,
                         if (widget.volume case final volume?)
@@ -430,6 +447,24 @@ class _MornyeLandscapePlayerState extends State<MornyeLandscapePlayer> {
     );
   }
 
+  /// The cover, over which the mixer opens beside the lyrics.
+  Widget _phoneArtwork() {
+    final item = widget.mediaItem;
+    final preview = widget.seekPreview;
+    final scheme = widget.colorScheme;
+    if (item == null || preview == null || scheme == null) {
+      return widget.artwork;
+    }
+    return SongMixerDock(
+      mediaItem: item,
+      seekPreview: preview,
+      colorScheme: scheme,
+      fill: true,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: widget.artwork,
+    );
+  }
+
   Widget _buildPhone(BuildContext context) => Listener(
     onPointerDown: (_) => _hideTimer?.cancel(),
     onPointerUp: (_) => _scheduleHide(),
@@ -443,6 +478,7 @@ class _MornyeLandscapePlayerState extends State<MornyeLandscapePlayer> {
               behavior: HitTestBehavior.translucent,
               onTap:
                   widget.page == 1 &&
+                      !widget.controlsHeldOpen &&
                       !isAndroidTv &&
                       !_accessibilityBlocksAutoHide
                   ? () {
@@ -450,7 +486,7 @@ class _MornyeLandscapePlayerState extends State<MornyeLandscapePlayer> {
                       _scheduleHide();
                     }
                   : null,
-              child: widget.artwork,
+              child: _phoneArtwork(),
             ),
           ),
           Expanded(

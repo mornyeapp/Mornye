@@ -45,6 +45,7 @@ import 'package:mornye/widgets/sleep_timer/sleep_flower.dart'
 import 'package:mornye/widgets/sleep_timer/sleep_timer_pill.dart'
     show SleepPausedBadge;
 import 'package:mornye/widgets/slider_hold.dart' show ScrubTime;
+import 'package:mornye/widgets/song_mixer/mixer_scope.dart';
 import 'package:mornye/widgets/up_next/up_next_stage.dart';
 
 const _mornyeTimelinePadding = 28.0;
@@ -393,11 +394,14 @@ class PlayerPlaybackControls extends ConsumerWidget {
                         ),
                         child: UpNextPart(
                           role: UpNextPartRole.seek,
-                          child: playerSeekSlider(
-                            mediaId: mediaId,
-                            duration: duration,
-                            preview: seekPreview,
-                            edgeAligned: edgeAligned,
+                          child: SongMixerPart(
+                            role: SongMixerPartRole.seek,
+                            child: playerSeekSlider(
+                              mediaId: mediaId,
+                              duration: duration,
+                              preview: seekPreview,
+                              edgeAligned: edgeAligned,
+                            ),
                           ),
                         ),
                       ),
@@ -574,7 +578,10 @@ class PlayerPlaybackControls extends ConsumerWidget {
                         role: UpNextPartRole.play,
                         // The large icon button's square shape.
                         corner: 28,
-                        child: button,
+                        child: SongMixerPart(
+                          role: SongMixerPartRole.play,
+                          child: button,
+                        ),
                       ),
                 previousIcon: skip == null
                     ? null
@@ -696,40 +703,47 @@ class PlayerPlaybackControls extends ConsumerWidget {
                       onPressed: controller.previous,
                     ),
                   if (mornye)
-                    MornyePlaybackButton(
-                      key: const ValueKey('transport-play'),
-                      icon: isPlaying
-                          ? CupertinoIcons.pause_fill
-                          : CupertinoIcons.play_fill,
-                      tooltip: isPlaying
-                          ? context.l10n.actionPause
-                          : context.l10n.tooltipPlay,
-                      color: colorScheme.onSurface,
-                      iconSize: playPauseSize,
-                      // A smaller play glyph keeps the same 68dp touch target and
-                      // does not move the timeline, artwork or adjacent buttons.
-                      padding: EdgeInsets.all((68 - playPauseSize) / 2),
-                      loading: isLoading,
-                      onPressed: () => controller.togglePlayPause(isPlaying),
+                    SongMixerPart(
+                      key: const ValueKey('transport-play-part'),
+                      role: SongMixerPartRole.play,
+                      child: MornyePlaybackButton(
+                        key: const ValueKey('transport-play'),
+                        icon: isPlaying
+                            ? CupertinoIcons.pause_fill
+                            : CupertinoIcons.play_fill,
+                        tooltip: isPlaying
+                            ? context.l10n.actionPause
+                            : context.l10n.tooltipPlay,
+                        color: colorScheme.onSurface,
+                        iconSize: playPauseSize,
+                        // A smaller play glyph keeps the same 68dp touch target and
+                        // does not move the timeline, artwork or adjacent buttons.
+                        padding: EdgeInsets.all((68 - playPauseSize) / 2),
+                        loading: isLoading,
+                        onPressed: () => controller.togglePlayPause(isPlaying),
+                      ),
                     )
                   else
-                    ExpressiveIconButton(
-                      size: 68,
-                      iconSize: 44,
-                      selected: isPlaying,
-                      backgroundColor: colorScheme.primary,
-                      foregroundColor: colorScheme.onPrimary,
-                      tooltip: isPlaying
-                          ? context.l10n.actionPause
-                          : context.l10n.tooltipPlay,
-                      icon: isLoading
-                          ? AppLoadingIndicator(
-                              color: colorScheme.onSurfaceVariant,
-                            )
-                          : Icon(isPlaying ? Icons.pause : Icons.play_arrow),
-                      onPressed: isLoading
-                          ? null
-                          : () => controller.togglePlayPause(isPlaying),
+                    SongMixerPart(
+                      role: SongMixerPartRole.play,
+                      child: ExpressiveIconButton(
+                        size: 68,
+                        iconSize: 44,
+                        selected: isPlaying,
+                        backgroundColor: colorScheme.primary,
+                        foregroundColor: colorScheme.onPrimary,
+                        tooltip: isPlaying
+                            ? context.l10n.actionPause
+                            : context.l10n.tooltipPlay,
+                        icon: isLoading
+                            ? AppLoadingIndicator(
+                                color: colorScheme.onSurfaceVariant,
+                              )
+                            : Icon(isPlaying ? Icons.pause : Icons.play_arrow),
+                        onPressed: isLoading
+                            ? null
+                            : () => controller.togglePlayPause(isPlaying),
+                      ),
                     ),
                   if (skip != null && mornye)
                     MornyePlaybackButton(

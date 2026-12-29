@@ -20,6 +20,7 @@ import 'package:mornye/providers/home_recommendations_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/player_look_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/providers/song_mixer_provider.dart';
 import 'package:mornye/providers/usb_output_provider.dart';
 import 'package:mornye/services/alsa_output_devices.dart';
 import 'package:mornye/services/audio_route_info.dart';
@@ -134,6 +135,7 @@ PlaybackSettingsSection playbackSectionFor(
         l10n.playerCoverFade: playerScreen,
         l10n.playerCoverWhole: playerScreen,
         l10n.playerMovingBackground: playerScreen,
+        l10n.songMixerSetting: playerScreen,
         l10n.landscapeLyricsArtwork: playerScreen,
         l10n.autoHideLyricsControls: playerScreen,
         l10n.compactPlayer: playerScreen,
@@ -572,6 +574,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
             _coverWholeRow(),
           ],
           _movingBackgroundRow(),
+          if (ref.watch(songPartsSupportedProvider)) _songMixerRow(),
           if (!isDesktopPlatform) ...[
             _landscapeLyricsRow(),
             _autoHideLyricsRow(),
@@ -881,14 +884,17 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
           ),
         ),
       ],
-      if (!isDesktopPlatform)
+      if (!isDesktopPlatform || ref.watch(songPartsSupportedProvider))
         ...settingsSectionSlivers(
           title: context.l10n.sectionLyrics,
           connected: true,
           children: [
-            _landscapeLyricsRow(),
-            _autoHideLyricsRow(),
-            _compactPlayerRow(),
+            if (ref.watch(songPartsSupportedProvider)) _songMixerRow(),
+            if (!isDesktopPlatform) ...[
+              _landscapeLyricsRow(),
+              _autoHideLyricsRow(),
+              _compactPlayerRow(),
+            ],
           ],
         ),
       _heading(context.l10n.motionArtwork),
@@ -1475,6 +1481,15 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     enabled: !context.isMornye,
     onChanged: (value) =>
         ref.read(settingsProvider.notifier).setLandscapeLyricsArtwork(value),
+  );
+
+  Widget _songMixerRow() => SettingsSwitchItem(
+    icon: Icons.mic,
+    title: context.l10n.songMixerSetting,
+    subtitle: context.l10n.songMixerSettingHint,
+    value: settings.songMixer,
+    onChanged: (value) =>
+        ref.read(settingsProvider.notifier).setSongMixer(value),
   );
 
   Widget _autoHideLyricsRow() => SettingsSwitchItem(

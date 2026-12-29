@@ -28,6 +28,7 @@ import 'package:mornye/widgets/desktop/desktop_now_playing.dart'
 import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/desktop/desktop_window_controls.dart';
+import 'package:mornye/widgets/song_mixer/mixer_scope.dart';
 import 'package:mornye/widgets/sleep_timer/desk/sleep_timer_host.dart'
     show desktopSleepCard;
 import 'package:url_launcher/url_launcher.dart';
@@ -312,12 +313,13 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
       _rootNavigator?.canPop() == true ||
       desktopSleepCard.value != null ||
       desktopSidebarDrawerOpen.value ||
+      SongMixerController.anyOpen ||
       canDismissDesktopPlayerLayer(_windowWidth) ||
       ShellNavigationService.activeBackNavigator()?.canPop() == true;
 
   /// Closes what Escape closes: a dialog or page over the shell first, then
-  /// the sleep timer's card, the floating inspector or Now Playing, then the
-  /// active destination's own pages.
+  /// the sleep timer's card, the mixer, the floating inspector or Now
+  /// Playing, then the active destination's own pages.
   void _closeTopLayer() {
     final root = _rootNavigator;
     if (root != null && root.canPop()) {
@@ -332,9 +334,8 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
       desktopSidebarDrawerOpen.value = false;
       return;
     }
-    if (dismissDesktopPlayerLayer(_windowWidth)) {
-      return;
-    }
+    if (SongMixerController.closeLast()) return;
+    if (dismissDesktopPlayerLayer(_windowWidth)) return;
     final tab = ShellNavigationService.activeBackNavigator();
     if (tab != null && tab.canPop()) unawaited(tab.maybePop());
   }

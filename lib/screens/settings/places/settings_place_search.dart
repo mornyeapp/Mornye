@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/player_look_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/providers/song_mixer_provider.dart';
 import 'package:mornye/screens/settings/places/place_geometry.dart';
 import 'package:mornye/screens/settings/places/place_parts.dart';
 import 'package:mornye/screens/settings/places/settings_place.dart';
@@ -277,7 +278,8 @@ class _SearchPageState extends ConsumerState<_SearchPage> {
     final classic = ref.read(
       playerLooksProvider.select((looks) => looks.look.isClassic),
     );
-    final of = (l10n, builtInPlayer, radio, season, classic);
+    final songMixer = ref.read(songPartsSupportedProvider);
+    final of = (l10n, builtInPlayer, radio, season, classic, songMixer);
     if (_entries != null && _entriesOf == of) return _entries!;
     _entriesOf = of;
     return _entries = settingsPartEntries(
@@ -290,6 +292,7 @@ class _SearchPageState extends ConsumerState<_SearchPage> {
         holidaySeason: season,
         performanceMode: ref.read(frameBoostSupportedProvider),
         classicPlayer: classic,
+        songMixer: songMixer,
         mornye: false,
       ),
     );

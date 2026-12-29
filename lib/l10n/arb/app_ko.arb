@@ -8308,6 +8308,16 @@
   "@landscapeLyricsArtworkDescription": {
     "description": "Subtitle explaining the Material landscape lyrics layout setting"
   },
+  "songMixerTitle": "보컬과 악기",
+  "songPartVocals": "보컬",
+  "songPartMusic": "음악",
+  "songMixerWhole": "전체 곡",
+  "songMixerMusicOnly": "음악만",
+  "songMixerVocalsOnly": "보컬만",
+  "songMixerPreparing": "곡을 분리하는 중",
+  "songMixerUnavailable": "이 곡은 분리할 수 없습니다",
+  "songMixerSetting": "가사 메뉴에 믹서 표시",
+  "songMixerSettingHint": "노래가 재생되는 동안 보컬이나 음악을 줄일 수 있습니다",
   "compactPlayer": "소형 플레이어",
   "@compactPlayer": {
     "description": "Material player setting: idle lyrics shrink the player to a slim bar instead of hiding it"

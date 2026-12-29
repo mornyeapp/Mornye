@@ -52,6 +52,8 @@ class PlayerLyricsSection extends ConsumerWidget {
   final ColorScheme colorScheme;
   final bool isActive;
   final bool animateWords;
+
+  /// Its corner button, which stays while songs and their lyrics change.
   final Widget? options;
 
   /// Long-pressing lyrics opens sharing, preselecting a timed line.
@@ -85,8 +87,9 @@ class PlayerLyricsSection extends ConsumerWidget {
     final translation = ref.read(lyricsTranslationProvider.notifier);
     return ListenableBuilder(
       listenable: metadata,
-      builder: (context, _) => LyricsOptionsActivity(
-        child: _LyricsStateFade(
+      child: options,
+      builder: (context, options) {
+        final lyrics = _LyricsStateFade(
           // A new song gets its own wait even if the old loading state
           // is still fading out when the next read starts.
           state: (
@@ -100,8 +103,23 @@ class PlayerLyricsSection extends ConsumerWidget {
             visibility,
             translation.shown(metadata.lyrics),
           ),
-        ),
-      ),
+        );
+        return LyricsOptionsActivity(
+          child: options == null
+              ? lyrics
+              : Stack(
+                  fit: StackFit.passthrough,
+                  children: [
+                    lyrics,
+                    PositionedDirectional(
+                      end: context.isMornye ? mornyeLyricsContentInset : 24,
+                      bottom: 8,
+                      child: options,
+                    ),
+                  ],
+                ),
+        );
+      },
     );
   }
 
@@ -312,33 +330,22 @@ class PlayerLyricsSection extends ConsumerWidget {
         songKey: songLyricsOffsetKeyOf(metadata.item),
       );
       return LayoutBuilder(
-        builder: (context, constraints) => Stack(
-          fit: StackFit.expand,
-          children: [
-            // A short section on a tablet or a computer, as in a small window
-            // or at a large interface size, ends the lines above the button.
-            Padding(
-              padding: EdgeInsets.only(
-                bottom:
-                    options != null &&
-                        constraints.maxHeight - above < _dockOptionsBelow &&
-                        materialWideLayout(context)
-                    ? kMinInteractiveDimension + 16
-                    : 0,
-              ),
-              child: view,
-            ),
-            if (options != null)
-              PositionedDirectional(
-                end: context.isMornye ? mornyeLyricsContentInset : 24,
-                bottom: 8,
-                child: options!,
-              ),
-          ],
+        // A short section on a tablet or a computer, as in a small window
+        // or at a large interface size, ends the lines above the button.
+        builder: (context, constraints) => Padding(
+          padding: EdgeInsets.only(
+            bottom:
+                options != null &&
+                    constraints.maxHeight - above < _dockOptionsBelow &&
+                    materialWideLayout(context)
+                ? kMinInteractiveDimension + 16
+                : 0,
+          ),
+          child: view,
         ),
       );
     }
-    final plain = CustomScrollView(
+    return CustomScrollView(
       // Leaves room for the options button over the end of the text.
       slivers: [
         SliverPadding(
@@ -360,18 +367,6 @@ class PlayerLyricsSection extends ConsumerWidget {
                 ),
             ],
           ),
-        ),
-      ],
-    );
-    if (options == null) return plain;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        plain,
-        PositionedDirectional(
-          end: context.isMornye ? mornyeLyricsContentInset : 24,
-          bottom: 8,
-          child: options!,
         ),
       ],
     );

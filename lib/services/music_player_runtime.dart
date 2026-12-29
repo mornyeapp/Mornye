@@ -281,7 +281,10 @@ class PlaybackDependencies {
   // macOS plays through AVPlayer and moves to libmpv for exclusive output
   // (hog mode). Android moves ordinary sources to media3 while its beta
   // engine is on.
-  static PlaybackDeck _createDeck(String playerId) {
+  static PlaybackDeck _createDeck(String playerId) => _deckFor(playerId);
+
+  /// A preview plays the whole song, whatever the mixer says.
+  static PlaybackDeck _deckFor(String playerId, {bool preview = false}) {
     if (!kMornyeMobileBuild &&
         playbackEngine == PlaybackEngine.mediaKit &&
         MediaKitPlaybackDeck.isAvailable) {
@@ -299,7 +302,10 @@ class PlaybackDependencies {
         ),
       );
     }
-    final shared = AudioplayersPlaybackDeck(playerId: playerId);
+    final shared = AudioplayersPlaybackDeck(
+      playerId: playerId,
+      songPartsAvailable: preview ? false : null,
+    );
     if (!isDesktopPlatform && defaultTargetPlatform == TargetPlatform.android) {
       return Media3EngineDeck(
         audioplayers: shared,
@@ -327,8 +333,12 @@ class PlaybackDependencies {
   // whichever engine the music player uses: they are short streamed clips,
   // and a second media3 player would only add one more output to manage.
   static PlaybackDeck _createPreviewDeck(String playerId) => isDesktopPlatform
-      ? _createDeck(playerId)
-      : AudioplayersPlaybackDeck(playerId: playerId, equalizerAvailable: false);
+      ? _deckFor(playerId, preview: true)
+      : AudioplayersPlaybackDeck(
+          playerId: playerId,
+          equalizerAvailable: false,
+          songPartsAvailable: false,
+        );
   static Future<AudioSession> _getAudioSession() => AudioSession.instance;
   static Future<bool> _convertAudio(List<String> arguments) async =>
       (await FFmpegExecution.arguments(arguments)).success;

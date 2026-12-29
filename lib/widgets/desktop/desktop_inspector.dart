@@ -37,6 +37,8 @@ import 'package:mornye/widgets/player_lyrics_section.dart';
 import 'package:mornye/widgets/player_queue_sheet.dart';
 import 'package:mornye/widgets/no_scrollbars.dart';
 import 'package:mornye/widgets/repainting_slide_transition.dart';
+import 'package:mornye/widgets/song_mixer/mixer_pane.dart';
+import 'package:mornye/widgets/song_mixer/mixer_scope.dart';
 
 enum DesktopInspectorPanel {
   lyrics,
@@ -834,12 +836,14 @@ class _InspectorMetadata {
 class _InspectorLyricsState extends ConsumerState<_InspectorLyrics> {
   final _metadata = _InspectorMetadata.hold();
   final _seekPreview = PlaybackSeekPreview();
+  final _mixer = SongMixerController();
   ProviderSubscription<AsyncValue<MediaItem?>>? _mediaItemSub;
   late final LyricsTranslationController _lyricsTranslation;
 
   @override
   void initState() {
     super.initState();
+    desktopNowPlayingOpen.addListener(_covered);
     _lyricsTranslation = ref.read(lyricsTranslationProvider.notifier);
     _mediaItemSub = ref.listenManual<AsyncValue<MediaItem?>>(
       currentMediaItemProvider,
@@ -858,11 +862,18 @@ class _InspectorLyricsState extends ConsumerState<_InspectorLyrics> {
 
   @override
   void dispose() {
+    desktopNowPlayingOpen.removeListener(_covered);
     _mediaItemSub?.close();
     _lyricsTranslation.cancel(owner: this);
     _InspectorMetadata.release();
     _seekPreview.dispose();
+    _mixer.dispose();
     super.dispose();
+  }
+
+  /// Now Playing lies over the panel and has a mixer of its own.
+  void _covered() {
+    if (desktopNowPlayingOpen.value) _mixer.close();
   }
 
   @override
@@ -873,15 +884,21 @@ class _InspectorLyricsState extends ConsumerState<_InspectorLyrics> {
           colorScheme: widget.colorScheme,
           options: TranscriptOptionsButton(colorScheme: widget.colorScheme),
         )
-      : PlayerLyricsSection(
-          metadata: _metadata,
-          seekPreview: _seekPreview,
-          colorScheme: widget.colorScheme,
-          isActive: true,
-          options: LyricsOptionsButton(
-            metadata: _metadata,
+      : SongMixerScope(
+          controller: _mixer,
+          child: SongMixerShelf(
             colorScheme: widget.colorScheme,
-            translationOwner: this,
+            child: PlayerLyricsSection(
+              metadata: _metadata,
+              seekPreview: _seekPreview,
+              colorScheme: widget.colorScheme,
+              isActive: true,
+              options: LyricsOptionsButton(
+                metadata: _metadata,
+                colorScheme: widget.colorScheme,
+                translationOwner: this,
+              ),
+            ),
           ),
         );
 }

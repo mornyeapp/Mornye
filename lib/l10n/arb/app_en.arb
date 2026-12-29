@@ -13246,6 +13246,46 @@
   "@autoHideLyricsControlsAccessibilityDescription": {
     "description": "Explains that the fullscreen lyrics switch explicitly allows auto-hide with accessible navigation active"
   },
+  "songMixerTitle": "Vocals and instruments",
+  "@songMixerTitle": {
+    "description": "Row of the player's lyrics menu that opens the mixer, and the name of the button where it opens nothing else"
+  },
+  "songPartVocals": "Vocals",
+  "@songPartVocals": {
+    "description": "Name of the slider for the singer in the mixer"
+  },
+  "songPartMusic": "Music",
+  "@songPartMusic": {
+    "description": "Name of the slider for everything but the singer in the mixer"
+  },
+  "songMixerWhole": "Whole song",
+  "@songMixerWhole": {
+    "description": "Mixer choice: singer and music as they were mixed. Short, one of three beside each other"
+  },
+  "songMixerMusicOnly": "Music only",
+  "@songMixerMusicOnly": {
+    "description": "Mixer choice: without the singer. Short, one of three beside each other"
+  },
+  "songMixerVocalsOnly": "Vocals only",
+  "@songMixerVocalsOnly": {
+    "description": "Mixer choice: without the music. Short, one of three beside each other"
+  },
+  "songMixerPreparing": "Taking the song apart",
+  "@songMixerPreparing": {
+    "description": "Shown in the mixer until the singer and the music can be turned down on their own"
+  },
+  "songMixerUnavailable": "This song can't be taken apart",
+  "@songMixerUnavailable": {
+    "description": "Shown in the mixer for a live stream or protected audio"
+  },
+  "songMixerSetting": "Mixer in the lyrics menu",
+  "@songMixerSetting": {
+    "description": "Playback setting: puts the mixer into the menu beside the lyrics"
+  },
+  "songMixerSettingHint": "Turn the singer or the music down while a song plays",
+  "@songMixerSettingHint": {
+    "description": "Subtitle of the mixer setting"
+  },
   "compactPlayer": "Compact player",
   "@compactPlayer": {
     "description": "Material player setting: idle lyrics shrink the player to a slim bar instead of hiding it"
