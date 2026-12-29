@@ -1459,7 +1459,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
           },
           playback: mediaItemPlaybackUiProvider(_rowKey(item)),
           favorite: libraryCollectionsProvider.select(
-            (state) => state.containsLovedKey(item.collectionKey),
+            (state) => state.isLoved(item.toTrack()),
           ),
           onToggleFavorite: () => ref
               .read(libraryCollectionsProvider.notifier)

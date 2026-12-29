@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:mornye/models/library_collections.dart';
+import 'package:mornye/models/track.dart';
 import 'package:mornye/services/library_collections_database.dart';
 import 'package:mornye/services/library_collections_hydration.dart';
 
@@ -110,6 +112,38 @@ void main() {
     root = await Directory.systemTemp.createTemp('collection-db-read-test-');
   });
   tearDown(() => root.delete(recursive: true));
+
+  test('the keys of a loved song are read as the app finds them', () async {
+    final db = await _fixture('${root.path}/library_collections.db', 0);
+    Track song(String id, {String title = 'Say "Hi"', String? isrc}) => Track(
+      id: id,
+      name: title,
+      artistName: 'Artist',
+      albumName: 'Album',
+      duration: 180,
+      source: 'local',
+      isrc: isrc,
+    );
+    for (final track in [
+      song('old'),
+      song('remix', title: 'Say "Hi" again'),
+      song('tagged', title: 'Tagged', isrc: 'US-ABC-12-34567'),
+    ]) {
+      await db.execute('INSERT INTO loved_tracks VALUES(?,?,?)', [
+        trackCollectionKey(track),
+        jsonEncode(track.toJson()),
+        '2026-10-01',
+      ]);
+    }
+    Future<Set<String>> keys(Track track) =>
+        LibraryCollectionsDatabase.readLovedKeysOf(db, track);
+    expect(await keys(song('old')), {'local:old'});
+    expect(await keys(song('moved')), {'local:old'});
+    expect(await keys(song('x', title: 'Tagged', isrc: 'usabc1234567')), {
+      'isrc:US-ABC-12-34567',
+    });
+    expect(await keys(song('y', title: 'Say')), isEmpty);
+  });
 
   test(
     'keyset pages preserve all original query rows and tied-date ordering',

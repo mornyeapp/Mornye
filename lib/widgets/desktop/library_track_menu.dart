@@ -8,6 +8,7 @@ import 'package:mornye/services/link/link_protocol.dart'
 import 'package:mornye/services/local_track_redownload_service.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/album_track_time.dart';
+import 'package:mornye/models/track.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
@@ -29,6 +30,7 @@ import 'package:mornye/widgets/settings_group.dart'
 import 'package:mornye/widgets/sheet_pages.dart' show SheetFlow;
 import 'package:mornye/widgets/song_share_sheet.dart' show showSongShare;
 import 'package:mornye/widgets/track_collection_quick_actions.dart';
+import 'package:mornye/widgets/track_detail_actions.dart' show loveAllTracks;
 import 'package:mornye/services/network_offline_saver.dart';
 import 'package:mornye/widgets/network_offline_actions.dart';
 import 'package:mornye/providers/network_upload_provider.dart';
@@ -304,8 +306,12 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
               showHiResBatchCheckSheet(root, items, onLeave: onDone),
         ),
     ],
-    if (count == 1 && onDone != null)
-      [_favoriteAction(context, ref, items.single, onDone: onDone)],
+    if (onDone != null)
+      [
+        lovedMenuAction(context, ref, [
+          for (final item in items) item.toTrack(),
+        ], onDone: onDone),
+      ],
     [
       if (items.every((item) => item.historyItem?.originFilePath != null))
         ContextMenuAction(
@@ -495,17 +501,18 @@ String? _trackFileName(UnifiedLibraryItem item) {
   }
 }
 
-/// Favorite for one song row, in its own group before the delete actions
+/// Favorite for the picked songs, in its own group before the delete actions
 /// as in the reference app; Material names it Loved.
-ContextMenuAction _favoriteAction(
+ContextMenuAction lovedMenuAction(
   BuildContext context,
   WidgetRef ref,
-  UnifiedLibraryItem item, {
+  List<Track> tracks, {
   required VoidCallback onDone,
 }) {
   final l10n = context.l10n;
-  final track = item.toTrack();
+  final root = Navigator.of(context, rootNavigator: true).context;
   final mornye = context.isMornye;
+  bool allLoved(LibraryCollectionsState all) => tracks.every(all.isLoved);
   // Material's menu has a heart that fills, and stays open for it.
   final heart = materialRefreshedLayout(context);
   ContextMenuAction action(bool loved, [WidgetRef? menu]) => ContextMenuAction(
@@ -523,18 +530,21 @@ ContextMenuAction _favoriteAction(
     live: !heart
         ? null
         : (menu) => action(
-            menu.watch(
-              libraryCollectionsProvider.select((all) => all.isLoved(track)),
-            ),
+            menu.watch(libraryCollectionsProvider.select(allLoved)),
             menu,
           ),
     onSelected: () {
       if (!heart) onDone();
-      (menu ?? ref)
-          .read(libraryCollectionsProvider.notifier)
-          .toggleLoved(track);
+      final loves = (menu ?? ref).read(libraryCollectionsProvider.notifier);
+      if (tracks.length == 1) {
+        loves.toggleLoved(tracks.single);
+      } else if (heart) {
+        loves.toggleLovedTracks(tracks);
+      } else {
+        loveAllTracks(root, ref, tracks);
+      }
     },
   );
 
-  return action(ref.read(libraryCollectionsProvider).isLoved(track));
+  return action(allLoved(ref.read(libraryCollectionsProvider)));
 }

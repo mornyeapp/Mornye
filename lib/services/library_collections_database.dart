@@ -15,6 +15,7 @@ import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/collection_track_batch.dart';
 import 'package:mornye/services/sqlite_helpers.dart' as sqlite;
 import 'package:mornye/services/sqlite_native_snapshot.dart';
+import 'package:mornye/utils/isrc_utils.dart';
 import 'package:mornye/utils/logger.dart';
 
 final _log = AppLogger('LibraryCollectionsDb');
@@ -795,11 +796,38 @@ class LibraryCollectionsDatabase {
     ),
   );
 
-  Future<bool> containsLovedTrack(String trackKey) async =>
-      (await (await database).rawQuery(
-        'SELECT 1 FROM $_tableLoved WHERE track_key = ? LIMIT 1',
-        [trackKey],
-      )).isNotEmpty;
+  /// Every key [track] is loved under, as [LibraryCollectionsState] finds
+  /// them, reading only the songs that share its key, ISRC or title.
+  Future<Set<String>> lovedKeysOf(Track track) async =>
+      readLovedKeysOf(await database, track);
+
+  @visibleForTesting
+  static Future<Set<String>> readLovedKeysOf(
+    DatabaseExecutor db,
+    Track track,
+  ) async {
+    final title = jsonEncode(track.name.trim());
+    final rows = await db.rawQuery(
+      'SELECT track_key, track_json FROM $_tableLoved '
+      'WHERE track_key IN (?, ?) OR instr(lower(track_json), lower(?)) > 0',
+      [
+        trackCollectionKey(track),
+        'isrc:${normalizeIsrc(track.isrc)}',
+        title.substring(1, title.length - 1),
+      ],
+    );
+    return LibraryCollectionsState(
+      loved: [
+        for (final row in rows)
+          if (_decodeTrack(row['track_json']) case final loved?)
+            CollectionTrackEntry(
+              key: row['track_key']! as String,
+              track: loved,
+              addedAt: DateTime(0),
+            ),
+      ],
+    ).lovedKeysOf(track);
+  }
 
   /// Playlists, the newest first, with their song count and the artwork URL
   /// of their first song.

@@ -1043,6 +1043,12 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
               showAddTracksToPlaylistSheet(context, ref, selected);
             },
     );
+    final love = loveSelectionButton(
+      barContext,
+      ref,
+      _selectedTracks(tracks),
+      onDone: exitSelectionMode,
+    );
     final download = SelectionActionButton(
       id: SelectionActionId.download,
       icon: Icons.download_rounded,
@@ -1059,11 +1065,13 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       children: barContext.isMornye && isDesktopPlatform
           ? [
               SelectionActionGrid(
-                children: [addToPlaylist, ?transfer, download],
+                children: [addToPlaylist, love, ?transfer, download],
               ),
             ]
           : [
               SizedBox(width: double.infinity, child: addToPlaylist),
+              const SizedBox(height: 8),
+              SizedBox(width: double.infinity, child: love),
               if (transfer != null) ...[
                 const SizedBox(height: 8),
                 SizedBox(width: double.infinity, child: transfer),

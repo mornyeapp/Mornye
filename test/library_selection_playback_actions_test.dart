@@ -2,11 +2,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/track.dart';
 import 'package:mornye/models/unified_library_item.dart';
+import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/missing_song_files_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/desktop/library_track_menu.dart';
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 
@@ -21,6 +24,33 @@ class _Controller extends MusicPlayerController {
   }) async {
     enqueued = items.map((item) => item.id).toList();
     insertedNext = playNext;
+  }
+}
+
+class _Collections extends LibraryCollectionsNotifier {
+  final toggled = <List<String>>[];
+
+  @override
+  LibraryCollectionsState build() => LibraryCollectionsState();
+
+  @override
+  Future<({bool removed, int count})> toggleLovedTracks(
+    Iterable<Track> tracks,
+  ) async {
+    toggled.add([for (final track in tracks) track.name]);
+    final removed = tracks.every(state.isLoved);
+    state = LibraryCollectionsState(
+      loved: [
+        if (!removed)
+          for (final track in tracks)
+            CollectionTrackEntry(
+              key: trackCollectionKey(track),
+              track: track,
+              addedAt: DateTime(2026),
+            ),
+      ],
+    );
+    return (removed: removed, count: tracks.length);
   }
 }
 
@@ -104,6 +134,72 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Download again (1)'), findsOneWidget);
     expect(asked, hasLength(2));
+  });
+
+  testWidgets('the songs of a selection are loved in one go', (tester) async {
+    final collections = _Collections();
+    var closed = 0;
+    late BuildContext menuContext;
+    late WidgetRef menuRef;
+    final items = [
+      for (final id in ['one', 'two'])
+        UnifiedLibraryItem.fromLocalLibrary(
+          LocalLibraryItem(
+            id: id,
+            trackName: id,
+            artistName: 'Artist',
+            albumName: 'Album',
+            filePath: '/music/$id.flac',
+            scannedAt: DateTime(2026),
+          ),
+        ),
+    ];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          playerUiEnabledProvider.overrideWithValue(false),
+          libraryCollectionsProvider.overrideWith(() => collections),
+          missingSongFileCheckProvider.overrideWithValue((_) async => {}),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Consumer(
+              builder: (context, ref, _) {
+                menuContext = context;
+                menuRef = ref;
+                return LibrarySelectionPlaybackActions(
+                  items: items,
+                  onClose: () => closed++,
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add to Loved'));
+    await tester.pumpAndSettle();
+    expect(collections.toggled.single, ['one', 'two']);
+    expect(closed, 1);
+    // Once all of them are loved the button takes them out.
+    expect(find.text('Remove from Loved'), findsOneWidget);
+
+    // The menu of the same songs offers it as well.
+    final loved = libraryTrackMenuGroups(
+      menuContext,
+      menuRef,
+      items: items,
+      onDone: () => closed++,
+    ).expand((group) => group).where((row) => row.label.contains('Loved'));
+    expect(loved.single.label, 'Remove from Loved');
+    loved.single.onSelected!();
+    await tester.pumpAndSettle();
+    expect(collections.toggled, hasLength(2));
+    expect(find.text('Add to Loved'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   for (final mornye in [false, true]) {

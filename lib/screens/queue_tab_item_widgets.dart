@@ -1480,7 +1480,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
     ),
     genre: item.historyItem?.genre ?? item.localItem?.genre,
     favorite: libraryCollectionsProvider.select(
-      (state) => state.containsLovedKey(item.collectionKey),
+      (state) => state.isLoved(item.toTrack()),
     ),
     onToggleFavorite: () => ref
         .read(libraryCollectionsProvider.notifier)

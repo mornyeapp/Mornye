@@ -2759,9 +2759,18 @@ void main() {
         iconCenter(find.byKey(const ValueKey('desktop-rail:library'))),
       );
 
+      // Loved comes first, always there and with a heart for a cover.
+      final loved = tester.getRect(find.text('Loved'));
+      expect(
+        loved.top,
+        greaterThan(tester.getRect(find.text('search')).bottom),
+      );
+      expect(playlist.top, greaterThan(loved.bottom));
+
       await tester.tap(find.text('Road trip'));
       await tester.tap(find.text('All Playlists'));
-      expect(opened, ['playlist:mix', 'playlists']);
+      await tester.tap(find.text('Loved'));
+      expect(opened, ['playlist:mix', 'playlists', 'loved']);
 
       // An open playlist takes the selection from Library.
       await pumpShell(
@@ -3920,10 +3929,12 @@ void main() {
       expect(findByTooltip('Recently Added (Ctrl+2)'), findsNothing);
       await tester.tap(find.text('Albums'));
       await tester.tap(find.text('All Playlists'));
+      await tester.tap(find.text('Loved'));
       await tester.tap(find.text('Road trip'));
       expect(opened, [
         'albums',
         DesktopSidebarLink.allPlaylistsId,
+        DesktopSidebarLink.lovedId,
         DesktopSidebarLink.playlistId('mix'),
       ]);
     });

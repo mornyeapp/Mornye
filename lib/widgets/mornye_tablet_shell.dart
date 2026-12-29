@@ -785,7 +785,7 @@ class MornyeTabletSidebar extends ConsumerWidget {
             for (final link in links) linkRow(link),
           ],
           _TabletHeading(id: 'playlists', label: l10n.searchPlaylists),
-          if (!folded.contains('playlists'))
+          if (!folded.contains('playlists')) ...[
             linkRow(
               DesktopSidebarLink(
                 id: DesktopSidebarLink.allPlaylistsId,
@@ -793,6 +793,14 @@ class MornyeTabletSidebar extends ConsumerWidget {
                 label: l10n.desktopAllPlaylists,
               ),
             ),
+            linkRow(
+              DesktopSidebarLink(
+                id: DesktopSidebarLink.lovedId,
+                icon: CupertinoIcons.star,
+                label: l10n.collectionLoved,
+              ),
+            ),
+          ],
         ];
         final shown = folded.contains('playlists')
             ? const <UserPlaylistCollection>[]

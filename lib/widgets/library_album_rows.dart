@@ -260,7 +260,7 @@ class _AlbumSongRow extends LibraryTrackTableRow {
   final ValueChanged<int> play;
   final int index;
   late final _favorite = libraryCollectionsProvider.select(
-    (state) => state.containsLovedKey(item.collectionKey),
+    (state) => state.isLoved(item.toTrack()),
   );
   late final _button = Consumer(
     builder: (context, ref, _) {

@@ -226,7 +226,7 @@ class LibraryCollectionsNotifier extends Notifier<LibraryCollectionsState> {
 
   Future<bool> _toggleTrackEntry(
     Track track, {
-    required bool Function(String key) contains,
+    required Set<String> Function() keysOf,
     required List<CollectionTrackEntry> Function(LibraryCollectionsState state)
     select,
     required LibraryCollectionsState Function(List<CollectionTrackEntry> list)
@@ -239,18 +239,21 @@ class LibraryCollectionsNotifier extends Notifier<LibraryCollectionsState> {
     })
     dbUpsert,
   }) => _mutate(() async {
-    final key = trackCollectionKey(track);
-    if (contains(key)) {
-      await dbDelete(key);
+    final stored = keysOf();
+    if (stored.isNotEmpty) {
+      for (final key in stored) {
+        await dbDelete(key);
+      }
       if (!ref.mounted) return false;
       state = withList(
         select(
           state,
-        ).where((entry) => entry.key != key).toList(growable: false),
+        ).where((entry) => !stored.contains(entry.key)).toList(growable: false),
       );
       return false;
     }
 
+    final key = trackCollectionKey(track);
     final entry = CollectionTrackEntry(
       key: key,
       track: track,
@@ -267,7 +270,7 @@ class LibraryCollectionsNotifier extends Notifier<LibraryCollectionsState> {
 
   Future<bool> toggleWishlist(Track track) => _toggleTrackEntry(
     track,
-    contains: (key) => state.containsWishlistKey(key),
+    keysOf: () => {if (state.isInWishlist(track)) trackCollectionKey(track)},
     select: (state) => state.wishlist,
     withList: (list) => state.copyWith(wishlist: list),
     dbDelete: _db.deleteWishlistEntry,
@@ -277,7 +280,7 @@ class LibraryCollectionsNotifier extends Notifier<LibraryCollectionsState> {
   Future<bool> toggleLoved(Track track) async {
     final loved = await _toggleTrackEntry(
       track,
-      contains: (key) => state.containsLovedKey(key),
+      keysOf: () => state.lovedKeysOf(track),
       select: (state) => state.loved,
       withList: (list) => state.copyWith(loved: list),
       dbDelete: _db.deleteLovedEntry,
@@ -317,7 +320,7 @@ class LibraryCollectionsNotifier extends Notifier<LibraryCollectionsState> {
     final selected = tracks.toList(growable: false);
     if (selected.isEmpty) return (removed: false, count: 0);
     if (selected.every(state.isLoved)) {
-      final keys = selected.map(trackCollectionKey).toSet();
+      final keys = selected.expand(state.lovedKeysOf).toSet();
       await _db.deleteLovedTracks(keys.toList(growable: false));
       if (ref.mounted) {
         final nextLovedKeys = Set<String>.of(state.lovedKeysView)
@@ -334,7 +337,7 @@ class LibraryCollectionsNotifier extends Notifier<LibraryCollectionsState> {
 
     final now = DateTime.now();
     final prepared = await prepareCollectionTrackBatch(
-      tracks: selected,
+      tracks: selected.where((track) => !state.isLoved(track)),
       existingKeys: state.lovedKeysView,
       addedAt: now,
     );
@@ -1235,7 +1238,7 @@ final libraryCollectionsProvider =
 /// Encode once per change while a Songs list is ordered by its stars.
 final libraryFavoriteSortKeysProvider = Provider.autoDispose<String>((ref) {
   final keys = ref.watch(
-    libraryCollectionsProvider.select((s) => s.lovedKeysView),
+    libraryCollectionsProvider.select((s) => s.lovedSortKeys),
   );
   return jsonEncode(keys.toList(growable: false));
 });

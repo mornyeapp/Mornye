@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/models/library_collections.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/models/track.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -914,8 +915,9 @@ class _Loved implements LibraryCollectionsDatabase {
   final keys = <String>{};
 
   @override
-  Future<bool> containsLovedTrack(String trackKey) async =>
-      keys.contains(trackKey);
+  Future<Set<String>> lovedKeysOf(Track track) async => {
+    if (keys.contains(trackCollectionKey(track))) trackCollectionKey(track),
+  };
 
   @override
   Future<void> upsertLovedEntry({
@@ -925,7 +927,8 @@ class _Loved implements LibraryCollectionsDatabase {
   }) async => keys.add(trackKey);
 
   @override
-  Future<void> deleteLovedEntry(String trackKey) async => keys.remove(trackKey);
+  Future<void> deleteLovedTracks(List<String> trackKeys) async =>
+      keys.removeAll(trackKeys);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

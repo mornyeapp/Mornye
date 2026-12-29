@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,6 +20,7 @@ import 'package:mornye/utils/logger.dart';
 import 'package:mornye/widgets/download_service_picker.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
+import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/sheet_pages.dart' show SheetFlow;
 import 'package:mornye/widgets/view_queue_snackbar_action.dart';
 
@@ -478,4 +481,35 @@ Future<void> loveAllTracks(
       ),
     );
   }
+}
+
+/// Loves every song of a selection, or none once they all are.
+SelectionActionButton loveSelectionButton(
+  BuildContext context,
+  WidgetRef ref,
+  Iterable<Track> tracks, {
+  required VoidCallback onDone,
+}) {
+  final loved = ref.watch(
+    libraryCollectionsProvider.select(
+      (all) => tracks.isNotEmpty && tracks.every(all.isLoved),
+    ),
+  );
+  return SelectionActionButton(
+    id: SelectionActionId.love,
+    icon: context.isMornye
+        ? (loved ? Icons.star_rounded : Icons.star_outline_rounded)
+        : (loved ? Icons.favorite : Icons.favorite_border),
+    label: loved
+        ? context.l10n.trackOptionRemoveFromLoved
+        : context.l10n.trackOptionAddToLoved,
+    colorScheme: Theme.of(context).colorScheme,
+    onPressed: tracks.isEmpty
+        ? null
+        : () {
+            final root = Navigator.of(context, rootNavigator: true).context;
+            unawaited(loveAllTracks(root, ref, tracks.toList(growable: false)));
+            onDone();
+          },
+  );
 }

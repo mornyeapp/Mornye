@@ -227,7 +227,7 @@ class _CollectionsDatabase implements LibraryCollectionsDatabase {
 
 Track _track(String id) => Track(
   id: id,
-  name: 'Song',
+  name: 'Song $id',
   artistName: 'Artist',
   albumName: 'Album',
   duration: 180,
@@ -864,6 +864,39 @@ void main() {
       expect(state.favoriteArtists, isEmpty);
     });
   }
+
+  test('a song loved under older keys is not added again and leaves', () async {
+    final db = _CollectionsDatabase()..writeStarted.complete();
+    final container = _container(db);
+    final notifier = container.read(libraryCollectionsProvider.notifier);
+    await notifier.ensurePlaylistsLoaded(const []);
+    Track file(String id, {String? isrc, String name = 'Song'}) => Track(
+      id: id,
+      name: name,
+      artistName: 'Artist',
+      albumName: 'Album',
+      duration: 180,
+      source: 'local',
+      isrc: isrc,
+    );
+    expect(await notifier.toggleLoved(file('old')), isTrue);
+    // Moved since: beside a new song it stays the one entry it is.
+    expect(
+      await notifier.toggleLovedTracks([
+        file('moved'),
+        file('other', name: 'Other'),
+      ]),
+      (removed: false, count: 1),
+    );
+    expect(db.loved.keys, {'local:old', 'local:other'});
+    expect(
+      await notifier.toggleLoved(file('moved', isrc: 'USABC1234567')),
+      isFalse,
+    );
+    expect(db.loved.keys, {'local:other'});
+    final state = container.read(libraryCollectionsProvider);
+    expect(state.loved.single.track.name, 'Other');
+  });
 
   test(
     'playlist deletion cannot remove a concurrently created playlist',

@@ -355,6 +355,8 @@ void main() {
     // A red action is red in its icon as in its label.
     final row = tester.widget<SettingsItem>(reset);
     expect(row.iconColor, row.titleColor);
+    await tester.ensureVisible(reset);
+    await tester.pumpAndSettle();
     await tester.tap(reset);
     await tester.pumpAndSettle();
     expect(find.text(_l10n.selectionButtonsResetMessage), findsOneWidget);

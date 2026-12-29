@@ -16,6 +16,69 @@ Track _track(String id, {String? source, String? isrc}) => Track(
 );
 
 void main() {
+  group('a loved song is found under another key', () {
+    Track song(
+      String id, {
+      String source = 'local',
+      String? isrc,
+      String title = 'Song',
+      String album = 'Album',
+      int duration = 180,
+      int? number,
+    }) => Track(
+      id: id,
+      name: title,
+      artistName: 'Artist',
+      albumName: album,
+      duration: duration,
+      source: source,
+      isrc: isrc,
+      trackNumber: number,
+    );
+    LibraryCollectionsState loving(Track track) => LibraryCollectionsState(
+      loved: [
+        CollectionTrackEntry(
+          key: trackCollectionKey(track),
+          track: track,
+          addedAt: DateTime.utc(2026),
+        ),
+      ],
+    );
+
+    test('after its file moved, was tagged or came from a catalog', () {
+      for (final (loved, now) in [
+        (song('old'), song('new')),
+        (song('old'), song('new', isrc: 'USABC1234567')),
+        (song('old', isrc: 'USABC1234567'), song('new')),
+        (song('7', source: 'example', number: 2), song('new', number: 2)),
+        (song('old'), song('new', title: ' SONG ', duration: 183)),
+        (
+          song('7', source: 'example', isrc: 'US-ABC-12-34567', album: 'Hits'),
+          song('new', isrc: 'usabc1234567'),
+        ),
+      ]) {
+        final state = loving(loved);
+        expect(state.isLoved(now), isTrue);
+        expect(state.lovedKeysOf(now), {trackCollectionKey(loved)});
+      }
+    });
+
+    test('but another recording is not', () {
+      for (final (loved, other) in [
+        (song('one', isrc: 'USABC1234567'), song('two', isrc: 'USABC7654321')),
+        (song('one', number: 1), song('two', number: 9)),
+        (song('one'), song('two', duration: 240)),
+        (song('one'), song('two', album: 'Live')),
+        (song('one'), song('two', title: 'Other')),
+        (song('one', title: ''), song('two', title: '')),
+      ]) {
+        final state = loving(loved);
+        expect(state.isLoved(other), isFalse);
+        expect(state.lovedKeysOf(other), isEmpty);
+      }
+    });
+  });
+
   test('catalog and library collection identity agree across sources', () {
     for (final isrc in [null, '', ' ', ' us-example-1 ']) {
       for (final service in ['example', ' Example ', ' ']) {

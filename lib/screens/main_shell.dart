@@ -1319,6 +1319,9 @@ class _MainShellState extends ConsumerState<MainShell>
       'downloads' => const Scaffold(
         body: QueueTab(librarySection: 'downloads'),
       ),
+      DesktopSidebarLink.lovedId => const LibraryTracksFolderScreen(
+        mode: LibraryTracksFolderMode.loved,
+      ),
       DesktopSidebarLink.allPlaylistsId => const Scaffold(
         body: QueueTab(librarySection: 'playlists'),
       ),

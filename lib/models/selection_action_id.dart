@@ -10,6 +10,7 @@ enum SelectionActionId {
   saveOffline,
   upload,
   transferToDevice,
+  love,
 
   /// Mornye Link: this phone's songs to the paired computer.
   linkSend,

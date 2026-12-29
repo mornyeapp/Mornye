@@ -1883,11 +1883,16 @@ class LibraryQueueStore {
                   THEN 'local:' || COALESCE(h.spotify_id, h.id)
                   ELSE COALESCE(NULLIF(TRIM(h.service), ''), 'builtin') || ':' || h.id
              END''';
-    args.add(request.favoriteKeysJson);
+    final isrc =
+        "REPLACE(REPLACE(UPPER(TRIM(COALESCE($alias.isrc, ''))), '-', ''), ' ', '')";
+    final album = alias == 'l' ? 'l.album_name_norm' : 'h.sort_album';
+    // A song whose key changed since still answers to its name.
+    args.addAll([request.favoriteKeysJson, request.favoriteKeysJson]);
     return '''
-      , (CASE WHEN TRIM(COALESCE($alias.isrc, '')) <> ''
-              THEN 'isrc:' || UPPER(TRIM($alias.isrc))
-              ELSE $fallback END
+      , (CASE WHEN $isrc <> '' THEN 'isrc:' || $isrc ELSE $fallback END
+         NOT IN (SELECT value FROM json_each(?))
+         AND CASE WHEN $isrc <> '' THEN 'tagged:' ELSE 'untagged:' END
+           || COALESCE($alias.match_key, '') || '|' || COALESCE($album, '')
          NOT IN (SELECT value FROM json_each(?))) AS sort_favorite
     ''';
   }

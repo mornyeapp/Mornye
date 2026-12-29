@@ -114,6 +114,12 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
       _selectedTracks,
       exitSelectionMode,
     );
+    final love = loveSelectionButton(
+      context,
+      ref,
+      _selectedTracks,
+      onDone: exitSelectionMode,
+    );
     final download = SelectionActionButton(
       id: SelectionActionId.download,
       icon: Icons.download_rounded,
@@ -127,8 +133,10 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
       // A Mornye computer keeps the capsule at its own width.
       children: [
         if (context.isMornye && isDesktopPlatform)
-          SelectionActionGrid(children: [?transfer, download])
+          SelectionActionGrid(children: [love, ?transfer, download])
         else ...[
+          SizedBox(width: double.infinity, child: love),
+          const SizedBox(height: 8),
           if (transfer != null) ...[
             SizedBox(width: double.infinity, child: transfer),
             const SizedBox(height: 8),

@@ -96,6 +96,9 @@ class DesktopSidebarLink {
   /// The link that opens the list of every playlist.
   static const allPlaylistsId = 'playlists';
 
+  /// The link that opens the loved songs.
+  static const lovedId = 'loved';
+
   /// The Library root, which the Material rail's Library destination opens
   /// while a link is open.
   static const libraryRootId = 'library';
@@ -1645,6 +1648,13 @@ class DesktopSidebar extends ConsumerWidget {
                 id: DesktopSidebarLink.allPlaylistsId,
                 icon: CupertinoIcons.square_grid_2x2,
                 label: l10n.desktopAllPlaylists,
+              ),
+            ),
+            linkRow(
+              DesktopSidebarLink(
+                id: DesktopSidebarLink.lovedId,
+                icon: CupertinoIcons.star,
+                label: l10n.collectionLoved,
               ),
             ),
           ],

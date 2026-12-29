@@ -45,18 +45,18 @@ class BackgroundFavorites {
   );
 
   Future<bool> isLoved(MediaItem item) async =>
-      collections.containsLovedTrack(trackCollectionKey(await _track(item)));
+      (await collections.lovedKeysOf(await _track(item))).isNotEmpty;
 
   /// Loves [item], or stops loving it, and returns whether it is now loved.
   Future<bool> toggle(MediaItem item) async {
     final track = await _track(item);
-    final key = trackCollectionKey(track);
-    if (await collections.containsLovedTrack(key)) {
-      await collections.deleteLovedEntry(key);
+    final stored = await collections.lovedKeysOf(track);
+    if (stored.isNotEmpty) {
+      await collections.deleteLovedTracks(stored.toList(growable: false));
       return false;
     }
     await collections.upsertLovedEntry(
-      trackKey: key,
+      trackKey: trackCollectionKey(track),
       trackJson: jsonEncode(track.toJson()),
       addedAt: DateTime.now().toIso8601String(),
     );

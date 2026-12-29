@@ -17,6 +17,7 @@ import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/services/network_offline_saver.dart';
 import 'package:mornye/widgets/network_offline_actions.dart';
+import 'package:mornye/widgets/track_detail_actions.dart';
 import 'package:mornye/providers/network_upload_provider.dart';
 import 'package:mornye/widgets/network_upload_actions.dart';
 
@@ -93,6 +94,12 @@ class LibrarySelectionPlaybackActions extends ConsumerWidget
                 onClose();
                 showAddTracksToPlaylistSheet(navigatorContext, ref, tracks);
               },
+      ),
+      loveSelectionButton(
+        context,
+        ref,
+        items.map((item) => item.toTrack()),
+        onDone: onClose,
       ),
       for (final next in showPlayer ? [true, false] : const <bool>[])
         SelectionActionButton(

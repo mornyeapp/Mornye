@@ -2,6 +2,7 @@ import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
 import 'package:mornye/models/track.dart';
+import 'package:mornye/utils/isrc_utils.dart';
 import 'package:mornye/utils/library_artist_name.dart';
 
 enum LibraryTracksFolderMode { wishlist, loved, playlist }
@@ -87,6 +88,62 @@ class CollectionTrackEntry {
     'track': track.toJson(),
     'addedAt': addedAt.toIso8601String(),
   };
+}
+
+/// What a song is called, or null without a title or an artist. The Library
+/// tables keep the same words as `match_key` and the normalized album.
+String? _songName(Track track) {
+  String words(String value) => value.trim().toLowerCase();
+  final title = words(track.name), artist = words(track.artistName);
+  if (title.isEmpty || artist.isEmpty) return null;
+  return '$title|$artist|${words(track.albumName)}';
+}
+
+/// Finds loved songs whose key is another one now: the file was moved or
+/// tagged since, or the song was loved in a catalog and plays from a file.
+class _LovedSongs {
+  _LovedSongs(List<CollectionTrackEntry> loved) {
+    for (final entry in loved) {
+      final isrc = normalizeIsrc(entry.track.isrc);
+      if (isrc.isNotEmpty) (_byIsrc[isrc] ??= []).add(entry);
+      if (_songName(entry.track) case final name?) {
+        (_byName[name] ??= []).add(entry);
+      }
+    }
+  }
+
+  // Built once for each list of loved songs, when a key alone finds none.
+  static final _built = Expando<_LovedSongs>('LibraryCollectionsState.loved');
+  static _LovedSongs of(List<CollectionTrackEntry> loved) =>
+      _built[loved] ??= _LovedSongs(loved);
+
+  final _byIsrc = <String, List<CollectionTrackEntry>>{};
+  final _byName = <String, List<CollectionTrackEntry>>{};
+
+  Iterable<CollectionTrackEntry> find(Track track) sync* {
+    final isrc = normalizeIsrc(track.isrc);
+    if (isrc.isNotEmpty) yield* _byIsrc[isrc] ?? const [];
+    final name = _songName(track);
+    if (name == null) return;
+    for (final entry in _byName[name] ?? const <CollectionTrackEntry>[]) {
+      // Two ISRCs tell recordings apart before their names do.
+      final settled =
+          isrc.isNotEmpty && normalizeIsrc(entry.track.isrc).isNotEmpty;
+      if (!settled && _sameRecording(entry.track, track)) yield entry;
+    }
+  }
+
+  /// Whether two songs of one name can be the same one: an album may repeat
+  /// a title.
+  static bool _sameRecording(Track one, Track two) {
+    bool differ(int? a, int? b) =>
+        (a ?? 0) > 0 && (b ?? 0) > 0 && (a! - b!) != 0;
+    return !differ(one.trackNumber, two.trackNumber) &&
+        !differ(one.discNumber, two.discNumber) &&
+        (one.duration <= 0 ||
+            two.duration <= 0 ||
+            (one.duration - two.duration).abs() <= 5);
+  }
 }
 
 class CollectionArtistEntry {
@@ -365,9 +422,34 @@ class LibraryCollectionsState {
     return _wishlistKeys.contains(key);
   }
 
-  bool isLoved(Track track) {
+  bool isLoved(Track track) =>
+      _lovedKeys.isNotEmpty &&
+      (_lovedKeys.contains(trackCollectionKey(track)) ||
+          _LovedSongs.of(loved).find(track).isNotEmpty);
+
+  /// Every key [track] is loved under; none while it is not loved.
+  Set<String> lovedKeysOf(Track track) {
+    if (_lovedKeys.isEmpty) return const {};
     final key = trackCollectionKey(track);
-    return _lovedKeys.contains(key);
+    return {
+      if (_lovedKeys.contains(key)) key,
+      for (final entry in _LovedSongs.of(loved).find(track)) entry.key,
+    };
+  }
+
+  /// The keys and names of the loved songs, for the Library's order by star.
+  /// `untagged:` names a song without an ISRC, `tagged:` one that has its own.
+  Set<String> get lovedSortKeys {
+    final keys = {..._lovedKeys};
+    for (final entry in loved) {
+      final isrc = normalizeIsrc(entry.track.isrc);
+      if (isrc.isNotEmpty) keys.add('isrc:$isrc');
+      if (_songName(entry.track) case final name?) {
+        keys.add('untagged:$name');
+        if (isrc.isEmpty) keys.add('tagged:$name');
+      }
+    }
+    return keys;
   }
 
   bool containsWishlistKey(String trackKey) {

@@ -475,6 +475,29 @@ void main() {
     },
   );
 
+  test('the order by star finds a loved song by its ISRC or name', () async {
+    await addLocal('named', 3, album: 'Named');
+    Future<String> first(String keys) async => _tracks(
+      await store.trackPage(
+        QueueLibraryDbQuery(
+          source: 'local',
+          sortMode: 'favorite-asc',
+          favoriteKeysJson: keys,
+        ),
+      ),
+    ).first;
+    const names = '["untagged:song|artist|named"]';
+    expect(await first('["untagged:song|artist|other"]'), isNot('local:named'));
+    expect(await first(names), 'local:named');
+    await db.execute(
+      "UPDATE library SET isrc = 'us-abc-12-34567' WHERE id = 'named'",
+    );
+    expect(await first('["isrc:USABC1234567"]'), 'local:named');
+    expect(await first('["tagged:song|artist|named"]'), 'local:named');
+    // Loved with an ISRC of its own, that song is another recording.
+    expect(await first(names), isNot('local:named'));
+  });
+
   test('Songs column sorts agree across pages and playback', () async {
     await db.execute('''
       UPDATE history_db.history SET

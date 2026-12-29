@@ -11,6 +11,8 @@ import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_link_transfer_actions.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
+import 'package:mornye/widgets/desktop/library_track_menu.dart'
+    show lovedMenuAction;
 import 'package:mornye/widgets/desktop/track_list_table.dart';
 import 'package:mornye/widgets/desktop/track_table.dart' show TrackTableLayout;
 import 'package:mornye/widgets/expressive_button.dart';
@@ -1117,6 +1119,13 @@ class _LibraryTracksFolderScreenState
           kind: MenuKind.addToPlaylist,
           onSelected: () => _addSelectedToPlaylist(request.tracks),
         ),
+        if (widget.mode != LibraryTracksFolderMode.loved)
+          lovedMenuAction(
+            context,
+            ref,
+            request.tracks,
+            onDone: exitSelectionMode,
+          ),
       ],
       if (widget.mode != LibraryTracksFolderMode.wishlist)
         desktopLinkTransferTrackActions(
@@ -1254,6 +1263,13 @@ class _LibraryTracksFolderScreenState
                   : null,
               colorScheme: colorScheme,
             ),
+            if (widget.mode != LibraryTracksFolderMode.loved)
+              loveSelectionButton(
+                context,
+                ref,
+                selectedCount == 0 ? const [] : request.tracks,
+                onDone: exitSelectionMode,
+              ),
             if (deviceTransferSupported && localCount > 0)
               SelectionActionButton(
                 id: SelectionActionId.transferToDevice,

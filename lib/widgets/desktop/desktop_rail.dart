@@ -59,7 +59,8 @@ class DesktopNavigationRail extends ConsumerStatefulWidget {
   /// as in windows too narrow for the expanded rail.
   final VoidCallback? onToggleExtended;
 
-  /// Opens a playlist ([DesktopSidebarLink.playlistId]) or the list of them
+  /// Opens a playlist ([DesktopSidebarLink.playlistId]), the loved songs
+  /// ([DesktopSidebarLink.lovedId]) or the list of playlists
   /// ([DesktopSidebarLink.allPlaylistsId]) in the Library tab.
   final ValueChanged<String>? onOpenLibraryLink;
 
@@ -468,7 +469,7 @@ class _RailDivider extends StatelessWidget {
   );
 }
 
-/// The user's playlists as covers, then All Playlists.
+/// The loved songs, the user's playlists as covers, then All Playlists.
 class _RailPlaylists extends ConsumerWidget {
   const _RailPlaylists({
     required this.rail,
@@ -491,7 +492,8 @@ class _RailPlaylists extends ConsumerWidget {
     // Resolve only as far as the selection and existing rows need. Their
     // keys keep keyboard focus on the same playlist after an insertion.
     final indices = {
-      _rowKey(DesktopSidebarLink.allPlaylistsId): playlists.length,
+      _rowKey(DesktopSidebarLink.lovedId): 0,
+      _rowKey(DesktopSidebarLink.allPlaylistsId): playlists.length + 1,
     };
     var next = 0;
     int? indexOf(Key key) {
@@ -500,13 +502,13 @@ class _RailPlaylists extends ConsumerWidget {
       while (next < playlists.length) {
         final id = DesktopSidebarLink.playlistId(playlists[next].id);
         final current = _rowKey(id);
-        indices[current] = next++;
-        if (current == key) return next - 1;
+        indices[current] = ++next;
+        if (current == key) return next;
       }
       return null;
     }
 
-    final count = playlists.length + 1;
+    final count = playlists.length + 2;
     return SliverMainAxisGroup(
       slivers: [
         _RailRowsOverSelection(
@@ -516,16 +518,19 @@ class _RailPlaylists extends ConsumerWidget {
             findChildIndexCallback: indexOf,
             addRepaintBoundaries: false,
             itemBuilder: (context, index) {
-              final playlist = index < playlists.length
-                  ? playlists[index]
-                  : null;
-              final id = playlist == null
-                  ? DesktopSidebarLink.allPlaylistsId
-                  : DesktopSidebarLink.playlistId(playlist.id);
+              final playlist = index == 0 || index > playlists.length
+                  ? null
+                  : playlists[index - 1];
+              final id = playlist != null
+                  ? DesktopSidebarLink.playlistId(playlist.id)
+                  : index == 0
+                  ? DesktopSidebarLink.lovedId
+                  : DesktopSidebarLink.allPlaylistsId;
               return _RailPlaylistRow(
                 key: _rowKey(id),
                 rail: rail,
                 playlist: playlist,
+                loved: index == 0,
                 playing: playlist != null && playlist.id == playing,
                 selected: id == openId,
                 onTap: () => onOpen(id),
@@ -922,6 +927,7 @@ class _RailPlaylistRow extends StatefulWidget {
     super.key,
     required this.rail,
     required this.playlist,
+    required this.loved,
     required this.playing,
     required this.selected,
     required this.onTap,
@@ -929,7 +935,10 @@ class _RailPlaylistRow extends StatefulWidget {
   });
 
   final _RailState rail;
+
+  /// Null for the page of the [loved] songs and for All Playlists.
   final UserPlaylistCollection? playlist;
+  final bool loved;
 
   /// Whether the player takes its songs from the playlist.
   final bool playing;
@@ -983,7 +992,9 @@ class _RailPlaylistRowState extends State<_RailPlaylistRow>
     super.build(context);
     final l10n = context.l10n;
     final playlist = widget.playlist;
-    final label = playlist?.name ?? l10n.desktopAllPlaylists;
+    final label =
+        playlist?.name ??
+        (widget.loved ? l10n.collectionLoved : l10n.desktopAllPlaylists);
     final count = playlist == null
         ? null
         : l10n.tracksCount(playlist.trackCount);
@@ -999,7 +1010,11 @@ class _RailPlaylistRowState extends State<_RailPlaylistRow>
       leading: playlist == null
           // A page like the destinations, not one more playlist without a
           // cover.
-          ? const ExcludeSemantics(child: AppIcon(Icons.grid_view))
+          ? ExcludeSemantics(
+              child: AppIcon(
+                widget.loved ? Icons.favorite_border : Icons.grid_view,
+              ),
+            )
           // Its pocket lies over the row, which would cut it as it grows.
           : const SizedBox.shrink(),
     );
