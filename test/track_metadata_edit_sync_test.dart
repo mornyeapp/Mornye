@@ -7,11 +7,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
+import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/screens/track_metadata_edit_sheet.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
+import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_row_mapper.dart';
 import 'package:mornye/theme/app_theme.dart';
@@ -120,12 +123,14 @@ void main() {
       TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
   late Directory root;
   late Map<String, Object> tags;
+  var musicFolderChecks = 0;
 
   /// The tags of files that differ from [tags].
   final tagsOf = <String, Map<String, Object>>{};
 
   setUp(() async {
     tagsOf.clear();
+    musicFolderChecks = 0;
     SharedPreferences.setMockInitialValues({});
     debugDesktopPlatformOverride = false;
     root = await Directory.systemTemp.createTemp('metadata-edit-');
@@ -163,6 +168,7 @@ void main() {
         null,
       );
       await LibraryDatabase.instance.close();
+      await HistoryDatabase.instance.close();
       messenger.setMockMethodCallHandler(paths, null);
       messenger.setMockMethodCallHandler(channel, null);
       databaseFactory = previousFactory;
@@ -182,6 +188,15 @@ void main() {
       ProviderScope(
         overrides: [
           extensionProvider.overrideWith(_Extensions.new),
+          localLibraryProvider.overrideWith(
+            () => LocalLibraryNotifier(
+              availabilityProbe: (path, {bookmark}) async {
+                if (path != 'content://library/tree/music') return false;
+                musicFolderChecks++;
+                return true;
+              },
+            ),
+          ),
           if (history != null)
             downloadHistoryProvider.overrideWith(() => history),
         ],
@@ -275,12 +290,15 @@ void main() {
       trackNumber: 3,
       filePath: path,
       fileModTime: 1234,
+      addedAt: 1700000000000,
       duration: 125,
       scannedAt: DateTime.utc(2026, 10),
       format: 'flac',
     );
-    await tester.runAsync(() async {
-      final db = await LibraryDatabase.instance.database;
+    final library = LibraryDatabase.instance;
+    const folder = QueueLibraryDbQuery(source: 'local', sourceId: 'music');
+    final listed = await tester.runAsync(() async {
+      final db = await library.database;
       await db.insert('library_sources', {
         'id': 'music',
         'path': 'content://library/tree/music',
@@ -289,6 +307,8 @@ void main() {
         'enabled': 1,
       });
       await db.insert('library', LibraryRowMapper.encode(item.toJson()));
+      final rows = await library.getQueueTrackPage(folder);
+      return UnifiedLibraryItem.fromQueueRow(rows.single)!.localItem!;
     });
 
     tags.addAll({
@@ -296,7 +316,7 @@ void main() {
       'duration_estimated': true,
       'sample_rate': 44100,
     });
-    await edit(tester, TrackMetadataScreen(localItem: item), {
+    await edit(tester, TrackMetadataScreen(localItem: listed!), {
       'title': 'New title',
       'album': 'New album',
       'genre': '',
@@ -308,6 +328,23 @@ void main() {
     );
     final row = LocalLibraryItem.fromJson(
       LibraryRowMapper.decode(rows!.single),
+    );
+    expect(row.sourceId, 'music');
+    expect(row.addedAt, item.addedAt);
+    expect(listed.sourceId, 'music');
+    final state = ProviderScope.containerOf(
+      tester.element(find.byType(TrackMetadataScreen)),
+      listen: false,
+    ).read(localLibraryProvider);
+    expect(state.hasTrack('New title', 'Artist'), isTrue);
+    expect(state.hasTrack('Old title', 'Artist'), isFalse);
+    expect(musicFolderChecks, 1, reason: 'Only probe the folder at startup');
+    final visible = await tester.runAsync(
+      () => library.getQueueTrackPage(folder),
+    );
+    expect(
+      UnifiedLibraryItem.fromQueueRow(visible!.single)!.trackName,
+      'New title',
     );
     expect(row.trackName, 'New title');
     expect(row.albumName, 'New album');

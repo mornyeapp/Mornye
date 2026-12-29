@@ -130,9 +130,8 @@ extension _LocalLibrarySources on LocalLibraryNotifier {
   }
 
   /// Moves the one folder of builds before multiple folders into the folder
-  /// list, once: the old setting is cleared afterwards. Every reload runs
-  /// this, including the one after each metadata save, so a setting left
-  /// behind would bring a removed folder back as offline.
+  /// list once. Clear the old setting so a later reload cannot bring a
+  /// removed folder back as offline.
   Future<void> _migrateLegacySource() async {
     final settings = ref.read(settingsProvider);
     final path = settings.localLibraryPath.trim();

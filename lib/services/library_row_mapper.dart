@@ -50,24 +50,42 @@ abstract final class LibraryRowMapper {
         (json['metadataFromFilename'] == true
             ? 0
             : libraryAudioMetadataScanVersion),
-    ...normalized(
-      trackName: json['trackName'] as String? ?? '',
-      artistName: json['artistName'] as String? ?? '',
-      albumName: json['albumName'] as String? ?? '',
-      albumArtist: json['albumArtist'] as String?,
-    ),
-    ...queue(
-      trackName: json['trackName'] as String?,
-      artistName: json['artistName'] as String?,
-      albumName: json['albumName'] as String?,
-      albumArtist: json['albumArtist'] as String?,
-      genre: json['genre'] as String?,
-      releaseDate: json['releaseDate'] as String?,
-      addedAt: (json['addedAt'] as num?)?.toInt(),
-      fileModTime: (json['fileModTime'] as num?)?.toInt(),
-      scannedAt: json['scannedAt'] as String?,
-    ),
+    ..._normalized(json),
+    ..._queue(json),
   };
+
+  /// Rebuild the search and album keys without changing the date added.
+  static Map<String, dynamic> tagChanges(Map<String, dynamic> json) => {
+    for (final key in [
+      'trackName',
+      'artistName',
+      'albumName',
+      ...optionalTagFields.values,
+    ])
+      _columns[key]!: json[key],
+    ..._normalized(json),
+    ..._queue(json),
+  }..remove('sort_added');
+
+  static Map<String, dynamic> _normalized(Map<String, dynamic> json) =>
+      normalized(
+        trackName: json['trackName'] as String? ?? '',
+        artistName: json['artistName'] as String? ?? '',
+        albumName: json['albumName'] as String? ?? '',
+        albumArtist: json['albumArtist'] as String?,
+      );
+
+  static Map<String, dynamic> _queue(Map<String, dynamic> json) => queue(
+    trackName: json['trackName'] as String?,
+    artistName: json['artistName'] as String?,
+    albumName: json['albumName'] as String?,
+    albumArtist: json['albumArtist'] as String?,
+    genre: json['genre'] as String?,
+    releaseDate: json['releaseDate'] as String?,
+    addedAt: (json['addedAt'] as num?)?.toInt(),
+    fileModTime: (json['fileModTime'] as num?)?.toInt(),
+    scannedAt: json['scannedAt'] as String?,
+  );
 
   static Map<String, dynamic> decode(Map<String, dynamic> row) => {
     for (final column in _columns.entries) column.key: row[column.value],

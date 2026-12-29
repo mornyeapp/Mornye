@@ -1155,6 +1155,32 @@ class LibraryDatabase {
     });
   }
 
+  /// The editor can outlive a scan, move or removal. Only update tags of the
+  /// same indexed file, leaving its folder, dates and scan results in place.
+  Future<bool> updateFileTags(
+    LocalLibraryItem item, {
+    bool? explicit,
+    bool? hasLyrics,
+    String? coverPath,
+  }) async {
+    final db = await database;
+    final updated = await db.update(
+      'library',
+      {
+        ...LibraryRowMapper.tagChanges(item.toJson()),
+        if (explicit != null) 'explicit': explicit ? 1 : 0,
+        if (hasLyrics != null) 'has_lyrics': hasLyrics ? 1 : 0,
+        'cover_path': ?coverPath,
+        // Verify the newly written remote file on the next scan.
+        if (item.filePath.startsWith('network://'))
+          'network_file_version': null,
+      },
+      where: 'id = ? AND file_path = ?',
+      whereArgs: [item.id, item.filePath],
+    );
+    return updated != 0;
+  }
+
   Future<void> updateAudioMetadata(
     String id, {
     int? duration,

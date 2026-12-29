@@ -407,6 +407,17 @@ class LocalLibraryNotifier extends Notifier<LocalLibraryState> {
   /// Lightweight revision bump after album/track cover files change in storage.
   void notifyArtworkChanged() => notifyTrackMetadataChanged();
 
+  /// Tag edits can change the name and ISRC lookup keys. Keep the current
+  /// folder availability instead of probing every storage provider again.
+  Future<void> refreshEditedTags() async {
+    if (!ref.mounted) return;
+    final loading = _loadFuture;
+    if (loading != null) await loading;
+    if (!ref.mounted) return;
+    if (!_hasLoadedFromDatabase) return _ensureLoadedFromDatabase();
+    await _refreshSummaryFromStorage();
+  }
+
   Future<void> indexDownloadedDocument(String path) async {
     try {
       await _ensureLoadedFromDatabase();

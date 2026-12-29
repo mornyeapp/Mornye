@@ -1835,9 +1835,12 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
                   hasLyrics: resolvedHasLyrics,
                 );
         if (hasTags) {
-          await LibraryDatabase.instance.upsertBatchExcludingHistory([
-            edited.toJson(),
-          ], sourceId: item.sourceId);
+          final updated = await LibraryDatabase.instance.updateFileTags(
+            edited,
+            explicit: parseExplicitFlag(tags['explicit']),
+            hasLyrics: resolvedHasLyrics,
+          );
+          if (!updated) return;
         } else {
           await LibraryDatabase.instance.updateAudioMetadata(
             item.id,
@@ -1850,7 +1853,7 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
           _setState(() => _currentLocalLibraryItem = edited);
         }
         if (hasTags) {
-          await library.reloadFromStorage();
+          await library.refreshEditedTags();
         } else {
           library.notifyTrackMetadataChanged();
         }

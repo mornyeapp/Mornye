@@ -6,9 +6,13 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:mornye/models/unified_library_item.dart';
+import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_native_adapter.dart';
 import 'package:mornye/services/library_row_mapper.dart';
+import 'package:mornye/services/metadata_persistence_service.dart';
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/utils/artist_utils.dart';
 
 import '../test/support/library_native_fixture.dart';
 
@@ -290,6 +294,7 @@ void main() {
             ? (_, _) => addNativeLibraryDownload(database, '/music/scan-2.flac')
             : null;
         final input = await scan(rows);
+        final started = DateTime.now().millisecondsSinceEpoch;
         final stopwatch = Stopwatch()..start();
         final result = await adapter.importScanFile(
           'source',
@@ -310,9 +315,17 @@ void main() {
             whereArgs: ['source'],
             orderBy: 'id',
           ),
-          accepted
-              .map((row) => LibraryRowMapper.encode(row, sourceId: 'source'))
-              .toList(),
+          [
+            for (final row in accepted)
+              {
+                ...LibraryRowMapper.encode(row, sourceId: 'source'),
+                // New files receive consecutive dates at publication.
+                'sort_added': inInclusiveRange(
+                  started - count,
+                  DateTime.now().millisecondsSinceEpoch,
+                ),
+              },
+          ],
         );
         await cleanAndHealthy();
       }
@@ -478,36 +491,125 @@ void main() {
     },
   );
 
+  Future<Directory> prepareFolder() async {
+    final folder = await Directory('${root.path}/audio').create();
+    final extensions = await Directory('${root.path}/extensions').create();
+    final data = await Directory('${root.path}/extension-data').create();
+    await PlatformBridge.initExtensionSystem(
+      extensions.path,
+      data.path,
+      masterKey: base64Encode(List.filled(32, 1)),
+      lyricsProviders: const [],
+      lyricsFetchOptions: const {},
+      allowedDirectories: [folder.path],
+    );
+    initialized = true;
+    await database.update(
+      'library_sources',
+      {'path': folder.path},
+      where: 'id=?',
+      whereArgs: ['source'],
+    );
+    await database.delete(
+      'library_path_keys',
+      where: 'item_id=?',
+      whereArgs: ['old'],
+    );
+    await database.delete('library', where: 'id=?', whereArgs: ['old']);
+    return folder;
+  }
+
+  testWidgets('a tag edit keeps the song in place before and after a rescan', (
+    tester,
+  ) async {
+    final folder = await prepareFolder();
+    await database.execute(
+      'CREATE TABLE history_db.history(id TEXT, origin_file_path TEXT)',
+    );
+    final library = LibraryDatabase.withDatabase(
+      database,
+      historyAttached: true,
+    );
+    // 100 ms of silent mono FLAC with a title, artist and album.
+    final song = await File('${folder.path}/song.flac').writeAsBytes(
+      base64Decode(
+        'ZkxhQwAAACIDIAMgAAAAAAZVAfQA8AAAAAAAAAAAAAAAAAAAAAAAAAAAhAAAPwYAAABm'
+        'Zm1wZWcDAAAADgAAAHRpdGxlPU9yaWdpbmFsCwAAAGFydGlzdD1CYW5kDAAAAGFsYnVt'
+        'PVJlY29yZP/4dAgAAx/3AAAASvg=',
+      ),
+    );
+    final other = await _wav('${folder.path}/newer.wav');
+    await song.setLastModified(DateTime.utc(2021));
+    await other.setLastModified(DateTime.utc(2022));
+
+    Future<void> rescan(String id) async {
+      final snapshot = await adapter.writeFileModTimesSnapshot(
+        'source',
+        requestId: 'snapshot-$id',
+        isCancelled: () => false,
+      );
+      final result = await adapter.scanIncremental(
+        'source',
+        folder.path,
+        snapshot,
+        isSaf: false,
+        requestId: 'scan-$id',
+        isCancelled: () => false,
+      );
+      expect(result['committed'], isTrue);
+      await File(snapshot).delete();
+    }
+
+    Future<List<LocalLibraryItem>> songs([String sort = 'latest']) async => [
+      for (final row in await library.getQueueTrackPage(
+        QueueLibraryDbQuery(
+          source: 'local',
+          sourceId: 'source',
+          sortMode: sort,
+        ),
+      ))
+        UnifiedLibraryItem.fromQueueRow(row)!.localItem!,
+    ];
+
+    await rescan('before');
+    final before = await songs();
+    expect(before.map((item) => item.filePath), [other.path, song.path]);
+    final original = before.last;
+    expect(original.sourceId, 'source');
+    expect(original.trackName, 'Original');
+    final result = await MetadataPersistenceService.saveOnce(
+      MetadataSaveRequest(
+        filePath: original.filePath,
+        metadata: const {'title': 'Edited'},
+        artistTagMode: artistTagModeJoined,
+        preserveUnspecifiedTags: true,
+      ),
+    );
+    expect(result.failure, isNull, reason: result.error?.toString());
+    final tags = await PlatformBridge.readFileMetadata(song.path);
+    expect(tags['title'], 'Edited');
+    final edited = original.withFileTags(tags, fileName: 'song.flac');
+    expect(await library.updateFileTags(edited), isTrue);
+    for (final refresh in [false, true]) {
+      if (refresh) await rescan('after');
+      final listed = await songs();
+      expect(listed.map((item) => item.id), before.map((item) => item.id));
+      expect(listed.last.trackName, 'Edited');
+      expect(listed.last.artistName, 'Band');
+      expect(listed.last.addedAt, original.addedAt);
+    }
+    expect((await songs('modified-newest')).first.filePath, song.path);
+    await cleanAndHealthy();
+  });
+
   testWidgets(
     'production folder incremental scan retains removals and publishes current History filtering',
     (tester) async {
-      final folder = await Directory('${root.path}/audio').create();
-      final extensions = await Directory('${root.path}/extensions').create();
-      final data = await Directory('${root.path}/extension-data').create();
-      await PlatformBridge.initExtensionSystem(
-        extensions.path,
-        data.path,
-        masterKey: base64Encode(List.filled(32, 1)),
-        lyricsProviders: const [],
-        lyricsFetchOptions: const {},
-        allowedDirectories: [folder.path],
-      );
-      initialized = true;
+      final folder = await prepareFolder();
       final unchanged = await _wav('${folder.path}/unchanged.wav');
       final added = await _wav('${folder.path}/added.wav');
+      await added.setLastModified(DateTime.utc(2021));
       final missing = '${folder.path}/missing.wav';
-      await database.update(
-        'library_sources',
-        {'path': folder.path},
-        where: 'id=?',
-        whereArgs: ['source'],
-      );
-      await database.delete(
-        'library_path_keys',
-        where: 'item_id=?',
-        whereArgs: ['old'],
-      );
-      await database.delete('library', where: 'id=?', whereArgs: ['old']);
       await addNativeLibraryTrack(
         database,
         nativeLibraryTrack(
@@ -548,6 +650,7 @@ void main() {
         }
         await addNativeLibraryDownload(database, unchanged.path);
       };
+      final started = DateTime.now().millisecondsSinceEpoch;
       final watch = Stopwatch()..start();
       final result = await adapter.scanIncremental(
         'source',
@@ -572,9 +675,21 @@ void main() {
           whereArgs: ['source'],
           orderBy: 'id',
         ),
-        staged,
+        [
+          {
+            ...staged!.single,
+            'sort_added': inInclusiveRange(
+              started - 1,
+              DateTime.now().millisecondsSinceEpoch,
+            ),
+          },
+        ],
       );
       expect(staged!.single['file_path'], added.path);
+      expect(
+        staged!.single['file_mod_time'],
+        DateTime.utc(2021).millisecondsSinceEpoch,
+      );
       await cleanAndHealthy();
       await File(snapshot).delete();
       binding.reportData ??= {};

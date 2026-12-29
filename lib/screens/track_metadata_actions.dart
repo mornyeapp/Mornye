@@ -159,8 +159,9 @@ extension _TrackMetadataFileActions on _TrackMetadataScreenState {
   ) async {
     final item = _localLibraryItem;
     if (item == null || !_isNetworkItem) return;
+    final library = ref.read(localLibraryProvider.notifier);
     final name = Uri.parse(item.filePath).pathSegments.last;
-    var coverPath = item.coverPath;
+    String? coverPath;
     final cover = metadata['cover_path'];
     if (cover is String && cover.isNotEmpty) {
       try {
@@ -172,19 +173,25 @@ extension _TrackMetadataFileActions on _TrackMetadataScreenState {
         _log.w('Could not retain the edited network cover: $error');
       }
     }
-    final row = {
+    final edited = LocalLibraryItem.fromJson({
       ...item.toJson(),
       ...networkLibraryRow(item.filePath, NetworkEntry(name, name), metadata),
-      'coverPath': coverPath,
-      // Force the next scan to verify the newly written remote file.
+      'coverPath': coverPath ?? item.coverPath,
+      'scannedAt': item.scannedAt.toIso8601String(),
+      'fileModTime': item.fileModTime,
       'networkFileVersion': null,
-    };
-    await LibraryDatabase.instance.upsertBatchExcludingHistory([
-      row,
-    ], sourceId: item.sourceId);
-    if (!mounted || cleanFilePath != item.filePath) return;
-    _setState(() => _currentLocalLibraryItem = LocalLibraryItem.fromJson(row));
-    await ref.read(localLibraryProvider.notifier).reloadFromStorage();
+    });
+    final updated = await LibraryDatabase.instance.updateFileTags(
+      edited,
+      explicit: parseExplicitFlag(metadata['explicit']),
+      hasLyrics: edited.hasLyrics,
+      coverPath: coverPath,
+    );
+    if (!updated) return;
+    if (mounted && cleanFilePath == item.filePath) {
+      _setState(() => _currentLocalLibraryItem = edited);
+    }
+    await library.refreshEditedTags();
   }
 
   Future<void> _confirmDelete(
