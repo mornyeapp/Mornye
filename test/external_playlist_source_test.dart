@@ -160,20 +160,12 @@ void main() {
           'track_list': <Object>[],
         },
         {
-          'playlist_info': {..._info, 'tracks_complete': false},
-          'track_list': [_song],
-        },
-        {
           'playlist_info': {
             'id': 'mix',
             'name': 'Mix',
             'provider_id': 'catalog',
           },
           'track_list': <Object>[],
-        },
-        {
-          'playlist_info': _info,
-          'track_list': [_song, null],
         },
         {
           'playlist_info': _info,
@@ -196,6 +188,29 @@ void main() {
       }
     },
   );
+
+  test('a partly returned playlist keeps its usable songs', () async {
+    expect((await source.resolve(_url)).complete, isTrue);
+    for (final partial in [
+      {
+        'playlist_info': {..._info, 'tracks_complete': false},
+        'track_list': [_song],
+      },
+      {
+        'playlist_info': _info,
+        'track_list': [
+          null,
+          _song,
+          {'name': 'No ID'},
+        ],
+      },
+    ]) {
+      metadata = partial;
+      final preview = await source.resolve(_url);
+      expect(preview.complete, isFalse);
+      expect(preview.tracks.single.id, 'one');
+    }
+  });
 
   test('sync skips memory, persisted and in-flight browsing results', () async {
     final prefs = await SharedPreferences.getInstance();

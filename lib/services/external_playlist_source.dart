@@ -17,6 +17,10 @@ class ExternalPlaylistSource {
   final List<Extension> Function() extensions;
   static const _timeout = Duration(seconds: 40);
 
+  // A timeout cannot stop the extension, so it only frees the sync queue from
+  // a hung one. A long playlist is read page by page and needs minutes.
+  static const _loadTimeout = Duration(minutes: 5);
+
   Extension provider(String? id) {
     final result = extensions()
         .where(
@@ -67,7 +71,7 @@ class ExternalPlaylistSource {
       final result = await PlatformBridge.handleURLWithExtension(
         url,
         fresh: true,
-      ).timeout(_timeout);
+      ).timeout(_loadTimeout);
       if (result == null ||
           result['extension_id'] != handler.id ||
           result['type'] == null ||
@@ -132,12 +136,11 @@ class ExternalPlaylistSource {
       'playlist',
       id,
       fresh: true,
-    ).timeout(_timeout);
+    ).timeout(_loadTimeout);
     final info = data['playlist_info'];
     final items = data['track_list'];
     if (info is! Map ||
         items is! List ||
-        info['tracks_complete'] != true ||
         info['id'] != id ||
         info['provider_id'] != handler.id ||
         info['name'] is! String ||
@@ -145,16 +148,17 @@ class ExternalPlaylistSource {
       throw PlaylistSyncFailure.incomplete;
     }
     final name = (info['name'] as String).trim();
+    final complete = info['tracks_complete'] == true;
     final providerId = handler.id;
     final providerName = handler.displayName.trim().isEmpty
         ? handler.id
         : handler.displayName;
     if (items.length >= 256) {
       return Isolate.run(
-        () => _decode(providerId, providerName, id, name, items),
+        () => _decode(providerId, providerName, id, name, items, complete),
       );
     }
-    return _decode(providerId, providerName, id, name, items);
+    return _decode(providerId, providerName, id, name, items, complete);
   }
 
   static ExternalPlaylist _decode(
@@ -163,28 +167,31 @@ class ExternalPlaylistSource {
     String id,
     String name,
     List<dynamic> items,
+    bool complete,
   ) {
-    final tracks = ExtensionLinkResolver.tracksOf({
-      'type': 'playlist',
-      'extension_id': providerId,
-      'name': name,
-      'tracks': items,
-    });
-    if (tracks.length != items.length ||
-        tracks.any(
-          (track) =>
-              track.id.trim().isEmpty ||
-              track.name.trim().isEmpty ||
-              track.isCollection,
-        )) {
-      throw PlaylistSyncFailure.incomplete;
-    }
+    final tracks =
+        ExtensionLinkResolver.tracksOf({
+              'type': 'playlist',
+              'extension_id': providerId,
+              'name': name,
+              'tracks': items,
+            })
+            .where(
+              (track) =>
+                  track.id.trim().isNotEmpty &&
+                  track.name.trim().isNotEmpty &&
+                  !track.isCollection,
+            )
+            .toList();
+    final whole = complete && tracks.length == items.length;
+    if (tracks.isEmpty && !whole) throw PlaylistSyncFailure.incomplete;
     return ExternalPlaylist(
       providerId: providerId,
       providerName: providerName,
       remoteId: id,
       name: name,
       tracks: tracks,
+      complete: whole,
     );
   }
 }

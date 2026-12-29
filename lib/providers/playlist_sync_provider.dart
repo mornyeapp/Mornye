@@ -25,8 +25,10 @@ class PlaylistSyncNotifier extends Notifier<Map<String, AsyncValue<int>>> {
     : _clock = clock ?? DateTime.now;
 
   static const cooldown = Duration(minutes: 15);
+  static const retryCooldown = Duration(minutes: 1);
   final DateTime Function() _clock;
   DateTime? _lastCheck;
+  DateTime? _lastAttempt;
   Future<void>? _checking;
   Future<void> _tail = Future.value();
   final _requests = <String, Future<int>>{};
@@ -39,19 +41,27 @@ class PlaylistSyncNotifier extends Notifier<Map<String, AsyncValue<int>>> {
 
   Future<void> checkOnResume() {
     final last = _lastCheck;
-    if (last == null || _clock().difference(last) < cooldown) {
+    if (last == null) return _checking ?? Future.value();
+    if (_clock().difference(last) >= cooldown) return _check();
+    // Links that failed, such as while offline, need not wait as long.
+    final failed = {
+      for (final MapEntry(:key, :value) in state.entries)
+        if (value.error == PlaylistSyncFailure.unavailable) key,
+    };
+    if (failed.isEmpty || _clock().difference(_lastAttempt!) < retryCooldown) {
       return _checking ?? Future.value();
     }
-    return _check();
+    return _check(only: failed);
   }
 
-  Future<void> _check() {
+  Future<void> _check({Set<String>? only}) {
     if (_checking case final running?) return running;
-    _lastCheck = _clock();
-    return _checking = _scan().whenComplete(() => _checking = null);
+    _lastAttempt = _clock();
+    if (only == null) _lastCheck = _lastAttempt;
+    return _checking = _scan(only).whenComplete(() => _checking = null);
   }
 
-  Future<void> _scan() async {
+  Future<void> _scan(Set<String>? only) async {
     try {
       final db = await ref.read(libraryCollectionsDatabaseProvider).database;
       final links = await readExternalPlaylistLinks(db);
@@ -62,14 +72,22 @@ class PlaylistSyncNotifier extends Notifier<Map<String, AsyncValue<int>>> {
       }
       if (links.isEmpty) return;
       await ref.read(libraryCollectionsProvider.notifier).ensureLoaded();
+      final rateLimited = <String>{};
       for (final link in links.values) {
         if (!ref.mounted) return;
+        if (only?.contains(link.revision) == false ||
+            rateLimited.contains(link.providerId)) {
+          continue;
+        }
         final collections = ref.read(libraryCollectionsProvider);
         if (collections.playlistById(link.playlistId) == null) continue;
         try {
           await _automaticSync(link);
-        } catch (_) {
+        } catch (failure) {
           // A provider failure is visible in management, never a startup dialog.
+          if (failure == PlaylistSyncFailure.rateLimited) {
+            rateLimited.add(link.providerId);
+          }
         }
       }
     } catch (error) {

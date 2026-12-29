@@ -23,10 +23,28 @@ extension _ExternalPlaylists on LibraryCollectionsNotifier {
     Set<int>? matched;
     if (keys.isNotEmpty && tracks.isNotEmpty) {
       final match = await matchPlaylistOccurrences(keys, tracks);
-      if (match != null && match.needsProviderIds) {
-        await _matchProviderIds(playlist, match);
+      if (match != null) {
+        // Only ISRC keys hide provider IDs.
+        if (match.needsProviderIds) {
+          await _localTracks(
+            playlist,
+            match.needsProviderId,
+          ).forEach(match.matchLocal);
+        }
+        matched = match.finish(tracks);
+        if (matched.length < tracks.length) {
+          final own = '${tracks.first.source}:';
+          await match.matchTags(
+            tracks,
+            _localTracks(
+              playlist,
+              (key) =>
+                  match.isSpare(key) &&
+                  !playlistEntrySongKey(key).startsWith(own),
+            ),
+          );
+        }
       }
-      matched = match?.finish(tracks);
       // A routine check should not stage or encode a second large batch.
       if (matched == null || matched.length == tracks.length) {
         return PreparedCollectionTrackBatch(
@@ -45,22 +63,19 @@ extension _ExternalPlaylists on LibraryCollectionsNotifier {
     );
   }
 
-  // Only ISRC keys hide provider IDs. Read their metadata in bounded batches.
-  Future<void> _matchProviderIds(
+  // Read only the wanted tracks of a lazy playlist, in bounded batches.
+  Stream<Track> _localTracks(
     UserPlaylistCollection playlist,
-    PlaylistOccurrenceMatch match,
-  ) async {
-    if (playlist.tracksLoaded) {
-      for (final entry in playlist.tracks) {
-        if (match.needsProviderId(entry.key)) match.matchLocal(entry.track);
-      }
-    } else {
-      final keys = playlist.trackKeys.where(match.needsProviderId).toList();
-      await for (final track in _db.playlistTracksByKeys(playlist.id, keys)) {
-        match.matchLocal(track);
-      }
-    }
-  }
+    bool Function(String key) wanted,
+  ) => playlist.tracksLoaded
+      ? Stream.fromIterable([
+          for (final entry in playlist.tracks)
+            if (wanted(entry.key)) entry.track,
+        ])
+      : _db.playlistTracksByKeys(
+          playlist.id,
+          playlist.trackKeys.where(wanted).toList(),
+        );
 
   Future<void> _commitExternalPlaylist(
     String playlistId,

@@ -13,6 +13,7 @@ class ExternalPlaylistLink {
     required this.name,
     required this.lastSync,
     required this.revision,
+    this.complete = true,
   });
 
   final String playlistId;
@@ -21,6 +22,9 @@ class ExternalPlaylistLink {
   final String remoteId;
   final String name;
   final DateTime lastSync;
+
+  /// Whether the last sync received the whole playlist.
+  final bool complete;
 
   /// Changes on each commit, including reconnecting the same URL.
   final String revision;
@@ -36,7 +40,7 @@ class ExternalPlaylistLink {
   };
 }
 
-/// A verified, complete result. The pasted URL never enters collection storage.
+/// A verified result. The pasted URL never enters collection storage.
 class ExternalPlaylist {
   const ExternalPlaylist({
     required this.providerId,
@@ -44,6 +48,7 @@ class ExternalPlaylist {
     required this.remoteId,
     required this.name,
     required this.tracks,
+    this.complete = true,
   });
 
   final String providerId;
@@ -51,6 +56,10 @@ class ExternalPlaylist {
   final String remoteId;
   final String name;
   final List<Track> tracks;
+
+  /// False when the provider left songs out. Sync only adds, so the songs it
+  /// did return are still safe to use.
+  final bool complete;
 }
 
 enum PlaylistSyncFailure {

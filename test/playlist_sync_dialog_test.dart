@@ -52,6 +52,7 @@ class _Sync extends PlaylistSyncNotifier {
       remoteId: 'abc',
       name: 'Road trip',
       tracks: [],
+      complete: false,
     );
   }
 
@@ -129,7 +130,7 @@ void main() {
       expect(
         find.text(
           'Paste a Spotify or other supported playlist link. '
-          'On launch, Mornye keeps your tracks and adds missing ones.',
+          'On launch, Mornye keeps your songs and adds missing ones.',
         ),
         findsOneWidget,
       );
@@ -151,9 +152,11 @@ void main() {
       await tap('Preview');
       expect(find.text('Road trip'), findsOneWidget);
       expect(
-        find.text(mornye ? '0 tracks' : 'Catalog · 0 tracks'),
+        find.text(mornye ? '0 songs' : 'Catalog · 0 songs'),
         findsOneWidget,
       );
+      expect(find.textContaining('Some songs may be missing'), findsOneWidget);
+      expect(find.textContaining('come back'), findsOneWidget);
       expect(container.read(_links), isNull);
       await tap('Link playlist');
       expect(find.text('Catalog'), findsOneWidget);
@@ -198,7 +201,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(
           find.textContaining(switch (result) {
-            2 => 'Added 2 tracks',
+            2 => 'Added 2 songs',
             0 => 'Already up to date',
             _ => 'incomplete playlist',
           }),
@@ -212,7 +215,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('incomplete playlist'), findsNothing);
       await tap('Unlink playlist');
-      expect(find.textContaining('All local tracks will stay'), findsOneWidget);
+      expect(find.textContaining('All local songs will stay'), findsOneWidget);
       await tap('Cancel');
       expect(container.read(_links), isNotNull);
       await tap('Unlink playlist');
