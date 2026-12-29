@@ -10,6 +10,7 @@ import 'package:mornye/utils/editorial_notes.dart';
 import 'package:mornye/widgets/album_description.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/collection_hero/collection_hero.dart';
+import 'package:mornye/widgets/collection_hero/pane_head_frost.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
@@ -617,10 +618,22 @@ class SpokenPaneHead extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final surface = Theme.of(context).colorScheme.surface;
+    final head = Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: child,
+    );
     return PinnedHeaderSliver(
-      child: CustomPaint(
-        painter: _GroundPainter(surface),
-        child: Padding(padding: const EdgeInsets.only(bottom: 4), child: child),
+      child: PaneHeadFrost(
+        builder: (context, frost) => frost == null
+            ? CustomPaint(painter: _GroundPainter(surface), child: head)
+            : Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  frost,
+                  // The rows under it take no taps through it.
+                  ColoredBox(color: Colors.transparent, child: head),
+                ],
+              ),
       ),
     );
   }

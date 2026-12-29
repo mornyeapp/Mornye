@@ -30,6 +30,7 @@ import 'package:mornye/widgets/error_card.dart' show EmptyState;
 import 'package:mornye/widgets/motion/material_motion_route.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_part_scope.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
 
 /// Where a search leads: the row [target] of [part], or the part itself.
 typedef SettingsFound = ({SettingsPart part, String? target});
@@ -452,24 +453,11 @@ class _SearchPageState extends ConsumerState<_SearchPage> {
                   left: 0,
                   right: 0,
                   top: 0,
-                  height: top + 6,
-                  child: IgnorePointer(
-                    child: FadeTransition(
-                      opacity: widget.opening.drive(const OpeningRamp(0, .6)),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            stops: [0, 1 - 14 / (top + 6), 1],
-                            colors: [
-                              surface,
-                              surface,
-                              surface.withValues(alpha: 0),
-                            ],
-                          ),
-                        ),
-                      ),
+                  height: math.max(0, top - 8),
+                  child: AbsorbPointer(
+                    child: ListTopFrost(
+                      controller: _scroll,
+                      page: widget.opening.drive(const OpeningRamp(.4, 1)),
                     ),
                   ),
                 ),

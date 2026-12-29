@@ -60,6 +60,7 @@ class AppSliverHeader extends StatelessWidget {
     this.arrival = kAlwaysCompleteAnimation,
     this.opacity = kAlwaysCompleteAnimation,
     this.ground = kAlwaysCompleteAnimation,
+    this.headBelow = false,
   }) : leading = null,
        onBack = null,
        desktopBand = false,
@@ -85,6 +86,7 @@ class AppSliverHeader extends StatelessWidget {
     this.opacity = kAlwaysCompleteAnimation,
     this.ground = kAlwaysCompleteAnimation,
   }) : contentInset = null,
+       headBelow = false,
        desktopToolbar = null,
        markTitle = null,
        arrival = kAlwaysCompleteAnimation,
@@ -160,6 +162,10 @@ class AppSliverHeader extends StatelessWidget {
   /// How solid the page's color is behind a refreshed Material page's large
   /// title. Content that moves up over that room would be cut along its edge.
   final Animation<double> ground;
+
+  /// Whether a head pinned right under this one frosts the collapsed bar
+  /// together with itself.
+  final bool headBelow;
 
   final bool _showLeading;
 
@@ -542,49 +548,62 @@ class AppSliverHeader extends StatelessWidget {
       // A phone's page shows through the status bar's band, faded so the
       // status icons stay legible, as it scrolls under iOS's status bar.
       final seeThrough = titleLed && band > 0;
-      final heading = ClipRect(
-        clipper: _BelowBand(band + toolbarExtent),
-        child: Stack(
-          children: [
-            PositionedDirectional(
-              start: contentMargin,
-              end: titleEnd,
-              bottom: tokens.gapLg,
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Semantics(
-                  header: true,
-                  namesRoute: switch (Theme.of(context).platform) {
-                    TargetPlatform.iOS || TargetPlatform.macOS => false,
-                    _ => true,
-                  },
-                  // A phone's title shrinks before it ellipsizes, as a larger
-                  // Interface size leaves it less room beside its controls.
-                  child: LayoutBuilder(
-                    builder: (context, constraints) => Text(
-                      title,
-                      style: Theme.of(context).textTheme.titleLarge!.merge(
-                        titleLed
-                            ? _fitTitle(
-                                context,
-                                title,
-                                wideTitleStyle,
-                                room: constraints.maxWidth,
-                                floor: tokens.headerCollapsedTitleSize,
-                                lineHeight: lineHeight,
-                              )
-                            : wideTitleStyle,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+      // The large title reaches the bar before the page under it does. Clear
+      // at rest also where the title starts within the bar.
+      Widget frost(double extent) => TopBarFrost(
+        lead: math.min(
+          tokens.gapLg + lineHeight,
+          math.max(0, maxHeight - extent),
+        ),
+      );
+      Widget fadesUnder(double row, Widget child) => _FadesUnderRow(
+        row: row,
+        line: lineHeight,
+        below: tokens.gapLg,
+        child: child,
+      );
+      Widget clipped(Widget child) =>
+          ClipRect(clipper: _BelowBand(band + toolbarExtent), child: child);
+      final heading = Stack(
+        children: [
+          PositionedDirectional(
+            start: contentMargin,
+            end: titleEnd,
+            bottom: tokens.gapLg,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Semantics(
+                header: true,
+                namesRoute: switch (Theme.of(context).platform) {
+                  TargetPlatform.iOS || TargetPlatform.macOS => false,
+                  _ => true,
+                },
+                // A phone's title shrinks before it ellipsizes, as a larger
+                // Interface size leaves it less room beside its controls.
+                child: LayoutBuilder(
+                  builder: (context, constraints) => Text(
+                    title,
+                    style: Theme.of(context).textTheme.titleLarge!.merge(
+                      titleLed
+                          ? _fitTitle(
+                              context,
+                              title,
+                              wideTitleStyle,
+                              room: constraints.maxWidth,
+                              floor: tokens.headerCollapsedTitleSize,
+                              lineHeight: lineHeight,
+                            )
+                          : wideTitleStyle,
                     ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ),
             ),
-            if (titleTrailing != null) trailingButton(1),
-          ],
-        ),
+          ),
+          if (titleTrailing != null) trailingButton(1),
+        ],
       );
       if (toolbar == null && frostedRow > 0) {
         return SliverAppBar(
@@ -600,87 +619,84 @@ class AppSliverHeader extends StatelessWidget {
           flexibleSpace: Stack(
             clipBehavior: Clip.none,
             children: [
-              Positioned.fill(
-                child: _FadesUnderRow(
-                  row: frostedRow,
-                  line: lineHeight,
-                  below: tokens.gapLg,
-                  child: heading,
-                ),
-              ),
+              Positioned.fill(child: fadesUnder(frostedRow, heading)),
               Positioned(
                 top: 0,
                 left: 0,
                 right: 0,
                 height: frostedRow,
-                // Clear at rest also where the title starts within the row.
-                child: TopBarFrost(
-                  lead: math.min(
-                    tokens.gapLg + lineHeight,
-                    math.max(0, maxHeight - frostedRow),
-                  ),
-                ),
+                child: frost(frostedRow),
               ),
             ],
           ),
         );
       }
+      final clear = seeThrough || toolbar != null;
+      final extent = band + toolbarExtent;
       return SliverAppBar(
         expandedHeight: maxHeight,
         toolbarHeight: 0,
         collapsedHeight: toolbarExtent,
         pinned: true,
-        backgroundColor: seeThrough ? Colors.transparent : colorScheme.surface,
+        backgroundColor: clear ? Colors.transparent : colorScheme.surface,
         surfaceTintColor: Colors.transparent,
-        elevation: seeThrough ? 0 : null,
-        scrolledUnderElevation: seeThrough ? 0 : null,
+        elevation: clear ? 0 : null,
+        scrolledUnderElevation: clear ? 0 : null,
         // A clear bar would read as dark: the icons follow the page instead.
-        systemOverlayStyle: seeThrough
-            ? statusIconsOver(colorScheme.surface)
-            : null,
+        systemOverlayStyle: clear ? statusIconsOver(colorScheme.surface) : null,
         automaticallyImplyLeading: false,
-        flexibleSpace: toolbar != null
-            ? Stack(
-                children: [
-                  Positioned.fill(child: heading),
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    height: toolbarExtent,
-                    child: toolbar,
-                  ),
-                ],
-              )
-            : !seeThrough
-            ? heading
-            : Stack(
-                children: [
-                  Positioned.fill(child: heading),
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    height: band,
-                    child: IgnorePointer(
-                      key: statusBarFadeKey,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            stops: const [0, 0.5, 1],
-                            colors: [
-                              colorScheme.surface.withValues(alpha: 0.92),
-                              colorScheme.surface.withValues(alpha: 0.7),
-                              colorScheme.surface.withValues(alpha: 0),
-                            ],
-                          ),
-                        ),
+        flexibleSpace: !clear
+            ? clipped(heading)
+            : BarBlurBuilder(
+                builder: (context, blur) => Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned.fill(
+                      // Without blur the title ends at the bar's edge.
+                      child: blur
+                          ? fadesUnder(extent, heading)
+                          : clipped(heading),
+                    ),
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      height: extent,
+                      child: IgnorePointer(
+                        key: toolbar == null ? statusBarFadeKey : null,
+                        child: blur || toolbar != null
+                            ? frost(extent)
+                            : DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    stops: const [0, 0.5, 1],
+                                    colors: [
+                                      for (final alpha in const <double>[
+                                        0.92,
+                                        0.7,
+                                        0,
+                                      ])
+                                        colorScheme.surface.withValues(
+                                          alpha: alpha,
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
                       ),
                     ),
-                  ),
-                ],
+                    if (toolbar != null)
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height: toolbarExtent,
+                        child: toolbar,
+                      ),
+                  ],
+                ),
               ),
       );
     }
@@ -743,14 +759,20 @@ class AppSliverHeader extends StatelessWidget {
     // in at the middle of the bar, unless a tablet's tabs lie there.
     final centersSmallTitle =
         barGlass && !MornyeTabletScope.underTabsOf(context);
+    // The page passes under the bar, which frosts it, in either style.
+    final frosted = pagesPassUnderBars;
     final header = SliverAppBar(
       expandedHeight: maxHeight,
       collapsedHeight: kToolbarHeight,
       floating: false,
       pinned: true,
-      backgroundColor: refreshed ? Colors.transparent : colorScheme.surface,
+      backgroundColor: frosted ? Colors.transparent : colorScheme.surface,
       surfaceTintColor: Colors.transparent,
-      scrolledUnderElevation: refreshed ? 0 : null,
+      scrolledUnderElevation: frosted ? 0 : null,
+      // A clear Mornye bar would read as dark, as its theme names no icons.
+      systemOverlayStyle: frosted && context.isMornye
+          ? statusIconsOver(colorScheme.surface)
+          : null,
       automaticallyImplyLeading: false,
       leadingWidth: !showLeading
           ? null
@@ -926,10 +948,11 @@ class AppSliverHeader extends StatelessWidget {
                     trailingButton(fontSize / expandedTitleSize),
                   ],
                 );
-          if (refreshed) {
+          if (frosted) {
             return FrostedBarSpace(
               behind: true,
               page: opacity,
+              yields: headBelow,
               child: _fading(bar),
             );
           }
@@ -1127,6 +1150,7 @@ class AppSliverHeader extends StatelessWidget {
     final flexibleSpace = FrostedBarSpace(
       lead: tokens.gapLg + lineHeight,
       page: opacity,
+      yields: headBelow,
       child: _fading(
         Stack(
           children: [
@@ -1274,12 +1298,18 @@ class _FadesUnderRow extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Opacity(
-    opacity: opacityOf(context, row: row, line: line, below: below),
-    // Still the page's heading for a screen reader.
-    alwaysIncludeSemantics: true,
-    child: child,
-  );
+  Widget build(BuildContext context) {
+    final opacity = opacityOf(context, row: row, line: line, below: below);
+    return IgnorePointer(
+      ignoring: opacity == 0,
+      child: Opacity(
+        opacity: opacity,
+        // Still the page's heading for a screen reader.
+        alwaysIncludeSemantics: true,
+        child: child,
+      ),
+    );
+  }
 }
 
 /// The bar's [MarkTitle]. Without the mark nothing is painted at rest, so the
@@ -1406,15 +1436,12 @@ class _MornyeDesktopToolbar extends StatelessWidget {
     return SliverAppBar(
       pinned: true,
       toolbarHeight: height,
-      backgroundColor: band
-          ? Color.alphaBlend(
-              colorScheme.onSurface.withValues(alpha: 0.035),
-              colorScheme.surface,
-            )
-          : colorScheme.surface,
+      // The page passes under the bar, which frosts it.
+      backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
       elevation: 0,
+      systemOverlayStyle: statusIconsOver(colorScheme.surface),
       automaticallyImplyLeading: false,
       shape: band
           ? Border(
@@ -1431,7 +1458,24 @@ class _MornyeDesktopToolbar extends StatelessWidget {
               padding: const EdgeInsetsDirectional.only(start: 8, end: 4),
               child: Center(child: leading),
             ),
-      flexibleSpace: center == null ? null : Center(child: center),
+      flexibleSpace: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(
+            // Its edge stays, as on a Mac: rows as dense as a table's would
+            // run into the title under a soft one.
+            child: TopBarFrost(
+              band: band
+                  ? Color.alphaBlend(
+                      colorScheme.onSurface.withValues(alpha: 0.035),
+                      colorScheme.surface,
+                    )
+                  : colorScheme.surface,
+            ),
+          ),
+          if (center != null) Positioned.fill(child: Center(child: center)),
+        ],
+      ),
       centerTitle: false,
       titleSpacing: leading == null ? 17 : 8,
       title: Semantics(

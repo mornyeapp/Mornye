@@ -30,6 +30,7 @@ import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
 
 /// The Extensions tab in the Material style: one living picture, a tab for
 /// everything an extension can bring, and one list.
@@ -407,6 +408,9 @@ class _ShelfPageState extends ConsumerState<ShelfPage>
     );
     final header = AppSliverHeader.tabRoot(
       title: l10n.extensionsTitle,
+      headBelow: !beside,
+      // Beside the picture the list goes up behind the large title's room.
+      ground: beside ? kAlwaysDismissedAnimation : kAlwaysCompleteAnimation,
       actions: [
         if (store.sourced && !isDesktopPlatform)
           AppIconButton(
@@ -443,7 +447,12 @@ class _ShelfPageState extends ConsumerState<ShelfPage>
         physics: const NeverScrollableScrollPhysics(),
         slivers: [
           header,
-          SliverFillRemaining(child: _Beside(view: view)),
+          SliverLayoutInfoBuilder<double>(
+            select: (constraints) => constraints.precedingScrollExtent,
+            builder: (context, above) => SliverFillRemaining(
+              child: _Beside(view: view, above: above),
+            ),
+          ),
         ],
       );
     } else {
@@ -614,7 +623,6 @@ class _UprightHead extends StatelessWidget {
     const gap = 16.0, under = 10.0;
     final fieldHeight = _View.fieldHeight(context);
     final motion = AppMotion.surface(context);
-    final surface = Theme.of(context).colorScheme.surface;
     final margin = view.margin;
     final card = view.card(context, tall: picture);
     final tabs = view.tabs(padding: EdgeInsets.symmetric(horizontal: margin));
@@ -641,27 +649,16 @@ class _UprightHead extends StatelessWidget {
                 return Stack(
                   clipBehavior: Clip.none,
                   children: [
-                    // The list goes away under this, not behind the bar.
+                    // The list passes under this head and the bar above it.
                     Positioned(
                       left: 0,
                       right: 0,
                       top: -page._bar,
                       bottom: 0,
-                      child: ColoredBox(color: surface),
-                    ),
-                    if (covers > 0)
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: -14,
-                        height: 14,
-                        child: IgnorePointer(
-                          child: Opacity(
-                            opacity: covers,
-                            child: _Veil(color: surface),
-                          ),
-                        ),
+                      child: AbsorbPointer(
+                        child: TopBarFrost(amount: covers, toFoot: tabbed > 0),
                       ),
+                    ),
                     Positioned(
                       left: margin,
                       right: margin,
@@ -711,46 +708,23 @@ class _UprightHead extends StatelessWidget {
   }
 }
 
-/// The page's colour, which lets the rows through toward its end.
-class _Veil extends StatelessWidget {
-  const _Veil({required this.color});
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [color, color.withValues(alpha: 0)],
-      ),
-    ),
-  );
-}
-
 /// The picture at the side of the list, on a computer and on a tablet on its
 /// side.
 class _Beside extends StatelessWidget {
-  const _Beside({required this.view});
+  const _Beside({required this.view, required this.above});
 
   final _View view;
+
+  /// How tall the header is, which the list passes under too.
+  final double above;
 
   @override
   Widget build(BuildContext context) {
     final page = view.page;
     final inset = context.navBarBottomInset;
-    final surface = Theme.of(context).colorScheme.surface;
     final fieldHeight = _View.fieldHeight(context);
     final motion = AppMotion.surface(context);
-    // How much of the tabs is there: they come with the first extensions.
-    Widget tabbing(Widget Function(double tabbed) build) =>
-        TweenAnimationBuilder<double>(
-          tween: Tween(end: view.hasTabs ? 1 : 0),
-          duration: motion.duration,
-          curve: motion.curve,
-          builder: (context, tabbed, _) => build(tabbed),
-        );
+    final list = view.list(context);
     return LayoutBuilder(
       builder: (context, constraints) => Padding(
         padding: EdgeInsets.symmetric(horizontal: view.margin),
@@ -766,85 +740,116 @@ class _Beside extends StatelessWidget {
             ),
             const SizedBox(width: shelfPictureGap),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  AnimatedBuilder(
-                    animation: page._search,
-                    builder: (context, _) {
-                      final asks = page._search.value.clamp(0.0, 1.0);
-                      if (asks == 0) return const SizedBox.shrink();
-                      return SizedBox(
-                        height: (fieldHeight + 14) * asks,
-                        child: OverflowBox(
-                          alignment: Alignment.topCenter,
-                          minHeight: fieldHeight,
-                          maxHeight: fieldHeight,
-                          child: Opacity(
-                            opacity: (asks * 2 - 1).clamp(0.0, 1.0),
-                            child: view.field(context),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                  tabbing(
-                    (tabbed) => tabbed <= 0
-                        ? const SizedBox.shrink()
-                        : ClipRect(
-                            clipper: const _SidesOnly(),
-                            child: Align(
-                              alignment: Alignment.bottomCenter,
-                              heightFactor: tabbed,
-                              child: Opacity(
-                                opacity: tabbed.clamp(0.0, 1.0),
-                                child: view.tabs(),
-                              ),
-                            ),
-                          ),
-                  ),
-                  Expanded(
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        AppRefreshIndicator(
-                          onRefresh: page.refreshRepositories,
-                          child: CustomScrollView(
-                            controller: page._list,
-                            keyboardDismissBehavior: searchedListKeyboard,
-                            slivers: [
-                              AppRefreshIndicator.sliver(),
-                              SliverToBoxAdapter(
-                                child: tabbing(
-                                  (tabbed) => SizedBox(
-                                    height: math.max(0, 10 * tabbed),
-                                  ),
-                                ),
-                              ),
-                              view.list(context),
-                              SliverToBoxAdapter(
-                                child: SizedBox(height: inset + 24),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (view.hasTabs)
-                          Positioned(
-                            left: 0,
-                            right: 0,
-                            top: 0,
-                            height: 14,
-                            child: IgnorePointer(child: _Veil(color: surface)),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
+              // The tabs come with the first extensions.
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(end: view.hasTabs ? 1 : 0),
+                duration: motion.duration,
+                curve: motion.curve,
+                builder: (context, tabs, _) => AnimatedBuilder(
+                  animation: page._search,
+                  builder: (context, _) {
+                    final asks = page._search.value.clamp(0.0, 1.0);
+                    final tabbed = math.max(0.0, tabs);
+                    return _column(
+                      context,
+                      list: list,
+                      inset: inset,
+                      asks: asks,
+                      tabbed: tabbed,
+                      fieldHeight: fieldHeight,
+                    );
+                  },
+                ),
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  /// The search and the tabs over the list, which goes on behind them up to
+  /// the top of the page.
+  Widget _column(
+    BuildContext context, {
+    required Widget list,
+    required double inset,
+    required double asks,
+    required double tabbed,
+    required double fieldHeight,
+  }) {
+    final page = view.page;
+    final asked = (fieldHeight + 14) * asks;
+    final head = asked + _View.tabHeight * tabbed;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned.fill(
+          top: head,
+          child: AppRefreshIndicator(
+            onRefresh: page.refreshRepositories,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(
+                  top: -above - head,
+                  child: CustomScrollView(
+                    controller: page._list,
+                    keyboardDismissBehavior: searchedListKeyboard,
+                    slivers: [
+                      AppRefreshIndicator.sliver(),
+                      SliverToBoxAdapter(
+                        child: SizedBox(height: above + head + 10 * tabbed),
+                      ),
+                      list,
+                      SliverToBoxAdapter(child: SizedBox(height: inset + 24)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          top: -above,
+          height: above + head,
+          child: AbsorbPointer(
+            child: ListTopFrost(controller: page._list, toFoot: tabbed > 0),
+          ),
+        ),
+        if (asks > 0)
+          Positioned(
+            key: const ValueKey('search'),
+            left: 0,
+            right: 0,
+            top: 0,
+            height: fieldHeight,
+            child: Opacity(
+              opacity: (asks * 2 - 1).clamp(0.0, 1.0),
+              child: view.field(context),
+            ),
+          ),
+        if (tabbed > 0)
+          Positioned(
+            key: const ValueKey('tabs'),
+            left: 0,
+            right: 0,
+            top: asked,
+            child: ClipRect(
+              clipper: const _SidesOnly(),
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                heightFactor: tabbed,
+                child: Opacity(
+                  opacity: tabbed.clamp(0.0, 1.0),
+                  child: view.tabs(),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

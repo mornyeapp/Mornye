@@ -21,25 +21,35 @@ Widget _app(
   ThemeData? theme,
   ScrollController? controller,
   Widget page = const SizedBox(height: 3000),
+  bool highContrast = false,
 }) {
   return ProviderScope(
-    overrides: [backdropBlurEnabledProvider.overrideWithValue(blur)],
+    overrides: [
+      backdropBlurEnabledProvider.overrideWithValue(blur),
+      mornyeBlurEnabledProvider.overrideWithValue(blur),
+    ],
     child: MaterialApp(
       theme: theme ?? AppTheme.dark(),
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: Builder(
         builder: (context) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(padding: const EdgeInsets.only(top: 32)),
+          data: MediaQuery.of(context).copyWith(
+            padding: const EdgeInsets.only(top: 32),
+            highContrast: highContrast,
+          ),
           child: Scaffold(
-            body: CustomScrollView(
-              controller: controller,
-              slivers: [
-                header,
-                SliverToBoxAdapter(child: page),
-              ],
+            body: Builder(
+              builder: (context) => CustomScrollView(
+                controller: controller,
+                slivers: [
+                  // As a page has it: its bar outlasts the artwork.
+                  ...header is AlbumDetailHeader
+                      ? header.buildSlivers(context)
+                      : [header],
+                  SliverToBoxAdapter(child: page),
+                ],
+              ),
             ),
           ),
         ),
@@ -91,6 +101,36 @@ class _Stripes extends CustomPainter {
   @override
   bool shouldRepaint(_Stripes oldDelegate) => false;
 }
+
+const _stripes = CustomPaint(
+  painter: _Stripes(),
+  size: Size(double.infinity, 3000),
+);
+
+/// The tone, from 0 to 255, at a point of what is on the screen now.
+Future<double Function(double x, double y)> _tones(WidgetTester tester) async {
+  final ratio = tester.view.devicePixelRatio;
+  final width = tester.view.physicalSize.width.round();
+  late final ByteData pixels;
+  await tester.runAsync(() async {
+    final layer = tester.binding.renderViews.first.debugLayer! as OffsetLayer;
+    final image = await layer.toImage(
+      Offset.zero & Size(width.toDouble(), 500),
+      pixelRatio: 1,
+    );
+    pixels = (await image.toByteData())!;
+    image.dispose();
+  });
+  return (double x, double y) {
+    final at = ((y * ratio).round() * width + (x * ratio).round()) * 4;
+    return (pixels.getUint8(at) +
+            pixels.getUint8(at + 1) +
+            pixels.getUint8(at + 2)) /
+        3;
+  };
+}
+
+final _mornye = MornyeTheme.build(Brightness.dark);
 
 void main() {
   for (final (name, header, step) in <(String, Widget, double)>[
@@ -144,40 +184,16 @@ void main() {
       _app(
         const AppSliverHeader.page(title: 'Playback'),
         controller: controller,
-        page: const CustomPaint(
-          painter: _Stripes(),
-          size: Size(double.infinity, 3000),
-        ),
+        page: _stripes,
       ),
     );
     controller.jumpTo(1000);
     await tester.pump();
 
-    const ratio = 2.75;
     const bar = 32 + kToolbarHeight;
-    late final ByteData pixels;
-    const width = 1078;
-    await tester.runAsync(() async {
-      final layer = tester.binding.renderViews.first.debugLayer! as OffsetLayer;
-      final image = await layer.toImage(
-        Offset.zero & const Size(1078, 500),
-        pixelRatio: 1,
-      );
-      pixels = (await image.toByteData())!;
-      image.dispose();
-    });
+    final tone = await _tones(tester);
     // How far apart a light and a dark column are, in the row at [y].
-    double contrast(double y) {
-      double tone(double x) {
-        final at = ((y * ratio).round() * width + (x * ratio).round()) * 4;
-        return (pixels.getUint8(at) +
-                pixels.getUint8(at + 1) +
-                pixels.getUint8(at + 2)) /
-            3;
-      }
-
-      return (tone(292) - tone(300)).abs();
-    }
+    double contrast(double y) => (tone(292, y) - tone(300, y)).abs();
 
     final sharp = contrast(bar + 60);
     expect(sharp, greaterThan(150));
@@ -197,6 +213,198 @@ void main() {
       contrast(bar + TopBarFrost.featherBelow + 2),
       closeTo(sharp, sharp * 0.02),
     );
+  });
+
+  testWidgets('Mornye\'s frost holds the most of the page\'s colour at the '
+      'top', (tester) async {
+    _phone(tester);
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      _app(
+        const AppSliverHeader.page(title: 'Playback'),
+        theme: _mornye,
+        controller: controller,
+        page: _stripes,
+      ),
+    );
+    controller.jumpTo(1000);
+    await tester.pump();
+    expect(_frost(tester).filtering, isTrue);
+    final tone = await _tones(tester);
+    // The columns blur into one tone, which the dark page covers less and
+    // less on the way down.
+    final rows = [
+      for (final y in const [4.0, 24.0, 44.0]) tone(300, y),
+    ];
+    expect(rows[0], lessThan(rows[1]));
+    expect(rows[1], lessThan(rows[2]));
+    expect(rows[0], lessThan(rows[2] * 0.6));
+  });
+
+  testWidgets('Mornye keeps a clear page where contrast is asked for', (
+    tester,
+  ) async {
+    _phone(tester);
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      _app(
+        const AppSliverHeader.page(title: 'Playback'),
+        theme: _mornye,
+        controller: controller,
+        highContrast: true,
+      ),
+    );
+    controller.jumpTo(1000);
+    await tester.pump();
+    expect(_frost(tester).progress, 1);
+    expect(_filters(tester), 0);
+  });
+
+  for (final blur in [true, false]) {
+    testWidgets('a Mornye computer\'s toolbar keeps its edge (blur: $blur)', (
+      tester,
+    ) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        _app(
+          const AppSliverHeader.page(title: 'Albums', desktopBand: true),
+          theme: _mornye,
+          blur: blur,
+          controller: controller,
+          page: _stripes,
+        ),
+      );
+      final bar = tester.getRect(find.byType(TopBarFrost)).bottom;
+      final rest = (await _tones(tester))(600, bar - 8);
+      expect(_filters(tester), 0);
+
+      controller.jumpTo(400);
+      await tester.pump();
+      expect(_filters(tester), blur ? 1 : 0);
+      final tone = await _tones(tester);
+      double contrast(double y) => (tone(596, y) - tone(604, y)).abs();
+      // The page is one soft tone in the bar and sharp right under it.
+      expect(contrast(bar - 8), lessThan(4));
+      expect(contrast(bar + 3), greaterThan(150));
+      expect(
+        tone(600, bar - 8),
+        blur ? greaterThan(rest + 10) : closeTo(rest, 1),
+      );
+    });
+  }
+
+  testWidgets('a bar gives its frost to the head pinned under it', (
+    tester,
+  ) async {
+    _phone(tester);
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      _app(
+        const AppSliverHeader.tabRoot(title: 'Library', headBelow: true),
+        controller: controller,
+      ),
+    );
+    var most = 0.0;
+    for (var offset = 0.0; offset < 400; offset += 4) {
+      controller.jumpTo(offset);
+      await tester.pump();
+      most = _frost(tester).progress > most ? _frost(tester).progress : most;
+    }
+    // The large title passes under the bar before the head arrives.
+    expect(most, greaterThan(0));
+    expect(_frost(tester).progress, 0);
+    expect(_filters(tester), 0);
+  });
+
+  testWidgets('a bar over a list frosts it as it scrolls', (tester) async {
+    _phone(tester);
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [backdropBlurEnabledProvider.overrideWithValue(true)],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: Stack(
+            children: [
+              ListView(
+                controller: controller,
+                children: const [SizedBox(height: 3000)],
+              ),
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 88,
+                child: ListTopFrost(controller: controller, start: 40),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    for (final (offset, amount) in const [
+      (0.0, 0.0),
+      (40.0, 0.0),
+      (56.0, 0.5),
+      (300.0, 1.0),
+    ]) {
+      controller.jumpTo(offset);
+      await tester.pump();
+      expect(_frost(tester).progress, amount, reason: '$offset');
+      expect(_filters(tester), amount == 0 ? 0 : 1, reason: '$offset');
+    }
+  });
+
+  testWidgets('a head with tabs at its foot is frosted down to them', (
+    tester,
+  ) async {
+    _phone(tester);
+    const foot = 88.0;
+    final contrasts = <double>[];
+    for (final toFoot in const [false, true]) {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          key: ValueKey(toFoot),
+          overrides: [backdropBlurEnabledProvider.overrideWithValue(true)],
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            home: Stack(
+              children: [
+                const SizedBox.expand(child: ColoredBox(color: Colors.black)),
+                ListView(controller: controller, children: const [_stripes]),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: foot,
+                  child: ListTopFrost(controller: controller, toFoot: toFoot),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      controller.jumpTo(400);
+      await tester.pump();
+      final tone = await _tones(tester);
+      double contrast(double y) => (tone(292, y) - tone(300, y)).abs();
+      contrasts.add(contrast(foot - 3));
+      expect(contrast(foot + TopBarFrost.featherBelow + 2), greaterThan(150));
+    }
+    expect(contrasts.first, greaterThan(10));
+    expect(contrasts.last, lessThan(2));
   });
 
   // In a faded layer the filter would not see the page: it showed sharp under
@@ -306,71 +514,75 @@ void main() {
     ('tab root', const AppSliverHeader.tabRoot(title: 'Library')),
     ('collection', _album),
   ]) {
-    testWidgets('a $name bar frosts only what passes under it', (tester) async {
-      _phone(tester);
-      final controller = ScrollController();
-      addTearDown(controller.dispose);
-      await tester.pumpWidget(_app(header, controller: controller));
-      await tester.pump(const Duration(milliseconds: 500));
-      expect(find.byType(TopBarFrost), findsOneWidget);
-      // At rest nothing is under the bar: no filter runs.
-      expect(_frost(tester).progress, 0);
-      expect(_frost(tester).filtering, isFalse);
-      expect(_filters(tester), 0);
-
-      // Comes in with the scroll, not at once.
-      var offset = 0.0;
-      while (_frost(tester).progress == 0 && offset < 1000) {
-        offset += 4;
-        controller.jumpTo(offset);
-        await tester.pump();
-      }
-      expect(_frost(tester).progress, inExclusiveRange(0, 0.2));
-      expect(_filters(tester), 1);
-
-      controller.jumpTo(1000);
-      await tester.pump();
-      expect(_frost(tester).progress, 1);
-      expect(_frost(tester).filtering, isTrue);
-      expect(_filters(tester), 1);
-
-      controller.jumpTo(0);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
-      expect(_frost(tester).filtering, isFalse);
-      expect(_filters(tester), 0);
-    });
-
-    testWidgets('without blur a $name bar never filters', (tester) async {
-      _phone(tester);
-      final controller = ScrollController();
-      addTearDown(controller.dispose);
-      await tester.pumpWidget(
-        _app(header, blur: false, controller: controller),
-      );
-      await tester.pump(const Duration(milliseconds: 500));
-      for (final offset in [0.0, 60.0, 200.0, 1000.0]) {
-        controller.jumpTo(offset);
-        await tester.pump();
+    for (final (style, theme) in [('Material', null), ('Mornye', _mornye)]) {
+      testWidgets('a $name bar frosts only what passes under it: $style', (
+        tester,
+      ) async {
+        _phone(tester);
+        final controller = ScrollController();
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          _app(header, theme: theme, controller: controller),
+        );
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.byType(TopBarFrost), findsOneWidget);
+        // At rest nothing is under the bar: no filter runs, but for the
+        // glass of a Mornye button.
+        expect(_frost(tester).progress, 0);
         expect(_frost(tester).filtering, isFalse);
-        expect(_filters(tester), 0);
-      }
-      expect(_frost(tester).progress, 1);
-    });
+        final glass = _filters(tester);
+        if (theme == null) expect(glass, 0);
 
-    testWidgets('Mornye and TV keep their $name bar', (tester) async {
-      _phone(tester);
-      await tester.pumpWidget(
-        _app(header, theme: MornyeTheme.build(Brightness.dark)),
-      );
-      expect(find.byType(TopBarFrost), findsNothing);
+        // Comes in with the scroll, not at once.
+        var offset = 0.0;
+        while (_frost(tester).progress == 0 && offset < 1000) {
+          offset += 4;
+          controller.jumpTo(offset);
+          await tester.pump();
+        }
+        expect(_frost(tester).progress, inExclusiveRange(0, 0.2));
+        expect(_filters(tester), glass + 1);
 
-      await tester.pumpWidget(const SizedBox());
+        controller.jumpTo(1000);
+        await tester.pump();
+        expect(_frost(tester).progress, 1);
+        expect(_frost(tester).filtering, isTrue);
+        expect(_filters(tester), glass + 1);
+
+        controller.jumpTo(0);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(_frost(tester).filtering, isFalse);
+        expect(_filters(tester), glass);
+      });
+
+      testWidgets('without blur a $name bar never filters: $style', (
+        tester,
+      ) async {
+        _phone(tester);
+        final controller = ScrollController();
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          _app(header, theme: theme, blur: false, controller: controller),
+        );
+        await tester.pump(const Duration(milliseconds: 500));
+        for (final offset in [0.0, 60.0, 200.0, 1000.0]) {
+          controller.jumpTo(offset);
+          await tester.pump();
+          expect(_filters(tester), 0);
+        }
+      });
+    }
+
+    testWidgets('a television keeps its $name bar', (tester) async {
       debugAndroidTvOverride = true;
       addTearDown(() => debugAndroidTvOverride = null);
       _phone(tester, size: const Size(2640, 1485));
-      await tester.pumpWidget(_app(header));
-      expect(find.byType(TopBarFrost), findsNothing);
+      for (final theme in [null, _mornye]) {
+        await tester.pumpWidget(_app(header, theme: theme));
+        expect(find.byType(TopBarFrost), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      }
     });
 
     testWidgets('a tablet and a computer frost their $name bar too', (

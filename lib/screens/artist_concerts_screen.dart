@@ -8,6 +8,7 @@ import 'package:mornye/models/artist_concert.dart';
 import 'package:mornye/screens/concert_detail_screen.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/theme/status_icons.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
@@ -176,10 +177,13 @@ class _ArtistConcertsScreenState extends State<ArtistConcertsScreen> {
           SliverAppBar(
             pinned: true,
             surfaceTintColor: Colors.transparent,
-            // Material's list passes under the bar, which frosts it.
-            backgroundColor: refreshed ? Colors.transparent : null,
-            scrolledUnderElevation: refreshed ? 0 : null,
-            flexibleSpace: refreshed
+            // The list passes under the bar, which frosts it.
+            backgroundColor: pagesPassUnderBars ? Colors.transparent : null,
+            scrolledUnderElevation: pagesPassUnderBars ? 0 : null,
+            systemOverlayStyle: context.isMornye
+                ? statusIconsOver(Theme.of(context).colorScheme.surface)
+                : null,
+            flexibleSpace: pagesPassUnderBars
                 ? const FrostedBarSpace(child: SizedBox.expand())
                 : null,
             leadingWidth: 64,

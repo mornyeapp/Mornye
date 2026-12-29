@@ -11,7 +11,8 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/settings_group.dart';
-import 'package:mornye/widgets/top_bar_frost.dart' show desktopRowFrost;
+import 'package:mornye/widgets/top_bar_frost.dart'
+    show FrostedBarSpace, desktopRowFrost, pagesPassUnderBars;
 import 'package:mornye/widgets/album_detail_header.dart'
     show HeaderCircleButton, HeaderFilledButton, HeaderMetaItem, HeaderMetaRow;
 import 'package:mornye/widgets/desktop/detail_header.dart'
@@ -21,6 +22,7 @@ import 'package:mornye/widgets/radio/radio_common.dart'
     show RadioSectionHeading;
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/mornye_icons.dart';
+import 'package:mornye/theme/status_icons.dart';
 import 'package:mornye/widgets/extension_repo_card.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
@@ -512,44 +514,56 @@ class _OfferedExtensionPageState extends ConsumerState<_OfferedExtensionPage>
     ColorScheme colorScheme,
   ) {
     final edgeInset = detailHeaderEdgeInset(context);
+    // The page passes under the bar, which frosts it.
+    Widget frosted(Widget space) =>
+        pagesPassUnderBars ? FrostedBarSpace(child: space) : space;
     return SliverAppBar(
       expandedHeight: 200,
       pinned: true,
       stretch: true,
-      backgroundColor: colorScheme.surface,
+      backgroundColor: pagesPassUnderBars
+          ? Colors.transparent
+          : colorScheme.surface,
       surfaceTintColor: Colors.transparent,
-      flexibleSpace: FlexibleSpaceBar(
-        background: Center(
-          child: Padding(
-            padding: const EdgeInsets.only(top: kToolbarHeight),
-            child: Container(
-              width: 100,
-              height: 100,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(24),
-                color: colorScheme.surfaceContainerHighest,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.1),
-                    blurRadius: 16,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(24),
-                child: ext.iconUrl != null && ext.iconUrl!.isNotEmpty
-                    ? Image(
-                        image: ExtensionIconImage(
-                          NetworkImage(ext.iconUrl!),
-                          extent: (100 * MediaQuery.devicePixelRatioOf(context))
-                              .ceil(),
-                        ),
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) =>
-                            _buildFallbackIcon(ext, colorScheme, 50),
-                      )
-                    : _buildFallbackIcon(ext, colorScheme, 50),
+      scrolledUnderElevation: 0,
+      systemOverlayStyle: context.isMornye
+          ? statusIconsOver(colorScheme.surface)
+          : null,
+      flexibleSpace: frosted(
+        FlexibleSpaceBar(
+          background: Center(
+            child: Padding(
+              padding: const EdgeInsets.only(top: kToolbarHeight),
+              child: Container(
+                width: 100,
+                height: 100,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(24),
+                  color: colorScheme.surfaceContainerHighest,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.1),
+                      blurRadius: 16,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(24),
+                  child: ext.iconUrl != null && ext.iconUrl!.isNotEmpty
+                      ? Image(
+                          image: ExtensionIconImage(
+                            NetworkImage(ext.iconUrl!),
+                            extent:
+                                (100 * MediaQuery.devicePixelRatioOf(context))
+                                    .ceil(),
+                          ),
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              _buildFallbackIcon(ext, colorScheme, 50),
+                        )
+                      : _buildFallbackIcon(ext, colorScheme, 50),
+                ),
               ),
             ),
           ),

@@ -4,14 +4,19 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
     show desktopOwnTitleBarFor, desktopTitleBarHeightFor;
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
 
-/// The top counterpart of [FloatingChrome] behind a Material phone's pinned
-/// bar: the page passes under the bar's title and buttons instead of being
-/// cut by a solid band. With blur the bar is a light frost of the page;
-/// without, the page fades into its colour under the title.
+/// The top counterpart of [FloatingChrome] behind a pinned bar: the page
+/// passes under the bar's title and buttons instead of being cut by a solid
+/// band. With blur the bar is a light frost of the page; without, the page
+/// fades into its colour under the title.
+///
+/// Mornye's frost holds more of the page's colour toward the top, as the
+/// system's soft scroll edge does, so the clock reads over any cover.
 ///
 /// Place it in the bar's flexible space, from the top of the screen down to
 /// the bar's bottom edge, over the header's own backdrop and under the bar's
@@ -25,11 +30,20 @@ class TopBarFrost extends StatelessWidget {
     this.sigma = blurSigma,
     this.feather = featherBelow,
     this.page = kAlwaysCompleteAnimation,
+    this.amount,
+    this.yields = false,
+    this.band,
+    this.toFoot = false,
   });
 
   /// How long before the header's end of collapse the page reaches the bar:
   /// a large title that leaves with the page reaches it that much earlier.
   final double lead;
+
+  /// The fill of a bar that keeps its edge, as a Mac's toolbar does: solid at
+  /// rest and without blur, it lets the page through as soft shapes. It takes
+  /// the place of [color], [sigma] and [feather].
+  final Color? band;
 
   /// The page's colour; the colour scheme's surface by default.
   final Color? color;
@@ -43,12 +57,32 @@ class TopBarFrost extends StatelessWidget {
   /// How visible the page under the bar is: at 0 there is nothing to frost.
   final Animation<double> page;
 
+  /// How far the frost has come in, from 0 to 1, where no pinned header
+  /// around it tells: a head that stands over its list, or shrinks by itself.
+  final double? amount;
+
+  /// Whether a head pinned under the bar frosts the bar together with itself
+  /// once the header has collapsed: two frosts would meet in a line.
+  final bool yields;
+
+  /// Whether the frost stays whole down to its foot, for a head whose words
+  /// or tabs stand there. Under a bar's title it thins out sooner.
+  final bool toFoot;
+
   /// How far the page passes under the bar before the frost is whole.
   static const double ramp = 32;
 
   /// How much of the page's colour covers the softened page: enough to
   /// carry the title, well short of a band.
   static const double frostedOpacity = 0.3;
+
+  /// How much of it covers the page at the top of Mornye's frost, which
+  /// melts away to nothing at its foot.
+  static const double softCrown = 0.85;
+
+  /// The same for a [band], which keeps its tone and its edge.
+  static const double bandOpacity = 0.72;
+  static const double bandSigma = 20;
 
   /// The blur when the frost is whole: lighter than the bottom chrome's, so
   /// the page still shows through as shapes.
@@ -61,25 +95,97 @@ class TopBarFrost extends StatelessWidget {
   static const double featherBelow = 24;
 
   @override
-  Widget build(BuildContext context) {
-    Widget paint(bool blur) => _TopBarFrostPaint(
-      color: color ?? Theme.of(context).colorScheme.surface,
+  Widget build(BuildContext context) => BarBlurBuilder(
+    builder: (context, blur) => _TopBarFrostPaint(
+      color: band ?? color ?? Theme.of(context).colorScheme.surface,
+      crown: context.isMornye && band == null ? softCrown : null,
       blur: blur,
       lead: lead,
-      sigma: sigma,
-      feather: feather,
+      sigma: band == null ? sigma : bandSigma,
+      feather: band == null ? feather : 0,
       page: page,
+      amount: amount,
+      yields: yields,
+      band: band != null,
+      toFoot: toFoot,
       position: Scrollable.maybeOf(context)?.position,
-    );
+    ),
+  );
+}
+
+/// A [TopBarFrost] over the top of a list that [controller] scrolls, for a
+/// bar that stands over the list instead of in it.
+class ListTopFrost extends StatelessWidget {
+  const ListTopFrost({
+    super.key,
+    required this.controller,
+    this.color,
+    this.page = kAlwaysCompleteAnimation,
+    this.start = 0,
+    this.toFoot = false,
+  });
+
+  final ScrollController controller;
+  final Color? color;
+  final Animation<double> page;
+
+  /// How far the list scrolls before it reaches the bar.
+  final double start;
+
+  /// As in [TopBarFrost.toFoot].
+  final bool toFoot;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, _) {
+      // Two lists hold it while one gives way to the other.
+      final position = controller.positions.lastOrNull;
+      final passed = position != null && position.hasPixels
+          ? position.pixels - start
+          : 0.0;
+      return TopBarFrost(
+        color: color,
+        page: page,
+        amount: (passed / TopBarFrost.ramp).clamp(0.0, 1.0),
+        toFoot: toFoot,
+      );
+    },
+  );
+}
+
+/// Whether pages pass under their pinned bars, which frost them: in either
+/// style, but not on a television.
+bool get pagesPassUnderBars => !isAndroidTv;
+
+/// Tells [builder] whether bars blur what passes under them here: by the
+/// blur switch in Material, by how much glass the device draws in Mornye.
+class BarBlurBuilder extends StatelessWidget {
+  const BarBlurBuilder({super.key, required this.builder});
+
+  final Widget Function(BuildContext context, bool blur) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final mornye = context.isMornye;
+    // Mornye's bars stay as they are on a television.
+    if (mornye && !pagesPassUnderBars) return builder(context, false);
     // A header pumped on its own, outside the app's scope, stays clear.
     try {
       ProviderScope.containerOf(context, listen: false);
     } on StateError {
-      return paint(false);
+      return builder(context, false);
     }
+    final contrast = mornye && MediaQuery.highContrastOf(context);
     return Consumer(
-      builder: (context, ref, _) =>
-          paint(ref.watch(backdropBlurEnabledProvider)),
+      builder: (context, ref, _) => builder(
+        context,
+        ref.watch(
+              mornye ? mornyeBlurEnabledProvider : backdropBlurEnabledProvider,
+            ) &&
+            !(mornye &&
+                ref.watch(mornyeGlassContrastBlockedProvider(contrast))),
+      ),
     );
   }
 }
@@ -95,6 +201,7 @@ class FrostedBarSpace extends StatelessWidget {
     this.color,
     this.behind = false,
     this.page = kAlwaysCompleteAnimation,
+    this.yields = false,
   });
 
   final Widget child;
@@ -102,6 +209,7 @@ class FrostedBarSpace extends StatelessWidget {
   final Color? color;
   final bool behind;
   final Animation<double> page;
+  final bool yields;
 
   @override
   Widget build(BuildContext context) {
@@ -110,7 +218,7 @@ class FrostedBarSpace extends StatelessWidget {
       left: 0,
       right: 0,
       height: MediaQuery.paddingOf(context).top + kToolbarHeight,
-      child: TopBarFrost(lead: lead, color: color, page: page),
+      child: TopBarFrost(lead: lead, color: color, page: page, yields: yields),
     );
     return Stack(
       // Without blur the page's fade reaches a little under the bar.
@@ -143,20 +251,30 @@ Widget? desktopRowFrost(BuildContext context, {Color? color}) {
 class _TopBarFrostPaint extends LeafRenderObjectWidget {
   const _TopBarFrostPaint({
     required this.color,
+    required this.crown,
     required this.blur,
     required this.lead,
     required this.sigma,
     required this.feather,
     required this.page,
+    required this.amount,
+    required this.yields,
+    required this.band,
+    required this.toFoot,
     required this.position,
   });
 
   final Color color;
+  final double? crown;
   final bool blur;
   final double lead;
   final double sigma;
   final double feather;
   final Animation<double> page;
+  final double? amount;
+  final bool yields;
+  final bool band;
+  final bool toFoot;
   final ScrollPosition? position;
 
   @override
@@ -168,7 +286,12 @@ class _TopBarFrostPaint extends LeafRenderObjectWidget {
           sigma: sigma,
           feather: feather,
         )
+        ..crown = crown
         ..page = page
+        ..amount = amount
+        ..yields = yields
+        ..band = band
+        ..toFoot = toFoot
         ..position = position;
 
   @override
@@ -177,11 +300,16 @@ class _TopBarFrostPaint extends LeafRenderObjectWidget {
     RenderTopBarFrost renderObject,
   ) => renderObject
     ..color = color
+    ..crown = crown
     ..blur = blur
     ..lead = lead
     ..sigma = sigma
     ..feather = feather
     ..page = page
+    ..amount = amount
+    ..yields = yields
+    ..band = band
+    ..toFoot = toFoot
     ..position = position;
 }
 
@@ -203,6 +331,13 @@ class RenderTopBarFrost extends RenderBox {
   set color(Color value) {
     if (value == _color) return;
     _color = value;
+    markNeedsPaint();
+  }
+
+  double? _crown;
+  set crown(double? value) {
+    if (value == _crown) return;
+    _crown = value;
     markNeedsPaint();
   }
 
@@ -254,6 +389,34 @@ class RenderTopBarFrost extends RenderBox {
     markNeedsPaint();
   }
 
+  double? _amount;
+  set amount(double? value) {
+    if (value == _amount) return;
+    _amount = value;
+    markNeedsPaint();
+  }
+
+  bool _yields = false;
+  set yields(bool value) {
+    if (value == _yields) return;
+    _yields = value;
+    markNeedsPaint();
+  }
+
+  bool _band = false;
+  set band(bool value) {
+    if (value == _band) return;
+    _band = value;
+    markNeedsPaint();
+  }
+
+  bool _toFoot = false;
+  set toFoot(bool value) {
+    if (value == _toFoot) return;
+    _toFoot = value;
+    markNeedsPaint();
+  }
+
   // The header repaints as it scrolls; this also covers a pinned header
   // whose own layout does not change once collapsed.
   ScrollPosition? _position;
@@ -266,21 +429,30 @@ class RenderTopBarFrost extends RenderBox {
     _position = value;
   }
 
-  final _clip = LayerHandle<ClipRectLayer>();
-  final _backdrop = LayerHandle<BackdropFilterLayer>();
+  final _layers = BarFrostLayers();
 
   /// Whether the frost blurs the page now.
-  bool get filtering => _backdrop.layer != null;
+  bool get filtering => _layers.filtering;
 
   /// How far the frost has come in, by how far the page is under the bar.
   double get progress {
+    if (_amount case final amount?) return amount;
     RenderObject? node = parent;
-    while (node != null && node is! RenderSliverPersistentHeader) {
+    while (node != null && node is! RenderSliver) {
       node = node.parent;
     }
-    if (node is! RenderSliverPersistentHeader) return 1;
-    final start = node.maxExtent - node.minExtent - _lead;
-    return ((node.lastShrinkOffset - start) / TopBarFrost.ramp).clamp(0.0, 1.0);
+    final passed = switch (node) {
+      final RenderSliverPersistentHeader header
+          when _yields &&
+              header.lastShrinkOffset >= header.maxExtent - header.minExtent =>
+        0.0,
+      final RenderSliverPersistentHeader header =>
+        header.lastShrinkOffset - (header.maxExtent - header.minExtent - _lead),
+      // A pinned head that keeps its size.
+      final RenderSliver head => head.constraints.scrollOffset,
+      _ => TopBarFrost.ramp,
+    };
+    return (passed / TopBarFrost.ramp).clamp(0.0, 1.0);
   }
 
   @override
@@ -300,8 +472,7 @@ class RenderTopBarFrost extends RenderBox {
 
   @override
   void dispose() {
-    _clip.layer = null;
-    _backdrop.layer = null;
+    _layers.clear();
     super.dispose();
   }
 
@@ -320,56 +491,140 @@ class RenderTopBarFrost extends RenderBox {
   @override
   void paint(PaintingContext context, Offset offset) {
     final t = size.isEmpty || _gone ? 0.0 : progress;
-    if (t <= 0 || !_blur) {
-      _clip.layer = null;
-      _backdrop.layer = null;
+    if (t <= 0 || !_blur) _layers.clear();
+    if (_band) {
+      // The band gives way to its frost, or stays solid without blur.
+      final solid = _blur ? 1 - t : 1.0;
+      if (solid > 0) {
+        context.canvas.drawRect(
+          offset & size,
+          Paint()..color = _color.withValues(alpha: _color.a * solid),
+        );
+      }
     }
     if (t <= 0) return;
-    final rect = offset & size;
     if (!_blur) {
-      final faded = Rect.fromLTWH(
-        rect.left,
-        rect.top,
-        rect.width,
-        rect.height + TopBarFrost.fadeBelow,
-      );
-      context.canvas.drawRect(
-        faded,
-        Paint()
-          ..shader = _fade(
-            rect.height,
-            TopBarFrost.fadeBelow,
-            _color.a * t,
-          ).createShader(faded),
+      if (_band) return;
+      BarFrostLayers.paintFade(
+        context.canvas,
+        offset & size,
+        _color.withValues(alpha: _color.a * t),
+        toFoot: _toFoot,
       );
       return;
     }
-    // Blur and fill grow together, so the frost never pops in.
-    final sigma = _sigma * t;
-    final fill = _color.withValues(
-      alpha: _color.a * TopBarFrost.frostedOpacity * t,
+    _layers.paint(
+      context,
+      offset,
+      Offset.zero & size,
+      color: _color,
+      crown: _crown,
+      opacity: _band ? TopBarFrost.bandOpacity : TopBarFrost.frostedOpacity,
+      amount: t,
+      sigma: _sigma,
+      feather: _feather,
+      toFoot: _toFoot,
+      needsCompositing: needsCompositing,
     );
-    final feathered = Size(size.width, size.height + _feather);
-    final thinning = _fade(size.height, _feather, 1);
+  }
+}
+
+/// Paints the frost of a [TopBarFrost] for a render object that draws its own
+/// bar. Such an object needs compositing while its frost may blur.
+class BarFrostLayers {
+  final _clip = LayerHandle<ClipRectLayer>();
+  final _backdrop = LayerHandle<BackdropFilterLayer>();
+
+  /// Whether the frost blurs the page now.
+  bool get filtering => _backdrop.layer != null;
+
+  void clear() {
+    _clip.layer = null;
+    _backdrop.layer = null;
+  }
+
+  /// The frost without blur: the page fades into [color] under [bar].
+  static void paintFade(
+    Canvas canvas,
+    Rect bar,
+    Color color, {
+    bool toFoot = false,
+  }) {
+    final faded = Rect.fromLTWH(
+      bar.left,
+      bar.top,
+      bar.width,
+      bar.height + TopBarFrost.fadeBelow,
+    );
+    canvas.drawRect(
+      faded,
+      Paint()
+        ..shader = _fade(
+          bar.height,
+          TopBarFrost.fadeBelow,
+          color,
+          toFoot: toFoot,
+        ).createShader(faded),
+    );
+  }
+
+  /// Frosts what is painted under [bar], which starts at [offset], and lets
+  /// the frost thin out over [feather] below it. It is whole at an [amount]
+  /// of 1. [color] covers the page evenly by [opacity], or from [crown] at
+  /// the top down to nothing.
+  void paint(
+    PaintingContext context,
+    Offset offset,
+    Rect bar, {
+    required Color color,
+    double? crown,
+    double opacity = TopBarFrost.frostedOpacity,
+    required double amount,
+    double sigma = TopBarFrost.blurSigma,
+    double feather = TopBarFrost.featherBelow,
+    bool toFoot = false,
+    required bool needsCompositing,
+  }) {
+    // Blur and fill grow together, so the frost never pops in.
+    final blur = sigma * amount;
+    Color tint(double opacity) =>
+        color.withValues(alpha: color.a * opacity * amount);
+    final feathered = Size(bar.width, bar.height + feather);
     _clip.layer = context.pushClipRect(
       needsCompositing,
-      offset,
+      offset + bar.topLeft,
       Offset.zero & feathered,
       (context, offset) {
         final backdrop = _backdrop.layer ??= BackdropFilterLayer();
-        backdrop.filter = ImageFilter.blur(sigmaX: sigma, sigmaY: sigma);
+        backdrop.filter = ImageFilter.blur(sigmaX: blur, sigmaY: blur);
         context.pushLayer(backdrop, (context, offset) {
           final rect = offset & feathered;
+          final fill = Paint();
+          if (crown == null) {
+            fill.color = tint(opacity);
+          } else {
+            fill.shader = LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [tint(crown), tint(0)],
+            ).createShader(rect);
+          }
+          context.canvas.drawRect(rect, fill);
+          if (feather == 0) return;
           // The frosted copy thins out downwards, so the page under it
           // comes back sharp by degrees instead of at a line.
-          context.canvas
-            ..drawRect(rect, Paint()..color = fill)
-            ..drawRect(
-              rect,
-              Paint()
-                ..blendMode = BlendMode.dstIn
-                ..shader = thinning.createShader(rect),
-            );
+          final thinning = _fade(
+            bar.height,
+            feather,
+            Colors.black,
+            toFoot: toFoot,
+          );
+          context.canvas.drawRect(
+            rect,
+            Paint()
+              ..blendMode = BlendMode.dstIn
+              ..shader = thinning.createShader(rect),
+          );
         }, offset);
       },
       oldLayer: _clip.layer,
@@ -379,18 +634,27 @@ class RenderTopBarFrost extends RenderBox {
   static const _stops = [0.0, 0.25, 0.5, 0.75, 1.0];
 
   /// Solid from the top to past the title's line, then easing out down to
-  /// [below] under the bar, as under the bottom chrome; as strong as [alpha].
-  LinearGradient _fade(double bar, double below, double alpha) {
+  /// [below] under the bar, as under the bottom chrome. [toFoot] keeps it
+  /// solid for the whole bar.
+  static LinearGradient _fade(
+    double bar,
+    double below,
+    Color color, {
+    bool toFoot = false,
+  }) {
     final height = bar + below;
-    final solid = ((bar - kToolbarHeight / 4) / height).clamp(0.0, 1.0);
+    final solid = ((toFoot ? bar : bar - kToolbarHeight / 4) / height).clamp(
+      0.0,
+      1.0,
+    );
     return LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
       colors: [
-        _color.withValues(alpha: alpha),
+        color,
         for (final stop in _stops)
-          _color.withValues(
-            alpha: alpha * (1 - Curves.easeInOut.transform(stop)),
+          color.withValues(
+            alpha: color.a * (1 - Curves.easeInOut.transform(stop)),
           ),
       ],
       stops: [0, for (final stop in _stops) solid + (1 - solid) * stop],

@@ -72,13 +72,14 @@ class _PlaceUpright extends StatelessWidget {
       ),
     );
     if (!isDesktopPlatform) return options;
+    final asideTop = head.top + (PlaceHead.bar - kToolbarHeight) / 2 + 4;
     return Stack(
       fit: StackFit.expand,
       children: [
         page._makingRoom(options),
-        if (page._asidePage() case final aside?)
+        if (page._asidePage(above: asideTop) case final aside?)
           Positioned.fill(
-            top: head.top + (PlaceHead.bar - kToolbarHeight) / 2 + 4,
+            top: asideTop,
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: margin - 16),
               child: aside,
@@ -120,7 +121,6 @@ class _UprightHead extends SliverPersistentHeaderDelegate {
   @override
   Widget build(BuildContext context, double shrunk, bool overlaps) {
     final place = page._place;
-    final scheme = Theme.of(context).colorScheme;
     final l10n = context.l10n;
     final route = page._route;
     final width = MediaQuery.widthOf(context);
@@ -131,8 +131,6 @@ class _UprightHead extends SliverPersistentHeaderDelegate {
     double tabTravel() =>
         ((route.tileRect(place)?.bottom ?? room.bottom + 48) - room.bottom)
             .clamp(0.0, head.travel + PlaceTabs.height);
-    final under = ((shrunk - head.travel) / 24).clamp(0.0, 1.0);
-    final ground = overlaps || under > 0 ? 1.0 : 0.0;
     final bar = Positioned(
       key: const ValueKey('settings-place-bar'),
       left: 0,
@@ -144,33 +142,10 @@ class _UprightHead extends SliverPersistentHeaderDelegate {
     final stack = Stack(
       clipBehavior: Clip.none,
       children: [
+        // The options pass under the head, which frosts them.
         Positioned.fill(
-          child: FadeTransition(
-            opacity: page._opening.drive(_rowsRamp),
-            child: ColoredBox(color: scheme.surface),
-          ),
-        ),
-        Positioned(
-          left: 0,
-          right: 0,
-          top: head.max - shrunk.clamp(0, head.travel),
-          height: 14,
-          child: IgnorePointer(
-            child: Opacity(
-              opacity: ground,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      scheme.surface,
-                      scheme.surface.withValues(alpha: 0),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+          child: AbsorbPointer(
+            child: TopBarFrost(page: page._opening, toFoot: head.tabs),
           ),
         ),
         if (head.tabs)
@@ -237,7 +212,7 @@ class _UprightHead extends SliverPersistentHeaderDelegate {
         ),
         if (head.scrolls) ...[
           _LiveDevices(page: page, at: room),
-          if (shrunk > 0) ..._overPicture(scheme),
+          if (shrunk > 0 && shrunk < head.travel) _overPicture(shrunk),
           bar,
         ] else
           Positioned.fromRect(
@@ -251,39 +226,17 @@ class _UprightHead extends SliverPersistentHeaderDelegate {
     return SizedBox.expand(child: stack);
   }
 
-  /// The ground of the bar, for a picture that scrolls away under it.
-  List<Widget> _overPicture(ColorScheme scheme) => [
-    Positioned(
-      left: 0,
-      right: 0,
-      top: 0,
-      height: head.pictureTop + 14,
-      child: IgnorePointer(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              stops: [0, head.pictureTop / (head.pictureTop + 14), 1],
-              colors: [
-                scheme.surface,
-                scheme.surface,
-                scheme.surface.withValues(alpha: 0),
-              ],
-            ),
-          ),
-        ),
-      ),
-    ),
+  /// The bar's own frost, for a picture that scrolls away under it.
+  Widget _overPicture(double shrunk) => Positioned(
+    left: 0,
+    right: 0,
+    top: 0,
+    height: head.pictureTop,
     // Nothing of the picture takes a click through the bar.
-    Positioned(
-      left: 0,
-      right: 0,
-      top: 0,
-      height: head.pictureTop,
-      child: const AbsorbPointer(),
+    child: AbsorbPointer(
+      child: TopBarFrost(amount: math.min(1, shrunk / TopBarFrost.ramp)),
     ),
-  ];
+  );
 }
 
 /// Back, the place's name and the search, over the picture.

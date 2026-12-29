@@ -36,6 +36,7 @@ import 'package:mornye/widgets/discard_changes_dialog.dart';
 import 'package:mornye/widgets/motion/grown_page_route.dart';
 import 'package:mornye/widgets/motion/material_motion_route.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
 import 'package:mornye/widgets/transition_tap_guard.dart';
 
 /// The listener's profile in the refreshed Material look: their photo in one
@@ -538,7 +539,6 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
                   child: browsing(
                     _PartsBeside(
                       scroll: _scroll,
-                      scrolled: _scrolled,
                       plan: plan,
                       editing: _editing,
                       parts: parts,
@@ -604,20 +604,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
             left: 0,
             right: 0,
             top: 0,
-            height: plan.bar + 8,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Theme.of(context).colorScheme.surface,
-                    Theme.of(context).colorScheme.surface.withValues(alpha: 0),
-                  ],
-                  stops: [plan.bar / (plan.bar + 8), 1],
-                ),
-              ),
-            ),
+            height: plan.bar,
+            child: const AbsorbPointer(child: TopBarFrost()),
           ),
         Positioned(
           left: beside ? plan.middle.dx - plan.width / 2 - 8 : 0,
@@ -753,21 +741,18 @@ class _EditRoom extends StatelessWidget {
 class _PartsBeside extends StatelessWidget {
   const _PartsBeside({
     required this.scroll,
-    required this.scrolled,
     required this.plan,
     required this.editing,
     required this.parts,
   });
 
   final ScrollController scroll;
-  final ValueNotifier<double> scrolled;
   final ProfilePlan plan;
   final bool editing;
   final Widget parts;
 
   @override
   Widget build(BuildContext context) {
-    final surface = Theme.of(context).colorScheme.surface;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -791,26 +776,8 @@ class _PartsBeside extends StatelessWidget {
           left: 0,
           right: 0,
           top: 0,
-          height: plan.partsTop,
-          child: IgnorePointer(
-            child: ValueListenableBuilder(
-              valueListenable: scrolled,
-              builder: (context, scrolled, child) => Opacity(
-                opacity: (scrolled / 24).clamp(0.0, 1.0),
-                child: child,
-              ),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    stops: [0, 1 - 22 / plan.partsTop, 1],
-                    colors: [surface, surface, surface.withValues(alpha: 0)],
-                  ),
-                ),
-              ),
-            ),
-          ),
+          height: math.max(0, plan.partsTop - 16),
+          child: IgnorePointer(child: ListTopFrost(controller: scroll)),
         ),
       ],
     );

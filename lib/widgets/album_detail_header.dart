@@ -17,6 +17,7 @@ import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/mornye_icons.dart';
+import 'package:mornye/theme/status_icons.dart';
 import 'package:mornye/utils/album_quality.dart';
 import 'package:mornye/widgets/animation_utils.dart'
     show ShimmerLoading, SkeletonBox;
@@ -384,14 +385,22 @@ class AlbumDetailHeader extends StatelessWidget {
       const AppMotionSpec(Duration(milliseconds: 180), Curves.linear),
     );
     final beside = _besideCover(context);
+    // The songs pass under the bar, which frosts them.
+    final frosted = pagesPassUnderBars;
     Widget toolbar({
       bool collapsed = true,
+      double? frost,
       bool titleLeft = false,
     }) => SliverAppBar(
       pinned: true,
-      backgroundColor: collapsed ? scheme.surface : Colors.transparent,
+      backgroundColor: collapsed && !frosted
+          ? scheme.surface
+          : Colors.transparent,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
+      // Over the picture the icons stay light.
+      systemOverlayStyle: collapsed ? statusIconsOver(scheme.surface) : null,
+      flexibleSpace: frosted ? TopBarFrost(amount: frost) : null,
       title: headerToolbarTitle(
         showTitleListenable,
         showTitleInAppBar,
@@ -471,10 +480,17 @@ class AlbumDetailHeader extends StatelessWidget {
                 kToolbarHeight + MediaQuery.paddingOf(context).top;
             final collapseOffset = detailsTop - toolbarHeight;
             return SliverLayoutInfoBuilder(
-              select: (constraints) =>
-                  constraints.scrollOffset >= collapseOffset,
-              builder: (context, collapsed) =>
-                  _AlbumOverlayToolbar(child: toolbar(collapsed: collapsed)),
+              select: (constraints) => (
+                constraints.scrollOffset >= collapseOffset,
+                ((constraints.scrollOffset - collapseOffset) / TopBarFrost.ramp)
+                    .clamp(0.0, 1.0),
+              ),
+              builder: (context, scrolled) {
+                final (collapsed, frost) = scrolled;
+                return _AlbumOverlayToolbar(
+                  child: toolbar(collapsed: collapsed, frost: frost),
+                );
+              },
             );
           },
         ),

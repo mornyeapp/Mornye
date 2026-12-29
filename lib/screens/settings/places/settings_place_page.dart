@@ -38,6 +38,7 @@ import 'package:mornye/widgets/motion/material_motion_route.dart';
 import 'package:mornye/widgets/repainting_slide_transition.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_part_scope.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
 import 'package:mornye/widgets/transition_tap_guard.dart';
 
 part 'settings_place_upright.dart';

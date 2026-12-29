@@ -7,6 +7,7 @@ import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/widgets/collection_hero/hero_scope.dart';
 import 'package:mornye/widgets/collection_hero/hero_shapes.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
 
 /// What the picture of a wide cover is.
 enum HeroPictureKind {
@@ -185,6 +186,7 @@ class HeroSliver
     required this.scroll,
     required this.mainPresence,
     required this.surface,
+    required this.blur,
     required this.titleSize,
     required this.titleTravels,
     required this.children,
@@ -199,6 +201,9 @@ class HeroSliver
 
   /// The page's colour, which the bar takes over the list.
   final Color surface;
+
+  /// Whether the bar frosts the list instead, as every other bar.
+  final bool blur;
 
   /// The title's type size at rest.
   final double titleSize;
@@ -222,6 +227,7 @@ class HeroSliver
     scroll: scroll,
     mainPresence: mainPresence,
     surface: surface,
+    blur: blur,
     titleSize: titleSize,
     titleTravels: titleTravels,
     textDirection: Directionality.of(context),
@@ -236,6 +242,7 @@ class HeroSliver
     ..kind = kind
     ..mainPresence = mainPresence
     ..surface = surface
+    ..blur = blur
     ..titleSize = titleSize
     ..titleTravels = titleTravels
     ..textDirection = Directionality.of(context);
@@ -254,6 +261,7 @@ class RenderHeroSliver extends RenderSliver
     required this.scroll,
     required Animation<double> mainPresence,
     required Color surface,
+    required bool blur,
     required double titleSize,
     required bool titleTravels,
     required TextDirection textDirection,
@@ -261,6 +269,7 @@ class RenderHeroSliver extends RenderSliver
        _kind = kind,
        _mainPresence = mainPresence,
        _surface = surface,
+       _blur = blur,
        _titleSize = titleSize,
        _titleTravels = titleTravels,
        _textDirection = textDirection;
@@ -302,6 +311,14 @@ class RenderHeroSliver extends RenderSliver
     markNeedsPaint();
   }
 
+  bool _blur;
+  set blur(bool value) {
+    if (value == _blur) return;
+    _blur = value;
+    markNeedsCompositingBitsUpdate();
+    markNeedsPaint();
+  }
+
   double _titleSize;
   set titleSize(double value) {
     if (value == _titleSize) return;
@@ -326,6 +343,14 @@ class RenderHeroSliver extends RenderSliver
   final _pictureClip = LayerHandle<ClipPathLayer>();
   final _transforms = <HeroSlot, LayerHandle<TransformLayer>>{};
   final _fades = <HeroSlot, LayerHandle<OpacityLayer>>{};
+  final _frost = BarFrostLayers();
+
+  /// Whether the bar frosts what passes under it now.
+  @visibleForTesting
+  bool get frosted => _frost.filtering;
+
+  @override
+  bool get alwaysNeedsCompositing => _blur;
 
   double _width = 0;
 
@@ -406,6 +431,7 @@ class RenderHeroSliver extends RenderSliver
   @override
   void dispose() {
     _pictureClip.layer = null;
+    _frost.clear();
     for (final handle in [..._transforms.values, ..._fades.values]) {
       handle.layer = null;
     }
@@ -917,7 +943,8 @@ class RenderHeroSliver extends RenderSliver
 
   bool _shows(HeroSlot slot, RenderBox child) {
     if (_dataOf(child).opacity <= 0) return false;
-    final hidden = _metrics.barBottom;
+    // Under a frosted bar a part still shows, softly.
+    final hidden = _bar > 0 && _frosts ? 0.0 : _metrics.barBottom;
     double foot(double top) => top + child.size.height - _offset + _pull;
     return switch (slot) {
       HeroSlot.details => foot(_detailsTop) > hidden,
@@ -937,7 +964,11 @@ class RenderHeroSliver extends RenderSliver
     _paintPart(context, offset, HeroSlot.row);
     _paintPart(context, offset, HeroSlot.figure);
     if (!_titleTravels) _paintPart(context, offset, HeroSlot.title);
-    if (_bar > 0) _paintBar(context.canvas, offset);
+    if (_bar > 0) {
+      _paintBar(context, offset);
+    } else {
+      _frost.clear();
+    }
     _paintPicture(context, offset);
     paintShade(context.canvas, offset, _width);
     if (_titleTravels) _paintPart(context, offset, HeroSlot.title);
@@ -988,7 +1019,30 @@ class RenderHeroSliver extends RenderSliver
     );
   }
 
-  void _paintBar(Canvas canvas, Offset offset) {
+  /// Whether the bar frosts the songs. Over the names of a table's columns
+  /// it stays solid, but for the pane, where the names frost it with them
+  /// ([PaneHeadFrost]).
+  bool get _frosts => _blur && _metrics.fades;
+
+  void _paintBar(PaintingContext context, Offset offset) {
+    if (_frosts) {
+      _frost.paint(
+        context,
+        offset,
+        _barRect,
+        color: _surface,
+        amount: _bar,
+        needsCompositing: needsCompositing,
+      );
+      return;
+    }
+    _frost.clear();
+    if (_blur && _metrics.form == CollectionForm.pane) return;
+    _paintGround(context.canvas, offset);
+  }
+
+  /// The bar without blur.
+  void _paintGround(Canvas canvas, Offset offset) {
     final bar = _barRect.shift(offset);
     final color = _surface.withValues(alpha: _surface.a * _bar);
     canvas.drawRect(bar, Paint()..color = color);

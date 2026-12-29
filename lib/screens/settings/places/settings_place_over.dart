@@ -94,8 +94,8 @@ mixin _PlaceAside
           ),
         );
 
-  /// The page over the options, or null.
-  Widget? _asidePage() => switch (_aside) {
+  /// The page over the options, [above] under the top of the window, or null.
+  Widget? _asidePage({required double above}) => switch (_aside) {
     null => null,
     final aside => IgnorePointer(
       ignoring: !_asideOpen,
@@ -109,6 +109,7 @@ mixin _PlaceAside
             child: _AsidePage(
               key: aside.key,
               aside: aside,
+              above: above,
               back: _asideBack,
               onBack: _closeAside,
             ),
@@ -158,23 +159,60 @@ class _AsidePage extends StatelessWidget {
   const _AsidePage({
     super.key,
     required this.aside,
+    required this.above,
     required this.back,
     required this.onBack,
   });
 
   final SettingsAside aside;
+
+  /// How far down the window it stands: its rows go on up to the top.
+  final double above;
   final FocusNode back;
   final VoidCallback onBack;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final surface = theme.colorScheme.surface;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final head = Theme(data: Theme.of(context), child: _head(context));
+    return Stack(
+      clipBehavior: Clip.none,
+      fit: StackFit.expand,
       children: [
+        Positioned.fill(
+          top: -above,
+          child: MornyeSettingsTheme(
+            child: PageColumn(
+              active: true,
+              child: Builder(
+                builder: (context) => CustomScrollView(
+                  primary: false,
+                  slivers: [
+                    PinnedHeaderSliver(child: head),
+                    const SliverToBoxAdapter(child: SizedBox(height: 8)),
+                    ...aside.slivers(context),
+                    SliverToBoxAdapter(
+                      child: SizedBox(
+                        height: MediaQuery.paddingOf(context).bottom + 40,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _head(BuildContext context) {
+    final theme = Theme.of(context);
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        const Positioned.fill(child: AbsorbPointer(child: TopBarFrost())),
         Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 20, 6),
+          padding: EdgeInsetsDirectional.fromSTEB(12, above, 20, 6),
           child: Row(
             children: [
               IconButton.filledTonal(
@@ -201,49 +239,6 @@ class _AsidePage extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     child: Builder(builder: aside.title),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              MornyeSettingsTheme(
-                child: PageColumn(
-                  active: true,
-                  child: Builder(
-                    builder: (context) => CustomScrollView(
-                      primary: false,
-                      slivers: [
-                        const SliverToBoxAdapter(child: SizedBox(height: 8)),
-                        ...aside.slivers(context),
-                        SliverToBoxAdapter(
-                          child: SizedBox(
-                            height: MediaQuery.paddingOf(context).bottom + 40,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                left: 0,
-                right: 0,
-                top: 0,
-                height: 12,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [surface, surface.withValues(alpha: 0)],
-                      ),
-                    ),
                   ),
                 ),
               ),

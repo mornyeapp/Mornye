@@ -19,7 +19,6 @@ class _PlaceBeside extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final scheme = Theme.of(context).colorScheme;
     final padding = MediaQuery.paddingOf(context);
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -57,40 +56,22 @@ class _PlaceBeside extends StatelessWidget {
                 ),
               ),
             ),
-            PositionedDirectional(
-              start: side.listLeft,
-              end: 0,
-              top: 0,
-              height: side.listTop + 14,
-              child: IgnorePointer(
-                child: FadeTransition(
-                  opacity: page._opening.drive(_rowsRamp),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        stops: [0, 1 - 22 / (side.listTop + 14), 1],
-                        colors: [
-                          scheme.surface,
-                          scheme.surface,
-                          scheme.surface.withValues(alpha: 0),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            // Rows that scrolled out of sight up there take no taps.
+            // The rows pass under the tabs and the search, which frost them
+            // and keep their taps.
             PositionedDirectional(
               start: side.listLeft,
               end: 0,
               top: 0,
               height: side.listTop - 8,
-              child: const AbsorbPointer(),
+              child: AbsorbPointer(
+                child: ListTopFrost(
+                  controller: page._scroll,
+                  page: page._opening,
+                  toFoot: side.tabs,
+                ),
+              ),
             ),
-            if (page._asidePage() case final aside?)
+            if (page._asidePage(above: side.tabsTop - 4) case final aside?)
               PositionedDirectional(
                 start: side.listLeft,
                 width: side.listWidth,

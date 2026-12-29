@@ -12,6 +12,7 @@ import 'package:mornye/widgets/collection_hero/hero_scope.dart';
 import 'package:mornye/widgets/collection_hero/hero_sliver.dart';
 import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
 
 export 'package:mornye/widgets/collection_hero/hero_scope.dart'
     show
@@ -277,9 +278,11 @@ class _CollectionHeroState extends State<CollectionHero>
   }
 
   @override
-  Widget build(BuildContext context) => SliverLayoutInfoBuilder<double>(
-    select: (constraints) => constraints.crossAxisExtent,
-    builder: _buildSliver,
+  Widget build(BuildContext context) => BarBlurBuilder(
+    builder: (context, blur) => SliverLayoutInfoBuilder<double>(
+      select: (constraints) => constraints.crossAxisExtent,
+      builder: (context, width) => _buildSliver(context, width, blur: blur),
+    ),
   );
 
   HeroMetrics _metrics(
@@ -365,7 +368,11 @@ class _CollectionHeroState extends State<CollectionHero>
     );
   }
 
-  Widget _buildSliver(BuildContext context, double width) {
+  Widget _buildSliver(
+    BuildContext context,
+    double width, {
+    required bool blur,
+  }) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final edge = detailHeaderEdgeInset(context);
@@ -429,6 +436,7 @@ class _CollectionHeroState extends State<CollectionHero>
         scroll: _scroll,
         mainPresence: _presence,
         surface: scheme.surface,
+        blur: blur,
         titleSize: title.style.fontSize!,
         titleTravels: travels,
         children: {

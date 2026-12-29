@@ -270,6 +270,7 @@ import 'package:mornye/widgets/search_sleeves/sleeve_face.dart';
 import 'package:mornye/widgets/search_sleeves/sleeve_stack.dart';
 import 'package:mornye/widgets/search_sleeves/sleeve_tone.dart';
 import 'package:mornye/widgets/steady_sliver_box.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
 import 'package:mornye/widgets/track_card.dart'
     show materialRowCoverRadius, materialRowCoverSize;
@@ -1553,8 +1554,9 @@ class _HomeTabState extends ConsumerState<HomeTab>
         pinned: true,
         automaticallyImplyLeading: false,
         toolbarHeight: mornye ? 52 : titleBarInset + 60,
-        backgroundColor: Theme.of(context).colorScheme.surface,
+        backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
+        flexibleSpace: const TopBarFrost(),
         titleSpacing: 0,
         title: LayoutBuilder(
           builder: (context, constraints) {

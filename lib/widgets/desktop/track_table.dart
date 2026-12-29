@@ -24,6 +24,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/collection_hero/collection_link.dart';
+import 'package:mornye/widgets/collection_hero/pane_head_frost.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_list_cursor.dart';
 import 'package:mornye/widgets/desktop/desktop_row_ink.dart';
@@ -750,8 +751,9 @@ class _SliverTrackTableState extends State<SliverTrackTable>
         final widths = layout.widths;
         return SliverMainAxisGroup(
           slivers: [
+            // The list slides under the page's toolbar as a whole, so names
+            // that stayed would stay behind it.
             SliverPersistentHeader(
-              pinned: true,
               delegate: _HeaderDelegate(
                 height: TrackTableLayout.libraryHeaderHeightFor(context),
                 columns: columns,
@@ -1025,6 +1027,7 @@ class _SliverTrackTableState extends State<SliverTrackTable>
               fades: stage != null,
               child: _header(
                 _TrackTableHeader(
+                  clear: stage != null,
                   columns: columns,
                   widths: layout?.widths,
                   sortColumn: sort?.column,
@@ -1458,34 +1461,39 @@ class _HeaderDelegate extends SliverPersistentHeaderDelegate {
       AppMotionSpec(context.tokens.motionFast, Curves.linear),
     );
     final ground = Theme.of(context).scaffoldBackgroundColor;
-    return Stack(
-      clipBehavior: Clip.none,
-      fit: StackFit.expand,
-      children: [
-        child,
-        Positioned(
-          left: 0,
-          right: 0,
-          top: height,
-          height: 16,
-          child: IgnorePointer(
-            child: AnimatedOpacity(
-              opacity: overlapsContent || shrinkOffset > 0 ? 1 : 0,
-              duration: motion.duration,
-              curve: motion.curve,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [ground, ground.withValues(alpha: 0)],
+    return PaneHeadFrost(
+      builder: (context, frost) => Stack(
+        clipBehavior: Clip.none,
+        fit: StackFit.expand,
+        children: [
+          ?frost,
+          if (frost == null) ColoredBox(color: ground),
+          child,
+          if (frost == null)
+            Positioned(
+              left: 0,
+              right: 0,
+              top: height,
+              height: 16,
+              child: IgnorePointer(
+                child: AnimatedOpacity(
+                  opacity: overlapsContent || shrinkOffset > 0 ? 1 : 0,
+                  duration: motion.duration,
+                  curve: motion.curve,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [ground, ground.withValues(alpha: 0)],
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -1527,7 +1535,11 @@ class _TrackTableHeader extends StatelessWidget {
     required this.hasTrailing,
     required this.onSort,
     this.trailingWidth = TrackTableLayout.trailing,
+    this.clear = false,
   });
+
+  /// Whether the names leave their ground to what is behind them.
+  final bool clear;
 
   final List<TrackTableColumn> columns;
   final List<double>? widths;
@@ -1609,7 +1621,7 @@ class _TrackTableHeader extends StatelessWidget {
     }
 
     return ColoredBox(
-      color: theme.scaffoldBackgroundColor,
+      color: clear ? Colors.transparent : theme.scaffoldBackgroundColor,
       child: DecoratedBox(
         decoration: BoxDecoration(
           border: context.isMornye

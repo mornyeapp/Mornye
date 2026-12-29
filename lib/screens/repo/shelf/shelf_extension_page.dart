@@ -37,6 +37,7 @@ import 'package:mornye/widgets/motion/grown_page_route.dart';
 import 'package:mornye/widgets/motion/material_motion_route.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_reveal_group.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
 
 part 'shelf_extension_sections.dart';
 
@@ -440,13 +441,31 @@ class _ExtensionUpright extends StatelessWidget {
             final look = page.widget.route?.places.pictureLook;
             // The picture becomes a plain bar once it is a strip.
             final shows = ((height - low - 64) / 96).clamp(0.0, 1.0);
+            // The bar then frosts what passes under it, but on its way back
+            // into the picture it has the page's colour again.
+            final strip = shows == 0 ? ((1 - even) * 8).clamp(0.0, 1.0) : 1.0;
             return Stack(
               children: [
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: low,
+                  child: AbsorbPointer(
+                    child: TopBarFrost(
+                      page: rows,
+                      amount: ((scrolled - tall + low) / TopBarFrost.ramp)
+                          .clamp(0.0, 1.0),
+                    ),
+                  ),
+                ),
                 Positioned.fromRect(
                   rect: rect,
                   child: Opacity(
                     // Into the page below only at the end of its way there.
-                    opacity: mix(look?.picture ?? 1, 1, math.min(1, even * 3)),
+                    opacity:
+                        strip *
+                        mix(look?.picture ?? 1, 1, math.min(1, even * 3)),
                     child: _Head(
                       item: item,
                       corners: BorderRadius.vertical(
@@ -462,17 +481,6 @@ class _ExtensionUpright extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (shows < 1)
-                  Positioned(
-                    top: height,
-                    left: 0,
-                    right: 0,
-                    height: 14,
-                    child: Opacity(
-                      opacity: (1 - shows) * rows.value,
-                      child: const _Veil(),
-                    ),
-                  ),
                 Positioned(
                   top: padding.top,
                   left: 0,
@@ -525,7 +533,7 @@ class _ExtensionBeside extends StatelessWidget {
         final list = CustomScrollView(
           controller: page._list,
           slivers: [
-            const SliverToBoxAdapter(child: SizedBox(height: 14)),
+            SliverToBoxAdapter(child: SizedBox(height: top)),
             SliverPadding(
               padding: const EdgeInsetsDirectional.only(end: _margin),
               sliver: SliverList.list(children: page._sections(item)),
@@ -539,22 +547,17 @@ class _ExtensionBeside extends StatelessWidget {
             PositionedDirectional(
               start: _margin + wide + shelfPictureGap,
               end: 0,
-              top: top - 14,
+              top: 0,
               bottom: 0,
-              child: FadeTransition(
-                opacity: rows,
-                child: Stack(
-                  children: [
-                    Positioned.fill(child: list),
-                    const Positioned(
-                      left: 0,
-                      right: 0,
-                      top: 0,
-                      height: 14,
-                      child: _Veil(),
-                    ),
-                  ],
-                ),
+              child: FadeTransition(opacity: rows, child: list),
+            ),
+            PositionedDirectional(
+              start: _margin + wide + shelfPictureGap,
+              end: 0,
+              top: 0,
+              height: math.max(0, top - 8),
+              child: AbsorbPointer(
+                child: ListTopFrost(controller: page._list, page: rows),
               ),
             ),
             AnimatedBuilder(
@@ -587,27 +590,6 @@ class _ExtensionBeside extends StatelessWidget {
           ],
         );
       },
-    );
-  }
-}
-
-/// Lets the rows fade away at the top of their room.
-class _Veil extends StatelessWidget {
-  const _Veil();
-
-  @override
-  Widget build(BuildContext context) {
-    final surface = Theme.of(context).colorScheme.surface;
-    return IgnorePointer(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [surface, surface.withValues(alpha: 0)],
-          ),
-        ),
-      ),
     );
   }
 }

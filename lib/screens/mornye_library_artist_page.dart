@@ -54,6 +54,7 @@ import 'package:mornye/widgets/mornye_artist_page_parts.dart';
 import 'package:mornye/widgets/mornye_tablet_scope.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/settled_blur.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
 
 /// The pane an artist's page shares with the Library's list of artists.
 @immutable
@@ -841,33 +842,40 @@ class _MornyeLibraryArtistPageState
   /// The page's tint under the bar once its contents pass there.
   Widget _buildEdge(Color surface) {
     final fade = MornyeMotion.effects;
+    final tint = DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            surface,
+            surface.withValues(alpha: 0.82),
+            surface.withValues(alpha: 0),
+          ],
+          stops: const [0.56, 0.72, 1],
+        ),
+      ),
+    );
     return Positioned(
       left: 0,
       right: 0,
       top: 0,
-      height: _barBottom + (isDesktopPlatform ? 18 : 26),
       child: IgnorePointer(
-        child: ValueListenableBuilder<bool>(
-          valueListenable: _passed,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  surface,
-                  surface.withValues(alpha: 0.82),
-                  surface.withValues(alpha: 0),
-                ],
-                stops: const [0.56, 0.72, 1],
+        child: BarBlurBuilder(
+          builder: (context, blur) => SizedBox(
+            // The frost thins out below its own edge.
+            height: _barBottom + (blur ? 0 : (isDesktopPlatform ? 18 : 26)),
+            child: ValueListenableBuilder<bool>(
+              valueListenable: _passed,
+              builder: (context, passed, _) => TweenAnimationBuilder<double>(
+                tween: Tween(end: passed ? 1 : 0),
+                duration: fade.duration,
+                curve: fade.curve,
+                builder: (context, amount, _) => blur
+                    ? TopBarFrost(color: surface, amount: amount)
+                    : Opacity(opacity: amount.clamp(0.0, 1.0), child: tint),
               ),
             ),
-          ),
-          builder: (context, passed, child) => AnimatedOpacity(
-            opacity: passed ? 1 : 0,
-            duration: fade.duration,
-            curve: fade.curve,
-            child: child,
           ),
         ),
       ),

@@ -39,6 +39,7 @@ import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart'
     show LoadedSliverFadeIn;
 import 'package:mornye/widgets/played_songs_actions.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
 
 /// Listening statistics on a Material computer: one wide chart is the page,
 /// and the figure, the artists and the songs always speak about what is
@@ -409,15 +410,14 @@ class _ListeningDeskPageState extends ConsumerState<ListeningDeskPage> {
                       const NavBarSliverSpacer(),
                     ],
                   ),
+                  // What scrolls up blurs away under the top of the window.
                   Positioned(
                     left: 0,
                     right: 0,
                     top: 0,
-                    height: 44,
+                    height: 20,
                     child: IgnorePointer(
-                      child: RepaintBoundary(
-                        child: CustomPaint(painter: _TopFade(_scroll, surface)),
-                      ),
+                      child: ListTopFrost(controller: _scroll, color: surface),
                     ),
                   ),
                 ],
@@ -610,37 +610,4 @@ class _ListeningDeskPageState extends ConsumerState<ListeningDeskPage> {
       ],
     );
   }
-}
-
-/// Lets what scrolls up fade under the top of the window.
-class _TopFade extends CustomPainter {
-  _TopFade(this.scroll, this.color) : super(repaint: scroll);
-
-  final ScrollController scroll;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (!scroll.hasClients) return;
-    final shown = ((scroll.offset - 4) / 24).clamp(0.0, 1.0);
-    if (shown == 0) return;
-    final area = Offset.zero & size;
-    canvas.drawRect(
-      area,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          stops: const [.6, 1],
-          colors: [
-            color.withValues(alpha: shown),
-            color.withValues(alpha: 0),
-          ],
-        ).createShader(area),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_TopFade old) =>
-      old.scroll != scroll || old.color != color;
 }

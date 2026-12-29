@@ -1,16 +1,19 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/rendering.dart' show BackdropFilterLayer;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/collection_hero/collection_link.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/row_player_face.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
 
 import 'support/fixed_settings.dart';
 
@@ -72,7 +75,11 @@ class _Table {
   final menus = <String>[];
   ValueNotifier<PointedCover?>? link;
 
-  Future<void> open({bool page = true, bool reduceMotion = false}) async {
+  Future<void> open({
+    bool page = true,
+    bool reduceMotion = false,
+    bool blur = false,
+  }) async {
     tester.view
       ..physicalSize = const Size(900, 700)
       ..devicePixelRatio = 1;
@@ -108,6 +115,7 @@ class _Table {
       ProviderScope(
         overrides: [
           settingsProvider.overrideWith(FixedSettingsNotifier.new),
+          backdropBlurEnabledProvider.overrideWithValue(blur),
           musicPlayerControllerProvider.overrideWithValue(player),
           currentMediaItemProvider.overrideWithBuild((ref, _) {
             final index = ref.watch(_now);
@@ -282,5 +290,32 @@ void main() {
     await plain.play(3);
     expect(find.byType(TableRowPlayer), findsNothing);
     await plain.close();
+  });
+
+  testWidgets('the column names share one frost with the bar above them', (
+    tester,
+  ) async {
+    Finder names() => find.text('Title');
+    final table = _Table(tester);
+    await table.open(blur: true);
+    int filters() => tester.layers.whereType<BackdropFilterLayer>().length;
+    expect(filters(), 0);
+    table.scroll.jumpTo(400);
+    await table.rest();
+    expect(filters(), 1);
+    // It starts over the names, at the top of the bar, and ends with them.
+    final frost = tester.getRect(find.byType(TopBarFrost));
+    expect(frost.top, lessThan(-kToolbarHeight + 1));
+    expect(frost.bottom, greaterThan(tester.getRect(names()).bottom));
+    await table.close();
+
+    final solid = _Table(tester);
+    await solid.open();
+    solid.scroll.jumpTo(400);
+    await solid.rest();
+    expect(find.byType(TopBarFrost), findsNothing);
+    expect(names(), findsOneWidget);
+    expect(filters(), 0);
+    await solid.close();
   });
 }

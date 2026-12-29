@@ -18,6 +18,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_glass_press.dart';
 import 'package:mornye/widgets/player_underlay.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
 
 /// The page sheet's fill: the elevated grouped background, a step above the
 /// black page in dark mode so the sheet reads as a layer.
@@ -744,18 +745,35 @@ class _SheetHeaderDelegate extends SliverPersistentHeaderDelegate {
     BuildContext context,
     double shrinkOffset,
     bool overlapsContent,
-  ) => DecoratedBox(
-    // The scroll edge effect: content fades out as it passes under the
-    // controls, and nothing at rest is covered.
-    decoration: BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        stops: [0, 1 - MornyePageSheetHeader._bottom / extent, 1],
-        colors: [color, color, color.withValues(alpha: 0)],
-      ),
+  ) => BarBlurBuilder(
+    // The scroll edge effect: content softens as it passes under the
+    // controls, or fades out without blur, and nothing at rest is covered.
+    builder: (context, blur) => Stack(
+      clipBehavior: Clip.none,
+      fit: StackFit.expand,
+      children: [
+        if (blur)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: MornyePageSheetHeader._bottom,
+            child: TopBarFrost(color: color),
+          )
+        else
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: [0, 1 - MornyePageSheetHeader._bottom / extent, 1],
+                colors: [color, color, color.withValues(alpha: 0)],
+              ),
+            ),
+          ),
+        child,
+      ],
     ),
-    child: child,
   );
 
   @override

@@ -5,6 +5,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/services/library_search.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/theme/status_icons.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
@@ -206,6 +207,7 @@ class CollectionFindBar extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final mornye = context.isMornye;
     final refreshed = materialRefreshedLayout(context);
+    final frosted = pagesPassUnderBars;
     final edge = detailHeaderEdgeInset(context);
     final labels = MaterialLocalizations.of(context);
     // Material's field clears with a cross of its own, so the bar goes back.
@@ -219,11 +221,14 @@ class CollectionFindBar extends StatelessWidget {
       pinned: true,
       automaticallyImplyLeading: false,
       toolbarHeight: mornye ? kToolbarHeight : _materialHeight,
-      // A refreshed Material page passes under the bar, which frosts it.
-      backgroundColor: refreshed ? Colors.transparent : scheme.surface,
+      // The page passes under the bar, which frosts it.
+      backgroundColor: frosted ? Colors.transparent : scheme.surface,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
-      flexibleSpace: refreshed ? const TopBarFrost() : null,
+      systemOverlayStyle: frosted && mornye
+          ? statusIconsOver(scheme.surface)
+          : null,
+      flexibleSpace: frosted ? const TopBarFrost() : null,
       leadingWidth: kToolbarHeight + edge,
       leading: Padding(
         padding: EdgeInsetsDirectional.only(start: edge),
