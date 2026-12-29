@@ -23,7 +23,7 @@ internal object SafPlaybackLeases {
     fun open(context: Context, uriStr: String): Map<String, String>? {
         if (!uriStr.startsWith("content://")) return null
         val descriptor = try {
-            context.contentResolver.openFileDescriptor(Uri.parse(uriStr), "r")
+            context.openSafAudioDescriptor(Uri.parse(uriStr))
         } catch (e: Exception) {
             android.util.Log.w("Mornye", "Failed to open SAF playback descriptor: ${e.message}")
             null

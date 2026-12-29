@@ -118,7 +118,7 @@ internal fun Context.copyUriToTemp(
             val suffix = ext.ifBlank { ".tmp" }
             val tempFile = coreBackend.createTemporaryMediaFile(this, "saf_", suffix)
             return copyToTemporaryMediaFile(tempFile) {
-                contentResolver.openInputStream(uri)
+                openSafAudioStream(uri)
             }?.absolutePath
         } catch (e: SecurityException) {
             if (isMediaStoreUri(uri)) {
@@ -224,7 +224,7 @@ private fun Context.readMetadataFromUri(
     val displayName = buildUriDisplayName(uri, displayNameHint, fallbackExt)
     return readSafMetadataWithFallback(
         directRead = {
-            contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
+            openSafAudioDescriptor(uri)?.use { descriptor ->
                 if (!isSeekableSafDescriptor(descriptor)) return@use null
                 read("/proc/self/fd/${descriptor.fd}", displayName)
             }
@@ -341,7 +341,7 @@ internal fun Context.scanCueFromUri(
 /** Seekable remote documents need only tag reads, not a full audio download. */
 internal fun Context.extractCoverFromUri(coreBackend: CoreBackend, uri: Uri, outputPath: String) {
     val name = buildUriDisplayName(uri)
-    contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
+    openSafAudioDescriptor(uri)?.use { descriptor ->
         if (isSeekableSafDescriptor(descriptor)) {
             coreBackend.extractCoverToFile("/proc/self/fd/${descriptor.fd}", outputPath, name)
             return

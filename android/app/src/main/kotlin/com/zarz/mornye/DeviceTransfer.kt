@@ -2,9 +2,6 @@ package com.zarz.mornye
 
 import android.content.Context
 import android.net.Uri
-import android.os.Build
-import android.os.storage.StorageManager
-import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -18,14 +15,7 @@ import java.util.UUID
 internal suspend fun Context.handleSafFreeBytes(call: MethodCall, result: MethodChannel.Result) {
     val tree = Uri.parse(call.argument<String>("tree_uri").orEmpty())
     val available = withContext(Dispatchers.IO) {
-        if (Build.VERSION.SDK_INT < 30 || tree.authority != "com.android.externalstorage.documents") {
-            return@withContext null
-        }
-        val id = DocumentsContract.getTreeDocumentId(tree).substringBefore(':')
-        val volume = getSystemService(StorageManager::class.java).storageVolumes.firstOrNull {
-            (it.isPrimary && id == "primary") || id.equals(it.uuid, ignoreCase = true)
-        }
-        volume?.directory?.usableSpace?.takeIf { it > 0 }
+        safVolumeDirectory(tree)?.usableSpace?.takeIf { it > 0 }
     }
     result.success(available)
 }
