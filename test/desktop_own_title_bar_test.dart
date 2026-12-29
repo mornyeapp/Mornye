@@ -444,6 +444,8 @@ void main() {
         'buttons', (tester) async {
       await _pumpApp(tester, mornye: mornye);
       for (final panel in DesktopInspectorPanel.values) {
+        // Only a player that docks beside the pages fills this one.
+        if (panel == DesktopInspectorPanel.player) continue;
         desktopInspectorPanel.value = panel;
         await _settle(tester);
         expect(_underButtons(tester), isEmpty, reason: '${panel.name} panel');

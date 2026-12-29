@@ -1605,6 +1605,7 @@ void main() {
           'app_menu_button.dart',
           'context_menu.dart',
           'desk_pair_request.dart',
+          'look_dock.dart',
           'mini_player.dart',
           'mini_player_handoff.dart',
           'lifted_cover.dart',
