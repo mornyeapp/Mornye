@@ -1,15 +1,24 @@
 part of 'network_storage_service.dart';
 
-/// One cancellable, original-file download. HTTP connections and SMB leases
+/// One cancellable download. HTTP connections and SMB leases
 /// belong to this transfer, so cancellation never interrupts another reader.
 class NetworkFileDownload {
-  NetworkFileDownload(this.storage, {this.playback = false});
+  NetworkFileDownload(
+    this.storage, {
+    this.playback = false,
+    this.streamKbps = 0,
+  });
 
   final NetworkStorageService storage;
 
   /// A whole file needed to start playback uses the same SMB session as a
   /// stream, so it does not queue behind library scans and offline saves.
   final bool playback;
+
+  /// Only temporary playback copies opt into a capped stream. An explicit
+  /// offline save always requests the original, regardless of network type.
+  final int streamKbps;
+
   HttpClient? _http;
   NetworkSmbClient? _smb;
   bool _closed = false;
@@ -144,13 +153,18 @@ class NetworkFileDownload {
         final client = storage._client(connection);
         _http = client;
         final subsonic = connection.protocol == NetworkProtocol.subsonic;
-        final target = subsonic
-            ? _subsonicTarget(connection, 'download', {
-                'id':
-                    subsonicSongIdFromPath(path) ??
-                    (throw const FormatException('Expected a song')),
-              })
-            : networkTarget(connection, path);
+        final Uri target;
+        if (!subsonic) {
+          target = networkTarget(connection, path);
+        } else if (streamKbps > 0) {
+          target = _subsonicMediaTarget(connection, path, kbps: streamKbps);
+        } else {
+          target = _subsonicTarget(connection, 'download', {
+            'id':
+                subsonicSongIdFromPath(path) ??
+                (throw const FormatException('Expected a song')),
+          });
+        }
         final response = await storage._request(
           client,
           connection,

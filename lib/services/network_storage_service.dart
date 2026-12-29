@@ -810,6 +810,27 @@ class NetworkStorageService {
     }
   }
 
+  Future<int> _streamKbps(NetworkConnection connection, String path) async {
+    if (connection.protocol != NetworkProtocol.subsonic ||
+        !path.startsWith('subsonic/song/')) {
+      return 0;
+    }
+    if (connection.streamWifiKbps == connection.streamMobileKbps) {
+      return connection.streamWifiKbps;
+    }
+    return connection.streamKbps(mobile: await _mobileData());
+  }
+
+  /// The quality a new playback of [source] would use, without opening a
+  /// proxy route or contacting the server. Zero means the original file.
+  Future<int> playbackKbps(String source) async {
+    final (:host, :path) = _sourceParts(source);
+    if (!path.startsWith('subsonic/song/') || virtualFor(host) != null) {
+      return 0;
+    }
+    return _streamKbps(await connection(host), path);
+  }
+
   /// A loopback URL for [source]. The player gets its own SMB or WebDAV
   /// connections and the selected Subsonic quality. Other reads get the
   /// original file.
@@ -841,12 +862,8 @@ class NetworkStorageService {
     var suffix = dot < 0 ? '' : name.substring(dot + 1).toLowerCase();
     // A Subsonic song streams at the quality of the network it starts on;
     // its route keeps it, so a seek asks the same copy.
-    var kbps = 0;
-    if (playback &&
-        c.protocol == NetworkProtocol.subsonic &&
-        (c.streamWifiKbps > 0 || c.streamMobileKbps > 0) &&
-        path.startsWith('subsonic/song/')) {
-      kbps = c.streamKbps(mobile: await _mobileData());
+    final kbps = playback ? await _streamKbps(c, path) : 0;
+    if (kbps > 0) {
       suffix = networkStreamSuffix(kbps: kbps, suffix: suffix);
     }
     // AVPlayer needs a file-type hint even when a NAS serves generic bytes.

@@ -2,7 +2,7 @@ part of 'music_player_service.dart';
 
 /// Keeps whole local copies of the network songs around the one playing:
 /// the next two in the order the queue plays, then the current one for
-/// replays. The copies download once the current song has played a few
+/// replays on uncapped connections. Copies download after the first few
 /// seconds, so they never compete with its start.
 class _MusicPrefetch {
   _MusicPrefetch(this.handler);
@@ -60,7 +60,8 @@ class _MusicPrefetch {
 
   Future<void> _update(NetworkPlaybackCache cache, int revision) async {
     final sources = <String>[];
-    for (final media in _wanted()) {
+    final wanted = _wanted();
+    for (final media in wanted) {
       if (!media.source.startsWith('network://')) continue;
       try {
         // A saved offline copy plays in place of the server file.
@@ -72,7 +73,7 @@ class _MusicPrefetch {
       sources.add(media.source);
     }
     if (revision != _revision || handler._disposed) return;
-    cache.want(sources);
+    cache.want(sources, playingSource: wanted.lastOrNull?.source);
   }
 
   /// Whether the next song [media] has a whole copy within [within], waiting
@@ -121,7 +122,9 @@ class _MusicPrefetch {
     final cache = _cache;
     if (cache == null) return null;
     try {
-      return await cache.lookup(source);
+      final path = await cache.lookup(source);
+      if (path == null) cache.streamInstead(source);
+      return path;
     } catch (_) {
       return null;
     }

@@ -82,6 +82,7 @@ import 'support/fake_mpv_engine.dart';
 import 'support/fixed_settings.dart';
 import 'support/link_fakes.dart';
 import 'support/playback_library_rows.dart';
+import 'support/subsonic_fixture.dart';
 import 'support/virtual_time.dart';
 
 /// A NAS download of a three-byte song, held until [release] completes.
@@ -4032,6 +4033,79 @@ void main() {
       title: 'NAS song',
       artist: 'Artist',
     );
+
+    test('a capped queue plays the next song without another stream', () async {
+      await HttpOverrides.runWithHttpOverrides(() async {
+        final server = await SubsonicFixture.start();
+        addTearDown(server.close);
+        final storage = NetworkStorageService(
+          read: () async => null,
+          write: (_) async {},
+          ensureAccess: (_) async {},
+          mobileData: () async => false,
+        );
+        addTearDown(storage.dispose);
+        await storage.save(server.connection().copyWith(streamWifiKbps: 128));
+        final root = await Directory.systemTemp.createTemp('queue-prefetch-');
+        final cache = NetworkPlaybackCache(
+          storage: storage,
+          directory: () async => root,
+        );
+        addTearDown(() async {
+          cache.want([]);
+          await cache.flush();
+          await root.delete(recursive: true);
+        });
+        final deck = _AlbumDeck();
+        final handler = await _runtime(
+          createDeck: (_) => deck,
+          networkCache: cache,
+          resolveNetworkSource: (source) =>
+              storage.resolve(source, playback: true),
+          readNetworkMetadata: (_) async => {},
+        ).initialize();
+        final songs = [
+          for (final id in ['first', 'second', 'third', 'fourth'])
+            PlayableMedia(
+              id: id,
+              source: NetworkStorageService.source(
+                'fixture',
+                subsonicSongPath(id, 'flac'),
+              ),
+              title: id,
+              artist: 'Artist',
+              duration: const Duration(seconds: 60),
+            ),
+        ];
+        await handler.setQueueAndPlay(songs);
+        final http = HttpClient();
+        addTearDown(() => http.close(force: true));
+        final first = Uri.parse(
+          deck.sources.single.substring('stream '.length),
+        );
+        await (await (await http.getUrl(first)).close()).drain<void>();
+        deck.positions.add(const Duration(seconds: 3));
+        final audio = server.requests.where(
+          (uri) => uri.path.contains('stream') || uri.path.contains('download'),
+        );
+        await until(() => audio.length >= 3);
+        const wait = Duration(seconds: 3);
+        expect(await cache.ready(songs[2].source, wait), isTrue);
+        expect(await cache.ready(songs.first.source, wait), isFalse);
+        await handler.skipToNext();
+        expect(cache.owns(deck.sources.last), isTrue);
+        expect(handler.mediaItem.value?.id, 'second');
+        expect(audio.map((uri) => uri.queryParameters['id']), [
+          'first',
+          'second',
+          'third',
+        ]);
+        for (final request in audio) {
+          expect(request.path, endsWith('/stream.view'));
+          expect(request.queryParameters['maxBitRate'], '128');
+        }
+      }, _LoopbackHttp());
+    });
 
     test(
       'a NAS stream that fails after opening advances to the local song',
