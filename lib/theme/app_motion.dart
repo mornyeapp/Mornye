@@ -136,6 +136,7 @@ class SteadyStartTicks implements TickerProvider {
     this.held,
     this.enabled,
     this.smoothGaps = false,
+    this.catchUpAfter,
   });
 
   final TickerProvider vsync;
@@ -151,6 +152,10 @@ class SteadyStartTicks implements TickerProvider {
   /// For an autonomous page transition, spread an occasional missed frame
   /// over the next few ticks. Never use this to sample a finger or playback.
   final bool smoothGaps;
+
+  /// An interactive control should already be in place after a long stall.
+  /// Page entrances leave this unset to keep the full opening.
+  final Duration? catchUpAfter;
 
   /// The longest a run stays at its start: past it, waiting reads as a
   /// touch that did nothing.
@@ -239,6 +244,15 @@ class SteadyStartTicks implements TickerProvider {
         return;
       }
       final step = elapsed - previous;
+      final catchUp = catchUpAfter;
+      if (catchUp != null && step >= catchUp) {
+        leftOut = pending = Duration.zero;
+        lastRegular = Duration.zero;
+        shortest = _pause;
+        frames = _first;
+        onTick(elapsed);
+        return;
+      }
       if (step > Duration.zero) {
         final opening = frames < _first || previous < openingEnd;
         final onPace = lastRegular > Duration.zero;

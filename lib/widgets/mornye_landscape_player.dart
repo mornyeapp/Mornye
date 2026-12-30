@@ -15,6 +15,8 @@ import 'package:mornye/widgets/mornye_player_background.dart'
     show mornyePlayerPanelMotion;
 import 'package:mornye/widgets/player_fitted_pane.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
+import 'package:mornye/widgets/player_lyrics_controls.dart';
+import 'package:mornye/widgets/player_panel_transition.dart';
 import 'package:mornye/widgets/song_mixer/mixer_pane.dart';
 import 'package:mornye/widgets/song_mixer/mixer_stage.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -179,9 +181,6 @@ class _MornyeLandscapePlayerState extends State<MornyeLandscapePlayer> {
   static const _still = AppMotionSpec(Duration.zero, Curves.linear);
   AppMotionSpec get _pageFade =>
       MediaQuery.disableAnimationsOf(context) ? _still : MornyeMotion.effects;
-  AppMotionSpec get _actionsFade => MediaQuery.disableAnimationsOf(context)
-      ? _still
-      : MornyeMotion.effectsFast;
 
   /// A page's button, lit while its page is open: a tablet's as a white disc,
   /// a phone's under a veil.
@@ -254,14 +253,10 @@ class _MornyeLandscapePlayerState extends State<MornyeLandscapePlayer> {
           end: widget.tablet ? _cornerEnd : 20,
           top: optionsTop,
           bottom: optionsBottom,
-          child: IgnorePointer(
-            ignoring: !_actionsVisible,
-            child: AnimatedOpacity(
-              opacity: _actionsVisible ? 1 : 0,
-              duration: _actionsFade.duration,
-              curve: _actionsFade.curve,
-              child: widget.lyricsOptions!,
-            ),
+          child: PlayerLyricsControlsVisibility(
+            hidden: !_actionsVisible,
+            fade: MornyeMotion.effectsFast,
+            child: widget.lyricsOptions!,
           ),
         ),
     ],
@@ -569,21 +564,14 @@ class _MornyeLandscapePlayerState extends State<MornyeLandscapePlayer> {
                               key: const ValueKey('landscape-actions-reveal'),
                               behavior: HitTestBehavior.opaque,
                               onTap: _reveal,
-                              child: IgnorePointer(
-                                ignoring: !_actionsVisible,
-                                child: ExcludeSemantics(
-                                  excluding: !_actionsVisible,
-                                  child: AnimatedOpacity(
-                                    opacity: _actionsVisible ? 1 : 0,
-                                    duration: _actionsFade.duration,
-                                    curve: _actionsFade.curve,
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 20,
-                                      ),
-                                      child: _actionsRow(),
-                                    ),
+                              child: PlayerLyricsControlsVisibility(
+                                hidden: !_actionsVisible,
+                                fade: MornyeMotion.effectsFast,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 20,
                                   ),
+                                  child: _actionsRow(),
                                 ),
                               ),
                             ),
@@ -641,13 +629,10 @@ class _LandscapeLyricsViewport extends ConsumerWidget {
           alignment: Alignment.topCenter,
           minHeight: constraints.maxHeight + below,
           maxHeight: constraints.maxHeight + below,
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(end: controlsVisible ? 1 : 0),
+          child: PlayerPanelTransition.sampled(
+            open: controlsVisible,
             // Follows the actions it makes room for.
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : MornyeMotion.effectsFast.duration,
-            curve: MornyeMotion.effectsFast.curve,
+            motion: MornyeMotion.effectsFast,
             child: child,
             builder: (context, progress, child) => MornyeLyricsFadeMask(
               opaque: progress == 0,

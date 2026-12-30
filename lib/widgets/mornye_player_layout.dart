@@ -26,6 +26,7 @@ import 'package:mornye/widgets/player_lyric_preview.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
 import 'package:mornye/widgets/player_lyrics_controls.dart';
 import 'package:mornye/widgets/player_metadata_title.dart';
+import 'package:mornye/widgets/player_panel_transition.dart';
 import 'package:mornye/widgets/playback_source_label.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:mornye/widgets/player_track_swipe.dart';
@@ -844,11 +845,10 @@ class MornyePlayerLayout extends ConsumerWidget {
     BuildContext context,
     Widget child, {
     required double visibleHeight,
-  }) => TweenAnimationBuilder<double>(
-    tween: Tween(begin: 0, end: lyricsControlsHidden ? 1 : 0),
+  }) => PlayerPanelTransition.sampled(
+    open: lyricsControlsHidden,
     // In step with the controls fading over it.
-    duration: PlayerLyricsControlsVisibility.motion(context).duration,
-    curve: PlayerLyricsControlsVisibility.motion(context).curve,
+    motion: PlayerLyricsControlsVisibility.motion(context),
     builder: (context, reveal, child) => MornyeLyricsFadeMask(
       opaque: reveal == 1,
       maskKey: (visibleHeight, reveal),

@@ -4,6 +4,7 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mornye_player_background.dart'
     show mornyePlayerPanelMotion;
+import 'package:mornye/widgets/player_panel_transition.dart';
 
 /// Whether a player shows its mixer. The player's screen owns one. The mixer
 /// closes with the lyrics that hold its button.
@@ -185,16 +186,13 @@ class SongMixerMotion extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final open = SongMixerScope.maybeOf(context)?.open ?? false;
-    final motion = MediaQuery.disableAnimationsOf(context)
-        ? const AppMotionSpec(Duration.zero, Curves.linear)
-        : context.isMornye
+    final motion = context.isMornye
         ? mornyePlayerPanelMotion(context)
         : AppMotionSpec(MotionPace.duration(_spring.duration), _spring);
-    return TweenAnimationBuilder<double>(
-      tween: Tween(end: open ? 1 : 0),
-      duration: motion.duration,
-      curve: motion.curve,
-      builder: (context, open, _) => builder(context, open),
+    return PlayerPanelTransition.sampled(
+      open: open,
+      motion: motion,
+      builder: (context, progress, _) => builder(context, progress),
     );
   }
 }

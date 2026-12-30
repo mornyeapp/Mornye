@@ -27,6 +27,7 @@ import 'package:mornye/widgets/player_lyric_preview.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
 import 'package:mornye/widgets/player_lyrics_controls.dart';
 import 'package:mornye/widgets/player_metadata_title.dart';
+import 'package:mornye/widgets/player_panel_transition.dart';
 import 'package:mornye/widgets/playback_source_label.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:mornye/widgets/player_title_shade.dart';
@@ -144,14 +145,11 @@ class MaterialPlayerLayout extends StatelessWidget {
     builder: (context, ref, lyrics) {
       final blur = ref.watch(backdropBlurEnabledProvider);
       // In step with the buttons it is there for.
-      final motion = PlayerLyricsControlsVisibility.motion(context);
-      return TweenAnimationBuilder<double>(
-        tween: Tween(end: immersive ? 1 : 0),
-        duration: motion.duration,
-        curve: motion.curve,
+      return PlayerPanelTransition.sampled(
+        open: immersive,
+        motion: PlayerLyricsControlsVisibility.motion(context),
         child: lyrics,
-        builder: (context, progress, lyrics) {
-          final hidden = progress.clamp(0.0, 1.0);
+        builder: (context, hidden, lyrics) {
           final bar = barHeight - kToolbarHeight * hidden;
           double toward(double shown, double thin) =>
               shown + (thin - shown) * hidden;
@@ -217,28 +215,22 @@ class MaterialPlayerLayout extends StatelessWidget {
         int decodeWidth(double size) => math.max(1, (size * dpr).round());
         late final change = playerTrackChangeMotion(context);
         late final scale = AppMotion.spatialSlow(context, change);
-        Widget picture(
-          MediaItem item,
-          double side,
-          double? decodeSize,
-        ) => SizedBox(
-          width: side,
-          height: side,
-          // A track change keeps the old cover until the new one has a frame.
-          child: PlayerArtwork(
-            artUri: item.artUri?.toString(),
-            trackAnimation: item.extras?['trackArtworkAnimation'] as String?,
-            colorScheme: colorScheme,
-            cacheWidth: decodeWidth(decodeSize ?? side),
-            crossfade: change,
-            crossfadeScale: scale,
-          ),
-        );
+        // A track change keeps the old cover until the new one has a frame.
+        PlayerArtwork picture(MediaItem item, double decodeSize) =>
+            PlayerArtwork(
+              artUri: item.artUri?.toString(),
+              trackAnimation: item.extras?['trackArtworkAnimation'] as String?,
+              colorScheme: colorScheme,
+              cacheWidth: decodeWidth(decodeSize),
+              crossfade: change,
+              crossfadeScale: scale,
+            );
 
         // [restAt] is the part of a paused cover that stays as it shrinks.
         Widget artworkAt(
           double artSize, {
           double? decodeSize,
+          PlayerArtwork? still,
           Alignment restAt = Alignment.center,
         }) => fullScreenArtwork
             ? const PlayerArtworkDragRegion(
@@ -275,7 +267,10 @@ class MaterialPlayerLayout extends StatelessWidget {
                         final image = RepaintBoundary(
                           child: item == null || identical(item, mediaItem)
                               ? artwork
-                              : picture(item, artSize, decodeSize),
+                              : SizedBox.square(
+                                  dimension: artSize,
+                                  child: picture(item, decodeSize ?? artSize),
+                                ),
                         );
                         if (flying) {
                           // Only a paused cover changes scale inside the slot.
@@ -332,7 +327,11 @@ class MaterialPlayerLayout extends StatelessWidget {
                           ),
                         );
                       },
-                      child: picture(mediaItem, artSize, decodeSize),
+                      child: SizedBox.square(
+                        dimension: artSize,
+                        child:
+                            still ?? picture(mediaItem, decodeSize ?? artSize),
+                      ),
                     ),
                   ),
                 ),
@@ -469,6 +468,9 @@ class MaterialPlayerLayout extends StatelessWidget {
                     ref.watch(
                       settingsProvider.select((s) => s.playerCoverSize),
                     );
+                // The slot moves and resizes. Its image and decode stay at
+                // the full size, even when the direction changes.
+                final still = picture(mediaItem, side);
                 return MaterialWidePlayer(
                   lyricsOpen: showLyrics,
                   top: barHeight,
@@ -483,6 +485,7 @@ class MaterialPlayerLayout extends StatelessWidget {
                     child: artworkAt(
                       current,
                       decodeSize: side,
+                      still: still,
                       // Over the title a paused cover keeps the edge and
                       // the air they share.
                       restAt: Alignment.lerp(

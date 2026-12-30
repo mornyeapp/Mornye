@@ -5,6 +5,7 @@ import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/widgets/player_panel_transition.dart';
 import 'package:mornye/widgets/song_mixer/mixer_pane.dart';
 import 'package:mornye/widgets/song_mixer/mixer_scope.dart';
 import 'package:mornye/widgets/song_mixer/mixer_stage.dart';
@@ -106,16 +107,18 @@ class MaterialWidePlayer extends StatelessWidget {
     final title = RepaintBoundary(
       child: Column(mainAxisSize: MainAxisSize.min, children: this.title),
     );
-    return TweenAnimationBuilder<double>(
-      tween: Tween(end: lyricsOpen ? 1 : 0),
-      duration: MaterialMotionScope.allows(context, MaterialMotionTier.mid)
-          ? MotionPace.duration(_spring.duration)
-          : Duration.zero,
-      curve: _spring,
-      builder: (context, open, _) => SongMixerMotion(
+    return PlayerPanelTransition(
+      open: lyricsOpen,
+      motion: AppMotionSpec(
+        MaterialMotionScope.allows(context, MaterialMotionTier.mid)
+            ? MotionPace.duration(_spring.duration)
+            : Duration.zero,
+        _spring,
+      ),
+      builder: (context, turn) => SongMixerMotion(
         builder: (context, mixer) => CustomMultiChildLayout(
           delegate: _WidePlayerLayout(
-            open: open,
+            turn: turn,
             mixer: mixer,
             top: top,
             coverSide: coverSide,
@@ -139,8 +142,13 @@ class MaterialWidePlayer extends StatelessWidget {
               ),
             LayoutId(
               id: _Part.cover,
-              child: LayoutBuilder(
-                builder: (context, area) => coverBuilder(area.maxWidth, open),
+              // The paused cover's anchor moves even when its size is fixed.
+              child: AnimatedBuilder(
+                animation: turn,
+                builder: (context, _) => LayoutBuilder(
+                  builder: (context, area) =>
+                      coverBuilder(area.maxWidth, turn.value),
+                ),
               ),
             ),
           ],
@@ -154,16 +162,16 @@ enum _Part { lyrics, title, controls, mixer, cover }
 
 class _WidePlayerLayout extends MultiChildLayoutDelegate {
   _WidePlayerLayout({
-    required this.open,
+    required this.turn,
     required this.mixer,
     required this.top,
     required this.coverSide,
     required this.direction,
     required this.thumbFor,
-  });
+  }) : super(relayout: turn);
 
   /// From the cover's own pane (0) to its place over the title (1).
-  final double open;
+  final Animation<double> turn;
 
   /// From the cover and the title (0) to the mixer (1).
   final double mixer;
@@ -177,6 +185,7 @@ class _WidePlayerLayout extends MultiChildLayoutDelegate {
 
   @override
   void performLayout(Size size) {
+    final open = turn.value;
     final pane = size.width / 2;
     final height = math.max(0.0, size.height - top);
     void place(_Part part, double start, double y, double width) =>
@@ -269,7 +278,7 @@ class _WidePlayerLayout extends MultiChildLayoutDelegate {
 
   @override
   bool shouldRelayout(_WidePlayerLayout old) =>
-      open != old.open ||
+      turn != old.turn ||
       mixer != old.mixer ||
       top != old.top ||
       coverSide != old.coverSide ||

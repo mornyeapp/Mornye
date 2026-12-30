@@ -1,6 +1,7 @@
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/widgets/player_panel_transition.dart';
 
 /// Tells [extent] how far the screen goes on under the top of the player's
 /// footer: the footer's height plus [below]. Mornye's lyrics run that far
@@ -74,7 +75,7 @@ class PlayerLyricsControlsCollapse extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Clamp height and opacity together as the spring passes its target.
+    // The same bounded progress folds the row and fades its contents.
     final motion = AppMotion.spatialSlow(
       context,
       AppMotionSpec(
@@ -88,21 +89,26 @@ class PlayerLyricsControlsCollapse extends StatelessWidget {
       ignoring: hidden,
       child: ExcludeSemantics(
         excluding: hidden,
-        child: TweenAnimationBuilder<double>(
-          tween: Tween(end: hidden ? 0 : 1),
-          duration: motion.duration,
-          curve: motion.curve,
-          builder: (context, shown, child) => ClipRect(
-            // Only while it folds: an opening player moves the controls
-            // through this box's edges.
-            clipBehavior: shown < 1 ? Clip.hardEdge : Clip.none,
-            child: Align(
-              alignment: Alignment.topCenter,
-              heightFactor: shown.clamp(0, 1),
-              child: Opacity(opacity: shown.clamp(0, 1), child: child),
+        child: PlayerPanelTransition(
+          open: !hidden,
+          motion: motion,
+          builder: (context, shown) => AnimatedBuilder(
+            animation: shown,
+            builder: (context, child) => ClipRect(
+              // Only while it folds: an opening player moves the controls
+              // through this box's edges.
+              clipBehavior: shown.value < 1 ? Clip.hardEdge : Clip.none,
+              child: Align(
+                alignment: Alignment.topCenter,
+                heightFactor: shown.value,
+                child: child,
+              ),
+            ),
+            child: FadeTransition(
+              opacity: shown,
+              child: TickerMode(enabled: !hidden, child: child),
             ),
           ),
-          child: TickerMode(enabled: !hidden, child: child),
         ),
       ),
     );
@@ -141,11 +147,13 @@ class PlayerLyricsControlsVisibility extends StatelessWidget {
       ignoring: hidden,
       child: ExcludeSemantics(
         excluding: hidden,
-        child: AnimatedOpacity(
-          opacity: hidden ? 0 : 1,
-          duration: fade.duration,
-          curve: fade.curve,
-          child: TickerMode(enabled: !hidden, child: child),
+        child: PlayerPanelTransition(
+          open: !hidden,
+          motion: fade,
+          builder: (context, shown) => FadeTransition(
+            opacity: shown,
+            child: TickerMode(enabled: !hidden, child: child),
+          ),
         ),
       ),
     );
