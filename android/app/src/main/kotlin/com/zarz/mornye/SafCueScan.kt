@@ -11,29 +11,52 @@ import java.util.Locale
      * Reads the FILE "name" TYPE line from the .cue text.
      * Returns just the filename (no path), or null if not found.
      */
-internal fun MainActivity.extractCueAudioFileName(cueTempPath: String): String? = try {
-    File(cueTempPath).bufferedReader().use(::extractCueAudioFileName)
+internal fun MainActivity.extractCueAudioFileName(cueTempPath: String): String? =
+    cueAudioReference(cueTempPath).filename
+
+internal fun MainActivity.cueAudioReference(cueTempPath: String): CueAudioReference = try {
+    File(cueTempPath).bufferedReader().use(::cueAudioReference)
 } catch (e: Exception) {
     android.util.Log.w("Mornye", "Failed to extract audio filename from CUE: ${e.message}")
-    null
+    CueAudioReference(null)
 }
 
-internal fun extractCueAudioFileName(source: Reader): String? {
+/** How far a sheet is read on for a second FILE line. */
+private const val CUE_REFERENCE_CHARS = 64 * 1024
+
+/** The first audio file [source] names, and whether it names others too. */
+internal fun cueAudioReference(source: Reader): CueAudioReference {
     val reader = source.buffered(8192)
-    while (true) {
-        val line = reader.readLine() ?: return null
-        cueAudioFileName(line)?.let { return it }
+    var first: String? = null
+    var left = CUE_REFERENCE_CHARS
+    while (left > 0) {
+        val line = reader.readLine() ?: break
+        val name = cueAudioFileName(line)
+        if (first != null) {
+            if (name != null && name != first) return CueAudioReference(first, severalFiles = true)
+            left -= line.length + 1
+        } else {
+            first = name
+        }
     }
+    return CueAudioReference(first)
 }
 
-internal data class CueAudioReference(val filename: String?)
+/**
+ * [severalFiles]: the sheet lies beside an album with a file for each song. The
+ * files are the songs then, so the sheet adds no tracks and hides no file.
+ */
+internal data class CueAudioReference(
+    val filename: String?,
+    val severalFiles: Boolean = false,
+)
 
 internal fun readCueAudioReference(
     open: () -> Reader?,
     retryOnDenied: Boolean,
 ): CueAudioReference? {
     fun read(): CueAudioReference? = open()?.use {
-        CueAudioReference(extractCueAudioFileName(it))
+        cueAudioReference(it)
     }
     return try {
         read()
@@ -125,20 +148,16 @@ internal fun MainActivity.resolveCueAudioSibling(
     }
 
 internal fun MainActivity.resolveCueSheetAudio(
-    tempCuePath: String,
+    reference: CueAudioReference,
     parentDir: DocumentFile,
     cueName: String,
     childLookupCache: MutableMap<String, Map<String, DocumentFile>>,
-): DocumentFile? {
-    val audioFileName = extractCueAudioFileName(tempCuePath)
-
-    return resolveCueAudioSibling(
-        parentDir = parentDir,
-        cueName = cueName,
-        audioFileName = audioFileName,
-        childLookupCache = childLookupCache,
-    )
-}
+): DocumentFile? = resolveCueAudioSibling(
+    parentDir = parentDir,
+    cueName = cueName,
+    audioFileName = reference.filename,
+    childLookupCache = childLookupCache,
+)
 
 /**
  * Reads the virtual track rows of a CUE sheet against its resolved audio.

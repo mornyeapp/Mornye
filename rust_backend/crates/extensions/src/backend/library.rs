@@ -503,6 +503,14 @@ impl Backend {
     }
 }
 
+/// The tracks of a sheet with several files would play from the wrong one.
+fn single_file(sheet: &CueSheet) -> Result<(), String> {
+    if sheet.multiple_files {
+        return Err("cue sheet names more than one audio file".into());
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn cue_library_rows(
     path: &str,
@@ -514,6 +522,7 @@ fn cue_library_rows(
     metadata: &Value,
     check: &dyn Fn() -> Result<(), String>,
 ) -> Result<Value, String> {
+    single_file(sheet)?;
     let prefix = prefer(virtual_prefix, path);
     let depth = metadata["bitDepth"].as_i64().unwrap_or_default();
     let rate = metadata["sampleRate"].as_i64().unwrap_or_default();
@@ -607,6 +616,7 @@ fn cue_sheet_json(
     audio: &str,
     check: &dyn Fn() -> Result<(), String>,
 ) -> Result<Value, String> {
+    single_file(sheet)?;
     let mut tracks = Vec::with_capacity(sheet.tracks.len());
     for (index, track) in sheet.tracks.iter().enumerate() {
         check()?;

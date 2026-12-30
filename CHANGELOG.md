@@ -116,6 +116,8 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Tags**: editing an MP3 or AIFF, or writing its loudness, keeps the fields Mornye does not show, such as tempo, key and gapless data.
 - **Tags**: comments no longer show technical iTunes values, and older M4A files show their genre.
 - **Lyrics**: a live or longer version no longer takes the timing of the studio version from LRCLIB.
+- **Library**: a folder that may not be opened no longer stops the whole scan, and the recycle bin of a drive is left out.
+- **CUE sheets**: a sheet beside an album with one file for each song no longer adds the songs a second time.
 
 ## [5.6.1] - 2026-12-28
 

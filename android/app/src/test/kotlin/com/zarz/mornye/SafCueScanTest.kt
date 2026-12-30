@@ -41,22 +41,32 @@ class SafCueScanTest {
             "REM FILE ignored.flac WAVE" to null,
             "" to null,
         )) {
-            assertEquals(cue, expected, extractCueAudioFileName(StringReader(cue)))
+            assertEquals(cue, expected, cueAudioReference(StringReader(cue)).filename)
         }
     }
 
     @Test fun readsOneBufferedPrefixInsteadOfTheWholeSheet() {
         val source = CountingReader("FILE \"Album.flac\" WAVE\n" + "REM trailing data\n".repeat(100000))
         val result = readCueAudioReference({ source }, retryOnDenied = false)
-        assertEquals("Album.flac", result?.filename)
-        assertTrue(source.consumed <= 8192)
+        assertEquals(CueAudioReference("Album.flac"), result)
+        assertTrue(source.consumed <= 72 * 1024)
         assertTrue(source.largestRead <= 8192)
         assertTrue(source.closed)
     }
 
+    @Test fun recognizesASheetWithAFileForEachSong() {
+        fun sheet(vararg files: String) = files.withIndex().joinToString("") { (index, file) ->
+            "FILE \"$file\" WAVE\n  TRACK 0${index + 1} AUDIO\n    INDEX 01 00:00:00\n"
+        }
+        fun severalFiles(cue: String) = cueAudioReference(StringReader(cue)).severalFiles
+        assertTrue(severalFiles(sheet("01.flac", "02.flac")))
+        assertEquals(false, severalFiles(sheet("album.flac", "album.flac")))
+        assertEquals(false, severalFiles(sheet("album.flac")))
+    }
+
     @Test fun doesNotRejectALateFileDirectiveOrALargeHeader() {
         val cue = "REM comment\n".repeat(100000) + "FILE \"Late.flac\" WAVE"
-        assertEquals("Late.flac", extractCueAudioFileName(StringReader(cue)))
+        assertEquals("Late.flac", cueAudioReference(StringReader(cue)).filename)
     }
 
     @Test fun distinguishesAnUnreadableDocumentFromAMissingFileDirective() {

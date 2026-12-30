@@ -71,6 +71,12 @@ struct Progress {
     failures: Vec<Value>,
 }
 
+/// The files of a folder, and what in it could not be listed and why.
+struct Walk {
+    files: Vec<AudioFile>,
+    unreadable: Vec<(String, String)>,
+}
+
 struct AudioFile {
     path: String,
     modified: i64,
@@ -363,11 +369,7 @@ impl Backend {
         Ok(count)
     }
 
-    fn collect_library_files(
-        &self,
-        folder: &str,
-        check: Check<'_>,
-    ) -> Result<Vec<AudioFile>, String> {
+    fn collect_library_files(&self, folder: &str, check: Check<'_>) -> Result<Walk, String> {
         let files = self.environment().native_files()?;
         // Each entry records whether its parent directory was already
         // validated. Children then need one lstat of their own name instead of
@@ -378,17 +380,27 @@ impl Backend {
         let mut pending: Vec<(String, bool, Option<Arc<FolderImage>>, bool)> =
             vec![(folder.to_owned(), false, None, false)];
         let mut collected = Vec::new();
+        let mut unreadable = Vec::new();
         while let Some((path, parent_validated, inherited, has_lrc_sidecar)) = pending.pop() {
             check()?;
             let input = files.resolve_legacy(&path)?;
+            // One folder of another user must not cost the whole Library.
+            let passable = |error: &std::io::Error| {
+                parent_validated
+                    && matches!(
+                        error.kind(),
+                        std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied
+                    )
+            };
             let metadata = if parent_validated {
-                input.native_child_metadata().map_err(|error| {
-                    if error.kind() == std::io::ErrorKind::NotFound {
-                        format!("walk library path {path}: {error}")
-                    } else {
-                        error.to_string()
+                match input.native_child_metadata() {
+                    Ok(metadata) => metadata,
+                    Err(error) if passable(&error) => {
+                        unreadable.push((path, error.to_string()));
+                        continue;
                     }
-                })?
+                    Err(error) => return Err(error.to_string()),
+                }
             } else {
                 input.native_display()?;
                 input
@@ -396,9 +408,14 @@ impl Backend {
                     .map_err(|error| format!("walk library path {path}: {error}"))?
             };
             if metadata.is_dir() {
-                let entries = input
-                    .entries()
-                    .map_err(|error| format!("walk library path {path}: {error}"))?;
+                let entries = match input.entries() {
+                    Ok(entries) => entries,
+                    Err(error) if passable(&error) => {
+                        unreadable.push((path, error.to_string()));
+                        continue;
+                    }
+                    Err(error) => return Err(format!("walk library path {path}: {error}")),
+                };
                 // Record matching `.lrc` sidecar stems from the listing so
                 // tracks without sidecars skip two failed open probes each.
                 let mut lrc_stems = BTreeSet::new();
@@ -421,7 +438,11 @@ impl Backend {
                     })
                 });
                 for (name, directory) in entries.into_iter().rev() {
-                    if !directory && (!supported(&name) || staging(&name)) {
+                    if if directory {
+                        system_folder(&name)
+                    } else {
+                        !supported(&name) || staging(&name)
+                    } {
                         continue;
                     }
                     let has_lrc = !directory
@@ -452,7 +473,10 @@ impl Backend {
                 });
             }
         }
-        Ok(collected)
+        Ok(Walk {
+            files: collected,
+            unreadable,
+        })
     }
 
     fn scan_library(
@@ -531,7 +555,13 @@ impl Backend {
                 Err(TryLockError::Poisoned(_)) => return Err("library scan owner poisoned".into()),
             }
         };
-        let current = self.collect_library_files(folder, &check)?;
+        let Walk {
+            files: current,
+            unreadable,
+        } = self.collect_library_files(folder, &check)?;
+        for (path, error) in &unreadable {
+            update(&run, 0, path, Some(error));
+        }
         let total = current.len();
         run.progress.lock().expect("scan progress lock").total_files = total;
         let paths: BTreeSet<_> = current.iter().map(|file| file.path.as_str()).collect();
@@ -543,7 +573,12 @@ impl Backend {
                 if let Some(base) = base {
                     cue_times.entry(base).or_insert(*time);
                 }
-                if !paths.contains(base.unwrap_or(path)) {
+                let file = base.unwrap_or(path);
+                if !paths.contains(file)
+                    && !unreadable
+                        .iter()
+                        .any(|(folder, _)| Path::new(file).starts_with(folder))
+                {
                     deleted.push(path.clone());
                 }
             }
@@ -584,6 +619,9 @@ impl Backend {
             .remove(folder)
             .unwrap_or_default();
         let mut sheets = BTreeMap::new();
+        // Sheets beside an album with a file for each song: the files are the
+        // songs, so the sheet adds nothing and hides nothing.
+        let mut listings = BTreeSet::new();
         // An unchanged CUE still owns its backing audio. Inspect all current
         // sheets so incremental scans never re-add that audio as a full album.
         // A sheet the scan skips keeps the reference read at its size and time.
@@ -599,6 +637,10 @@ impl Backend {
             let (file_name, sheet) = match reused {
                 Some(cue) => (cue.file_name, None),
                 None => match self.parse_cue_file(&file.path, &check) {
+                    Ok(sheet) if sheet.multiple_files => {
+                        listings.insert(file.path.as_str());
+                        continue;
+                    }
                     Ok(sheet) => (sheet.file_name.clone(), Some(sheet)),
                     Err(_) => continue,
                 },
@@ -626,13 +668,25 @@ impl Backend {
             .lock()
             .expect("library scan CUE lock")
             .insert(folder.to_owned(), sheets);
+        if let Some(existing) = existing.filter(|_| !listings.is_empty()) {
+            // Rows that an earlier version made of such a sheet.
+            deleted.extend(
+                existing
+                    .keys()
+                    .filter(|path| cue_base(path).is_some_and(|base| listings.contains(base)))
+                    .cloned(),
+            );
+        }
         check()?;
         let mut results: BTreeMap<usize, Vec<Value>> = BTreeMap::new();
         let mut audio = Vec::new();
         let mut completed = skipped;
         for (index, file) in tasks.iter().enumerate() {
             check()?;
-            if library_extension(&file.path, "") == "cue" {
+            if listings.contains(file.path.as_str()) {
+                completed += 1;
+                update(&run, completed, &file.path, None);
+            } else if library_extension(&file.path, "") == "cue" {
                 let result = match parsed.get(file.path.as_str()) {
                     Some((sheet, audio)) => self.scan_cue_sheet(
                         &file.path,
@@ -853,6 +907,24 @@ fn supported(path: &str) -> bool {
     )
 }
 
+/// Folders the system keeps at the top of a drive. They hold deleted files or
+/// its own data, and most of them may not be read.
+fn system_folder(name: &str) -> bool {
+    [
+        "$RECYCLE.BIN",
+        "System Volume Information",
+        "lost+found",
+        ".Trashes",
+        ".Spotlight-V100",
+        ".DocumentRevisions-V100",
+        ".TemporaryItems",
+        ".fseventsd",
+    ]
+    .iter()
+    .any(|folder| name.eq_ignore_ascii_case(folder))
+        || name.starts_with(".Trash-")
+}
+
 fn staging(path: &str) -> bool {
     let name = Path::new(path)
         .file_name()
@@ -911,7 +983,9 @@ mod tests {
     }
 
     fn walk(backend: &Backend, folder: &Path) -> Result<Vec<AudioFile>, String> {
-        backend.collect_library_files(&folder.to_string_lossy(), &|| Ok(()))
+        backend
+            .collect_library_files(&folder.to_string_lossy(), &|| Ok(()))
+            .map(|walk| walk.files)
     }
 
     #[test]
@@ -1078,6 +1152,108 @@ mod tests {
         let progress = backend.get_library_scan_progress().unwrap();
         assert_eq!(progress["scanned_files"], 3);
         assert_eq!(progress["is_complete"], true);
+    }
+
+    #[test]
+    fn a_sheet_with_a_file_for_each_song_leaves_the_files_as_songs() {
+        let root = tempfile::tempdir().unwrap();
+        let library = fs::canonicalize(root.path()).unwrap().join("library");
+        fs::create_dir_all(&library).unwrap();
+        for name in ["01.mp3", "02.mp3"] {
+            fs::write(library.join(name), b"not audio").unwrap();
+        }
+        let sheet = library.join("album.cue");
+        let track = |file: &str, number: u32| {
+            format!(
+                "FILE \"{file}\" MP3\n  TRACK {number:02} AUDIO\n    TITLE \"Song {number}\"\n    INDEX 01 00:00:00\n"
+            )
+        };
+        fs::write(&sheet, track("01.mp3", 1) + &track("02.mp3", 2)).unwrap();
+        let modified = fs::metadata(&sheet)
+            .unwrap()
+            .modified()
+            .unwrap()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as i64;
+        let backend = backend(root.path(), &library);
+        let folder = library.to_string_lossy();
+        // Rows as an earlier version stored them, for the unchanged sheet.
+        let rows: Vec<String> = (1..3)
+            .map(|number| format!("{}#track{number:02}", sheet.display()))
+            .collect();
+        let existing: Value = rows
+            .iter()
+            .map(|row| (row.clone(), Value::from(modified)))
+            .collect::<serde_json::Map<_, _>>()
+            .into();
+
+        let result = backend
+            .scan_library_folder_incremental(&folder, &existing.to_string(), &|| Ok(()))
+            .unwrap();
+
+        assert_eq!(result["deletedPaths"], json!(rows));
+        assert_eq!(result["scanned"].as_array().unwrap().len(), 2);
+        let progress = backend.get_library_scan_progress().unwrap();
+        assert_eq!(progress["error_count"], 0);
+        let error = backend
+            .parse_cue_file_json(&sheet.to_string_lossy(), "", &|| Ok(()))
+            .unwrap_err();
+        assert!(error.contains("more than one audio file"));
+    }
+
+    #[test]
+    fn a_locked_folder_costs_only_its_own_songs() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let library = fs::canonicalize(root.path()).unwrap().join("library");
+        let locked = library.join("locked");
+        let deleted = library.join("$RECYCLE.BIN");
+        for folder in [&locked, &deleted] {
+            fs::create_dir_all(folder).unwrap();
+            fs::write(folder.join("song.mp3"), b"not audio").unwrap();
+        }
+        fs::write(library.join("song.mp3"), b"not audio").unwrap();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+        let open = || fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+        if fs::read_dir(&locked).is_ok() {
+            // Running as root: nothing on this host is unreadable.
+            open();
+            return;
+        }
+        let backend = backend(root.path(), &library);
+        let known = |path: PathBuf| (path.to_string_lossy().into_owned(), Value::from(1));
+        let gone = library.join("gone.mp3");
+        let existing = Value::Object(
+            [
+                known(locked.join("song.mp3")),
+                known(library.join("locked too.mp3")),
+                known(gone.clone()),
+            ]
+            .into_iter()
+            .collect(),
+        );
+
+        let result = backend.scan_library_folder_incremental(
+            &library.to_string_lossy(),
+            &existing.to_string(),
+            &|| Ok(()),
+        );
+        open();
+
+        let result = result.unwrap();
+        assert_eq!(result["totalFiles"], 1);
+        // What the folder holds is unknown, so its songs stay.
+        assert_eq!(
+            result["deletedPaths"],
+            json!([gone, library.join("locked too.mp3")])
+        );
+        let progress = backend.get_library_scan_progress().unwrap();
+        assert_eq!(progress["error_count"], 1);
+        assert_eq!(
+            progress["failures"][0]["path"],
+            locked.to_string_lossy().as_ref()
+        );
     }
 
     #[test]

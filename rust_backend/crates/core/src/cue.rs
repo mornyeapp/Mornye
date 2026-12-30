@@ -21,6 +21,10 @@ pub struct CueSheet {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub composer: String,
     pub tracks: Vec<CueTrack>,
+    /// Names more than one audio file, as beside an album with a file for each
+    /// song. The start times then belong to different files.
+    #[serde(skip)]
+    pub multiple_files: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -61,6 +65,7 @@ pub fn parse(
         comment: String::new(),
         composer: String::new(),
         tracks: Vec::new(),
+        multiple_files: false,
     };
     let mut current_track: Option<CueTrack> = None;
 
@@ -118,6 +123,7 @@ pub fn parse(
 
         if let Some(rest) = command_rest(&line, "FILE ") {
             let (file_name, file_type) = parse_file_line(rest);
+            sheet.multiple_files |= !sheet.file_name.is_empty() && sheet.file_name != file_name;
             sheet.file_name = file_name;
             sheet.file_type = file_type;
             continue;

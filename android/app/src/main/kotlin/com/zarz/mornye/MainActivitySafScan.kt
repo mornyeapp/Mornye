@@ -396,8 +396,13 @@ internal fun MainActivity.scanSafTree(
                     continue
                 }
 
+                val reference = cueAudioReference(tempCuePath)
+                if (reference.severalFiles) {
+                    scanned++
+                    continue
+                }
                 val audioDoc = resolveCueSheetAudio(
-                    tempCuePath,
+                    reference,
                     parentDir,
                     cueName,
                     safChildLookupCache,
@@ -814,8 +819,13 @@ internal fun MainActivity.scanSafTreeIncremental(
                     continue
                 }
 
+                val reference = cueAudioReference(tempCuePath)
+                if (reference.severalFiles) {
+                    scanned++
+                    continue
+                }
                 val audioDoc = resolveCueSheetAudio(
-                    tempCuePath,
+                    reference,
                     parentDir,
                     cueName,
                     safChildLookupCache,
@@ -863,7 +873,12 @@ internal fun MainActivity.scanSafTreeIncremental(
                     open = { contentResolver.openInputStream(cueDoc.uri)?.bufferedReader() },
                     retryOnDenied = isMediaStoreUri(cueDoc.uri),
                 )
-                if (reference != null) {
+                if (reference?.severalFiles == true) {
+                    // Rows that an earlier version made of the sheet.
+                    currentUris.removeAll(
+                        existingCueVirtualPaths[cueDoc.uri.toString()].orEmpty().toSet(),
+                    )
+                } else if (reference != null) {
                     val audioDoc = resolveCueAudioSibling(
                         parentDir,
                         cueName,
