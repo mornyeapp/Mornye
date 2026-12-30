@@ -6,13 +6,18 @@
 //! - Bit depth: how finely the quiet samples are really spaced, which shows
 //!   a lower-resolution source that was scaled into a wider word.
 //! - Lossy history: the frame grid a lapped-transform codec leaves behind,
-//!   and where the spectrum is cut off.
+//!   also after a change between 44.1 and 48 kHz, and where the spectrum is
+//!   cut off.
 //!
 //! Each finding says how far it reaches. Finding nothing is reported as
-//! that: a lossy file at a high bitrate can leave no trace this can see.
+//! that: processing after the decoder can erase what this looks for.
 
+mod celt;
 mod grid;
 mod layer3;
+mod resample;
+#[cfg(test)]
+pub(super) use celt::testing::through_celt;
 #[cfg(test)]
 pub(super) use grid::testing::through_lapped_transform;
 #[cfg(test)]
@@ -26,7 +31,10 @@ pub const GRADE_LOSSY: &str = "lossy";
 pub const GRADE_UPSCALED: &str = "upscaled";
 pub const GRADE_SUSPECT: &str = "suspect";
 pub const GRADE_LIMITED: &str = "limited";
+/// Cut where both lossy encoders and masters cut, with nothing to tell which.
+pub const GRADE_UNCERTAIN: &str = "uncertain";
 pub const GRADE_CLEAN: &str = "clean";
+/// Too little or too quiet audio to judge.
 pub const GRADE_INCONCLUSIVE: &str = "inconclusive";
 
 /// STFT frames a full pass reads at most, however long the file is.
@@ -51,14 +59,21 @@ const MIN_LOW_BYTE_SAMPLES: u64 = 100_000;
 const NEAR_16BIT_SHARE: f64 = 0.9;
 const NEAR_16BIT_DISTANCE: usize = 8;
 
-/// Samples kept of each excerpt: what the layer 3 scan reads, which is more
-/// than the long transform and half of it again, so every frame alignment
-/// of either fits.
-const EXCERPT: usize = layer3::EXCERPT;
-const _: () = assert!(EXCERPT >= LONG_TRANSFORM.size * 3 / 2);
-/// Excerpts start a whole number of frames apart for every transform looked
-/// for (1024 and 576 samples), so a grid falls on the same alignment in all
-/// of them and their evidence adds up.
+/// Samples kept of each excerpt: enough for every scan to start on a whole
+/// frame of its codec and reach every alignment, at either codec rate.
+const EXCERPT: usize = 4_608;
+const LONG_EXCERPT: usize = LONG_TRANSFORM.size * 3 / 2;
+const LONG_FRAME: usize = LONG_TRANSFORM.size / 2;
+const _: () = {
+    let [low, high] = CODEC_RATES;
+    assert!(EXCERPT >= resample::source_len(LONG_EXCERPT, LONG_FRAME, high, low));
+    assert!(EXCERPT >= resample::source_len(layer3::EXCERPT, layer3::GRANULE, high, low));
+    assert!(EXCERPT >= resample::source_len(celt::EXCERPT, celt::FRAME, celt::RATE, celt::RATE));
+};
+/// Excerpts start a whole number of frames apart for the transforms looked
+/// for at the file's own rate (1024 and 576 samples), so a grid falls on the
+/// same alignment in all of them and their evidence adds up. Elsewhere each
+/// scan finds the first whole frame itself.
 const EXCERPT_ALIGN: u64 = 9_216;
 const _: () = assert!(EXCERPT_ALIGN.is_multiple_of(layer3::GRANULE as u64));
 /// Excerpts kept while reading, and how many of the louder ones the long
@@ -71,10 +86,13 @@ const GRID_HIGH_HZ: f64 = 20_000.0;
 /// Codecs of these families work at the rate of the file they produce; a
 /// higher rate means the grid, if any, no longer falls on whole samples.
 const GRID_MAX_SAMPLE_RATE: u32 = 48_000;
+/// The rates music is coded at. A file at one of them may have been decoded
+/// at the other, so its audio is read at both.
+const CODEC_RATES: [u32; 2] = [44_100, 48_000];
 /// The grid of the long transform counts as found from this peak (in robust
 /// deviations) that also stands this far above every other alignment; real
-/// music that was never lossy stays below 6 and 1.1. Layer 3 has its own
-/// scan and its own limits, see [`layer3`].
+/// music that was never lossy stays below a score of 8. Layer 3 and Opus
+/// have scans and limits of their own, see [`layer3`] and [`celt`].
 const GRID_SCORE: f64 = 12.0;
 const GRID_RATIO: f64 = 1.25;
 
@@ -158,10 +176,13 @@ pub struct Lossy {
     /// "found" (a codec's frame grid is in the audio), "suspected",
     /// "not_found" or "not_checked".
     pub status: String,
-    /// "aac", "vorbis" or "mp3"; empty unless a grid showed.
+    /// "aac", "vorbis", "mp3" or "opus"; empty unless a grid showed.
     pub family: String,
     /// Samples from one codec frame to the next.
     pub frame_samples: u32,
+    /// The sample rate the grid showed at, which is the codec's; the file
+    /// was converted afterwards when its own differs. 0 without a grid.
+    pub sample_rate: u32,
     /// How far the best alignment stands out; see [`grid::GridPeak`].
     pub score: f64,
     pub ratio: f64,
@@ -303,13 +324,18 @@ impl ChannelDetail {
         Some(near as f64 >= total as f64 * NEAR_16BIT_SHARE)
     }
 
-    /// The complete excerpts.
-    fn excerpts(&self) -> Vec<&[f32]> {
+    /// The complete excerpts, each with the sample it starts at.
+    fn excerpts(&self) -> Vec<(u64, &[f32])> {
         self.capture
             .as_ref()
             .map(|capture| {
                 let (excerpts, _) = capture.samples.as_chunks::<EXCERPT>();
-                excerpts.iter().map(<[f32; EXCERPT]>::as_slice).collect()
+                capture
+                    .starts
+                    .iter()
+                    .copied()
+                    .zip(excerpts.iter().map(<[f32; EXCERPT]>::as_slice))
+                    .collect()
             })
             .unwrap_or_default()
     }
@@ -692,10 +718,19 @@ fn strength((score, ratio): (f64, f64), (needed_score, needed_ratio): (f64, f64)
     (score / needed_score).min((ratio - 1.0) / (needed_ratio - 1.0))
 }
 
-/// A peak of one of the two scans, in the terms the report shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Verdict {
+    Found,
+    Suspected,
+    None,
+}
+
+/// A peak of one of the scans, in the terms the report shows.
 struct Grid {
+    verdict: Verdict,
     family: &'static str,
     frame_samples: usize,
+    sample_rate: u32,
     score: f64,
     ratio: f64,
     found_score: f64,
@@ -703,23 +738,119 @@ struct Grid {
     strength: f64,
 }
 
-/// The layer 3 scan, over every excerpt kept of the first two channels.
+/// The excerpts kept of the first two channels, at the rate of a codec and
+/// each from the start of one of its frames. `right` is empty for mono.
+struct Takes {
+    left: Vec<Vec<f32>>,
+    right: Vec<Vec<f32>>,
+}
+
+impl Takes {
+    fn new(
+        details: &[Box<ChannelDetail>],
+        (from, to): (u32, u32),
+        frame: usize,
+        len: usize,
+    ) -> Self {
+        let resampler = (from != to).then(|| resample::Resampler::new(from, to, 0.0));
+        let read = |detail: &ChannelDetail| -> Vec<Vec<f32>> {
+            detail
+                .excerpts()
+                .into_iter()
+                .filter_map(|(start, samples)| match &resampler {
+                    Some(resampler) => resampler.read(samples, start, frame, len),
+                    None => Some(samples[..len].to_vec()),
+                })
+                .collect()
+        };
+        Self {
+            left: details
+                .first()
+                .map(|detail| read(detail))
+                .unwrap_or_default(),
+            right: details
+                .get(1)
+                .map(|detail| read(detail))
+                .unwrap_or_default(),
+        }
+    }
+}
+
+fn slices(excerpts: &[Vec<f32>]) -> Vec<&[f32]> {
+    excerpts.iter().map(Vec::as_slice).collect()
+}
+
+/// The scan for MP3 at the second of `rates`; the first is the file's own.
 fn granules(
     details: &[Box<ChannelDetail>],
-    sample_rate: u32,
+    rates: (u32, u32),
     check: &dyn Fn() -> Result<(), String>,
-) -> Result<Option<layer3::Granules>, String> {
-    let Some(first) = details.first() else {
-        return Ok(None);
-    };
-    let left = first.excerpts();
-    let right = details.get(1).map(|second| second.excerpts());
-    let loudest = details
+) -> Result<Option<Grid>, String> {
+    let takes = Takes::new(details, rates, layer3::GRANULE, layer3::EXCERPT);
+    let (left, right) = (slices(&takes.left), slices(&takes.right));
+    let right = details.get(1).map(|_| right.as_slice());
+    let granules = layer3::scan(&left, right, loudest(details), rates.1, check)?;
+    Ok(granules.map(|peak| Grid {
+        verdict: peak.verdict,
+        family: "mp3",
+        frame_samples: layer3::GRANULE,
+        sample_rate: rates.1,
+        score: peak.score,
+        ratio: peak.ratio,
+        found_score: layer3::FOUND_SCORE,
+        strength: strength(
+            (peak.score, peak.ratio),
+            (layer3::FOUND_SCORE, layer3::FOUND_RATIO),
+        ),
+    }))
+}
+
+fn loudest(details: &[Box<ChannelDetail>]) -> f32 {
+    details
         .iter()
         .take(2)
         .map(|detail| detail.loudest)
-        .fold(0.0, f32::max);
-    layer3::scan(&left, right.as_deref(), loudest, sample_rate, check)
+        .fold(0.0, f32::max)
+}
+
+/// The scan for Opus, in a file of `sample_rate`.
+fn frames(
+    details: &[Box<ChannelDetail>],
+    sample_rate: u32,
+    check: &dyn Fn() -> Result<(), String>,
+) -> Result<Option<Grid>, String> {
+    let channels: Vec<Vec<(u64, &[f32])>> = details
+        .iter()
+        .take(2)
+        .map(|detail| detail.excerpts())
+        .collect();
+    let samples: Vec<Vec<&[f32]>> = channels
+        .iter()
+        .map(|excerpts| excerpts.iter().map(|(_, samples)| *samples).collect())
+        .collect();
+    let Some(left) = samples.first() else {
+        return Ok(None);
+    };
+    let right = samples.get(1).map(Vec::as_slice);
+    let mut sources = Vec::new();
+    let count = celt::EXCERPTS;
+    for index in layer3::choose(left, right, loudest(details), count, count) {
+        for channel in &channels {
+            let (start, samples) = channel[index];
+            sources.push(celt::Source { start, samples });
+        }
+    }
+    let frames = celt::scan(&sources, sample_rate, check)?;
+    Ok(frames.map(|peak| Grid {
+        verdict: peak.verdict,
+        family: "opus",
+        frame_samples: celt::FRAME,
+        sample_rate: celt::RATE,
+        score: peak.score,
+        ratio: peak.ratio,
+        found_score: peak.needed.0,
+        strength: peak.strength(),
+    }))
 }
 
 fn lossy(
@@ -743,13 +874,74 @@ fn lossy(
     if sample_rate > GRID_MAX_SAMPLE_RATE {
         return Ok(lossy);
     }
-    let signals = signals(details);
-    if signals.is_empty() {
-        return Ok(lossy);
+    // At the file's own rate first; the other one only when that shows none.
+    let mut rates = vec![sample_rate];
+    if CODEC_RATES.contains(&sample_rate) {
+        rates.extend(CODEC_RATES.into_iter().filter(|rate| *rate != sample_rate));
+    }
+    let mut grids: Vec<Grid> = Vec::new();
+    for rate in rates {
+        grids.extend(long_transform(result, details, bandwidth, rate, check)?);
+        grids.extend(granules(details, (sample_rate, rate), check)?);
+        if rate == celt::RATE {
+            grids.extend(frames(details, sample_rate, check)?);
+        }
+        if grids.iter().any(|grid| grid.verdict == Verdict::Found) {
+            break;
+        }
+    }
+    if !grids.is_empty() && !suspect_lowpass {
+        lossy.status = "not_found".into();
     }
 
+    let clearest = |verdict: Verdict| {
+        grids
+            .iter()
+            .filter(|grid| grid.verdict == verdict)
+            .max_by(|a, b| a.strength.total_cmp(&b.strength))
+    };
+    let found = clearest(Verdict::Found);
+    let shown = if let Some(grid) = found.or_else(|| clearest(Verdict::Suspected)) {
+        lossy.status = if found.is_some() {
+            "found"
+        } else {
+            "suspected"
+        }
+        .into();
+        lossy.family = grid.family.into();
+        lossy.frame_samples = grid.frame_samples as u32;
+        lossy.sample_rate = grid.sample_rate;
+        Some(grid)
+    } else {
+        // Nothing found: show how close the nearest miss came.
+        clearest(Verdict::None)
+    };
+    if let Some(grid) = shown {
+        lossy.score = (grid.score * 10.0).round() / 10.0;
+        lossy.ratio = (grid.ratio * 1_000.0).round() / 1_000.0;
+        lossy.found_score = grid.found_score;
+    }
+    Ok(lossy)
+}
+
+/// The scan for AAC and Vorbis at `rate`: the clearest peak of the long
+/// transform over the signals.
+fn long_transform(
+    result: &HiResCheckResult,
+    details: &[Box<ChannelDetail>],
+    bandwidth: &Bandwidth,
+    rate: u32,
+    check: &dyn Fn() -> Result<(), String>,
+) -> Result<Option<Grid>, String> {
+    let sample_rate = result.declared_sample_rate;
+    let signals = signals(&Takes::new(
+        details,
+        (sample_rate, rate),
+        LONG_FRAME,
+        LONG_EXCERPT,
+    ));
     // Above a low-pass there is nothing but zeros, at every alignment alike.
-    let mut high = GRID_HIGH_HZ.min(f64::from(sample_rate) / 2.0 - 500.0);
+    let mut high = GRID_HIGH_HZ.min(f64::from(sample_rate.min(rate)) / 2.0 - 500.0);
     if bandwidth.lowpass_drop_db >= LOWPASS_SUSPECT_DROP_DB {
         high = high.min(bandwidth.lowpass_hz - 500.0);
     }
@@ -764,8 +956,6 @@ fn lossy(
         (used, _) => used,
     };
     let lsb = 2f64.powi(1 - bits.min(32) as i32);
-
-    // The clearest peak of the long transform, over the signals.
     let needed = (GRID_SCORE, GRID_RATIO);
     // What rounding noise alone puts into one coefficient, four times over.
     let noise = 4.0 * lsb / 12f64.sqrt() * (LONG_TRANSFORM.size as f64 / 4.0).sqrt();
@@ -773,7 +963,7 @@ fn lossy(
     for signal in &signals {
         let excerpts: Vec<&[f64]> = signal.iter().map(Vec::as_slice).collect();
         let band = (low, high);
-        let peak = grid::scan(&LONG_TRANSFORM, &excerpts, sample_rate, band, noise, check)?;
+        let peak = grid::scan(&LONG_TRANSFORM, &excerpts, rate, band, noise, check)?;
         if let Some(peak) = peak
             && long.as_ref().is_none_or(|other| {
                 strength((peak.score, peak.ratio), needed)
@@ -783,77 +973,34 @@ fn lossy(
             long = Some(peak);
         }
     }
-    let long = long.map(|peak| Grid {
-        family: if peak.window == grid::Window::Vorbis {
-            "vorbis"
-        } else {
-            "aac"
-        },
-        frame_samples: LONG_TRANSFORM.size / 2,
-        score: peak.score,
-        ratio: peak.ratio,
-        found_score: GRID_SCORE,
-        strength: strength((peak.score, peak.ratio), needed),
-    });
-    let granules = granules(details, sample_rate, check)?;
-    let layer3_grid = granules.map(|peak| Grid {
-        family: "mp3",
-        frame_samples: layer3::GRANULE,
-        score: peak.score,
-        ratio: peak.ratio,
-        found_score: layer3::FOUND_SCORE,
-        strength: strength(
-            (peak.score, peak.ratio),
-            (layer3::FOUND_SCORE, layer3::FOUND_RATIO),
-        ),
-    });
-    if (long.is_some() || layer3_grid.is_some()) && !suspect_lowpass {
-        lossy.status = "not_found".into();
-    }
-
-    let clearer = |a: &&Grid, b: &&Grid| a.strength.total_cmp(&b.strength);
-    let grids = [&long, &layer3_grid];
-    let found = grids
-        .into_iter()
-        .flatten()
-        .filter(|grid| match grid.family {
-            "mp3" => granules.is_some_and(|peak| peak.verdict == layer3::Verdict::Found),
-            _ => grid.strength >= 1.0,
-        })
-        .max_by(clearer);
-    let suspected = layer3_grid
-        .as_ref()
-        .filter(|_| granules.is_some_and(|peak| peak.verdict == layer3::Verdict::Suspected));
-    let shown = if let Some(grid) = found.or(suspected) {
-        lossy.status = if found.is_some() {
-            "found"
-        } else {
-            "suspected"
+    Ok(long.map(|peak| {
+        let strength = strength((peak.score, peak.ratio), needed);
+        Grid {
+            verdict: if strength >= 1.0 {
+                Verdict::Found
+            } else {
+                Verdict::None
+            },
+            family: if peak.window == grid::Window::Vorbis {
+                "vorbis"
+            } else {
+                "aac"
+            },
+            frame_samples: LONG_FRAME,
+            sample_rate: rate,
+            score: peak.score,
+            ratio: peak.ratio,
+            found_score: GRID_SCORE,
+            strength,
         }
-        .into();
-        lossy.family = grid.family.into();
-        lossy.frame_samples = grid.frame_samples as u32;
-        Some(grid)
-    } else {
-        // Nothing found: show how close the nearest miss came.
-        grids.into_iter().flatten().max_by(clearer)
-    };
-    if let Some(grid) = shown {
-        lossy.score = (grid.score * 10.0).round() / 10.0;
-        lossy.ratio = (grid.ratio * 1_000.0).round() / 1_000.0;
-        lossy.found_score = grid.found_score;
-    }
-    Ok(lossy)
+    }))
 }
 
 /// The signals a codec's grid shows in, as excerpts: the first channel and,
 /// for stereo, half the difference of the first two, which joint stereo
 /// codes on its own. Only excerpts from the louder half of the file are kept.
-fn signals(details: &[Box<ChannelDetail>]) -> Vec<Vec<Vec<f64>>> {
-    let Some(first) = details.first() else {
-        return Vec::new();
-    };
-    let left = first.excerpts();
+fn signals(takes: &Takes) -> Vec<Vec<Vec<f64>>> {
+    let (left, right) = (&takes.left, &takes.right);
     if left.is_empty() {
         return Vec::new();
     }
@@ -880,23 +1027,20 @@ fn signals(details: &[Box<ChannelDetail>]) -> Vec<Vec<Vec<f64>>> {
         .collect();
 
     let widen = |excerpt: &[f32]| excerpt.iter().map(|&v| f64::from(v)).collect::<Vec<f64>>();
-    let mut signals = vec![chosen.iter().map(|&index| widen(left[index])).collect()];
-    if let Some(second) = details.get(1) {
-        let right = second.excerpts();
-        if right.len() == left.len() {
-            signals.push(
-                chosen
-                    .iter()
-                    .map(|&index| {
-                        left[index]
-                            .iter()
-                            .zip(right[index])
-                            .map(|(l, r)| (f64::from(*l) - f64::from(*r)) / 2.0)
-                            .collect()
-                    })
-                    .collect(),
-            );
-        }
+    let mut signals = vec![chosen.iter().map(|&index| widen(&left[index])).collect()];
+    if right.len() == left.len() {
+        signals.push(
+            chosen
+                .iter()
+                .map(|&index| {
+                    left[index]
+                        .iter()
+                        .zip(&right[index])
+                        .map(|(l, r)| (f64::from(*l) - f64::from(*r)) / 2.0)
+                        .collect()
+                })
+                .collect(),
+        );
     }
     signals
 }
@@ -911,6 +1055,10 @@ fn grade(result: &HiResCheckResult, report: &Report) -> &'static str {
         "coarse" => report.bit_depth.resolution_bits <= 17.0,
         _ => false,
     };
+    // Opus and MP3 at 320 kbps cut here, and so do some masters. With no
+    // grid to tell them apart, neither can be claimed.
+    let uncertain = result.declared_sample_rate <= GRID_MAX_SAMPLE_RATE
+        && report.bandwidth.lowpass_class == "high";
     if broken {
         GRADE_CORRUPT
     } else if report.lossy.status == "found" {
@@ -923,6 +1071,8 @@ fn grade(result: &HiResCheckResult, report: &Report) -> &'static str {
         GRADE_INCONCLUSIVE
     } else if result.verdict == VERDICT_BAND_LIMITED {
         GRADE_LIMITED
+    } else if uncertain {
+        GRADE_UNCERTAIN
     } else {
         GRADE_CLEAN
     }

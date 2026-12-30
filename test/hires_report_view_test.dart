@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/hires_check_service.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/widgets/hires_report_content.dart';
 import 'package:mornye/widgets/hires_report_view.dart';
 
 /// What the backend returns for a whole-file inspection.
@@ -123,6 +124,81 @@ void main() {
     expect(find.textContaining('one block every 1024 samples'), findsOneWidget);
     expect(find.text('16.2 kHz, 41 dB drop'), findsOneWidget);
     expect(find.textContaining('near 128 kbps'), findsOneWidget);
+  });
+
+  testWidgets('a pattern from before a change of sample rate says so', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      _json(
+        grade: 'lossy',
+        lossy: {
+          'status': 'found',
+          'family': 'opus',
+          'frame_samples': 960,
+          'sample_rate': 48000,
+          'score': 28.3,
+          'ratio': 6.1,
+          'found_score': 8.0,
+        },
+      ),
+    );
+
+    expect(find.text('Made from a lossy file'), findsOneWidget);
+    expect(find.textContaining('frame pattern of Opus:'), findsOneWidget);
+    expect(find.textContaining('The pattern fits 48.0 kHz'), findsOneWidget);
+    expect(find.text('28.3 (found from 8)'), findsOneWidget);
+  });
+
+  testWidgets('a pattern at the rate of the file mentions no change', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      _json(
+        grade: 'suspect',
+        lossy: {
+          'status': 'suspected',
+          'family': 'opus',
+          'frame_samples': 960,
+          'sample_rate': 44100,
+          'score': 6.4,
+        },
+      ),
+    );
+
+    expect(find.textContaining('A faint Opus frame pattern'), findsOneWidget);
+    expect(find.textContaining('The pattern fits'), findsNothing);
+  });
+
+  testWidgets('a cut that proves nothing is neither accused nor cleared', (
+    tester,
+  ) async {
+    final json = _json(
+      grade: 'uncertain',
+      bandwidth: {
+        'lowpass_hz': 19900.0,
+        'lowpass_drop_db': 45.0,
+        'lowpass_class': 'high',
+      },
+    );
+    await _pump(tester, json);
+
+    expect(find.text('Cannot tell for sure'), findsOneWidget);
+    expect(find.textContaining('and so do some masters'), findsOneWidget);
+    expect(find.text('No problems found'), findsNothing);
+    expect(find.text('Made from a lossy file'), findsNothing);
+
+    final result = HiResCheckResult.fromJson(json);
+    final content = HiResReportContent.of(
+      AppLocalizations.of(tester.element(find.byType(HiResReportView))),
+      result,
+      result.report!,
+    );
+    expect(content.level, HiResLevel.info);
+    expect(content.sections.last.level, HiResLevel.info);
+    expect(content.sections[2].level, HiResLevel.info);
   });
 
   testWidgets('damage and a 16-bit source in a 24-bit file are spelled out', (

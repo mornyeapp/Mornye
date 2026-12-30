@@ -81,7 +81,7 @@ impl Window {
 }
 
 /// Modified Bessel function of the first kind, order zero.
-fn bessel_i0(x: f64) -> f64 {
+pub(super) fn bessel_i0(x: f64) -> f64 {
     let quarter = x * x / 4.0;
     let (mut term, mut sum) = (1.0, 1.0);
     for k in 1..64 {

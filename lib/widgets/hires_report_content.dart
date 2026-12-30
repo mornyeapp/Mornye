@@ -87,6 +87,7 @@ class HiResReportContent {
     'aac' => 'AAC',
     'vorbis' => 'Vorbis',
     'mp3' => 'MP3',
+    'opus' => 'Opus',
     _ => '',
   };
 
@@ -122,6 +123,11 @@ class HiResReportContent {
         HiResLevel.info,
         l10n.hiResCheckLimitedBandwidth,
         l10n.hiResCheckBandwidthExplanation,
+      ),
+      'uncertain' => (
+        HiResLevel.info,
+        l10n.hiResReportGradeUncertain,
+        l10n.hiResReportGradeUncertainBody,
       ),
       'clean' => (
         HiResLevel.ok,
@@ -233,7 +239,9 @@ class HiResReportContent {
         ? (result.isCertain ? HiResLevel.bad : HiResLevel.warning)
         : lowpassIsSuspect(report)
         ? HiResLevel.warning
-        : report.lowpassClass == 'source_rate' || result.hasLimitedBandwidth
+        : report.lowpassClass == 'source_rate' ||
+              report.grade == 'uncertain' ||
+              result.hasLimitedBandwidth
         ? HiResLevel.info
         : HiResLevel.ok;
     return HiResReportSection(
@@ -285,13 +293,16 @@ class HiResReportContent {
       ),
       'suspected' when report.lossyFamily.isNotEmpty => (
         HiResLevel.warning,
-        l10n.hiResReportLossySuspectedPattern,
+        l10n.hiResReportLossySuspectedPattern(_codec(report)),
       ),
       'suspected' => (
         HiResLevel.warning,
         l10n.hiResReportLossySuspectedLowpass,
       ),
-      'not_found' => (HiResLevel.ok, l10n.hiResReportLossyNotFound),
+      'not_found' => (
+        report.grade == 'uncertain' ? HiResLevel.info : HiResLevel.ok,
+        l10n.hiResReportLossyNotFound,
+      ),
       _ when result.declaredSampleRate > 48000 => (
         HiResLevel.info,
         l10n.hiResReportLossyHighRate,
@@ -301,7 +312,14 @@ class HiResReportContent {
     return HiResReportSection(
       title: l10n.hiResReportLossy,
       level: level,
-      texts: [text],
+      texts: [
+        text,
+        if (report.lossySampleRate > 0 &&
+            report.lossySampleRate != result.declaredSampleRate)
+          l10n.hiResReportLossyResampled(
+            _kHz(report.lossySampleRate.toDouble()),
+          ),
+      ],
       rows: [
         if (report.lossyScore > 0)
           (

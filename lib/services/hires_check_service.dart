@@ -16,8 +16,8 @@ class HiResOriginalRestoreException implements Exception {
 /// What reading the whole file found, section by section. The status words
 /// are the Rust checker's; see its `Report`.
 class HiResReport {
-  /// 'corrupt', 'lossy', 'upscaled', 'suspect', 'limited', 'clean' or
-  /// 'inconclusive'.
+  /// 'corrupt', 'lossy', 'upscaled', 'suspect', 'limited', 'uncertain',
+  /// 'clean' or 'inconclusive'.
   final String grade;
 
   /// 'verified', 'unverified', 'checksum_mismatch', 'length_mismatch' or
@@ -44,9 +44,13 @@ class HiResReport {
   /// 'found', 'suspected', 'not_found' or 'not_checked'.
   final String lossyStatus;
 
-  /// 'aac', 'vorbis', 'mp3', or empty when no frame pattern showed.
+  /// 'aac', 'vorbis', 'mp3', 'opus', or empty when no frame pattern showed.
   final String lossyFamily;
   final int lossyFrameSamples;
+
+  /// The rate the pattern showed at, the file's own or the one it had
+  /// before a conversion; 0 without a pattern.
+  final int lossySampleRate;
   final double lossyScore;
   final double lossyRatio;
 
@@ -76,6 +80,7 @@ class HiResReport {
     this.lossyStatus = '',
     this.lossyFamily = '',
     this.lossyFrameSamples = 0,
+    this.lossySampleRate = 0,
     this.lossyScore = 0,
     this.lossyRatio = 0,
     this.lossyFoundScore = _longTransformFoundScore,
@@ -106,6 +111,7 @@ class HiResReport {
       lossyStatus: lossy['status'] as String? ?? '',
       lossyFamily: lossy['family'] as String? ?? '',
       lossyFrameSamples: (lossy['frame_samples'] as num?)?.toInt() ?? 0,
+      lossySampleRate: (lossy['sample_rate'] as num?)?.toInt() ?? 0,
       lossyScore: (lossy['score'] as num?)?.toDouble() ?? 0,
       lossyRatio: (lossy['ratio'] as num?)?.toDouble() ?? 0,
       lossyFoundScore: switch ((lossy['found_score'] as num?)?.toDouble()) {

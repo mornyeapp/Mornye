@@ -5798,6 +5798,36 @@
       }
     }
   },
+  "hiResReportGradeUncertain": "Impossible à dire avec certitude",
+  "@hiResReportGradeUncertain": {
+    "description": "Inspection outcome: the audio fits a lossy source and a master alike"
+  },
+  "hiResReportGradeUncertainBody": "Le son est coupé vers 20 kHz. L'Opus et le MP3 à 320 kbit/s coupent à cet endroit, et certains masters aussi. Rien d'autre dans l'audio ne permet de les distinguer.",
+  "@hiResReportGradeUncertainBody": {
+    "description": "Explains the uncertain outcome"
+  },
+  "hiResReportLossyResampled": "Le motif correspond à {rate} : la fréquence d'échantillonnage a donc été changée après le décodage.",
+  "@hiResReportLossyResampled": {
+    "description": "Lossy finding: the frame pattern sits at another sample rate than the file's",
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
+  "hiResReportLossySuspectedPattern": "Un faible motif de trames {codec} est apparu, trop faible pour être certain.",
+  "@hiResReportLossySuspectedPattern": {
+    "description": "Lossy finding: weak evidence of a codec frame grid",
+    "placeholders": {
+      "codec": {
+        "type": "String"
+      }
+    }
+  },
+  "hiResReportLossyNotFound": "Aucun motif de trames AAC, Vorbis, MP3 ou Opus n'a été trouvé. Un traitement après le décodage peut l'effacer : une source avec perte n'est donc pas exclue.",
+  "@hiResReportLossyNotFound": {
+    "description": "Lossy finding: nothing detected, with the limits of the test"
+  },
   "audioAnalysisRescanning": "Réanalyse du fichier audio...",
   "@audioAnalysisRescanning": {
     "description": "Loading text while audio is being re-analyzed after an explicit refresh"

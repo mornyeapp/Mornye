@@ -5922,6 +5922,36 @@
       }
     }
   },
+  "hiResReportGradeUncertain": "Точно сказать нельзя",
+  "@hiResReportGradeUncertain": {
+    "description": "Inspection outcome: the audio fits a lossy source and a master alike"
+  },
+  "hiResReportGradeUncertainBody": "Звук обрезан около 20 кГц. Так обрезают Opus и MP3 320 кбит/с, но и некоторые мастер-записи тоже. Больше ничто в аудио их не различает.",
+  "@hiResReportGradeUncertainBody": {
+    "description": "Explains the uncertain outcome"
+  },
+  "hiResReportLossyResampled": "Структура соответствует {rate}, значит, частоту дискретизации изменили после декодирования.",
+  "@hiResReportLossyResampled": {
+    "description": "Lossy finding: the frame pattern sits at another sample rate than the file's",
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
+  "hiResReportLossySuspectedPattern": "Заметна слабая структура кадров {codec}, но этого мало для уверенности.",
+  "@hiResReportLossySuspectedPattern": {
+    "description": "Lossy finding: weak evidence of a codec frame grid",
+    "placeholders": {
+      "codec": {
+        "type": "String"
+      }
+    }
+  },
+  "hiResReportLossyNotFound": "Структура кадров AAC, Vorbis, MP3 или Opus не найдена. Обработка после декодирования может её стереть, поэтому источник с потерями не исключён.",
+  "@hiResReportLossyNotFound": {
+    "description": "Lossy finding: nothing detected, with the limits of the test"
+  },
   "audioAnalysisRescanning": "Переанализ аудио...",
   "@audioAnalysisRescanning": {
     "description": "Loading text while audio is being re-analyzed after an explicit refresh"

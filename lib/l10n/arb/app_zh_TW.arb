@@ -5952,6 +5952,36 @@
       }
     }
   },
+  "hiResReportGradeUncertain": "無法確定",
+  "@hiResReportGradeUncertain": {
+    "description": "Inspection outcome: the audio fits a lossy source and a master alike"
+  },
+  "hiResReportGradeUncertainBody": "聲音在 20 kHz 附近截止。Opus 和 320 kbps 的 MP3 會這樣，有些母帶也會。音訊中沒有其他線索能區分它們。",
+  "@hiResReportGradeUncertainBody": {
+    "description": "Explains the uncertain outcome"
+  },
+  "hiResReportLossyResampled": "此模式與 {rate} 相符，表示取樣率在解碼後被更改過。",
+  "@hiResReportLossyResampled": {
+    "description": "Lossy finding: the frame pattern sits at another sample rate than the file's",
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
+  "hiResReportLossySuspectedPattern": "出現了微弱的 {codec} 影格模式，但太弱，無法確定。",
+  "@hiResReportLossySuspectedPattern": {
+    "description": "Lossy finding: weak evidence of a codec frame grid",
+    "placeholders": {
+      "codec": {
+        "type": "String"
+      }
+    }
+  },
+  "hiResReportLossyNotFound": "未發現 AAC、Vorbis、MP3 或 Opus 的影格模式。解碼後的處理可能會抹除它，因此這並不能排除有損音源。",
+  "@hiResReportLossyNotFound": {
+    "description": "Lossy finding: nothing detected, with the limits of the test"
+  },
   "audioAnalysisRescanning": "正在重新分析音訊…",
   "@audioAnalysisRescanning": {
     "description": "Loading text while audio is being re-analyzed after an explicit refresh"

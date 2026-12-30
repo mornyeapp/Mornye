@@ -8395,6 +8395,14 @@
   "@hiResReportGradeCleanBody": {
     "description": "Explains the clean outcome"
   },
+  "hiResReportGradeUncertain": "Cannot tell for sure",
+  "@hiResReportGradeUncertain": {
+    "description": "Inspection outcome: the audio fits a lossy source and a master alike"
+  },
+  "hiResReportGradeUncertainBody": "The sound is cut near 20 kHz. Opus and MP3 at 320 kbps do that, and so do some masters. Nothing else in the audio tells them apart.",
+  "@hiResReportGradeUncertainBody": {
+    "description": "Explains the uncertain outcome"
+  },
   "hiResReportIntegrity": "Integrity",
   "@hiResReportIntegrity": {
     "description": "Report section: whether the file's audio is intact"
@@ -8573,15 +8581,29 @@
       }
     }
   },
-  "hiResReportLossySuspectedPattern": "A faint MP3 frame pattern showed, too weak to be sure.",
+  "hiResReportLossyResampled": "The pattern fits {rate}, so the sample rate was changed after decoding.",
+  "@hiResReportLossyResampled": {
+    "description": "Lossy finding: the frame pattern sits at another sample rate than the file's",
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
+  "hiResReportLossySuspectedPattern": "A faint {codec} frame pattern showed, too weak to be sure.",
   "@hiResReportLossySuspectedPattern": {
-    "description": "Lossy finding: weak evidence of an MP3 frame grid"
+    "description": "Lossy finding: weak evidence of a codec frame grid",
+    "placeholders": {
+      "codec": {
+        "type": "String"
+      }
+    }
   },
   "hiResReportLossySuspectedLowpass": "No frame pattern was found, but the low-pass above is where a lossy encoder would cut.",
   "@hiResReportLossySuspectedLowpass": {
     "description": "Lossy finding: only the low-pass points to a lossy source"
   },
-  "hiResReportLossyNotFound": "No frame pattern of AAC, Vorbis or MP3 was found. Opus leaves none, and resampling after decoding erases the others, so this does not rule out a lossy source.",
+  "hiResReportLossyNotFound": "No frame pattern of AAC, Vorbis, MP3 or Opus was found. Processing after decoding can erase it, so this does not rule out a lossy source.",
   "@hiResReportLossyNotFound": {
     "description": "Lossy finding: nothing detected, with the limits of the test"
   },

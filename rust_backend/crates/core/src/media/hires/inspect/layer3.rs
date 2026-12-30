@@ -20,6 +20,7 @@
 //! same 1152 samples is too far from it to bring the zeros back at high
 //! bitrates.
 
+use super::Verdict;
 use std::f64::consts::PI;
 
 /// Samples from one granule to the next, and so the alignments to tell
@@ -390,10 +391,17 @@ fn first_line(hz: f64, sample_rate: u32) -> usize {
     (line.max(0.0) as usize).min(GRANULE)
 }
 
-/// The excerpts to transform: free of clipping where the file allows it,
-/// from the louder half of those, spread over the file, the steadiest of
-/// each stretch. `peak` is the loudest sample of the whole file.
-fn choose(left: &[&[f32]], right: Option<&[&[f32]]>, peak: f32) -> Vec<usize> {
+/// The `count` excerpts to transform: from the `clean` with the least
+/// clipping, and all that clip as little, the louder half, spread over the
+/// file, the steadiest of each stretch. `peak` is the loudest sample of the
+/// whole file.
+pub(super) fn choose(
+    left: &[&[f32]],
+    right: Option<&[&[f32]]>,
+    peak: f32,
+    count: usize,
+    clean: usize,
+) -> Vec<usize> {
     let clip_level = f64::from(peak) - CLIP_MARGIN;
     let clipped = |index: usize| -> usize {
         let hit = |sample: &f32| f64::from(sample.abs()) >= clip_level;
@@ -409,7 +417,7 @@ fn choose(left: &[&[f32]], right: Option<&[&[f32]]>, peak: f32) -> Vec<usize> {
     let clips: Vec<usize> = (0..left.len()).map(clipped).collect();
     let mut sorted = clips.clone();
     sorted.sort_unstable();
-    let Some(&limit) = sorted.get((2 * EXCERPTS).min(sorted.len()).wrapping_sub(1)) else {
+    let Some(&limit) = sorted.get(clean.min(sorted.len()).wrapping_sub(1)) else {
         return Vec::new();
     };
 
@@ -440,19 +448,24 @@ fn choose(left: &[&[f32]], right: Option<&[&[f32]]>, peak: f32) -> Vec<usize> {
             (index, blocks.iter().sum(), steady)
         })
         .collect();
-    let median = median_of(pool.iter().map(|(_, energy, _)| *energy).collect());
+    let mut energies: Vec<f64> = pool.iter().map(|(_, energy, _)| *energy).collect();
+    energies.sort_by(|a, b| b.total_cmp(a));
+    let louder = pool.len().div_ceil(2).max(count).min(pool.len());
+    let Some(&least) = energies.get(louder.wrapping_sub(1)) else {
+        return Vec::new();
+    };
     let kept: Vec<(usize, f64)> = pool
         .iter()
-        .filter(|(_, energy, _)| *energy >= median)
+        .filter(|(_, energy, _)| *energy >= least)
         .map(|&(index, _, steady)| (index, steady))
         .collect();
-    if kept.len() <= EXCERPTS {
+    if kept.len() <= count {
         return kept.iter().map(|(index, _)| *index).collect();
     }
-    let (share, extra) = (kept.len() / EXCERPTS, kept.len() % EXCERPTS);
-    let mut chosen = Vec::with_capacity(EXCERPTS);
+    let (share, extra) = (kept.len() / count, kept.len() % count);
+    let mut chosen = Vec::with_capacity(count);
     let mut from = 0;
-    for group in 0..EXCERPTS {
+    for group in 0..count {
         let to = from + share + usize::from(group < extra);
         let best =
             kept[from..to].iter().fold(
@@ -463,13 +476,6 @@ fn choose(left: &[&[f32]], right: Option<&[&[f32]]>, peak: f32) -> Vec<usize> {
         from = to;
     }
     chosen
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Verdict {
-    Found,
-    Suspected,
-    None,
 }
 
 /// What the scan made of the lattice peak.
@@ -509,7 +515,7 @@ pub(super) fn scan(
     let zeros_from = first_line(ZERO_LOW_HZ, sample_rate) - first_band * BAND_LINES;
 
     let right = right.filter(|right| right.len() == left.len());
-    let chosen = choose(left, right, loudest);
+    let chosen = choose(left, right, loudest, EXCERPTS, 2 * EXCERPTS);
     if chosen.is_empty() {
         return Ok(None);
     }

@@ -5657,6 +5657,36 @@
       }
     }
   },
+  "hiResReportGradeUncertain": "確実には判断できません",
+  "@hiResReportGradeUncertain": {
+    "description": "Inspection outcome: the audio fits a lossy source and a master alike"
+  },
+  "hiResReportGradeUncertainBody": "音が 20 kHz 付近で切れています。Opus と 320 kbps の MP3 はここで切れますが、一部のマスターも同じです。音声にはほかに区別できる手がかりがありません。",
+  "@hiResReportGradeUncertainBody": {
+    "description": "Explains the uncertain outcome"
+  },
+  "hiResReportLossyResampled": "パターンは {rate} に一致するため、デコード後にサンプルレートが変更されています。",
+  "@hiResReportLossyResampled": {
+    "description": "Lossy finding: the frame pattern sits at another sample rate than the file's",
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
+  "hiResReportLossySuspectedPattern": "{codec} のフレームパターンがかすかに見られますが、弱すぎて断定できません。",
+  "@hiResReportLossySuspectedPattern": {
+    "description": "Lossy finding: weak evidence of a codec frame grid",
+    "placeholders": {
+      "codec": {
+        "type": "String"
+      }
+    }
+  },
+  "hiResReportLossyNotFound": "AAC、Vorbis、MP3、Opus のフレームパターンは見つかりませんでした。デコード後の加工で消えることがあるため、非可逆圧縮の音源である可能性は残ります。",
+  "@hiResReportLossyNotFound": {
+    "description": "Lossy finding: nothing detected, with the limits of the test"
+  },
   "audioAnalysisRescanning": "Re-analyzing audio...",
   "@audioAnalysisRescanning": {
     "description": "Loading text while audio is being re-analyzed after an explicit refresh"
