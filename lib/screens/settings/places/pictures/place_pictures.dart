@@ -84,11 +84,13 @@ class PlacePictures {
     required Color onGround,
     Size? tile,
     Size? head,
+    double visibleBottom = double.infinity,
     double opacity = 1,
   }) {
     if (room.width < 24 || room.height < 24 || opacity < .01) return;
     _kit
       ..canvas = canvas
+      ..visibleBottom = visibleBottom
       ..onGround = onGround
       ..type.dress(look);
     canvas.save();

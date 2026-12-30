@@ -143,6 +143,7 @@ class AppearancePictures {
               top + mix(46.0 + i * 41, 46 + i ~/ columns * cell, grid) * u;
           final side = mix(34, size, grid) * u;
           if (y * scale > app.box.height) break;
+          if (app.belowClip(app.y + y * scale)) continue;
           kit.cover(
             song,
             x + side / 2,
@@ -364,6 +365,8 @@ class AppearancePictures {
         corner: 18 * u,
       );
     }
+    // Leave two lines of headroom for tall glyphs and fallback fonts.
+    if (app.belowClip(y + (238 - 34) * u)) return;
     _title(
       app,
       scheme,
@@ -371,8 +374,10 @@ class AppearancePictures {
       artistBelow: 17 * u,
       width: 152 * u,
     );
+    if (app.belowClip(y + (276 - 8) * u)) return;
     _progress(scheme, Offset(x + 14 * u, y + 276 * u), 152 * u, u);
     final row = y + 315 * u;
+    if (app.belowClip(row - 26 * u)) return;
     _pause(scheme, Offset(x + 90 * u, row), 23 * u);
     kit
       ..glyph(Icons.skip_previous, x + 40 * u, row, 26 * u, scheme.onSurface)

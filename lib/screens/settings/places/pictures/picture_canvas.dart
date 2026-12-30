@@ -34,6 +34,11 @@ class PictureCanvas {
   final type = PictureType();
 
   late Canvas canvas;
+
+  /// Lower edge of the caller's clip in picture coordinates. The miniature
+  /// app can run well below it, especially on the Settings grid.
+  double visibleBottom = double.infinity;
+
   PictureLook look = PictureLook(
     scheme: ColorScheme.fromSeed(seedColor: const Color(0xFF808080)),
     fontFamily: null,

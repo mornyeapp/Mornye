@@ -68,6 +68,9 @@ class SmallApp {
   double get x => box.left;
   double get y => box.top;
 
+  // Allow an extra logical pixel for the antialiased edge of a drawing.
+  bool belowClip(double top) => top > kit.visibleBottom + 1;
+
   /// The song that plays in it, and what its shelf shows.
   static const song = 0;
   static int shelf(int i) => i * 3 + 1;
@@ -112,6 +115,7 @@ class SmallApp {
       return;
     }
     final top = box.bottom - 46 * u;
+    if (belowClip(top)) return;
     kit.box(
       x + 9 * u,
       top,
@@ -218,6 +222,8 @@ class SmallApp {
         scheme,
         size,
       );
+      // Neither the shelf nor the tabs below it have entered the card yet.
+      if (belowClip(top + (228 - 23) * u)) return;
       for (var i = 0; i < 3; i++) {
         kit.cover(
           shelf(i),

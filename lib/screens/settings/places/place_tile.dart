@@ -367,6 +367,9 @@ class PlaceTilePainter extends CustomPainter {
         open: open,
         tile: pose.tileSize == null ? null : roomAt(pose.tileSize!, 0).size,
         head: pose.headSize,
+        // The card clips before the part slides. A hover only enlarges
+        // the picture about its centre, so this remains an upper bound.
+        visibleBottom: (free ? size.height : room.bottom + 1) - shift.dy,
         ground: ground,
         onGround: on,
       );

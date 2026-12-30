@@ -483,6 +483,60 @@ void main() {
     expect(kit.type.movingWords(lines, 700), isNotNull);
   });
 
+  for (final (part, size) in const [
+    (SettingsPart.theme, Size(354, 162)),
+    (SettingsPart.layout, Size(172, 95)),
+    (SettingsPart.player, Size(172, 95)),
+  ]) {
+    test('${part.name} skips the hidden end of its miniature app', () async {
+      final pictures = PlacePictures()
+        ..look = _look(still: true)
+        ..facts = _facts();
+      addTearDown(pictures.dispose);
+      final room = Offset.zero & size;
+      void draw(Canvas canvas, double bottom) {
+        pictures.paint(
+          canvas,
+          part,
+          room,
+          open: 0,
+          ground: pictures.look.scheme.primaryContainer,
+          onGround: pictures.look.scheme.onPrimaryContainer,
+          visibleBottom: bottom,
+        );
+      }
+
+      int commands(double bottom) {
+        final canvas = TestRecordingCanvas();
+        draw(canvas, bottom);
+        return canvas.invocations.length;
+      }
+
+      Future<Uint8List> pixels(double clip, double bottom) async {
+        final recorder = ui.PictureRecorder();
+        final canvas = Canvas(recorder)
+          ..scale(2)
+          ..clipRect(Rect.fromLTWH(0, 0, size.width, clip));
+        draw(canvas, bottom);
+        final picture = recorder.endRecording();
+        final image = await picture.toImage(
+          (2 * size.width).ceil(),
+          (2 * clip).ceil(),
+        );
+        final data = await image.toByteData();
+        image.dispose();
+        picture.dispose();
+        return data!.buffer.asUint8List();
+      }
+
+      for (final clip in [size.height, size.height * 1.2, size.height * 1.8]) {
+        // A part sliding upward exposes more of the same miniature.
+        expect(await pixels(clip, clip), await pixels(clip, double.infinity));
+      }
+      expect(commands(size.height), lessThan(commands(double.infinity)));
+    });
+  }
+
   test('covers have the colors of the theme', () async {
     for (final seed in const [Color(0xFF6750A4), Color(0xFF2E7D32)]) {
       final scheme = ColorScheme.fromSeed(seedColor: seed);
