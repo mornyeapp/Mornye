@@ -162,6 +162,12 @@ void main() {
   // Run the card round trips separately so they cannot warm the main probe.
   const pictures = bool.fromEnvironment('MORNYE_MOTION_PICTURES');
   const generalFirst = bool.fromEnvironment('MORNYE_MOTION_GENERAL_FIRST');
+  // Vary only the idle time on the landing page to separate engine
+  // startup work from the cost of opening the first card.
+  const initialWaitMs = int.fromEnvironment(
+    'MORNYE_MOTION_FIRST_WAIT_MS',
+    defaultValue: 800,
+  );
   const requested = String.fromEnvironment(
     'MORNYE_MOTION_TIERS',
     defaultValue: 'mid',
@@ -203,7 +209,7 @@ void main() {
       // A cold engine can still be creating its first surface when the
       // delay ends. Wait for the home frame only, without visiting a target.
       await Future.wait([
-        probe.wait(const Duration(milliseconds: 800)),
+        probe.wait(const Duration(milliseconds: initialWaitMs)),
         binding.waitUntilFirstFrameRasterized.timeout(
           const Duration(seconds: 10),
         ),
@@ -349,6 +355,7 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await probe.finish(
         metadata: {
+          'initial_wait_ms': initialWaitMs,
           'scope': pictures
               ? 'Settings cards from finger up or pop to route progress after paint.'
               : 'Pointer release to route progress after layout and paint. No display latency.',
