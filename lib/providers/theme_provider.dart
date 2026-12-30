@@ -131,6 +131,7 @@ class ThemeNotifier extends Notifier<ThemeSettings> {
   Future<void> _saveChain = Future<void>.value();
   final _loadingEdits = <ThemeSettings Function(ThemeSettings)>[];
   ThemeSettings? _persistedSnapshot;
+  ThemeSettings? _underAccent;
   bool _loaded = false;
 
   @override
@@ -148,7 +149,7 @@ class ThemeNotifier extends Notifier<ThemeSettings> {
       for (final edit in _loadingEdits) {
         loaded = edit(loaded);
       }
-      if (ref.mounted && state != loaded) state = loaded;
+      if (ref.mounted && _confirmed != loaded) _publish(loaded);
     } catch (e) {
       debugPrint('Error loading theme settings: $e');
     } finally {
@@ -157,9 +158,29 @@ class ThemeNotifier extends Notifier<ThemeSettings> {
     }
   }
 
-  void _editState(ThemeSettings Function(ThemeSettings) edit) {
+  // A drag previews the whole app. Loading or saving a different setting
+  // during the gesture must still use the last confirmed color.
+  ThemeSettings get _confirmed => _underAccent ?? state;
+
+  void _publish(ThemeSettings next, {bool finishAccent = false}) {
+    if (finishAccent) _underAccent = null;
+    if (_underAccent != null) {
+      _underAccent = next;
+      final preview = state.seedColorValue;
+      next = next.copyWith(
+        seedColorValue: preview,
+        customSeedColorValue: preview,
+      );
+    }
+    state = next;
+  }
+
+  void _editState(
+    ThemeSettings Function(ThemeSettings) edit, {
+    bool finishAccent = false,
+  }) {
     if (!_loaded) _loadingEdits.add(edit);
-    state = edit(state);
+    _publish(edit(_confirmed), finishAccent: finishAccent);
   }
 
   Future<void> _saveToStorage() => _saveChain = _saveChain.then((_) async {
@@ -167,7 +188,7 @@ class ThemeNotifier extends Notifier<ThemeSettings> {
       await _loadFuture;
       final prefs = await _prefs;
       if (!ref.mounted) return;
-      final snapshot = state;
+      final snapshot = _confirmed;
       final previous = _persistedSnapshot;
       final writes = <Future<bool>>[];
       if (previous == null || previous.themeMode != snapshot.themeMode) {
@@ -294,7 +315,7 @@ class ThemeNotifier extends Notifier<ThemeSettings> {
     }
     if (decoded is! Map || !ref.mounted) return;
     final Map<Object?, Object?> json = decoded;
-    final current = state.toJson();
+    final current = _confirmed.toJson();
     bool fits(String key) => switch (current[key]) {
       int() => json[key] is int,
       num() => json[key] is num,
@@ -308,6 +329,7 @@ class ThemeNotifier extends Notifier<ThemeSettings> {
           if (key != kCustomFontIdKey && key != kCustomFontNameKey && fits(key))
             key: json[key],
       }),
+      finishAccent: true,
     );
     await _saveToStorage();
   }
@@ -327,19 +349,41 @@ class ThemeNotifier extends Notifier<ThemeSettings> {
     await _saveToStorage();
   }
 
-  Future<void> setSeedColor(Color color) async {
-    _editState((current) => current.copyWith(seedColorValue: color.toARGB32()));
+  Future<void> setSeedColor(Color color, {bool rememberCurrent = false}) async {
+    _editState(
+      (current) => current.copyWith(
+        seedColorValue: color.toARGB32(),
+        customSeedColorValue: rememberCurrent ? current.seedColorValue : null,
+      ),
+      finishAccent: true,
+    );
     await _saveToStorage();
+  }
+
+  void cancelAccentPreview() {
+    final confirmed = _underAccent;
+    if (confirmed != null && ref.mounted) {
+      _publish(confirmed, finishAccent: true);
+    }
   }
 
   /// The person's own accent color. A drag passes [save] false until it ends.
   Future<void> setCustomSeedColor(Color color, {bool save = true}) async {
     final value = color.toARGB32();
+    if (!save) {
+      _underAccent ??= state;
+      state = state.copyWith(
+        seedColorValue: value,
+        customSeedColorValue: value,
+      );
+      return;
+    }
     _editState(
       (current) =>
           current.copyWith(seedColorValue: value, customSeedColorValue: value),
+      finishAccent: true,
     );
-    if (save) await _saveToStorage();
+    await _saveToStorage();
   }
 
   Future<void> setAccentPalette(AccentPalette palette) async {

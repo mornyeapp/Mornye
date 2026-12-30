@@ -15,6 +15,7 @@ class ColorTrackSlider extends StatefulWidget {
     required this.semanticLabel,
     required this.onChanged,
     required this.onChangeEnd,
+    this.onChangeCancel,
   });
 
   /// From 0 at the start of the track to 1 at its end.
@@ -26,13 +27,36 @@ class ColorTrackSlider extends StatefulWidget {
   /// The person let go; the last change stands.
   final VoidCallback onChangeEnd;
 
+  /// A drag was interrupted after the track started following the pointer.
+  final VoidCallback? onChangeCancel;
+
   @override
   State<ColorTrackSlider> createState() => _ColorTrackSliderState();
 }
 
-class _ColorTrackSliderState extends State<ColorTrackSlider> {
+class _ColorTrackSliderState extends State<ColorTrackSlider>
+    with SingleTickerProviderStateMixin {
+  late final _press = AnimationController(vsync: this);
   bool _held = false;
   bool _focused = false;
+  bool _dragging = false;
+  int? _pointer;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context) && _press.isAnimating) {
+      _press.value = _held ? 1 : 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    // A queued pointer cancel may still reach the old hit-test path.
+    _pointer = null;
+    _press.dispose();
+    super.dispose();
+  }
 
   void _to(Offset at) {
     final width = context.size!.width;
@@ -48,7 +72,31 @@ class _ColorTrackSliderState extends State<ColorTrackSlider> {
   static String _percent(double value) =>
       '${(value.clamp(0.0, 1.0) * 100).round()}%';
 
-  void _hold(bool held) => setState(() => _held = held);
+  void _hold(bool held) {
+    if (_held == held) return;
+    _held = held;
+    final target = held ? 1.0 : 0.0;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _press.value = target;
+    } else {
+      _press.animateTo(
+        target,
+        duration: const Duration(milliseconds: 160),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  void _finishDrag({required bool cancelled}) {
+    _hold(false);
+    if (!_dragging) return;
+    _dragging = false;
+    if (cancelled) {
+      widget.onChangeCancel?.call();
+    } else {
+      widget.onChangeEnd();
+    }
+  }
 
   void _step(double by) {
     widget.onChanged((widget.value + by).clamp(0.0, 1.0));
@@ -86,40 +134,54 @@ class _ColorTrackSliderState extends State<ColorTrackSlider> {
           decreasedValue: _percent(widget.value - .05),
           onIncrease: () => _step(.05),
           onDecrease: () => _step(-.05),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            excludeFromSemantics: true,
-            // A touch that turns into a scroll of the page changes nothing.
-            onTapDown: (_) => _hold(true),
-            onTapCancel: () => _hold(false),
-            onTapUp: (details) {
-              _hold(false);
-              _to(details.localPosition);
-              widget.onChangeEnd();
+          // Flutter can end an accepted horizontal drag on pointer cancel.
+          // See the cancellation before the recognizer commits the preview.
+          child: Listener(
+            onPointerDown: (event) => _pointer ??= event.pointer,
+            onPointerUp: (event) {
+              if (_pointer == event.pointer) _pointer = null;
             },
-            onHorizontalDragStart: (details) {
-              _hold(true);
-              _to(details.localPosition);
+            onPointerCancel: (event) {
+              if (_pointer != event.pointer) return;
+              _pointer = null;
+              _finishDrag(cancelled: true);
             },
-            onHorizontalDragUpdate: (details) => _to(details.localPosition),
-            onHorizontalDragEnd: (_) => _letGo(),
-            onHorizontalDragCancel: () => _hold(false),
-            child: SizedBox(
-              height: compact ? 36 : 48,
-              width: double.infinity,
-              child: TweenAnimationBuilder<double>(
-                tween: Tween(end: _held ? 1 : 0),
-                duration: const Duration(milliseconds: 160),
-                curve: Curves.easeOutCubic,
-                builder: (context, held, _) => CustomPaint(
-                  painter: _Track(
-                    value: widget.value,
-                    colors: widget.colors,
-                    handle: colors.onSurface,
-                    // A TV frames whatever its remote is on.
-                    focus: _focused && !isAndroidTv ? colors.primary : null,
-                    thickness: (compact ? 20 : 28) + held * 4,
-                    rtl: Directionality.of(context) == TextDirection.rtl,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              // A touch that turns into a scroll of the page changes nothing.
+              onTapDown: (_) => _hold(true),
+              onTapCancel: () => _hold(false),
+              onTapUp: (details) {
+                _hold(false);
+                _to(details.localPosition);
+                widget.onChangeEnd();
+              },
+              onHorizontalDragStart: (details) {
+                _dragging = true;
+                _hold(true);
+                _to(details.localPosition);
+              },
+              onHorizontalDragUpdate: (details) {
+                if (_dragging) _to(details.localPosition);
+              },
+              onHorizontalDragEnd: (_) => _finishDrag(cancelled: false),
+              onHorizontalDragCancel: () => _finishDrag(cancelled: true),
+              child: SizedBox(
+                height: compact ? 36 : 48,
+                width: double.infinity,
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: _Track(
+                      press: _press,
+                      value: widget.value,
+                      colors: widget.colors,
+                      handle: colors.onSurface,
+                      // A TV frames whatever its remote is on.
+                      focus: _focused && !isAndroidTv ? colors.primary : null,
+                      restingThickness: compact ? 20 : 28,
+                      rtl: Directionality.of(context) == TextDirection.rtl,
+                    ),
                   ),
                 ),
               ),
@@ -129,30 +191,27 @@ class _ColorTrackSliderState extends State<ColorTrackSlider> {
       ),
     );
   }
-
-  void _letGo() {
-    _hold(false);
-    widget.onChangeEnd();
-  }
 }
 
 class _Track extends CustomPainter {
   const _Track({
+    required this.press,
     required this.value,
     required this.colors,
     required this.handle,
     required this.focus,
-    required this.thickness,
+    required this.restingThickness,
     required this.rtl,
-  });
+  }) : super(repaint: press);
 
+  final Animation<double> press;
   final double value;
   final List<Color> colors;
   final Color handle;
 
   /// The ring of a slider the keyboard is on.
   final Color? focus;
-  final double thickness;
+  final double restingThickness;
   final bool rtl;
 
   /// How far the handle stays inside the track's ends.
@@ -165,6 +224,7 @@ class _Track extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final thickness = restingThickness + press.value * 4;
     final middle = size.height / 2;
     final part = rtl ? 1 - value : value;
     final x = edge + part * (size.width - edge * 2);
@@ -241,6 +301,7 @@ class _Track extends CustomPainter {
       old.colors != colors ||
       old.handle != handle ||
       old.focus != focus ||
-      old.thickness != thickness ||
+      old.press != press ||
+      old.restingThickness != restingThickness ||
       old.rtl != rtl;
 }

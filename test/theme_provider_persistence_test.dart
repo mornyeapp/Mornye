@@ -79,6 +79,41 @@ void main() {
     },
   );
 
+  test(
+    'a second setting cannot save a live accent drag during loading',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        kSeedColorKey: 0xff123456,
+        kCustomSeedColorKey: 0xffabcdef,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final releaseLoad = Completer<SharedPreferences>();
+      final container = ProviderContainer(
+        overrides: [
+          themeProvider.overrideWith(
+            () => ThemeNotifier(preferences: releaseLoad.future),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      final themes = container.read(themeProvider.notifier);
+      const preview = Color(0xff654321);
+      await themes.setCustomSeedColor(preview, save: false);
+      final saving = themes.setUseAmoled(true);
+      releaseLoad.complete(prefs);
+      await saving;
+      expect(container.read(themeProvider).seedColor, preview);
+      expect(prefs.getBool(kUseAmoledKey), isTrue);
+      expect(prefs.getInt(kSeedColorKey), 0xff123456);
+      expect(prefs.getInt(kCustomSeedColorKey), 0xffabcdef);
+      themes.cancelAccentPreview();
+      final restored = container.read(themeProvider);
+      expect(restored.seedColorValue, 0xff123456);
+      expect(restored.customSeedColorValue, 0xffabcdef);
+      expect(restored.useAmoled, isTrue);
+    },
+  );
+
   test('early preview remains immediate without writing preferences', () async {
     SharedPreferences.setMockInitialValues({
       kMornyeGlassClarityKey: 0.2,

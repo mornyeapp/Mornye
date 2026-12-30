@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show debugOnProfilePaint;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -104,6 +105,59 @@ void main() {
   });
 
   group('a scheme', () {
+    test(
+      'each palette sample matches a full scheme before and after selection',
+      () {
+        for (final seed in const [
+          Color(0xff3d5bc1),
+          Color(0xff019752),
+          Color(0xffb2312b),
+          Color(0xfff7b41c),
+          Color(0xff686867),
+        ]) {
+          for (final brightness in Brightness.values) {
+            for (final palette in AccentPalette.values) {
+              final preview = AppTheme.paletteSample(seed, brightness, palette);
+              final full = AppTheme.seedScheme(
+                seed,
+                brightness,
+                palette: palette,
+              );
+              expect(preview, (
+                a: full.primary,
+                b: full.tertiary,
+                c: full.primaryContainer,
+                d: full.tertiaryContainer,
+                mark: brightness == Brightness.dark
+                    ? full.inversePrimary
+                    : full.primary,
+              ), reason: '$seed, $brightness, $palette');
+              expect(
+                AppTheme.paletteSample(seed, brightness, palette),
+                preview,
+              );
+            }
+          }
+        }
+      },
+    );
+
+    test('keeps the visible swatches through a long color drag', () {
+      ColorScheme scheme(Color seed) => AppTheme.seedScheme(
+        seed,
+        Brightness.dark,
+        palette: AccentPalette.faithful,
+      );
+      final swatch = scheme(accentPresets.first);
+      final old = scheme(_pink);
+      for (var step = 0; step < 180; step++) {
+        scheme(Color(0xff408000 + step));
+        expect(scheme(accentPresets.first), same(swatch));
+      }
+      expect(scheme(_pink), isNot(same(old)));
+      expect(scheme(_pink), old);
+    });
+
     test('differs with each palette, and the calm one is the known one', () {
       for (final brightness in Brightness.values) {
         final schemes = {
@@ -285,6 +339,185 @@ void main() {
     expect(theme.accentPalette, AccentPalette.calm);
     expect(_stored.getInt(kSeedColorKey), theme.seedColorValue);
     expect(find.text(colorCode(theme.seedColor)), findsOneWidget);
+  });
+
+  testWidgets('the preset tiles stay in place through a theme tween', (
+    tester,
+  ) async {
+    final container = await _open(tester);
+    await _tap(tester, _own);
+    await container.read(themeProvider.notifier).setCustomSeedColor(_pink);
+    await tester.pump();
+    final tiles = {
+      tester.element(_own),
+      for (final palette in AccentPalette.values)
+        tester.element(find.byKey(ValueKey(palette))),
+    };
+    final previous = debugOnRebuildDirtyWidget;
+    var builds = 0;
+    debugOnRebuildDirtyWidget = (element, _) {
+      if (tiles.contains(element)) builds++;
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = previous);
+    Color primary() =>
+        tester.widget<Theme>(find.byType(Theme).first).data.colorScheme.primary;
+    final before = primary();
+    for (var frame = 0; frame < 12; frame++) {
+      await tester.pump(const Duration(microseconds: 8333));
+    }
+    expect(primary(), isNot(before));
+    expect(builds, 0);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('opening and dragging leave unselected presets alone', (
+    tester,
+  ) async {
+    final container = await _open(tester);
+    List<Widget> presets() => tester
+        .widget<Row>(find.ancestor(of: _own, matching: find.byType(Row)).first)
+        .children
+        .skip(1)
+        .toList();
+    final before = presets();
+    expect(before.length, accentPresets.length + 1);
+    await _tap(tester, _own);
+    final opened = presets();
+    // At most one check can move from a preset to the custom tile.
+    expect(
+      opened.where(before.contains).length,
+      greaterThanOrEqualTo(before.length - 1),
+    );
+    await container.read(themeProvider.notifier).setCustomSeedColor(_pink);
+    await tester.pump();
+    expect(presets(), orderedEquals(opened));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('only the gradients that depend on a slider change', (
+    tester,
+  ) async {
+    await _open(tester, prefs: {kAccentPaletteKey: 'faithful'});
+    await _tap(tester, _own);
+    final sliders = find.byType(ColorTrackSlider);
+    List<Color> gradient(int index) =>
+        tester.widget<ColorTrackSlider>(sliders.at(index)).colors;
+    for (final index in [1, 2]) {
+      final before = gradient(index);
+      final other = gradient(3 - index);
+      await tester.tap(sliders.at(index));
+      await tester.pumpAndSettle();
+      expect(gradient(index), same(before));
+      expect(gradient(3 - index), isNot(other));
+    }
+  });
+
+  for (final wait in [10, 100]) {
+    testWidgets('a cancelled hue drag after $wait ms restores the color', (
+      tester,
+    ) async {
+      final container = await _open(tester);
+      await _tap(tester, _own);
+      final before = container.read(themeProvider);
+      final handle = tester.widget<ColorTrackSlider>(_hue).value;
+      final finger = await tester.startGesture(tester.getCenter(_hue));
+      await finger.moveBy(const Offset(40, 0));
+      await finger.moveBy(const Offset(40, 0));
+      await tester.pump(Duration(milliseconds: wait));
+      expect(tester.widget<ColorTrackSlider>(_hue).value, isNot(handle));
+      await finger.cancel();
+      await tester.pumpAndSettle();
+      expect(container.read(themeProvider), before);
+      expect(tester.widget<ColorTrackSlider>(_hue).value, handle);
+      expect(_stored.getInt(kSeedColorKey), isNull);
+      expect(_stored.getInt(kCustomSeedColorKey), isNull);
+      await _tap(tester, _hue);
+      expect(_stored.getInt(kSeedColorKey), isNotNull);
+    });
+  }
+
+  testWidgets('closing the editor during a drag discards just the preview', (
+    tester,
+  ) async {
+    final container = await _open(tester);
+    await _tap(tester, _own);
+    final before = container.read(themeProvider);
+    final finger = await tester.startGesture(tester.getCenter(_hue));
+    await finger.moveBy(const Offset(88, 0));
+    await tester.pump(const Duration(milliseconds: 110));
+    expect(container.read(themeProvider).seedColor, isNot(before.seedColor));
+    await container.read(themeProvider.notifier).setUseDynamicColor(true);
+    await tester.pumpAndSettle();
+    await finger.cancel();
+    await tester.pumpAndSettle();
+    expect(_hue, findsNothing);
+    expect(
+      container.read(themeProvider),
+      before.copyWith(useDynamicColor: true),
+    );
+    expect(_stored.getBool(kUseDynamicColorKey), isTrue);
+    expect(_stored.getInt(kSeedColorKey), isNull);
+  });
+
+  testWidgets('holding a slider paints the widening track at 120 Hz', (
+    tester,
+  ) async {
+    await _open(tester);
+    await _tap(tester, _own);
+    final finger = await tester.startGesture(tester.getCenter(_hue));
+    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pump();
+    final track = find.descendant(of: _hue, matching: find.byType(CustomPaint));
+    final painter = tester.widget<CustomPaint>(track).painter;
+    final box = tester.renderObject(track);
+    final previous = debugOnProfilePaint;
+    var painted = false;
+    debugOnProfilePaint = (object) {
+      previous?.call(object);
+      if (object == box) painted = true;
+    };
+    addTearDown(() => debugOnProfilePaint = previous);
+    for (var frame = 0; frame < 12; frame++) {
+      painted = false;
+      await tester.pump(const Duration(microseconds: 8333));
+      expect(painted, isTrue, reason: 'frame $frame');
+      expect(tester.widget<CustomPaint>(track).painter, same(painter));
+    }
+    await finger.cancel();
+    await tester.pumpAndSettle();
+    expect(_stored.getInt(kSeedColorKey), isNull);
+  });
+
+  testWidgets('opening the color editor yields to a manual scroll', (
+    tester,
+  ) async {
+    await _open(tester, size: const Size(390, 430));
+    await tester.ensureVisible(_own);
+    await tester.tap(_own);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 235));
+    final position = Scrollable.of(
+      tester.element(find.byType(AccentColorSetting)),
+    ).position;
+    expect(position.maxScrollExtent, greaterThan(30));
+    position.jumpTo(24);
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pumpAndSettle();
+    expect(position.pixels, 24);
+  });
+
+  testWidgets('a reduced motion color editor is visible on its first layout', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await _open(tester, size: const Size(390, 430));
+    await tester.ensureVisible(_own);
+    await tester.tap(_own);
+    await tester.pump();
+    await tester.pump();
+    expect(tester.getBottomRight(_field).dy, lessThanOrEqualTo(430));
   });
 
   testWidgets('the arrow keys move a slider', (tester) async {

@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:material_color_utilities/material_color_utilities.dart'
-    show Hct;
+    show Hct, SchemeTonalSpot, SchemeVibrant, SchemeExpressive, SchemeFidelity;
 import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/page_transitions.dart';
@@ -30,27 +30,78 @@ class AppTheme {
   static ColorScheme _seedScheme(Color? seedColor, Brightness brightness) =>
       seedScheme(seedColor ?? defaultSeedColor, brightness);
 
+  // The app, its Appearance picture and the picker ask for the same schemes.
+  // Keep the presets in use when a long drag pushes out its earlier colors.
+  static final _schemes = <(Color, Brightness, AccentPalette), ColorScheme>{};
+  static const _schemeLimit = 96;
+
   /// The scheme of an accent color. A gray has no hue to build on, so it
   /// gives black and white whatever the [palette].
   static ColorScheme seedScheme(
     Color seed,
     Brightness brightness, {
     AccentPalette palette = AccentPalette.calm,
-  }) => ColorScheme.fromSeed(
-    seedColor: seed,
-    brightness: brightness,
-    dynamicSchemeVariant: isGraySeed(seed)
-        ? DynamicSchemeVariant.monochrome
-        : switch (palette) {
-            AccentPalette.calm => DynamicSchemeVariant.tonalSpot,
-            AccentPalette.vibrant => DynamicSchemeVariant.vibrant,
-            AccentPalette.expressive => DynamicSchemeVariant.expressive,
-            AccentPalette.faithful => DynamicSchemeVariant.fidelity,
-          },
-  );
+  }) {
+    final key = (seed, brightness, palette);
+    final cached = _schemes.remove(key);
+    if (cached != null) return _schemes[key] = cached;
+    if (_schemes.length >= _schemeLimit) _schemes.remove(_schemes.keys.first);
+    return _schemes[key] = ColorScheme.fromSeed(
+      seedColor: seed,
+      brightness: brightness,
+      dynamicSchemeVariant: isGraySeed(seed)
+          ? DynamicSchemeVariant.monochrome
+          : switch (palette) {
+              AccentPalette.calm => DynamicSchemeVariant.tonalSpot,
+              AccentPalette.vibrant => DynamicSchemeVariant.vibrant,
+              AccentPalette.expressive => DynamicSchemeVariant.expressive,
+              AccentPalette.faithful => DynamicSchemeVariant.fidelity,
+            },
+    );
+  }
 
   /// Material's own limit for a color too gray to be chosen.
   static bool isGraySeed(Color seed) => Hct.fromInt(seed.toARGB32()).chroma < 5;
+
+  /// The four corners of a palette in Appearance. Only the selected
+  /// palette needs every color role for the app's theme.
+  static ({Color a, Color b, Color c, Color d, Color mark}) paletteSample(
+    Color seed,
+    Brightness brightness,
+    AccentPalette palette,
+  ) {
+    final dark = brightness == Brightness.dark;
+    final full = _schemes[(seed, brightness, palette)];
+    if (full != null || isGraySeed(seed)) {
+      final scheme = full ?? seedScheme(seed, brightness);
+      return (
+        a: scheme.primary,
+        b: scheme.tertiary,
+        c: scheme.primaryContainer,
+        d: scheme.tertiaryContainer,
+        mark: dark ? scheme.inversePrimary : scheme.primary,
+      );
+    }
+    final create = switch (palette) {
+      AccentPalette.calm => SchemeTonalSpot.new,
+      AccentPalette.vibrant => SchemeVibrant.new,
+      AccentPalette.expressive => SchemeExpressive.new,
+      AccentPalette.faithful => SchemeFidelity.new,
+    };
+    final sample = create(
+      sourceColorHct: Hct.fromInt(seed.toARGB32()),
+      isDark: dark,
+      contrastLevel: 0,
+    );
+    final primary = Color(sample.primary);
+    return (
+      a: primary,
+      b: Color(sample.tertiary),
+      c: Color(sample.primaryContainer),
+      d: Color(sample.tertiaryContainer),
+      mark: dark ? Color(sample.inversePrimary) : primary,
+    );
+  }
 
   /// The refreshed look keeps every role of a seed or wallpaper scheme, so
   /// surfaces carry its hue. Only the page moves to the base tone of its own

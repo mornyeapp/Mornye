@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/providers/theme_provider.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/utils/color_code.dart';
 import 'package:mornye/widgets/app_icon.dart';
@@ -55,6 +56,13 @@ class _AccentColorSettingState extends ConsumerState<AccentColorSetting> {
   bool _ownOpen = false;
   bool _palettePicked = false;
   final _ownRow = GlobalKey();
+  Timer? _scrollDelay;
+
+  @override
+  void dispose() {
+    _scrollDelay?.cancel();
+    super.dispose();
+  }
 
   void _openOwn(ThemeSettings theme) {
     if (_ownOpen || isOwnAccent(theme.seedColorValue)) return;
@@ -64,29 +72,47 @@ class _AccentColorSettingState extends ConsumerState<AccentColorSetting> {
           .read(themeProvider.notifier)
           .setSeedColor(Color(theme.customSeedColorValue));
     }
-    // Once open, all of the row comes into view.
-    Future.delayed(const Duration(milliseconds: 320), () {
+    // Bring the open row into view unless the person already scrolled.
+    final position = Scrollable.maybeOf(context, axis: Axis.vertical)?.position;
+    final start = position?.pixels;
+    void showRow() {
       final row = _ownRow.currentContext;
-      if (!mounted || row == null || !row.mounted) return;
+      if (!mounted || !_ownOpen || row == null || !row.mounted) return;
+      if (ref.read(themeProvider).useDynamicColor ||
+          ModalRoute.isCurrentOf(context) == false ||
+          position?.pixels != start ||
+          position?.isScrollingNotifier.value == true) {
+        return;
+      }
       Scrollable.ensureVisible(
         row,
         duration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
-            : const Duration(milliseconds: 300),
+            : MotionPace.duration(const Duration(milliseconds: 300)),
         curve: Curves.easeInOutCubicEmphasized,
         alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
       );
-    });
+    }
+
+    _scrollDelay?.cancel();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => showRow());
+    } else {
+      _scrollDelay = Timer(AppMotion.materialPage.duration, showRow);
+    }
   }
 
   void _pick(ThemeSettings theme, Color color) {
+    _scrollDelay?.cancel();
     setState(() => _ownOpen = false);
     final themes = ref.read(themeProvider.notifier);
     // A color from the first run waits on the first tile from now on.
-    if (isOwnAccent(theme.seedColorValue)) {
-      unawaited(themes.setCustomSeedColor(theme.seedColor, save: false));
-    }
-    unawaited(themes.setSeedColor(color));
+    unawaited(
+      themes.setSeedColor(
+        color,
+        rememberCurrent: isOwnAccent(theme.seedColorValue),
+      ),
+    );
   }
 
   @override
@@ -159,19 +185,9 @@ class _AccentColorSettingState extends ConsumerState<AccentColorSetting> {
 const double _tile = 64;
 const double _gap = 12;
 
-final _schemes = <(int, Brightness, AccentPalette), ColorScheme>{};
-
-/// Kept, since the tiles draw again on every frame of a theme change.
-ColorScheme _schemeOf(BuildContext context, Color seed, AccentPalette palette) {
-  final brightness = Theme.of(context).brightness;
-  if (_schemes.length > 160) _schemes.clear();
-  return _schemes[(seed.toARGB32(), brightness, palette)] ??=
-      AppTheme.seedScheme(seed, brightness, palette: palette);
-}
-
 /// The accents: the person's own first, then the ones the app offers, black
 /// and white last.
-class _Swatches extends StatelessWidget {
+class _Swatches extends StatefulWidget {
   const _Swatches({
     required this.theme,
     required this.ownOpen,
@@ -185,21 +201,76 @@ class _Swatches extends StatelessWidget {
   final ValueChanged<Color> onSelected;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      const count = 10;
-      // A wide page fits them all when they stand a little closer.
-      final fitting = (constraints.maxWidth - count * _tile) / (count - 1);
-      return SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        clipBehavior: Clip.none,
-        child: _tiles(context, fitting < 6 ? _gap : min(fitting, _gap)),
-      );
-    },
-  );
+  State<_Swatches> createState() => _SwatchesState();
+}
 
-  Widget _tiles(BuildContext context, double gap) {
+class _SwatchesState extends State<_Swatches> {
+  Brightness? _brightness;
+  Widget? _row;
+  final _presets = <Color, _Tile>{};
+  (Brightness, AccentPalette, AppLocalizations)? _shown;
+
+  @override
+  void didUpdateWidget(_Swatches oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.theme != oldWidget.theme ||
+        widget.ownOpen != oldWidget.ownOpen) {
+      _row = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Only light or dark changes a preset. Its own surfaces can still
+    // follow the theme independently as the accent blends in.
+    final brightness = Theme.of(context).brightness;
+    if (_brightness != brightness) {
+      _brightness = brightness;
+      _row = null;
+    }
+    return _row ??= LayoutBuilder(
+      builder: (context, constraints) {
+        const count = 10;
+        // A wide page fits them all when they stand a little closer.
+        final fitting = (constraints.maxWidth - count * _tile) / (count - 1);
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
+          child: _tiles(
+            context,
+            brightness,
+            fitting < 6 ? _gap : min(fitting, _gap),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _tiles(BuildContext context, Brightness brightness, double gap) {
     final l10n = context.l10n;
+    final theme = widget.theme;
+    final ownOpen = widget.ownOpen;
+    final key = (brightness, theme.accentPalette, l10n);
+    if (_shown != key) {
+      _shown = key;
+      _presets.clear();
+    }
+    // A live preview only changes the first tile. A tap on a preset
+    // moves the check without rebuilding the other colors.
+    _Tile preset(Color color) {
+      final selected = !ownOpen && color.toARGB32() == theme.seedColorValue;
+      final tile = _presets[color];
+      if (tile != null && tile.selected == selected) return tile;
+      return _presets[color] = _Tile(
+        label: color == accentGray
+            ? l10n.appearanceBlackAndWhite
+            : l10n.appearanceSelectAccentColor(colorCode(color)),
+        selected: selected,
+        onTap: () => widget.onSelected(color),
+        quarters: _quarters(brightness, color),
+      );
+    }
+
     // Opened for the first time it starts from the color in use.
     final own = ownOpen ? theme.seedColorValue : theme.customSeedColorValue;
     return Row(
@@ -209,24 +280,21 @@ class _Swatches extends StatelessWidget {
           key: const ValueKey('accent-own'),
           label: l10n.appearanceOwnColor,
           selected: ownOpen,
-          onTap: onOwn,
-          quarters: own == 0 ? null : _quarters(context, Color(own)),
+          onTap: () => widget.onOwn(),
+          quarters: own == 0 ? null : _quarters(brightness, Color(own)),
         ),
-        for (final color in [...accentPresets, accentGray])
-          _Tile(
-            label: color == accentGray
-                ? l10n.appearanceBlackAndWhite
-                : l10n.appearanceSelectAccentColor(colorCode(color)),
-            selected: !ownOpen && color.toARGB32() == theme.seedColorValue,
-            onTap: () => onSelected(color),
-            quarters: _quarters(context, color),
-          ),
+        for (final color in accentPresets) preset(color),
+        preset(accentGray),
       ],
     );
   }
 
-  _Quarters _quarters(BuildContext context, Color seed) {
-    final scheme = _schemeOf(context, seed, theme.accentPalette);
+  _Quarters _quarters(Brightness brightness, Color seed) {
+    final scheme = AppTheme.seedScheme(
+      seed,
+      brightness,
+      palette: widget.theme.accentPalette,
+    );
     return (
       a: scheme.primaryContainer,
       b: scheme.tertiaryContainer,
@@ -277,13 +345,7 @@ class _Tile extends StatelessWidget {
               ClipRRect(
                 borderRadius: BorderRadius.circular(20),
                 child: switch (quarters) {
-                  null => ColoredBox(
-                    color: restingControlFill(context),
-                    child: AppIcon(
-                      Icons.add,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
+                  null => const _AddColor(),
                   final four => Column(
                     children: [_half(four.a, four.b), _half(four.c, four.d)],
                   ),
@@ -318,26 +380,62 @@ class _Tile extends StatelessWidget {
   );
 }
 
+// Keep the plus's theme subscription off the tile once it shows a color.
+class _AddColor extends StatelessWidget {
+  const _AddColor();
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: restingControlFill(context),
+    child: AppIcon(
+      Icons.add,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
+  );
+}
+
 /// How the scheme grows out of the accent, shown with that accent.
-class _Palettes extends StatelessWidget {
+class _Palettes extends StatefulWidget {
   const _Palettes({required this.theme, required this.onSelected});
 
   final ThemeSettings theme;
   final ValueChanged<AccentPalette> onSelected;
 
   @override
+  State<_Palettes> createState() => _PalettesState();
+}
+
+class _PalettesState extends State<_Palettes> {
+  // Text follows every frame of the theme. The four samples show the
+  // destination palettes from the moment the user picks a new seed.
+  final _samples = <AccentPalette, _Tile>{};
+  (int, AccentPalette, Brightness, AppLocalizations)? _shown;
+  late bool _gray;
+
+  @override
   Widget build(BuildContext context) {
+    final theme = widget.theme;
     final l10n = context.l10n;
     final text = Theme.of(context).textTheme;
     final colors = Theme.of(context).colorScheme;
-    final gray = AppTheme.isGraySeed(theme.seedColor);
+    final key = (
+      theme.seedColorValue,
+      theme.accentPalette,
+      colors.brightness,
+      l10n,
+    );
+    if (_shown != key) {
+      _shown = key;
+      _samples.clear();
+      _gray = AppTheme.isGraySeed(theme.seedColor);
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(l10n.appearancePalette, style: text.bodyLarge),
         const SizedBox(height: 2),
         Text(
-          gray
+          _gray
               ? l10n.appearancePaletteGray
               : switch (theme.accentPalette) {
                   AccentPalette.calm => l10n.appearancePaletteCalmAbout,
@@ -356,12 +454,12 @@ class _Palettes extends StatelessWidget {
             final gap = ((constraints.maxWidth - count * _tile) / (count - 1))
                 .clamp(_gap, 32.0);
             return AnimatedOpacity(
-              opacity: gray ? .38 : 1,
+              opacity: _gray ? .38 : 1,
               duration: const Duration(milliseconds: 200),
               child: IgnorePointer(
-                ignoring: gray,
+                ignoring: _gray,
                 child: ExcludeFocus(
-                  excluding: gray,
+                  excluding: _gray,
                   // A small phone has no room for all four.
                   child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
@@ -401,23 +499,22 @@ class _Palettes extends StatelessWidget {
       AccentPalette.expressive => l10n.appearancePaletteExpressive,
       AccentPalette.faithful => l10n.appearancePaletteFaithful,
     };
-    final selected = palette == theme.accentPalette;
-    final scheme = _schemeOf(context, theme.seedColor, palette);
+    final selected = palette == widget.theme.accentPalette;
     return Column(
       children: [
-        _Tile(
-          key: ValueKey(palette),
-          label: name,
-          selected: selected,
-          onTap: () => onSelected(palette),
-          quarters: (
-            a: scheme.primary,
-            b: scheme.tertiary,
-            c: scheme.primaryContainer,
-            d: scheme.tertiaryContainer,
-            mark: _mark(scheme),
-          ),
-        ),
+        _samples.putIfAbsent(palette, () {
+          return _Tile(
+            key: ValueKey(palette),
+            label: name,
+            selected: selected,
+            onTap: () => widget.onSelected(palette),
+            quarters: AppTheme.paletteSample(
+              widget.theme.seedColor,
+              colors.brightness,
+              palette,
+            ),
+          );
+        }),
         const SizedBox(height: 8),
         // A long name may use half of the gap on each side of its tile.
         OverflowBox(
@@ -469,6 +566,16 @@ class _OwnColorState extends ConsumerState<_OwnColor> {
   late Color _color;
   bool _wrong = false;
   Timer? _next;
+  ({
+    double hue,
+    double chroma,
+    double tone,
+    Color color,
+    TextEditingValue code,
+    bool wrong,
+  })?
+  _origin;
+  ThemeNotifier? _preview;
 
   @override
   void initState() {
@@ -480,6 +587,9 @@ class _OwnColorState extends ConsumerState<_OwnColor> {
   @override
   void dispose() {
     _next?.cancel();
+    // A route can leave while the finger is still down.
+    final preview = _preview;
+    if (preview != null) scheduleMicrotask(preview.cancelAccentPreview);
     _code.dispose();
     super.dispose();
   }
@@ -497,6 +607,20 @@ class _OwnColorState extends ConsumerState<_OwnColor> {
   ThemeNotifier get _themes => ref.read(themeProvider.notifier);
 
   void _drag({double? hue, double? chroma, double? tone}) {
+    _origin ??= (
+      hue: _hue,
+      chroma: _chroma,
+      tone: _tone,
+      color: _color,
+      code: _code.value,
+      wrong: _wrong,
+    );
+    if ((hue == null || hue == _hue) &&
+        (chroma == null || chroma == _chroma) &&
+        (tone == null || tone == _tone) &&
+        !AppTheme.isGraySeed(_color)) {
+      return;
+    }
     setState(() {
       if (AppTheme.isGraySeed(_color)) {
         _chroma = 48;
@@ -506,18 +630,42 @@ class _OwnColorState extends ConsumerState<_OwnColor> {
       _chroma = chroma ?? _chroma;
       _tone = tone ?? _tone;
       _color = Color(Hct.from(_hue, _chroma, _tone).toInt());
-      _code.text = colorCode(_color);
+      final code = colorCode(_color);
+      if (_code.text != code) _code.text = code;
       _wrong = false;
     });
     _next ??= Timer(_pace, () {
       _next = null;
-      unawaited(_themes.setCustomSeedColor(_color, save: false));
+      final themes = _preview = _themes;
+      unawaited(themes.setCustomSeedColor(_color, save: false));
     });
   }
 
-  void _dropped() {
+  void _endPreview() {
     _next?.cancel();
     _next = null;
+    _origin = null;
+    _preview = null;
+  }
+
+  void _cancelled() {
+    final from = _origin;
+    if (from == null) return;
+    _endPreview();
+    setState(() {
+      _hue = from.hue;
+      _chroma = from.chroma;
+      _tone = from.tone;
+      _color = from.color;
+      _wrong = from.wrong;
+      _code.value = from.code;
+    });
+    _themes.cancelAccentPreview();
+  }
+
+  void _dropped() {
+    if (_origin == null) return;
+    _endPreview();
     unawaited(_themes.setCustomSeedColor(_color));
   }
 
@@ -534,6 +682,7 @@ class _OwnColorState extends ConsumerState<_OwnColor> {
       if (_wrong) setState(() => _wrong = false);
       return;
     }
+    _endPreview();
     setState(() => _take(color));
     if (finished) _code.text = colorCode(color);
     if (!AppTheme.isGraySeed(color)) widget.onCode();
@@ -572,7 +721,8 @@ class _OwnColorState extends ConsumerState<_OwnColor> {
     final palette = ref.watch(themeProvider.select((t) => t.accentPalette));
     // Another tile or synced settings can bring a new color while this shows.
     ref.listen(themeProvider.select((t) => t.seedColor), (_, seed) {
-      if (_next != null || seed == _color) return;
+      if (seed == _color) return;
+      _endPreview();
       setState(() => _take(seed));
       _code.text = colorCode(seed);
     });
@@ -585,6 +735,7 @@ class _OwnColorState extends ConsumerState<_OwnColor> {
           semanticLabel: l10n.appearanceColorHue,
           onChanged: (value) => _drag(hue: (value * 360).clamp(0, 359.9)),
           onChangeEnd: _dropped,
+          onChangeCancel: _cancelled,
         ),
         // The other palettes use nothing but the hue.
         if (palette == AccentPalette.faithful &&
@@ -651,30 +802,53 @@ class _OwnColorState extends ConsumerState<_OwnColor> {
     );
   }
 
+  // A theme tween and the slider's own value do not change its gradient.
+  (double, double)? _strengthKey;
+  late double _strongest;
+  late List<Color> _strengthColors;
+  (double, double)? _lightnessKey;
+  late List<Color> _lightnessColors;
+
   Widget _strength(String label) {
-    final strongest = max(Hct.from(_hue, 200, _tone).chroma, _faintest + 1);
-    Color at(double chroma) => Color(Hct.from(_hue, chroma, _tone).toInt());
+    final key = (_hue, _tone);
+    if (_strengthKey != key) {
+      _strengthKey = key;
+      _strongest = max(Hct.from(_hue, 200, _tone).chroma, _faintest + 1);
+      Color at(double chroma) => Color(Hct.from(_hue, chroma, _tone).toInt());
+      _strengthColors = [
+        at(_faintest),
+        at((_faintest + _strongest) / 2),
+        at(_strongest),
+      ];
+    }
     return ColorTrackSlider(
-      value: ((_chroma - _faintest) / (strongest - _faintest)).clamp(0.0, 1.0),
-      colors: [at(_faintest), at((_faintest + strongest) / 2), at(strongest)],
+      value: ((_chroma - _faintest) / (_strongest - _faintest)).clamp(0.0, 1.0),
+      colors: _strengthColors,
       semanticLabel: label,
       onChanged: (value) =>
-          _drag(chroma: _faintest + value * (strongest - _faintest)),
+          _drag(chroma: _faintest + value * (_strongest - _faintest)),
       onChangeEnd: _dropped,
+      onChangeCancel: _cancelled,
     );
   }
 
   Widget _lightness(String label) {
     const range = _lightest - _darkest;
-    return ColorTrackSlider(
-      value: ((_tone - _darkest) / range).clamp(0.0, 1.0),
-      colors: [
+    final key = (_hue, _chroma);
+    if (_lightnessKey != key) {
+      _lightnessKey = key;
+      _lightnessColors = [
         for (var tone = _darkest; tone <= _lightest; tone += 10)
           Color(Hct.from(_hue, _chroma, tone).toInt()),
-      ],
+      ];
+    }
+    return ColorTrackSlider(
+      value: ((_tone - _darkest) / range).clamp(0.0, 1.0),
+      colors: _lightnessColors,
       semanticLabel: label,
       onChanged: (value) => _drag(tone: _darkest + value * range),
       onChangeEnd: _dropped,
+      onChangeCancel: _cancelled,
     );
   }
 }
