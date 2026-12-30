@@ -84,7 +84,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
   Animation<double> get _opening =>
       widget.route?.opening ?? kAlwaysCompleteAnimation;
 
-  static const _barFade = OpeningRamp(.5, .9);
+  static const _barFade = ProfileHead.barFade;
   late final _barVisible = ValueNotifier(
     _barFade.transform(_opening.value) > 0,
   );
@@ -541,6 +541,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
                       scroll: _scroll,
                       plan: plan,
                       editing: _editing,
+                      frost: _opening.drive(_barFade),
                       parts: parts,
                     ),
                   ),
@@ -743,12 +744,16 @@ class _PartsBeside extends StatelessWidget {
     required this.scroll,
     required this.plan,
     required this.editing,
+    required this.frost,
     required this.parts,
   });
 
   final ScrollController scroll;
   final ProfilePlan plan;
   final bool editing;
+
+  /// The bar's own way in and out, which its frost shares.
+  final Animation<double> frost;
   final Widget parts;
 
   @override
@@ -777,7 +782,9 @@ class _PartsBeside extends StatelessWidget {
           right: 0,
           top: 0,
           height: math.max(0, plan.partsTop - 16),
-          child: IgnorePointer(child: ListTopFrost(controller: scroll)),
+          child: IgnorePointer(
+            child: ListTopFrost(controller: scroll, presence: frost),
+          ),
         ),
       ],
     );

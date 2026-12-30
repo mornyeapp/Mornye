@@ -33,6 +33,7 @@ class TopBarFrost extends StatelessWidget {
     this.sigma = blurSigma,
     this.feather = featherBelow,
     this.page = kAlwaysCompleteAnimation,
+    this.presence = kAlwaysCompleteAnimation,
     this.amount,
     this.follow,
     this.yields = false,
@@ -60,6 +61,11 @@ class TopBarFrost extends StatelessWidget {
 
   /// How visible the page under the bar is: at 0 there is nothing to frost.
   final Animation<double> page;
+
+  /// How much of the bar's own page is there while it comes and goes over
+  /// another one. The frost weakens with it, or it would blur the page that
+  /// shows through until the last frame.
+  final Animation<double> presence;
 
   /// How far the frost has come in, from 0 to 1, where no pinned header
   /// around it tells: a head that stands over its list, or shrinks by itself.
@@ -111,6 +117,7 @@ class TopBarFrost extends StatelessWidget {
       sigma: band == null ? sigma : bandSigma,
       feather: band == null ? feather : 0,
       page: page,
+      presence: presence,
       amount: amount,
       follow: follow,
       yields: yields,
@@ -130,14 +137,16 @@ class ListTopFrost extends StatelessWidget {
     super.key,
     required this.controller,
     this.color,
-    this.page = kAlwaysCompleteAnimation,
+    this.presence = kAlwaysCompleteAnimation,
     this.start = 0,
     this.toFoot = false,
   });
 
   final ScrollController controller;
   final Color? color;
-  final Animation<double> page;
+
+  /// As in [TopBarFrost.presence].
+  final Animation<double> presence;
 
   /// How far the list scrolls before it reaches the bar.
   final double start;
@@ -157,7 +166,7 @@ class ListTopFrost extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TopBarFrost(
     color: color,
-    page: page,
+    presence: presence,
     follow: (changes: controller, read: _progress),
     toFoot: toFoot,
   );
@@ -266,6 +275,7 @@ class _TopBarFrostPaint extends LeafRenderObjectWidget {
     required this.sigma,
     required this.feather,
     required this.page,
+    required this.presence,
     required this.amount,
     required this.follow,
     required this.yields,
@@ -281,6 +291,7 @@ class _TopBarFrostPaint extends LeafRenderObjectWidget {
   final double sigma;
   final double feather;
   final Animation<double> page;
+  final Animation<double> presence;
   final double? amount;
   final FrostProgress? follow;
   final bool yields;
@@ -299,6 +310,7 @@ class _TopBarFrostPaint extends LeafRenderObjectWidget {
         )
         ..crown = crown
         ..page = page
+        ..presence = presence
         ..amount = amount
         ..follow = follow
         ..yields = yields
@@ -318,6 +330,7 @@ class _TopBarFrostPaint extends LeafRenderObjectWidget {
     ..sigma = sigma
     ..feather = feather
     ..page = page
+    ..presence = presence
     ..amount = amount
     ..follow = follow
     ..yields = yields
@@ -402,6 +415,24 @@ class RenderTopBarFrost extends RenderBox {
     markNeedsPaint();
   }
 
+  Animation<double> _presence = kAlwaysCompleteAnimation;
+  set presence(Animation<double> value) {
+    if (value == _presence) return;
+    if (attached) {
+      _presence.removeListener(_faded);
+      value.addListener(_faded);
+    }
+    _presence = value;
+    markNeedsPaint();
+  }
+
+  // A frost that has not come in has nothing to give way.
+  void _faded() {
+    if (_painted == null || _painted != _shown) markNeedsPaint();
+  }
+
+  double get _shown => _gone ? 0 : progress * _presence.value.clamp(0.0, 1.0);
+
   double? _amount;
   set amount(double? value) {
     if (value == _amount) return;
@@ -424,7 +455,7 @@ class RenderTopBarFrost extends RenderBox {
   // the list below. Only its entrance and exit change what the bar paints.
   double? _painted;
   void _moved() {
-    if (!_gone && _progress?.read() != _painted) markNeedsPaint();
+    if (!_gone && _shown != _painted) markNeedsPaint();
   }
 
   bool _yields = false;
@@ -492,6 +523,7 @@ class RenderTopBarFrost extends RenderBox {
     super.attach(owner);
     _page.addListener(_follow);
     _follow();
+    _presence.addListener(_faded);
     _progress?.changes.addListener(_moved);
     _position?.addListener(markNeedsPaint);
   }
@@ -499,6 +531,7 @@ class RenderTopBarFrost extends RenderBox {
   @override
   void detach() {
     _page.removeListener(_follow);
+    _presence.removeListener(_faded);
     _progress?.changes.removeListener(_moved);
     _position?.removeListener(markNeedsPaint);
     super.detach();
@@ -524,7 +557,7 @@ class RenderTopBarFrost extends RenderBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    final t = size.isEmpty || _gone ? 0.0 : progress;
+    final t = size.isEmpty ? 0.0 : _shown;
     _painted = t;
     if (t <= 0 || !_blur) _layers.clear();
     if (_band) {

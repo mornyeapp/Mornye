@@ -66,7 +66,7 @@ class _PlaceBeside extends StatelessWidget {
               child: AbsorbPointer(
                 child: ListTopFrost(
                   controller: page._scroll,
-                  page: page._opening,
+                  presence: page._rowFade.opacity,
                   toFoot: side.tabs,
                 ),
               ),

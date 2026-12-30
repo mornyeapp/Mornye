@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/screens/settings/appearance_settings_page.dart';
@@ -33,6 +34,7 @@ import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_part_scope.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/page_back.dart';
@@ -54,6 +56,7 @@ Future<ProviderContainer> _pump(
   bool computer = false,
   bool still = true,
   bool settle = true,
+  bool blur = false,
   MaterialMotionTier tier = MaterialMotionTier.flagship,
   double text = 1,
   TextDirection? direction,
@@ -77,6 +80,7 @@ Future<ProviderContainer> _pump(
     overrides: [
       initialSettingsProvider.overrideWithValue(settings),
       settingsLinkInUseProvider.overrideWithValue(false),
+      if (blur) backdropBlurEnabledProvider.overrideWithValue(true),
       pictureSongsProvider.overrideWith((ref) => const []),
       pictureFilesProvider.overrideWith((ref) => const PictureFiles()),
     ],
@@ -1470,6 +1474,42 @@ void main() {
       route.letGo(close: true);
       await _settle(tester);
       expect(ground(), 1);
+    });
+  }
+
+  for (final (name, size) in [('phone', _phone), ('tablet', _tablet)]) {
+    testWidgets('a scrolled place on a $name goes back without blurring the '
+        'tiles', (tester) async {
+      await _pump(tester, size: size, still: false, blur: true);
+      await _open(tester, SettingsPlace.appearance);
+      final page = find.byType(SettingsPlacePage);
+      final list = find.descendant(
+        of: page,
+        matching: find.byType(CustomScrollView),
+      );
+      await tester.drag(list, const Offset(0, -400));
+      await _settle(tester);
+      bool frosts() => tester
+          .renderObjectList(
+            find.descendant(
+              of: page,
+              matching: find.byWidgetPredicate(
+                (w) => w is LeafRenderObjectWidget,
+              ),
+            ),
+          )
+          .whereType<RenderTopBarFrost>()
+          .any((frost) => frost.filtering);
+      expect(frosts(), isTrue);
+      final route = tester.widget<SettingsPlacePage>(page).route;
+      for (final (opened, frosted) in [(.8, true), (.5, false), (.1, false)]) {
+        route.holdAt(opened);
+        await tester.pump();
+        expect(frosts(), frosted, reason: '$opened open');
+      }
+      route.letGo(close: false);
+      await _settle(tester);
+      expect(frosts(), isTrue);
     });
   }
 

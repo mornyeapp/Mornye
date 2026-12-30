@@ -7,6 +7,7 @@ import 'package:mornye/screens/settings/profile/profile_figures.dart';
 import 'package:mornye/screens/settings/profile/profile_motion.dart';
 import 'package:mornye/screens/settings/profile/profile_plan.dart';
 import 'package:mornye/screens/settings/profile/profile_ring.dart';
+import 'package:mornye/widgets/motion/material_motion_route.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
 
 /// The ring, the photo in it and the name, over the page. They leave more
@@ -27,6 +28,9 @@ class ProfileHead extends StatefulWidget {
     required this.nameEnd,
     required this.photo,
   });
+
+  /// How the bar and its frost come and go while the page covers Settings.
+  static const barFade = OpeningRamp(.5, .9);
 
   final ProfilePlan plan;
   final ProfileMotion motion;
@@ -182,15 +186,15 @@ class _ProfileHeadState extends State<ProfileHead> {
                   top: 0,
                   height: widget.plan.bar + 28,
                   child: TopBarFrost(
+                    presence: widget.opening.drive(ProfileHead.barFade),
                     follow: (
-                      changes: Listenable.merge([_travel, widget.opening]),
+                      changes: _travel,
                       read: () =>
                           ((widget.scrolled.value -
                                       widget.plan.middle.dy +
                                       150) /
                                   60)
-                              .clamp(0.0, 1.0) *
-                          widget.opening.value.clamp(0.0, 1.0),
+                              .clamp(0.0, 1.0),
                     ),
                   ),
                 ),

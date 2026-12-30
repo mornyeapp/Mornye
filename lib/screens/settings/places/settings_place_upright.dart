@@ -145,7 +145,10 @@ class _UprightHead extends SliverPersistentHeaderDelegate {
         // The options pass under the head, which frosts them.
         Positioned.fill(
           child: AbsorbPointer(
-            child: TopBarFrost(page: page._opening, toFoot: head.tabs),
+            child: TopBarFrost(
+              presence: page._rowFade.opacity,
+              toFoot: head.tabs,
+            ),
           ),
         ),
         if (head.tabs)
@@ -234,7 +237,10 @@ class _UprightHead extends SliverPersistentHeaderDelegate {
     height: head.pictureTop,
     // Nothing of the picture takes a click through the bar.
     child: AbsorbPointer(
-      child: TopBarFrost(amount: math.min(1, shrunk / TopBarFrost.ramp)),
+      child: TopBarFrost(
+        presence: page._rowFade.opacity,
+        amount: math.min(1, shrunk / TopBarFrost.ramp),
+      ),
     ),
   );
 }

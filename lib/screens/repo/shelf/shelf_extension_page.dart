@@ -453,7 +453,7 @@ class _ExtensionUpright extends StatelessWidget {
                   height: low,
                   child: AbsorbPointer(
                     child: TopBarFrost(
-                      page: rows,
+                      presence: rows,
                       amount: ((scrolled - tall + low) / TopBarFrost.ramp)
                           .clamp(0.0, 1.0),
                     ),
@@ -557,7 +557,7 @@ class _ExtensionBeside extends StatelessWidget {
               top: 0,
               height: math.max(0, top - 8),
               child: AbsorbPointer(
-                child: ListTopFrost(controller: page._list, page: rows),
+                child: ListTopFrost(controller: page._list, presence: rows),
               ),
             ),
             AnimatedBuilder(

@@ -460,7 +460,7 @@ class _SearchPageState extends ConsumerState<_SearchPage> {
                   child: AbsorbPointer(
                     child: ListTopFrost(
                       controller: _scroll,
-                      page: widget.opening.drive(const OpeningRamp(.4, 1)),
+                      presence: widget.opening.drive(const OpeningRamp(.4, 1)),
                     ),
                   ),
                 ),

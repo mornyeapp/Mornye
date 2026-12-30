@@ -418,6 +418,59 @@ void main() {
     expect(contrasts.last, lessThan(2));
   });
 
+  // Over a page that goes back into the one below, a whole frost blurred, or
+  // without blur covered, half of that one until the last frame.
+  for (final blur in [true, false]) {
+    testWidgets('a frost gives way with its page (blur: $blur)', (
+      tester,
+    ) async {
+      _phone(tester);
+      final controller = ScrollController();
+      final presence = AnimationController(vsync: tester, value: 1);
+      addTearDown(controller.dispose);
+      addTearDown(presence.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [backdropBlurEnabledProvider.overrideWithValue(blur)],
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            home: Stack(
+              children: [
+                const SizedBox.expand(child: ColoredBox(color: Colors.black)),
+                ListView(controller: controller, children: const [_stripes]),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: 88,
+                  child: ListTopFrost(
+                    controller: controller,
+                    presence: presence,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      controller.jumpTo(400);
+      final contrasts = <double>[];
+      for (final there in const [1.0, .2, 0.0]) {
+        presence.value = there;
+        await tester.pump();
+        final tone = await _tones(tester);
+        contrasts.add((tone(292, 40) - tone(300, 40)).abs());
+      }
+      expect(contrasts[0], lessThan(2));
+      expect(contrasts[1], inExclusiveRange(20, 250));
+      expect(contrasts[2], 255);
+      expect(_filters(tester), 0);
+      presence.value = 1;
+      await tester.pump();
+      expect(_filters(tester), blur ? 1 : 0);
+    });
+  }
+
   // In a faded layer the filter would not see the page: it showed sharp under
   // the bar until the last frame of the fade.
   for (final (name, header) in <(String, Widget Function(Animation<double>))>[
