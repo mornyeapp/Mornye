@@ -141,6 +141,25 @@ void main() {
       expect(await store().read('c'), isNotNull);
     });
 
+    test('many songs are written aside and come back', () async {
+      final songs = store();
+      await Future.wait([
+        for (var i = 0; i < 60; i++)
+          songs.write(
+            '$i',
+            WordTimes([
+              [i],
+            ]),
+          ),
+      ]);
+      expect((await store().read('0'))!.lines, [
+        [0],
+      ]);
+      expect((await store().read('59'))!.lines, [
+        [59],
+      ]);
+    });
+
     test('a broken file is an empty one', () async {
       File('${root.path}/word_times.json').writeAsStringSync('{"songs": 3');
       expect(await store().read('a'), isNull);

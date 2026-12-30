@@ -128,6 +128,7 @@ void main() {
       song('old'),
       song('remix', title: 'Say "Hi" again'),
       song('tagged', title: 'Tagged', isrc: 'US-ABC-12-34567'),
+      song('accent', title: 'ÉTÉ'),
     ]) {
       await db.execute('INSERT INTO loved_tracks VALUES(?,?,?)', [
         trackCollectionKey(track),
@@ -143,6 +144,8 @@ void main() {
       'isrc:US-ABC-12-34567',
     });
     expect(await keys(song('y', title: 'Say')), isEmpty);
+    // SQLite alone does not know that É and é are one letter.
+    expect(await keys(song('z', title: 'Été')), {'local:accent'});
   });
 
   test(

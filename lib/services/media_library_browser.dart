@@ -841,6 +841,7 @@ class MediaLibraryBrowser {
           ])
         : const <String, String>{};
     final seen = <String>{};
+    final wholes = <String, bool>{};
     final recent = <RecentMusic>[];
     for (final path in paths) {
       if (recent.length == limit) break;
@@ -864,10 +865,13 @@ class MediaLibraryBrowser {
         'name': song.album,
         'artist': artist,
       };
+      final albumId = _id('album', album);
+      if (seen.contains(albumId)) continue;
       final whole =
-          song.album.isNotEmpty && (await _albumSongs(album)).length > 1;
+          song.album.isNotEmpty &&
+          (wholes[albumId] ??= (await _albumSongs(album)).length > 1);
       final id = whole
-          ? _id('album', album)
+          ? albumId
           : _id('song', {'source': source, 'id': song.id, 'name': song.title});
       if (!seen.add(id)) continue;
       recent.add((

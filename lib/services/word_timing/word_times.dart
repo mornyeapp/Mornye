@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/widgets.dart' show StringCharacters;
@@ -220,21 +221,28 @@ class WordTimesStore {
     await (_writes = _writes.then((_) => _save(songs)));
   }
 
+  static List<int> _encode(Map<String, WordTimes> songs) =>
+      JsonUtf8Encoder().convert({
+        'version': 1,
+        'songs': {
+          for (final MapEntry(:key, :value) in songs.entries)
+            key: value.toJson(),
+        },
+      });
+
+  static Future<List<int>> _encodeAside(Map<String, WordTimes> songs) =>
+      Isolate.run(() => _encode(songs));
+
   Future<void> _save(Map<String, WordTimes> songs) async {
     try {
       final file = await _file;
       await file.parent.create(recursive: true);
       final fresh = File('${file.path}.tmp');
-      await fresh.writeAsString(
-        jsonEncode({
-          'version': 1,
-          'songs': {
-            for (final MapEntry(:key, :value) in songs.entries)
-              key: value.toJson(),
-          },
-        }),
-        flush: true,
-      );
+      // A few hundred songs are megabytes of text, while the lyrics move.
+      final bytes = songs.length < 40
+          ? _encode(songs)
+          : await _encodeAside(Map.of(songs));
+      await fresh.writeAsBytes(bytes, flush: true);
       await fresh.rename(file.path);
     } catch (error) {
       _log.w('Could not save word times: ${error.runtimeType}');

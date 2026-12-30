@@ -807,13 +807,18 @@ class LibraryCollectionsDatabase {
     Track track,
   ) async {
     final title = jsonEncode(track.name.trim());
+    // SQLite folds the case of A to Z only.
+    final folds = title.codeUnits.every((unit) => unit < 0x80);
     final rows = await db.rawQuery(
-      'SELECT track_key, track_json FROM $_tableLoved '
-      'WHERE track_key IN (?, ?) OR instr(lower(track_json), lower(?)) > 0',
+      'SELECT track_key, track_json FROM $_tableLoved'
+      '${folds ? ' WHERE track_key IN (?, ?) '
+                'OR instr(lower(track_json), lower(?)) > 0' : ''}',
       [
-        trackCollectionKey(track),
-        'isrc:${normalizeIsrc(track.isrc)}',
-        title.substring(1, title.length - 1),
+        if (folds) ...[
+          trackCollectionKey(track),
+          'isrc:${normalizeIsrc(track.isrc)}',
+          title.substring(1, title.length - 1),
+        ],
       ],
     );
     return LibraryCollectionsState(
