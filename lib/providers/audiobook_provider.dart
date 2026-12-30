@@ -157,6 +157,7 @@ class AudiobooksNotifier extends Notifier<AudiobooksState> {
   Future<void> _scanTail = Future<void>.value();
   final _cancelled = <String>{};
   int _bookmarkCounter = 0;
+  static final _held = <String>{};
 
   @override
   AudiobooksState build() {
@@ -177,6 +178,7 @@ class AudiobooksNotifier extends Notifier<AudiobooksState> {
   Future<void> _load() async {
     try {
       final folders = await _db.folders();
+      if (Platform.isIOS) unawaited(_holdFolders(folders));
       final books = await _rebased(await _db.books());
       if (!ref.mounted) return;
       state = state.copyWith(
@@ -187,6 +189,20 @@ class AudiobooksNotifier extends Notifier<AudiobooksState> {
     } catch (error, stack) {
       _log.e('Failed to load audiobooks', error, stack);
       if (ref.mounted) state = state.copyWith(isLoaded: true);
+    }
+  }
+
+  /// iOS lets the app read a chosen folder once its bookmark was opened, and
+  /// no scan does that at launch. The folders stay open while the app runs.
+  static Future<void> _holdFolders(List<AudiobookFolder> folders) async {
+    for (final folder in folders) {
+      if (!_held.add(folder.id)) continue;
+      try {
+        await AudiobookScanner.defaultOpen(folder);
+      } on Object catch (error) {
+        _held.remove(folder.id);
+        _log.w('Could not open an audiobook folder: $error');
+      }
     }
   }
 
