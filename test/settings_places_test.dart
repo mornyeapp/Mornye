@@ -713,6 +713,54 @@ void main() {
     });
   }
 
+  for (final place in [SettingsPlace.lyrics, SettingsPlace.general]) {
+    testWidgets('${place.name} picture and card share every 120 Hz step', (
+      tester,
+    ) async {
+      tester.view.display.refreshRate = 120;
+      addTearDown(tester.view.display.resetRefreshRate);
+      final container = await _pump(tester, still: false, density: 2);
+      final motion = container.read(placeMotionProvider);
+      final tile = _tile(place);
+      await tester.ensureVisible(tile);
+      await tester.pump();
+      await tester.tap(tile);
+      await tester.pump();
+      final page = find.byType(SettingsPlacePage, skipOffstage: false);
+      final route = tester.widget<SettingsPlacePage>(page).route;
+      const step = Duration(microseconds: 8333);
+      var gridTicks = 0;
+      motion.addListener(() => gridTicks++);
+      Future<void> sample() async {
+        await tester.pump(step);
+        await tester.pump(step);
+        final deltas = <int>[];
+        gridTicks = 0;
+        for (var i = 0; i < 16; i++) {
+          final before = motion.pictures.pictureTime;
+          final open = route.opening.value;
+          await tester.pump(step);
+          expect(route.opening.value, isNot(open));
+          deltas.add(((motion.pictures.pictureTime - before) * 1e6).round());
+        }
+        expect(deltas, everyElement(step.inMicroseconds));
+        // Background decoration still gets only the shared idle ticks.
+        expect(gridTicks, lessThanOrEqualTo(5));
+      }
+
+      await sample();
+      await _settle(tester);
+      route.holdAt(.48);
+      await tester.pump(step);
+      route.letGo(close: false);
+      await sample();
+      await _settle(tester);
+      route.navigator!.pop();
+      await sample();
+      await _settle(tester);
+    });
+  }
+
   testWidgets('a phone lays out its hidden options after the first movement', (
     tester,
   ) async {

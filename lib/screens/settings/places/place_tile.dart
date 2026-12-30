@@ -300,6 +300,7 @@ class PlaceTilePainter extends CustomPainter {
           pictureSize = size / scale;
         }
       }
+      if (moving && pose.open != 0 && pose.open != 1) motion.followCard();
       _paintPicture(canvas, pictureSize, open, colors.ground, colors.on);
       if (moving) motion.painted();
     }

@@ -40,6 +40,9 @@ class PlacePictures {
 
   PictureLook get look => _kit.look;
 
+  @visibleForTesting
+  double get pictureTime => _kit.now;
+
   set look(PictureLook value) {
     if (value == _kit.look) return;
     _kit.look = value;

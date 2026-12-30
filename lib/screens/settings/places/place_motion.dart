@@ -23,7 +23,6 @@ final placeMotionProvider = Provider.autoDispose<PlaceMotion>((ref) {
 class PlaceMotion extends ChangeNotifier with WidgetsBindingObserver {
   PlaceMotion() {
     WidgetsBinding.instance.addObserver(this);
-    _calm.addListener(_drift);
     RasterSnapshots.readiness.addListener(_surface);
   }
 
@@ -36,21 +35,27 @@ class PlaceMotion extends ChangeNotifier with WidgetsBindingObserver {
 
   // A setting that just changed can use every display frame. Pictures
   // drifting by themselves share the decoration clock, including its pauses.
-  final _calm = DecorativePhase(const Duration(minutes: 1));
+  late final _calm = DecorativeFrameTicker(_tick);
   late final Ticker _ticker = Ticker(_tick, debugLabel: 'settings pictures');
   final _viewers = <Object>{};
-  Duration _last = Duration.zero;
-  double _phase = 0;
+  Duration? _lastFrame;
   double _awake = 0;
   bool _canDrift = true;
 
   @visibleForTesting
-  bool get isMoving => _ticker.isActive || _calm.isRunning;
+  bool get isMoving => _ticker.isActive || _calm.isActive;
 
   /// [viewer] shows pictures, or no longer does.
   void show(Object viewer, bool visible) {
     if (visible ? !_viewers.add(viewer) : !_viewers.remove(viewer)) return;
-    visible ? wake(changed: !_canDrift) : _sync();
+    if (visible) {
+      // An arriving viewer has a frame of its own. Count from that frame,
+      // even if the first idle tick is delayed.
+      _lastFrame ??= SchedulerBinding.instance.currentSystemFrameTimeStamp;
+      wake(changed: !_canDrift);
+    } else {
+      _sync();
+    }
   }
 
   // Even a still picture may have waited to draw a low-resolution cover.
@@ -65,19 +70,16 @@ class PlaceMotion extends ChangeNotifier with WidgetsBindingObserver {
     final settling = moving && pictures.isSettling;
     // A lyric line starting its own spring during drift must not bring
     // the entire grid back up to the display rate.
-    if (settling && !_calm.isRunning) {
-      if (!_ticker.isActive) {
-        _last = Duration.zero;
-        _ticker.start();
-      }
+    if (settling && !_calm.isActive) {
+      if (!_ticker.isActive) _ticker.start();
       return;
     }
     _ticker.stop();
     if (moving && (_awake > 0 || settling)) {
-      _phase = _calm.value;
       _calm.start();
     } else {
       _calm.stop();
+      _lastFrame = null;
     }
   }
 
@@ -118,31 +120,47 @@ class PlaceMotion extends ChangeNotifier with WidgetsBindingObserver {
   /// during paint, even after the pictures have come to rest. Start only
   /// the frames those springs need, without waking the drift.
   void painted() {
-    if (!_ticker.isActive && !_calm.isRunning && !pictures.look.still) {
+    if (!_ticker.isActive && !_calm.isActive && !pictures.look.still) {
       _sync();
     }
   }
 
-  void _drift() {
-    final elapsed = (_calm.value - _phase) % 1 * _calm.loop.inSeconds;
-    _advance(elapsed);
+  /// A growing or shrinking card already paints on every route frame.
+  /// Let its contents follow the same clock without waking the other tiles.
+  void followCard() {
+    if (_calm.isActive &&
+        SchedulerBinding.instance.schedulerPhase ==
+            SchedulerPhase.persistentCallbacks) {
+      _sample();
+    }
   }
 
-  void _tick(Duration elapsed) {
-    final passed = (elapsed - _last).inMicroseconds / 1e6;
-    _last = elapsed;
-    _advance(passed);
-  }
-
-  void _advance(double elapsed) {
-    final seconds = math.min(elapsed, .05);
-    _awake = math.max(0, _awake - elapsed);
-    pictures.step(seconds, drift: math.min(1, _awake / _easeSeconds));
+  void _tick(Duration _) {
+    _sample();
     notifyListeners();
     _sync();
   }
 
+  void _sample() {
+    // The shared decoration tick and a moving card can use the same frame.
+    final now = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+    final last = _lastFrame;
+    if (now == last) return;
+    _lastFrame = now;
+    final elapsed = last == null || last == Duration.zero || now < last
+        ? 0.0
+        : (now - last).inMicroseconds / 1e6;
+    final seconds = math.min(elapsed, .05);
+    _awake = math.max(0, _awake - elapsed);
+    pictures.step(seconds, drift: math.min(1, _awake / _easeSeconds));
+  }
+
   bool _disposed = false;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!SchedulerBinding.instance.framesEnabled) _lastFrame = null;
+  }
 
   @override
   void didHaveMemoryPressure() => pictures.clearTextCache();
