@@ -9,6 +9,7 @@ use crate::events::Events;
 use crate::keep_awake::KeepAwake;
 use crate::link::Link;
 use crate::pool::Pool;
+use crate::song_parts::SongPartsServer;
 use crate::watcher::LibraryWatcher;
 use crate::{crash_log, dispatch, kind};
 use serde_json::Value;
@@ -74,6 +75,7 @@ pub(crate) struct Runtime {
     pub(crate) link: Link,
     pub(crate) local_player: crate::local_player::LocalPlayer,
     pub(crate) cast: Cast,
+    pub(crate) song_parts: SongPartsServer,
     pool: Pool,
     calls: Mutex<HashMap<u64, Arc<CallState>>>,
 }
@@ -103,6 +105,7 @@ pub(crate) fn init(callback: Option<MornyeCallback>, config: &[u8]) {
         link: Link::default(),
         local_player: crate::local_player::LocalPlayer::default(),
         cast: Cast::default(),
+        song_parts: SongPartsServer::default(),
         pool: Pool::default(),
         calls: Mutex::new(HashMap::new()),
     });

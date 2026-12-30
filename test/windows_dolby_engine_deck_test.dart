@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/services/dolby_audio_file.dart' show isMedia3AudioFile;
 import 'package:mornye/services/playback_deck.dart';
+import 'package:mornye/services/song_parts.dart';
 import 'package:mornye/services/windows_media_playback_deck.dart';
 
 class _Deck implements PlaybackDeck, QueuedPlaybackDeck {
@@ -177,6 +178,16 @@ List<int> _mp4(String sampleEntry, {String tags = ''}) => [
   ]),
 ];
 
+class _PartsDeck extends _Deck implements SongPartsDeck {
+  _PartsDeck() : super('mpv');
+
+  @override
+  bool get takesSongsApart => true;
+  @override
+  Future<SongPartsReading> readSongParts() async =>
+      const SongPartsReading(SongPartsState.ready, vocals: 0.2);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -335,6 +346,20 @@ void main() {
           return created;
         },
       );
+    });
+
+    test('the parts of a song are those of the engine that plays', () async {
+      final parts = WindowsDolbyEngineDeck(
+        mpv: _PartsDeck(),
+        dolbyCodec: codec,
+        loadSupport: () async => support,
+        createWindowsMedia: () => _Deck('windows'),
+      );
+      addTearDown(parts.dispose);
+      expect(parts.takesSongsApart, isTrue);
+      expect((await parts.readSongParts()).vocals, 0.2);
+      expect(deck.takesSongsApart, isFalse);
+      expect((await deck.readSongParts()).state, SongPartsState.off);
     });
 
     tearDown(() async {

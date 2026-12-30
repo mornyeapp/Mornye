@@ -288,7 +288,10 @@ class PlaybackDependencies {
     if (!kMornyeMobileBuild &&
         playbackEngine == PlaybackEngine.mediaKit &&
         MediaKitPlaybackDeck.isAvailable) {
-      final mpv = MediaKitPlaybackDeck(playerId: playerId);
+      final mpv = MediaKitPlaybackDeck(
+        playerId: playerId,
+        songPartsAvailable: !preview,
+      );
       if (defaultTargetPlatform != TargetPlatform.windows) return mpv;
       // Both engines follow the default output; a change tells libmpv to
       // try exclusive mode on the new device.

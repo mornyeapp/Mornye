@@ -77,8 +77,18 @@ class FakeMpvEngine implements MpvEngine, MpvPlaylistEngine {
   Stream<MpvOutputNote> get outputNotes => outputNoteEvents.stream;
 
   @override
-  Future<void> open(String source) async {
+  Future<void> open(
+    String source, {
+    Map<String, String> options = const {},
+  }) async {
     calls.add(['open', source]);
+    for (final MapEntry(:key, :value) in options.entries) {
+      calls.add(['option', key, value]);
+    }
+    if (options['audio-files'] case final file?) {
+      _addTrack(file.replaceAll(r'\:', ':'));
+      properties['aid'] = '2';
+    }
     if (openBarrier case final barrier?) await barrier.future;
     scheduleMicrotask(() {
       if (openError case final error?) {
@@ -144,6 +154,46 @@ class FakeMpvEngine implements MpvEngine, MpvPlaylistEngine {
   Future<void> command(List<String> args) async {
     calls.add(['command', ...args]);
     if (args.first == 'ao-reload') await reloadBarrier?.future;
+    if (args.first == 'audio-add' && !refuseTracks) _addTrack(args[1]);
+    if (args.first == 'audio-remove') {
+      tracks.remove(int.parse(args[1]));
+      _describeTracks();
+    }
+  }
+
+  @override
+  Future<int> commands(List<List<String>> commands) async {
+    calls.add(['commands', for (final command in commands) command.join(' ')]);
+    var result = 0;
+    for (final command in commands) {
+      if (command.first != 'set') continue;
+      final code = await setProperty(command[1], command[2]);
+      if (code < 0) result = code;
+    }
+    return result;
+  }
+
+  /// The audio tracks added to the song's own, by their numbers.
+  final tracks = <int, String>{};
+  bool refuseTracks = false;
+
+  void _addTrack(String url) {
+    tracks[2 + tracks.length] = url;
+    _describeTracks();
+  }
+
+  /// The channels of the song's own track.
+  int channels = 2;
+
+  void _describeTracks() {
+    properties['track-list/count'] = '${tracks.length + 1}';
+    for (final (index, id) in [1, ...tracks.keys].indexed) {
+      properties['track-list/$index/type'] = 'audio';
+      properties['track-list/$index/id'] = '$id';
+      properties['track-list/$index/demux-channel-count'] = '$channels';
+      properties['track-list/$index/external'] = id == 1 ? 'no' : 'yes';
+      properties['track-list/$index/external-filename'] = tracks[id] ?? '';
+    }
   }
 
   @override

@@ -23,6 +23,7 @@ mod local_player;
 mod paths;
 mod pool;
 mod runtime;
+mod song_parts;
 mod watcher;
 
 pub use call::{Args, BYTES_KEY, CallError, Reply};

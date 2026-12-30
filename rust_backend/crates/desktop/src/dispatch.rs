@@ -734,6 +734,20 @@ pub(crate) static METHODS: &[Entry] = &[
     }),
     // Desktop only: Google Cast output (cast.rs).
     pool("castCall", |c, a| c.rt.cast.call(a)),
+    // Desktop only: the parts of the song that plays (song_parts.rs).
+    pool("songPartsStart", |c, a| {
+        c.rt.song_parts.start(c.rt.config.ffmpeg_path.clone(), a)
+    }),
+    inline("songPartsReach", |c, a| c.rt.song_parts.reach(a)),
+    inline("songPartsRead", |c, a| c.rt.song_parts.read(a)),
+    inline("songPartsPlayWhole", |c, a| {
+        c.rt.song_parts.play_whole(a);
+        Ok(Reply::null())
+    }),
+    pool("songPartsStop", |c, a| {
+        c.rt.song_parts.stop(a);
+        Ok(Reply::null())
+    }),
 ];
 
 fn table() -> &'static HashMap<&'static str, &'static Entry> {

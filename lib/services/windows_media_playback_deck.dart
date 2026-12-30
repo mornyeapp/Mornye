@@ -7,6 +7,7 @@ import 'package:mornye/services/channel_playback_deck.dart';
 import 'package:mornye/services/dolby_audio_file.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/playback_equalizer.dart';
+import 'package:mornye/services/song_parts.dart';
 import 'package:mornye/services/switching_playback_deck.dart';
 import 'package:mornye/utils/logger.dart';
 
@@ -421,7 +422,8 @@ enum _WindowsAudioRoute { mpv, windows, unsupported }
 /// plays through libmpv, without Atmos, and AC-4 without one cannot play at
 /// all ([DolbyDecoderMissing]). A song Windows cannot open still falls back to
 /// libmpv.
-class WindowsDolbyEngineDeck extends SwitchingPlaybackDeck {
+class WindowsDolbyEngineDeck extends SwitchingPlaybackDeck
+    implements SongPartsDeck {
   WindowsDolbyEngineDeck({
     required PlaybackDeck mpv,
     required PlaybackDeck Function() createWindowsMedia,
@@ -503,6 +505,18 @@ class WindowsDolbyEngineDeck extends SwitchingPlaybackDeck {
 
   bool get _engineWanted =>
       playbackWindowsDolbyEngine.value && WindowsMediaPlaybackDeck.isAvailable;
+
+  @override
+  bool get takesSongsApart => switch (activeDeck) {
+    final SongPartsDeck deck => deck.takesSongsApart,
+    _ => false,
+  };
+
+  @override
+  Future<SongPartsReading> readSongParts() async => switch (activeDeck) {
+    final SongPartsDeck deck => deck.readSongParts(),
+    _ => SongPartsReading.off,
+  };
 
   @override
   String get switchName => 'Windows Dolby engine';

@@ -519,6 +519,57 @@ class PlatformBridge {
   static Future<void> replyLocalPlayer(int id, Object? result) =>
       _invokeVoid('localPlayerReply', {'id': id, 'result': result});
 
+  /// Desktop only: takes [source] apart and serves it to libmpv. Answers the
+  /// `id` and the `url` of the song in parts.
+  static Future<Map<String, dynamic>> startSongParts({
+    required String source,
+    required String model,
+    required double duration,
+    required double position,
+    required bool ahead,
+    int? after,
+  }) async => _linkMap(
+    await _channel.invokeMethod('songPartsStart', {
+      'source': source,
+      'model': model,
+      'duration': duration,
+      'position': position,
+      'ahead': ahead,
+      'after': after,
+    }),
+  );
+
+  /// Tells the parts where the player is or goes to. Answers whether they
+  /// are `held` there, and the `lag` of new ones in seconds.
+  static Future<Map<String, dynamic>> reachSongParts(
+    int id,
+    double position, {
+    required bool ahead,
+  }) async => _linkMap(
+    await _channel.invokeMethod('songPartsReach', {
+      'id': id,
+      'position': position,
+      'ahead': ahead,
+    }),
+  );
+
+  static Future<Map<String, dynamic>> readSongParts(
+    int id,
+    double position,
+  ) async => _linkMap(
+    await _channel.invokeMethod('songPartsRead', {
+      'id': id,
+      'position': position,
+    }),
+  );
+
+  /// Serves the rest of the song whole.
+  static Future<void> playSongPartsWhole(int id) =>
+      _invokeVoid('songPartsPlayWhole', {'id': id});
+
+  static Future<void> stopSongParts(int id) =>
+      _invokeVoid('songPartsStop', {'id': id});
+
   /// WebSocket messages from phones: `deviceId` and `message`.
   static Stream<Map<String, dynamic>> linkMessageEvents() =>
       _events(_linkMessageEvents);

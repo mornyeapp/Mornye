@@ -9,10 +9,12 @@ import 'package:media_kit/media_kit.dart';
 import 'package:mornye/models/equalizer_settings.dart';
 import 'package:mornye/models/output_tuning.dart';
 import 'package:mornye/services/media_kit_audio_filters.dart';
+import 'package:mornye/services/media_kit_song_parts.dart';
 import 'package:mornye/services/music_playback_deck.dart'
     show UsbDsdUnavailable;
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/playback_equalizer.dart';
+import 'package:mornye/services/song_parts.dart';
 import 'package:mornye/utils/logger.dart';
 
 final _log = AppLogger('MediaKitDeck');
@@ -66,8 +68,8 @@ abstract interface class MpvEngine {
   Stream<MpvOutputNote> get outputNotes;
   Duration get position;
 
-  /// Loads [source] paused.
-  Future<void> open(String source);
+  /// Loads [source] paused, with mpv [options] for this file alone.
+  Future<void> open(String source, {Map<String, String> options});
   Future<void> play();
   Future<void> pause();
   Future<void> seek(Duration position);
@@ -83,6 +85,10 @@ abstract interface class MpvEngine {
 
   /// Runs an mpv input command, such as `ao-reload`.
   Future<void> command(List<String> args);
+
+  /// Runs commands in one go: the output opens once for all of them.
+  /// Returns the mpv error code.
+  Future<int> commands(List<List<String>> commands);
   Future<void> dispose();
 }
 
@@ -137,6 +143,9 @@ class MediaKitEngine implements MpvEngine, MpvPlaylistEngine {
   /// set, so it is set for each file alone, as the file loads.
   String _fileFormat = 'no';
 
+  /// The options of the file that opens next.
+  Map<String, String> _fileOptions = const {};
+
   Future<void> _writePlaylist(Future<void> Function() write) {
     final operation = _playlistWrite.then((_) => write());
     _playlistWrite = operation.catchError((Object _) {});
@@ -146,6 +155,11 @@ class MediaKitEngine implements MpvEngine, MpvPlaylistEngine {
   Future<void> _onLoad() async {
     if (_fileFormat != 'no') {
       await _set('file-local-options/audio-format', _fileFormat);
+    }
+    final options = _fileOptions;
+    _fileOptions = const {};
+    for (final MapEntry(:key, :value) in options.entries) {
+      await _set('file-local-options/$key', value);
     }
     final next = _next;
     if (next == null) return;
@@ -228,8 +242,12 @@ class MediaKitEngine implements MpvEngine, MpvPlaylistEngine {
   Duration get position => _player.state.position;
 
   @override
-  Future<void> open(String source) async {
+  Future<void> open(
+    String source, {
+    Map<String, String> options = const {},
+  }) async {
     await _configured;
+    _fileOptions = options;
     await _player.open(Media(source), play: false);
   }
 
@@ -283,6 +301,22 @@ class MediaKitEngine implements MpvEngine, MpvPlaylistEngine {
   }
 
   @override
+  Future<int> commands(List<List<String>> commands) async {
+    await _player.waitForPlayerInitialization;
+    if (_player.disposed) return -1;
+    String quoted(String arg) =>
+        '"${arg.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
+    final line = [
+      for (final command in commands) command.map(quoted).join(' '),
+    ].join('; ').toNativeUtf8();
+    try {
+      return _player.mpv.mpv_command_string(_player.ctx, line.cast());
+    } finally {
+      calloc.free(line);
+    }
+  }
+
+  @override
   Future<void> dispose() async {
     _next = null;
     _playlistGeneration++;
@@ -313,9 +347,29 @@ class MediaKitFileException extends MediaKitSourceException {
 ///
 /// Gapless uses the native playlist on this same output, including exclusive
 /// mode. AutoMix still owns separate decks while it is enabled.
-class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
-  MediaKitPlaybackDeck({required this.playerId, MpvEngine? engine})
-    : _engine = engine ?? debugEngineFactory?.call() ?? MediaKitEngine() {
+class MediaKitPlaybackDeck
+    implements
+        PlaybackDeck,
+        QueuedPlaybackDeck,
+        SongPartsDeck,
+        MpvSongPartsPlayer {
+  /// Without [songPartsAvailable] the deck plays whole songs only.
+  MediaKitPlaybackDeck({
+    required this.playerId,
+    MpvEngine? engine,
+    bool songPartsAvailable = true,
+    SongPartsServer songPartsServer = const BackendSongPartsServer(),
+  }) : _engine = engine ?? debugEngineFactory?.call() ?? MediaKitEngine(),
+       _songPartsAvailable =
+           songPartsAvailable &&
+           const {
+             TargetPlatform.windows,
+             TargetPlatform.linux,
+           }.contains(defaultTargetPlatform) {
+    _parts = MpvSongParts(this, songPartsServer);
+    for (final part in _partsOrder) {
+      part.addListener(_songPartsChanged);
+    }
     playbackEqualizer.addListener(_equalizerChanged);
     playbackSpeed.addListener(_equalizerChanged);
     playbackPitch.addListener(_equalizerChanged);
@@ -365,13 +419,18 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
       _engine.outputNotes.listen(_onOutputNote),
     ]);
     _live.add(this);
+    if (_songPartsAvailable && playbackSongPartsModel.value != null) {
+      _equalizerWrite = _probePartsFilters();
+    }
     // At once, so a source opened right away already plays at the current
     // speed and pitch.
-    _equalizerWrite = _syncEqualizer();
+    _equalizerWrite = _equalizerWrite.then((_) => _syncEqualizer());
   }
 
   final String playerId;
   final MpvEngine _engine;
+  final bool _songPartsAvailable;
+  late final MpvSongParts _parts;
 
   static bool? _available;
 
@@ -470,6 +529,9 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
   /// The source last opened, for reopening it when exclusive output fails.
   String? _source;
 
+  /// Whether it is open.
+  bool _loaded = false;
+
   /// Where the song was when [_releaseOutput] stopped the engine, which
   /// reports zero from then on. Null while the engine is in use.
   Duration? _releasedAt;
@@ -537,6 +599,9 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
   /// The `af` value libmpv accepted last, null when unknown.
   String? _appliedSpec;
 
+  /// The part of it for the equalizer, the speed and the pitch.
+  String _chainSpec = '';
+
   /// The last `af` value with a semitone shift that libmpv refused.
   String? _rejectedSpec;
   double _chainGainDb = 0;
@@ -555,12 +620,14 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
   static final _missingFilters = <String>{};
   static Future<void>? _probe;
   static Future<void>? _tempoProbe;
+  static Future<void>? _partsProbe;
 
   @visibleForTesting
   static void debugResetMissingFilters() {
     _missingFilters.clear();
     _probe = null;
     _tempoProbe = null;
+    _partsProbe = null;
   }
 
   Timer? _equalizerTimer;
@@ -626,6 +693,8 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
         // property setter rather than media_kit's event-acknowledged volume API.
         await _engine.setProperty('volume', _mpvVolume.toString());
         if (_disposed || token != _token || revision != _nextRevision) return;
+        await _parts.nextStarts();
+        if (_disposed || token != _token || revision != _nextRevision) return;
         unawaited(
           _drainOnceStarted(token, revision).catchError(
             (Object error) => _log.w('Gapless drain setting: $error'),
@@ -633,7 +702,9 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
         );
         onStarted();
       });
-      return !_disposed && token == _token && revision == _nextRevision;
+      final queued = !_disposed && token == _token && revision == _nextRevision;
+      if (queued && _nextSource != null) _parts.queued(source);
+      return queued;
     } catch (_) {
       if (revision == _nextRevision) await clearNextSource();
       rethrow;
@@ -667,6 +738,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
     // A newer queued song or source owns the setting by now.
     if (_disposed || token != _token || revision != _nextRevision) return;
     await _engine.setProperty('gapless-audio', 'no');
+    _parts.opened();
   }
 
   static const _startPoll = Duration(milliseconds: 20);
@@ -680,6 +752,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
     _nextRevision++;
     _nextSource = null;
     if (_disposed) return;
+    _parts.queued(null);
     if (_engine case final MpvPlaylistEngine engine) await engine.clearNext();
     if (!_disposed) await _engine.setProperty('gapless-audio', 'no');
   }
@@ -688,6 +761,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
     _state = value;
     _syncPositionTimer();
     _syncStallWatch();
+    _parts.playingChanged();
     if (!_disposed) _states.add(value);
   }
 
@@ -723,8 +797,10 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
     final position = _engine.position;
     if (position != _stallPosition ||
         _pendingLoad != null ||
-        _fallback != null) {
-      // Moving, or opening a source: the wait starts again.
+        _fallback != null ||
+        _parts.isWaiting) {
+      // Moving, waiting for the parts of the song, or opening a source: the
+      // wait starts again.
       _stallPosition = position;
       _stillChecks = 0;
       return;
@@ -772,6 +848,13 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
 
   void _onError(MpvLogError error) {
     if (_disposed) return;
+    if (_parts.isAbout(error.text)) {
+      if (_isRejectedFilterValue(error)) return;
+      _log.w('mpv ${error.prefix}: ${error.text}');
+      _appliedSpec = null;
+      _parts.failed();
+      return;
+    }
     if (_exclusive || _refusing) {
       // A driver that refuses exclusive access is reported before mpv tries
       // the next one; only the final failure stops the source.
@@ -799,7 +882,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
       if (error.text.contains('mornye_tempo')) {
         // The speed a shift through scaletempo set needs that filter; play
         // the unshifted speed instead and keep this chain from returning.
-        _rejectedSpec = _appliedSpec;
+        _rejectedSpec = _chainSpec;
         _setPitchFailed(true);
         final unshifted = _tempoFor(
           PlaybackPitch(followsRate: playbackPitch.value.followsRate),
@@ -812,6 +895,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
       }
       // mpv disabled the filter; the next change sets the chain again.
       _appliedSpec = null;
+      if (_mix != null) _parts.failed();
       if (playbackEqualizer.value.enabled) {
         reportEqualizerError(
           playerId,
@@ -1151,6 +1235,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
       // A pending load completes when the reopened source reports its
       // duration.
       await clearNextSource();
+      await _parts.closed();
       if (_disposed || token != _token) return;
       _refusing = false;
       await _engine.open(source);
@@ -1163,6 +1248,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
       // player may have started it while it opened again. A song still
       // loading starts once the player has it.
       if (_state == PlaybackDeckState.playing) await _engine.play();
+      _parts.opened();
     } finally {
       _refusing = false;
     }
@@ -1310,7 +1396,9 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
       // The output the player configured while the previous song played.
       await _applyExclusive();
       if (_disposed || token != _token) return;
-      await _engine.open(source);
+      final options = await _parts.opening(source);
+      if (_disposed || token != _token) return;
+      await _engine.open(source, options: options);
       final ready = waitForAudio ? _waitForFileAudio(loaded) : loaded.future;
       error = await ready.timeout(
         _loadTimeout,
@@ -1334,6 +1422,8 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
     if (_exclusive) {
       playbackExclusiveStatus.value = ExclusiveOutputStatus.active;
     }
+    _loaded = true;
+    _parts.opened();
   }
 
   @override
@@ -1360,19 +1450,21 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
   @override
   Future<void> seek(Duration position) async {
     _seekedTo = position;
-    await _engine.seek(position);
+    await _parts.seek(position, () => _engine.seek(position));
     if (!_disposed) _positions.add(position);
   }
 
   @override
   Future<void> stop() async {
     _token++;
+    _loaded = false;
     _waitingForAudio = false;
     await clearNextSource();
     _finishLoad(null);
     await _engine.stop();
     _duration = null;
     _setState(PlaybackDeckState.stopped);
+    await _parts.closed();
   }
 
   /// Each deck owns its own libmpv instance, which cannot hand its output to
@@ -1424,6 +1516,89 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
       _log.i('libmpv lacks the audio filters $_missingFilters');
     }
   }();
+
+  /// Like [_probeFilters], for the filters that mix the parts of a song.
+  Future<void> _probePartsFilters() => _partsProbe ??= () async {
+    for (final name in MpvPartsMix.filters) {
+      if (await _engine.setProperty('af', '@mornye_probe:lavfi-$name') < 0) {
+        _missingFilters.add(name);
+      }
+    }
+    await _engine.setProperty('af', '');
+    _appliedSpec = '';
+    if (MpvPartsMix.filters.any(_missingFilters.contains)) {
+      _log.i('libmpv cannot mix the parts of a song');
+      notifyPlaybackTempoSupportChanged();
+    }
+  }();
+
+  void _songPartsChanged() {
+    if (_disposed || !_songPartsAvailable) return;
+    _parts.orderChanged();
+  }
+
+  static final _partsOrder = <Listenable>[
+    playbackSongLevels,
+    playbackSongLevelsArmed,
+    playbackSongPartsModel,
+  ];
+
+  @override
+  bool get takesSongsApart =>
+      _songPartsAvailable && !MpvPartsMix.filters.any(_missingFilters.contains);
+
+  @override
+  Future<SongPartsReading> readSongParts() async =>
+      takesSongsApart ? await _parts.read() : SongPartsReading.off;
+
+  @override
+  MpvEngine get engine => _engine;
+  @override
+  String? get openSource => _loaded ? _source : null;
+  @override
+  bool get isPlaying => _state == PlaybackDeckState.playing;
+  @override
+  bool get ownsBuffer => !_tuning.containsKey('audio-buffer');
+  @override
+  Duration? get songDuration => _duration;
+  @override
+  Future<Duration> songPosition() async =>
+      await getCurrentPosition() ?? Duration.zero;
+
+  /// The filters of the parts, in front of the equalizer's.
+  MpvPartsMix? _mix;
+
+  String _withParts(String spec) =>
+      [if (_mix case final mix?) mix.spec, if (spec.isNotEmpty) spec].join(',');
+
+  @override
+  Future<bool> setPartsMix(
+    MpvPartsMix? mix, {
+    List<List<String>> before = const [],
+    List<List<String>> after = const [],
+    bool starting = false,
+  }) {
+    Future<bool> write() async {
+      if (_disposed) return false;
+      _mix = mix;
+      final spec = _withParts(_chainSpec);
+      final code = starting
+          ? await _engine.setProperty('af', spec)
+          : await _engine.commands([
+              ...before,
+              ['set', 'af', spec],
+              ...after,
+            ]);
+      _appliedSpec = code < 0 ? null : spec;
+      return code >= 0;
+    }
+
+    // Nothing may hold up mpv's hook.
+    if (starting) return write();
+    final done = _equalizerWrite.then((_) => write());
+    _equalizerWrite = done.then<void>((_) {}, onError: (Object _) {});
+    return done;
+  }
 
   /// Like [_probeFilters], for the filters a semitone shift prefers. Probed
   /// apart, once a shift is first asked for.
@@ -1524,8 +1699,8 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
       }
       // mpv keeps filters whose settings did not change and recreates the
       // graph, which also applies changes during playback.
-      if (chain.spec != _appliedSpec) {
-        var code = await _engine.setProperty('af', chain.spec);
+      if (_withParts(chain.spec) != _appliedSpec) {
+        var code = await _engine.setProperty('af', _withParts(chain.spec));
         if (_disposed) return;
         if (code < 0 && pitch.semitones != 0 && !pitchFailed) {
           // The equalizer may still work without the shift.
@@ -1534,13 +1709,14 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
           pitchFailed = true;
           tempo = unshifted;
           chain = equalizer.withTempo(tempo);
-          code = chain.spec == _appliedSpec
+          code = _withParts(chain.spec) == _appliedSpec
               ? 0
-              : await _engine.setProperty('af', chain.spec);
+              : await _engine.setProperty('af', _withParts(chain.spec));
           if (_disposed) return;
         }
         if (code < 0) {
           _appliedSpec = null;
+          _chainSpec = '';
           _setPitchFailed(pitch.semitones != 0);
           // A scaletempo speed without its filter would play at the wrong
           // tempo; the unshifted speed keeps the effective speed.
@@ -1553,7 +1729,8 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
           );
           return;
         }
-        _appliedSpec = chain.spec;
+        _appliedSpec = _withParts(chain.spec);
+        _chainSpec = chain.spec;
       }
       _setPitchFailed(pitchFailed);
       await _applyTempo(tempo);
@@ -1575,6 +1752,9 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
   Future<void> dispose() async {
     if (_disposed) return;
     playbackEqualizer.removeListener(_equalizerChanged);
+    for (final part in _partsOrder) {
+      part.removeListener(_songPartsChanged);
+    }
     reportAppliedEqualizer(playerId, null);
     playbackSpeed.removeListener(_equalizerChanged);
     playbackPitch.removeListener(_equalizerChanged);
@@ -1589,6 +1769,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
     _stallTimer?.cancel();
     reportEqualizerError(playerId, null);
     await stop();
+    await _parts.dispose();
     _setState(PlaybackDeckState.disposed);
     _disposed = true;
     _live.remove(this);
