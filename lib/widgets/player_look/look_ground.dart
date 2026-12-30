@@ -205,7 +205,13 @@ class _GroundPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final all = Offset.zero & size;
     final lies = lookPictureRect(picture, background, size);
-    final image = picture.soft(background.blur);
+    final veil = page.withValues(alpha: background.fade);
+    final toned = picture.toned(
+      background.blur,
+      background.tint ? tint : null,
+      veil,
+    );
+    final image = toned ?? picture.soft(background.blur);
     canvas
       ..save()
       ..clipRect(all)
@@ -215,18 +221,17 @@ class _GroundPainter extends CustomPainter {
         lies,
         Paint()..filterQuality = FilterQuality.medium,
       );
-    if (background.tint) {
-      canvas.drawRect(
-        all,
-        Paint()
-          ..color = tint
-          ..blendMode = BlendMode.color,
-      );
+    if (toned == null) {
+      if (background.tint) {
+        canvas.drawRect(
+          all,
+          Paint()
+            ..color = tint
+            ..blendMode = BlendMode.color,
+        );
+      }
+      canvas.drawRect(all, Paint()..color = veil);
     }
-    canvas.drawRect(
-      all,
-      Paint()..color = page.withValues(alpha: background.fade),
-    );
     double need(Rect at) => lookShadeFor(
       picture,
       lies,

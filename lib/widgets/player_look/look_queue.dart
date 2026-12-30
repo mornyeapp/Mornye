@@ -52,6 +52,13 @@ class _LookQueueState extends ConsumerState<LookQueue>
     with SingleTickerProviderStateMixin {
   static const _gap = 3.0;
 
+  /// How far the list fades at the page's own buttons and over the tools.
+  static const _topEdge = 12.0;
+  static const _bottomEdge = 110.0;
+
+  /// Keeps its place when the page behind it changes.
+  final _list = GlobalKey();
+
   late final _open = AnimationController(
     vsync: SteadyStartTicks(this, smoothGaps: true),
     value: 1,
@@ -248,6 +255,7 @@ class _LookQueueState extends ConsumerState<LookQueue>
     }, childCount: songs.length);
 
     final list = CustomScrollView(
+      key: _list,
       controller: _scroll,
       physics: widget.touches ? null : const NeverScrollableScrollPhysics(),
       slivers: [
@@ -303,26 +311,37 @@ class _LookQueueState extends ConsumerState<LookQueue>
                             right: 0,
                             top: top,
                             bottom: 0,
-                            child: ShaderMask(
-                              blendMode: BlendMode.dstIn,
-                              shaderCallback: (rect) => LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: const [
-                                  Color(0x00000000),
-                                  Color(0xff000000),
-                                  Color(0xff000000),
-                                  Color(0x00000000),
-                                ],
-                                stops: [
-                                  0,
-                                  12 / rect.height,
-                                  tools == null ? 1 : 1 - 110 / rect.height,
-                                  1,
-                                ],
-                              ).createShader(rect),
-                              child: list,
-                            ),
+                            child: look.background == null
+                                ? CustomPaint(
+                                    foregroundPainter: _QueueEdges(
+                                      scheme.surface,
+                                      _topEdge,
+                                      tools == null ? 0 : _bottomEdge,
+                                    ),
+                                    child: list,
+                                  )
+                                : ShaderMask(
+                                    blendMode: BlendMode.dstIn,
+                                    shaderCallback: (rect) => LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      colors: const [
+                                        Color(0x00000000),
+                                        Color(0xff000000),
+                                        Color(0xff000000),
+                                        Color(0x00000000),
+                                      ],
+                                      stops: [
+                                        0,
+                                        _topEdge / rect.height,
+                                        tools == null
+                                            ? 1
+                                            : 1 - _bottomEdge / rect.height,
+                                        1,
+                                      ],
+                                    ).createShader(rect),
+                                    child: list,
+                                  ),
                           ),
                           if (tools != null)
                             Positioned(
@@ -406,6 +425,44 @@ class _LookQueueState extends ConsumerState<LookQueue>
       ),
     );
   }
+}
+
+/// The ends of a list on a page of one [color] fading into it: the same as a
+/// mask, without a texture as large as the page on every frame.
+class _QueueEdges extends CustomPainter {
+  const _QueueEdges(this.color, this.top, this.bottom);
+
+  final Color color;
+  final double top;
+  final double bottom;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    void edge(Rect at, Alignment from, Alignment to) => canvas.drawRect(
+      at,
+      Paint()
+        ..shader = LinearGradient(
+          begin: from,
+          end: to,
+          colors: [color, color.withValues(alpha: 0)],
+        ).createShader(at),
+    );
+    edge(
+      Rect.fromLTWH(0, 0, size.width, top),
+      Alignment.topCenter,
+      Alignment.bottomCenter,
+    );
+    if (bottom <= 0) return;
+    edge(
+      Rect.fromLTWH(0, size.height - bottom, size.width, bottom),
+      Alignment.bottomCenter,
+      Alignment.topCenter,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_QueueEdges old) =>
+      old.color != color || old.top != top || old.bottom != bottom;
 }
 
 /// At most one open song's worth of height is added to the regular
@@ -729,9 +786,12 @@ class _QueueSongState extends State<_QueueSong> {
   Widget _row(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    // In the colors: a layer would be drawn anew on every frame.
+    Color ink(Color color) =>
+        widget.past ? color.withValues(alpha: color.a * .62) : color;
     final quiet = theme.textTheme.bodySmall!.copyWith(
       fontSize: 13,
-      color: scheme.onSurfaceVariant,
+      color: ink(scheme.onSurfaceVariant),
     );
     final title = Column(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -743,7 +803,7 @@ class _QueueSongState extends State<_QueueSong> {
           overflow: TextOverflow.ellipsis,
           style: theme.textTheme.titleSmall!.copyWith(
             fontSize: 15.5,
-            color: scheme.onSurface,
+            color: ink(scheme.onSurface),
           ),
         ),
         Text(
@@ -832,10 +892,7 @@ class _QueueSongState extends State<_QueueSong> {
     final overPicture = widget.look.background != null;
     final playback = LookPlayback.of(context);
     final row = t < .6
-        ? Opacity(
-            opacity: (1 - t * 1.7).clamp(0, 1) * (widget.past ? .62 : 1),
-            child: _row(context),
-          )
+        ? Opacity(opacity: (1 - t * 1.7).clamp(0, 1), child: _row(context))
         : null;
     return Material(
       color: Color.lerp(

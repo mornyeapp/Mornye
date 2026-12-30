@@ -389,12 +389,13 @@ class _ThroughState extends State<_Through> {
             child: Padding(padding: const EdgeInsets.all(_edge), child: child),
           );
         },
-        child: ColorFiltered(
-          colorFilter: ColorFilter.mode(
-            dark ? dye(.56, .07) : dye(.6, .09),
-            dark ? BlendMode.lighten : BlendMode.darken,
-          ),
-          child: ClipRect(
+        // Over the cover in the mask's own layer, not in one more.
+        child: ClipRect(
+          child: CustomPaint(
+            foregroundPainter: _Dyed(
+              dark ? dye(.56, .07) : dye(.6, .09),
+              dark ? BlendMode.lighten : BlendMode.darken,
+            ),
             child: OverflowBox(
               maxWidth: side,
               maxHeight: side,
@@ -405,6 +406,24 @@ class _ThroughState extends State<_Through> {
       ),
     );
   }
+}
+
+class _Dyed extends CustomPainter {
+  const _Dyed(this.color, this.blend);
+
+  final Color color;
+  final BlendMode blend;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRect(
+    Offset.zero & size,
+    Paint()
+      ..color = color
+      ..blendMode = blend,
+  );
+
+  @override
+  bool shouldRepaint(_Dyed old) => old.color != color || old.blend != blend;
 }
 
 /// Hands that go around: the second hand once a second.

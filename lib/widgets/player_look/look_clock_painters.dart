@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:mornye/models/look_clock.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/look_colors.dart';
+import 'package:mornye/utils/still_drawings.dart';
 import 'package:mornye/widgets/player_look/look_art_painters.dart';
 
 const _white = Color(0xFFFFFFFF);
@@ -959,14 +960,32 @@ class LookTubesPainter extends CustomPainter {
             const [.12, 1],
           ),
       );
-      for (final (thick, blur) in [(1.6, .12), (1.2, .035)]) {
-        drawLookStroke(
+      void glow(Canvas canvas) {
+        for (final (thick, blur) in [(1.6, .12), (1.2, .035)]) {
+          drawLookStroke(
+            canvas,
+            text,
+            wires,
+            wire * thick,
+            at(hot),
+            blur: MaskFilter.blur(BlurStyle.normal, w * blur),
+          );
+        }
+      }
+
+      if (light < 1) {
+        glow(canvas);
+      } else {
+        final corner = Offset(x, y);
+        final reach = wires.inflate(w * .42);
+        StillDrawings.draw(
           canvas,
-          text,
-          wires,
-          wire * thick,
-          at(hot),
-          blur: MaskFilter.blur(BlurStyle.normal, w * blur),
+          ('tube', text, hot, w, h),
+          reach.shift(-corner),
+          (canvas) => glow(canvas..translate(-x, -y)),
+          // Three pixels for the narrower blur.
+          detail: 3 / (w * .035),
+          at: reach,
         );
       }
       drawLookStroke(canvas, text, wires, wire * 1.4, at(hot));

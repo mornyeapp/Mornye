@@ -550,11 +550,14 @@ class _LookArtViewState extends ConsumerState<LookArtView>
             child: _passing(side * 1.2, _vinyl(_now!, disc, .36)),
           ),
           Positioned.fill(
-            child: CustomPaint(
-              painter: LookArmPainter(
-                place: playback.place,
-                on: _on,
-                accent: Theme.of(context).colorScheme.primary,
+            // It moves with the song, not with every step of the disc.
+            child: RepaintBoundary(
+              child: CustomPaint(
+                painter: LookArmPainter(
+                  place: playback.place,
+                  on: _on,
+                  accent: Theme.of(context).colorScheme.primary,
+                ),
               ),
             ),
           ),

@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:mornye/models/player_look.dart';
 import 'package:mornye/services/look_textures.dart';
 import 'package:mornye/theme/look_colors.dart';
+import 'package:mornye/utils/still_drawings.dart';
 
 const _white = Color(0xFFFFFFFF);
 const _black = Color(0xFF000000);
@@ -205,12 +206,26 @@ class LookCdPainter extends CustomPainter {
     final at = Offset(r, r);
     final all = Rect.fromCircle(center: at, radius: r);
     if (!over) {
-      lookShadow(
+      // For a radius of 100, whatever the size.
+      const reach = Rect.fromLTRB(-120, -120, 120, 122);
+      StillDrawings.draw(
         canvas,
-        band(at, r * .21, r * .99),
-        blur: r * .1,
-        drop: r * .03,
-        alpha: .3,
+        'cd shadow',
+        reach,
+        (canvas) => lookShadow(
+          canvas,
+          band(Offset.zero, 21, 99),
+          blur: 10,
+          drop: 3,
+          alpha: .3,
+        ),
+        detail: 1,
+        at: Rect.fromLTRB(
+          at.dx + reach.left * r / 100,
+          at.dy + reach.top * r / 100,
+          at.dx + reach.right * r / 100,
+          at.dy + reach.bottom * r / 100,
+        ),
       );
       canvas.drawPath(
         band(at, r * .21, r * .987),
@@ -491,13 +506,18 @@ class LookTapePainter extends CustomPainter {
   }
 
   void _backing(Canvas canvas) {
-    canvas
-      ..drawPath(
+    StillDrawings.draw(
+      canvas,
+      'clear tape shadow',
+      const Rect.fromLTRB(-9, -7, 109, tall + 11),
+      (canvas) => canvas.drawPath(
         lookRound(.6, 2.6, 98.8, tall - 1.2, 2.4),
         _stroke(_dark(.28), 1.6)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
-      )
-      ..drawPath(lookRound(0, 0, 100, tall, 2.6), _fill(dye(.85, .03, .2)));
+      ),
+      detail: 2,
+    );
+    canvas.drawPath(lookRound(0, 0, 100, tall, 2.6), _fill(dye(.85, .03, .2)));
     for (final (i, x) in _reels.indexed) {
       canvas.drawCircle(
         Offset(x, 29.1),

@@ -5,8 +5,10 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show WidgetsBinding;
 import 'package:mornye/services/ffmpeg_metadata.dart';
 import 'package:mornye/theme/look_colors.dart';
+import 'package:mornye/utils/raster_snapshots.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -199,8 +201,51 @@ class LookPicture {
     final picture = recorder.endRecording();
     final soft = picture.toImageSync(width, height);
     picture.dispose();
+    _disposeLater(_soft?.$2);
     _soft = (step, soft);
     return soft;
+  }
+
+  /// The frame on the screen may still show it.
+  static void _disposeLater(ui.Image? image) {
+    if (image == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => image.dispose());
+  }
+
+  ({ui.Image soft, ui.Color? tint, ui.Color veil, ui.Image image})? _toned;
+
+  /// The picture as [soft] has it, in the color [tint] if there is one and
+  /// under [veil]. Null for a sharp picture, which would be a second large
+  /// one, and for one that shows what is behind it.
+  ui.Image? toned(double blur, ui.Color? tint, ui.Color veil) {
+    if (cutOut || !RasterSnapshots.ready) return null;
+    final soft = this.soft(blur);
+    if (identical(soft, image)) return null;
+    if (_toned case final kept?
+        when identical(kept.soft, soft) &&
+            kept.tint == tint &&
+            kept.veil == veil) {
+      return kept.image;
+    }
+    final all = ui.Offset.zero & ui.Size(soft.width + 0.0, soft.height + 0.0);
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder)
+      ..drawImage(soft, ui.Offset.zero, ui.Paint());
+    if (tint != null) {
+      canvas.drawRect(
+        all,
+        ui.Paint()
+          ..color = tint
+          ..blendMode = ui.BlendMode.color,
+      );
+    }
+    canvas.drawRect(all, ui.Paint()..color = veil);
+    final picture = recorder.endRecording();
+    final toned = picture.toImageSync(soft.width, soft.height);
+    picture.dispose();
+    _disposeLater(_toned?.image);
+    _toned = (soft: soft, tint: tint, veil: veil, image: toned);
+    return toned;
   }
 
   ui.Image? _rim;

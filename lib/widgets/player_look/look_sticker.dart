@@ -6,6 +6,7 @@ import 'package:mornye/models/player_look.dart';
 import 'package:mornye/services/look_pictures.dart';
 import 'package:mornye/services/look_textures.dart';
 import 'package:mornye/theme/look_colors.dart';
+import 'package:mornye/utils/still_drawings.dart';
 import 'package:mornye/widgets/player_look/look_art_painters.dart';
 import 'package:mornye/widgets/player_look/look_words.dart';
 
@@ -207,33 +208,43 @@ class _StickerPainter extends CustomPainter {
         alpha: .34,
       );
 
-  void _put(Canvas canvas, ui.Image image, Rect at, {Color? shadow}) {
-    canvas.drawImageRect(
-      image,
-      Offset.zero & Size(image.width + 0.0, image.height + 0.0),
-      at,
-      Paint()
-        ..filterQuality = FilterQuality.medium
-        ..colorFilter = shadow == null
-            ? null
-            : ColorFilter.mode(shadow, BlendMode.srcIn)
-        ..imageFilter = shadow == null
-            ? null
-            : ui.ImageFilter.blur(
-                sigmaX: at.width * .012,
-                sigmaY: at.width * .012,
-                tileMode: TileMode.decal,
-              ),
-    );
-  }
+  void _put(Canvas canvas, ui.Image image, Rect at) => canvas.drawImageRect(
+    image,
+    Offset.zero & Size(image.width + 0.0, image.height + 0.0),
+    at,
+    Paint()..filterQuality = FilterQuality.medium,
+  );
 
   /// The shadow of a cut-out picture has its shape.
-  void _cutShadow(Canvas canvas, ui.Image image, Rect at, double width) => _put(
-    canvas,
-    image,
-    at.translate(0, width * (.012 + lifted * .03)),
-    shadow: const Color(0x52000000),
-  );
+  void _cutShadow(Canvas canvas, ui.Image image, Rect at, double width) {
+    // For a width of 100, whatever the size.
+    final whole = Rect.fromLTWH(0, 0, 100, 100 * image.height / image.width);
+    const past = 4.0;
+    final share = at.width / 100;
+    StillDrawings.draw(
+      canvas,
+      ('cut shadow', image),
+      whole.inflate(past),
+      (canvas) => canvas.drawImageRect(
+        image,
+        Offset.zero & Size(image.width + 0.0, image.height + 0.0),
+        whole,
+        Paint()
+          ..filterQuality = FilterQuality.medium
+          ..colorFilter = const ColorFilter.mode(
+            Color(0x52000000),
+            BlendMode.srcIn,
+          )
+          ..imageFilter = ui.ImageFilter.blur(
+            sigmaX: 1.2,
+            sigmaY: 1.2,
+            tileMode: TileMode.decal,
+          ),
+      ),
+      detail: 2.4,
+      at: at.translate(0, width * (.012 + lifted * .03)).inflate(past * share),
+    );
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -380,7 +391,17 @@ class _StickerPainter extends CustomPainter {
             Offset(0, h),
             for (var i = 8; i > 0; i--) Offset(torn(i + 20), h * i / 9),
           ], true);
-        _shadow(canvas, shape, w, .5);
+        if (lifted > 0) {
+          _shadow(canvas, shape, w, .5);
+        } else {
+          StillDrawings.draw(
+            canvas,
+            ('torn paper', seed, w, h),
+            Rect.fromLTRB(-w * .06, -w * .06, w * 1.06, h + w * .07),
+            (canvas) => _shadow(canvas, shape, w, .5),
+            detail: 220 / w,
+          );
+        }
         canvas.drawPath(shape, _fill(0xFFF4EFE2));
         lookGrain(canvas, shape);
         write(h / 1.9 * .85);

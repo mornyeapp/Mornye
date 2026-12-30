@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/utils/still_drawings.dart';
 import 'package:mornye/widgets/song_mixer/mixer_scene.dart';
 import 'package:mornye/widgets/song_mixer/mixer_style.dart';
 
@@ -11,10 +12,12 @@ typedef MixerGlyph = ({IconData icon, bool filled});
 class MixerMarks {
   MixerMarks(BuildContext context, this._scene)
     : _voice = mixerGlyph(context, Icons.mic),
-      _music = mixerGlyph(context, Icons.music_note);
+      _music = mixerGlyph(context, Icons.music_note),
+      _pixels = MediaQuery.devicePixelRatioOf(context);
 
   final MixerGlyph _voice, _music;
   final MixerScene _scene;
+  final double _pixels;
 
   void paint(
     Canvas canvas,
@@ -27,6 +30,41 @@ class MixerMarks {
     double crossed = 0,
   }) {
     if (color.a < 0.01) return;
+    final still = crossed <= 0.01
+        ? 0.0
+        : crossed >= 0.999
+        ? 1.0
+        : null;
+    final plain =
+        still == 0 && (track == MixerTrack.vocals || track == MixerTrack.music);
+    if (still == null || plain) {
+      _paint(canvas, track, center, size, color, crossed);
+      return;
+    }
+    // A cutout needs a layer of its own, and the sound beside the marks moves
+    // on every frame.
+    final solid = color.withValues(alpha: 1);
+    final glyph = track == MixerTrack.vocals ? _voice : _music;
+    final radius = size * 0.56;
+    StillDrawings.draw(
+      canvas,
+      ('mixer mark', track, glyph, size, solid, still, _pixels),
+      Rect.fromCircle(center: Offset.zero, radius: radius),
+      (canvas) => _paint(canvas, track, Offset.zero, size, solid, still),
+      detail: _pixels * 2,
+      at: Rect.fromCircle(center: center, radius: radius),
+      opacity: color.a,
+    );
+  }
+
+  void _paint(
+    Canvas canvas,
+    MixerTrack track,
+    Offset center,
+    double size,
+    Color color,
+    double crossed,
+  ) {
     final scale = size / 24;
     // Only cutouts need an offscreen layer. A plain font glyph takes
     // the opacity directly.
