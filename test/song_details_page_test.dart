@@ -308,15 +308,16 @@ void main() {
       songs: [_song('first', 'First'), _song('second', 'Second')],
     );
     double strength() => tester
-        .widget<Opacity>(
+        .widget<FadeTransition>(
           find
               .descendant(
                 of: find.byType(PulledWords).first,
-                matching: find.byType(Opacity),
+                matching: find.byType(FadeTransition),
               )
               .first,
         )
-        .opacity;
+        .opacity
+        .value;
 
     final hand = await tester.startGesture(const Offset(300, 300));
     for (var i = 0; i < 9; i++) {

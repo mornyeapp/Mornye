@@ -22,6 +22,7 @@ class PlayerDragRegion extends StatefulWidget {
     this.group,
     this.target,
     this.behavior,
+    this.supportedDevices,
     required this.child,
   });
 
@@ -35,6 +36,7 @@ class PlayerDragRegion extends StatefulWidget {
   /// The item under the pointer may change before the drag threshold.
   final ValueGetter<Object>? target;
   final HitTestBehavior? behavior;
+  final Set<PointerDeviceKind>? supportedDevices;
   final Widget child;
 
   @override
@@ -72,6 +74,7 @@ class _PlayerDragRegionState extends State<PlayerDragRegion> {
 
   void _configure(DragGestureRecognizer drag) {
     drag
+      ..supportedDevices = widget.supportedDevices
       ..gestureSettings = MediaQuery.maybeGestureSettingsOf(context)
       ..multitouchDragStrategy = ScrollConfiguration.of(
         context,

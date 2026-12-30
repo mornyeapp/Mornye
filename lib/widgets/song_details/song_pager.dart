@@ -10,6 +10,8 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/player_drag_region.dart';
+import 'package:mornye/widgets/repainting_slide_transition.dart';
 import 'package:mornye/widgets/song_details/fact_tile.dart';
 
 /// Carries a song's cover aside, with the neighbours' covers next to it, and
@@ -17,7 +19,9 @@ import 'package:mornye/widgets/song_details/fact_tile.dart';
 class SongPull {
   SongPull({required TickerProvider vsync, required this.turn})
     : _offset = AnimationController.unbounded(vsync: vsync, value: 0),
-      _words = AnimationController(vsync: vsync);
+      _words = AnimationController.unbounded(vsync: vsync) {
+    _offset.addListener(_followCovers);
+  }
 
   /// The space between two covers.
   static const gap = 12.0;
@@ -35,11 +39,12 @@ class SongPull {
 
   final AnimationController _offset;
 
-  /// How far the words still are from their place, from 1 to 0. They ease
-  /// back from where the hand left them, [_left].
+  // The title returns independently. Turning a page moves the strip by
+  // one whole cover, but the title must not jump by that distance.
   final AnimationController _words;
-  double _left = 0;
-  final ValueNotifier<bool> held = ValueNotifier(false);
+  final _beyond = ValueNotifier(0);
+  bool _held = false;
+  double _caught = 0;
   double _carried = 0;
   double _passed = 0;
   bool _far = false;
@@ -54,33 +59,69 @@ class SongPull {
   double get roll => (_passed - _offset.value) / 58;
 
   /// How far aside the cover's words follow it, in pixels of the cover.
-  double get words => held.value
-      ? _offset.value
-      : _left * Curves.easeInCubic.transform(_words.value);
+  double get words => _words.value;
 
-  /// How much the words fade on the way, from 0 to 1.
-  double get away => math.min(1, words.abs() / math.max(1, side) * 1.5);
+  late final _shift = Animation<double>.fromValueListenable(
+    _words,
+    transformer: (x) => x * .22,
+  );
+  late final _opacity = Animation<double>.fromValueListenable(
+    _words,
+    transformer: (x) =>
+        1 - math.min(1, x.abs() / math.max(1, side) * 1.5) * .75,
+  );
+
+  // Two quick taps can leave a cover more than one song away on screen.
+  // Only change the set of children when crossing a whole cover.
+  void _followCovers() {
+    final steps = -_offset.value / (side + gap);
+    _beyond.value = steps.abs() <= 1
+        ? 0
+        : steps > 0
+        ? steps.ceil()
+        : steps.floor();
+  }
 
   void start(DragStartDetails details) {
     _offset.stop();
-    _carried = _offset.value;
+    _words.stop();
+    _caught = _offset.value;
+    _carried = _caught;
+    if (_caught != 0 && !turn(_caught < 0 ? 1 : -1, ask: true)) {
+      // The edge already resisted the first pull.
+      _carried *= 4;
+    }
     _far = false;
-    held.value = true;
+    _held = true;
   }
 
   void update(DragUpdateDetails details) {
+    if (!_held) return;
     _carried += details.delta.dx;
     final blocked = !turn(_carried < 0 ? 1 : -1, ask: true);
+    final previous = _offset.value;
+    final limit = math.max(_caught.abs(), side + gap);
+    _carried = _carried.clamp(-limit, limit);
     _offset.value = blocked ? _carried * 0.25 : _carried;
-    final far = _offset.value.abs() > side * _farthest;
+    _words.value += _offset.value - previous;
+    final far = _travel.abs() > side * _farthest;
     if (far == _far) return;
     _far = far;
     if (far) unawaited(HapticFeedback.selectionClick());
   }
 
-  void end(DragEndDetails details, {required bool still}) {
-    final velocity = details.velocity.pixelsPerSecond.dx;
+  // A spring returning under the finger is not another swipe. Count
+  // only the part of the new pull away from the current song.
+  double get _travel {
     final x = _offset.value;
+    if (x.sign != _caught.sign) return x;
+    return x.abs() > _caught.abs() ? x - _caught : 0;
+  }
+
+  void end(DragEndDetails details, {required bool still}) {
+    if (!_held) return;
+    final velocity = details.velocity.pixelsPerSecond.dx;
+    final x = _travel;
     _letGo(still: still);
     final flung = velocity.abs() > _fling && velocity.sign == x.sign;
     if (x != 0 && (x.abs() > side * _farthest || flung)) {
@@ -91,22 +132,30 @@ class SongPull {
   }
 
   void cancel({required bool still}) {
-    if (!held.value) return;
+    if (!_held) return;
     _letGo(still: still);
     _release(0, still: still);
   }
 
   void _letGo({required bool still}) {
-    _left = _offset.value;
-    _words.value = still ? 0 : 1;
-    held.value = false;
-    if (!still) {
-      unawaited(_words.animateTo(0, duration: MotionPace.duration(_wordsBack)));
+    _held = false;
+    if (still) {
+      _words.value = 0;
+    } else if (words != 0) {
+      unawaited(
+        _words.animateTo(
+          0,
+          curve: const FlippedCurve(MotionCubic(Curves.easeInCubic)),
+          duration: MotionPace.duration(_wordsBack),
+        ),
+      );
     }
   }
 
   /// Turns the page by [step]. At the last song the cover only leans.
   void go(int step, {double? velocity, required bool still}) {
+    // An arrow key or a second hand may turn the page during a pull.
+    if (_held) _letGo(still: still);
     if (!turn(step, ask: false)) {
       _release((velocity ?? 0) - step * 900, still: still);
       return;
@@ -135,9 +184,10 @@ class SongPull {
   }
 
   void dispose() {
+    _held = false;
     _offset.dispose();
     _words.dispose();
-    held.dispose();
+    _beyond.dispose();
   }
 }
 
@@ -152,7 +202,8 @@ class SongPullArea extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final still = MediaQuery.disableAnimationsOf(context);
-    return GestureDetector(
+    return PlayerDragRegion(
+      axis: Axis.horizontal,
       behavior: HitTestBehavior.translucent,
       supportedDevices: isDesktopPlatform
           ? const {
@@ -161,10 +212,10 @@ class SongPullArea extends StatelessWidget {
               PointerDeviceKind.trackpad,
             }
           : null,
-      onHorizontalDragStart: pull.start,
-      onHorizontalDragUpdate: pull.update,
-      onHorizontalDragEnd: (details) => pull.end(details, still: still),
-      onHorizontalDragCancel: () => pull.cancel(still: still),
+      onStart: pull.start,
+      onUpdate: pull.update,
+      onEnd: (details) => pull.end(details, still: still),
+      onCancel: () => pull.cancel(still: still),
       child: child,
     );
   }
@@ -196,28 +247,39 @@ class SongCovers extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     pull.side = side;
+    Widget cover(int place) {
+      final origin = (place - index) * (side + SongPull.gap);
+      return RepaintingTranslation(
+        key: ValueKey(place),
+        direction: AxisDirection.right,
+        distance: Animation<double>.fromValueListenable(
+          pull.offset,
+          transformer: (x) => origin + x,
+        ),
+        child: RepaintBoundary(child: coverAt(context, place)),
+      );
+    }
+
+    final nearby = [
+      if (beside && index > 0) cover(index - 1),
+      cover(index),
+      if (beside && index + 1 < length) cover(index + 1),
+    ];
     return ClipRect(
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          for (final place in [
-            if (beside && index > 0) index - 1,
-            index,
-            if (beside && index + 1 < length) index + 1,
-          ])
-            AnimatedBuilder(
-              key: ValueKey(place),
-              animation: pull.offset,
-              builder: (context, child) => Transform.translate(
-                offset: Offset(
-                  (place - index) * (side + SongPull.gap) + pull.offset.value,
-                  0,
-                ),
-                child: child,
-              ),
-              child: RepaintBoundary(child: coverAt(context, place)),
-            ),
-        ],
+      child: ValueListenableBuilder<int>(
+        valueListenable: pull._beyond,
+        builder: (context, extra, _) => Stack(
+          fit: StackFit.expand,
+          children: [
+            ...nearby,
+            if (beside && extra != 0)
+              for (final delta in [extra, extra - extra.sign])
+                if (delta.abs() > 1 &&
+                    index + delta >= 0 &&
+                    index + delta < length)
+                  cover(index + delta),
+          ],
+        ),
       ),
     );
   }
@@ -231,16 +293,10 @@ class PulledWords extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: Listenable.merge([pull.offset, pull._words, pull.held]),
-    builder: (context, child) {
-      final away = pull.away;
-      return Transform.translate(
-        offset: Offset(pull.words * 0.22, 0),
-        child: Opacity(opacity: 1 - away * 0.75, child: child),
-      );
-    },
-    child: child,
+  Widget build(BuildContext context) => RepaintingTranslation(
+    direction: AxisDirection.right,
+    distance: pull._shift,
+    child: FadeTransition(opacity: pull._opacity, child: child),
   );
 }
 
