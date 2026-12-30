@@ -339,7 +339,8 @@ class AppearancePictures {
     final share = kit.spring('player size', _facts.coverSize);
     final fade = kit.spring('player fade', _facts.coverFade);
     final width = mix(156 * share, 180, full) * u;
-    final height = width * mix(1, 1.22, full);
+    final whole = clamped(kit.flag('player whole', _facts.coverWhole));
+    final height = width * mix(1, mix(1.22, 1, whole), full);
     final box = Rect.fromLTWH(
       x + (app.box.width - width) / 2,
       y + mix(40 + (156 - 156 * share) / 2, 0, full) * u,

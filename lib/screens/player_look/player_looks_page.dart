@@ -17,6 +17,9 @@ import 'package:mornye/models/look_kind.dart';
 import 'package:mornye/models/player_look.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/player_look_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/player_look/app_look_picture.dart';
+import 'package:mornye/screens/player_look/lock_look_song.dart';
 import 'package:mornye/screens/player_look/look_edit_layer.dart';
 import 'package:mornye/screens/player_look/look_editor_chrome.dart';
 import 'package:mornye/screens/player_look/look_options.dart';
@@ -215,7 +218,7 @@ class _Room {
   );
 
   // The editor.
-  double get sheetTop => math.max(h * .62, 300);
+  double get sheetTop => math.max(h * .6, 300);
   double get paneWidth => (w * .34).clamp(320.0, 464.0);
   Rect get pane => Rect.fromLTRB(
     w - padding.right - paneWidth - 20,
@@ -403,12 +406,14 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
   PlayerLooks? _source;
   late List<PlayerLook> _ordered;
   final _previews = <String, LookPreview>{};
+  final _ownPages = <String, AppLookPicture>{};
 
   List<PlayerLook> _orderOf(PlayerLooks source) {
     if (!identical(source, _source)) {
       _source = source;
       _ordered = source.all;
       _previews.clear();
+      _ownPages.clear();
     }
     return _ordered;
   }
@@ -639,14 +644,50 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
     return own;
   }
 
+  /// [look] as it was before people changed it.
+  PlayerLook _fresh(PlayerLook look) {
+    final fresh = ref.read(_store.notifier).fresh(look);
+    return look.base == PlayerLook.classicId
+        ? classicLookAsSet(fresh, ref.read(settingsProvider))
+        : fresh;
+  }
+
+  bool _canReset(PlayerLook look) => look != _fresh(look);
+
+  void _resetEdited() => _editor!
+    ..select(null)
+    ..change(_fresh);
+
+  void _resetShown() {
+    final notifier = ref.read(_store.notifier);
+    final look = _look;
+    final l10n = context.l10n;
+    notifier.keep(_fresh(look));
+    showAppSnackBar(
+      context,
+      content: Text(l10n.playerLookIsReset(l10n.lookName(look))),
+      action: SnackBarAction(
+        label: l10n.queueUndo,
+        onPressed: () => _editor?.look.id == look.id
+            ? _editor!.change((_) => look)
+            : notifier.keep(look),
+      ),
+    );
+  }
+
   void _customize() {
     if (_editing) return;
     if (isDesktopPlatform) DesktopFirstRun.takesFolders = true;
     _arrive();
     _place.value = _indexOf(_id).toDouble();
     _editor?.dispose();
+    final look = _look;
     setState(() {
-      _editor = _editorOf(_look);
+      _editor = _editorOf(
+        look.isClassic
+            ? classicLookAsSet(look, ref.read(settingsProvider))
+            : look,
+      );
       _editing = true;
       _section = _first;
     });
@@ -893,9 +934,12 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
 
   @override
   Widget build(BuildContext context) {
-    final app = Theme.of(context).colorScheme;
+    final app = Theme.of(context);
     final artUri = ref.watch(
       currentMediaItemProvider.select((item) => item.value?.artUri?.toString()),
+    );
+    final page = Builder(
+      builder: (context) => _page(context, Theme.of(context), app),
     );
     return PopScope(
       canPop: !_editing,
@@ -908,17 +952,17 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
         onKeyEvent: _key,
         child: PlayerArtworkTheme(
           artUri: artUri,
-          child: LookPlaybackScope(
-            child: Builder(
-              builder: (context) => _page(context, Theme.of(context), app),
-            ),
-          ),
+          child: switch (widget.kind) {
+            LookKind.player => LookPlaybackScope(child: page),
+            LookKind.lock => LockLookSong(child: page),
+          },
         ),
       ),
     );
   }
 
-  Widget _page(BuildContext context, ThemeData base, ColorScheme app) {
+  Widget _page(BuildContext context, ThemeData base, ThemeData theme) {
+    final app = theme.colorScheme;
     final looks = _orderOf(ref.watch(_store));
     final media = MediaQuery.of(context);
     final inTitleBar = desktopTitleBarInContentFor(context);
@@ -934,7 +978,7 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
     );
     final cards = <int, Widget>{};
     Widget card(int i) =>
-        cards.putIfAbsent(i, () => _card(looks[i], room, base, app));
+        cards.putIfAbsent(i, () => _card(looks[i], room, base, theme));
     final fade = AppMotion.effects(
       context,
       const AppMotionSpec(Duration(milliseconds: 220), Curves.easeOut),
@@ -980,11 +1024,60 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
         existing.app == app) {
       return existing;
     }
-    return _previews[look.id] = LookPreview(look: look, form: form, app: app);
+    return _previews[look.id] = LookPreview(
+      key: const ValueKey('look'),
+      look: look,
+      form: form,
+      app: app,
+    );
   }
 
+  /// The app's own page over the one that is put together like it. It gives
+  /// way as that one opens to be changed.
+  Widget _own(
+    PlayerLook look,
+    _Room room,
+    ThemeData theme, {
+    required bool moves,
+  }) => IgnorePointer(
+    key: const ValueKey('own'),
+    child: ExcludeSemantics(
+      child: FadeTransition(
+        opacity: _edit.drive(_givesWay),
+        child: _ownPage(look, room.form, theme, moves: moves),
+      ),
+    ),
+  );
+
+  AppLookPicture _ownPage(
+    PlayerLook look,
+    LookForm form,
+    ThemeData app, {
+    required bool moves,
+  }) {
+    final existing = _ownPages[look.id];
+    if (existing != null &&
+        identical(existing.look, look) &&
+        existing.form == form &&
+        existing.app == app &&
+        existing.moves == moves) {
+      return existing;
+    }
+    return _ownPages[look.id] = AppLookPicture(
+      look: look,
+      form: form,
+      app: app,
+      moves: moves,
+    );
+  }
+
+  static final _givesWay = Animatable<double>.fromCallback(
+    (e) => 1 - (e / .6).clamp(0.0, 1.0),
+  );
+
   /// One player; the one in the middle can be changed.
-  Widget _card(PlayerLook look, _Room room, ThemeData base, ColorScheme app) {
+  Widget _card(PlayerLook look, _Room room, ThemeData base, ThemeData theme) {
+    final app = theme.colorScheme;
     final me = look.id == _id;
     final editor = me ? _editor : null;
     final editing = editor != null && _editing;
@@ -1001,9 +1094,12 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
               excluding: !editing,
               child: ListenableBuilder(
                 listenable: editor ?? _never,
-                builder: (context, _) => editor == null
-                    ? _preview(look, room.form, app)
-                    : LookPreview(
+                builder: (context, _) => Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (editor != null)
+                      LookPreview(
+                        key: const ValueKey('look'),
                         look: editor.look,
                         form: room.form,
                         app: app,
@@ -1021,7 +1117,13 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
                                 onPick: _picked,
                                 onFixed: _fixed,
                               ),
-                      ),
+                      )
+                    else if (!isAppLook(look))
+                      _preview(look, room.form, app),
+                    if (isAppLook(editor?.look ?? look))
+                      _own(look, room, theme, moves: me && !_editing),
+                  ],
+                ),
               ),
             ),
           ),
@@ -1245,6 +1347,12 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
                         : l10n.playerLookOpenFile,
                     leading: const Icon(Icons.file_open_outlined),
                   ),
+                  if (_canReset(look))
+                    AppMenuItem(
+                      value: _resetShown,
+                      label: l10n.playerLookReset,
+                      leading: const Icon(Icons.restart_alt),
+                    ),
                   if (!look.ready)
                     AppMenuItem(
                       value: _remove,
@@ -1385,6 +1493,8 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
       onWords: ({required edit}) => unawaited(_askWords(context, edit: edit)),
       onSection: _setSection,
       onMove: room.wide ? null : () => _setArranging(true),
+      canReset: _canReset,
+      onReset: _resetEdited,
     );
     final head = LookEditorHeader(
       key: const ValueKey('editor bar'),

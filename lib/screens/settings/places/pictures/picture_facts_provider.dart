@@ -388,8 +388,8 @@ List<PictureSource> _downloadSources(
   ];
 }
 
-/// Counts the pictures and textures that have come in: the ones the player in
-/// use shows are read here.
+/// Counts the pictures and textures that have come in: the ones the player and
+/// the lock screen in use show are read here.
 final _playerArtProvider = NotifierProvider.autoDispose<_PlayerArt, int>(
   _PlayerArt.new,
 );
@@ -398,7 +398,10 @@ class _PlayerArt extends Notifier<int> {
   @override
   int build() {
     final look = ref.watch(playerLooksProvider.select((looks) => looks.look));
-    final pictures = look.isClassic ? const <String>{} : look.pictures;
+    final pictures = {
+      if (!look.isClassic) ...look.pictures,
+      ...?ref.watch(ownLockLookProvider)?.pictures,
+    };
     final art = Listenable.merge([
       ...pictures.map(LookPictures.instance.changesFor),
       LookTextures.ready,
@@ -471,6 +474,7 @@ final pictureFactsProvider = Provider.autoDispose<PictureFacts>((ref) {
         settings.playerCoverStyleFor(mornye: false) == 'fullscreen',
     coverSize: settings.playerCoverSize,
     coverFade: 1 - playerCoverFadeStart(.5, settings.playerCoverFade),
+    coverWhole: settings.playerCoverWhole,
     movingBackground: settings.playerMovingBackground,
     player: look.isClassic ? null : look,
     playerArt: ref.watch(_playerArtProvider),
@@ -553,6 +557,7 @@ final pictureFactsProvider = Provider.autoDispose<PictureFacts>((ref) {
     outside: settings.outsideLook,
     lockPlayer: settings.lockPlayer,
     lockPlayerIsMornye: ref.watch(lockPlayerIsMornyeProvider),
+    lockLook: ref.watch(ownLockLookProvider),
     backupOn: settings.autoBackupEnabled,
     backupRunning: backup.running,
     backupFailed: backup.failed,

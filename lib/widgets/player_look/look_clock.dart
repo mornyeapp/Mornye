@@ -530,6 +530,45 @@ class LookDateView extends StatefulWidget {
   final double room;
   final LookDye dye;
 
+  /// The day in letters of [style], in short where it would not fit [width].
+  static String wordsOf(
+    LookDate date,
+    String locale,
+    DateTime now,
+    TextStyle style,
+    double width,
+  ) {
+    final short = '${DateFormat.E(locale).format(now)} ${now.day}';
+    if (date == LookDate.short) return short;
+    for (final words in [
+      DateFormat.MMMMEEEEd(locale).format(now),
+      DateFormat.MMMEd(locale).format(now),
+    ]) {
+      final painter = TextPainter(
+        text: TextSpan(text: words, style: style),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final fits = painter.width <= width;
+      painter.dispose();
+      if (fits) return words;
+    }
+    return short;
+  }
+
+  /// The day as the sheet of a calendar.
+  static LookSheetPainter sheetOf(
+    String locale,
+    DateTime now,
+    LookGlyphs glyphs,
+    LookDye dye,
+  ) => LookSheetPainter(
+    month: DateFormat.MMM(locale).format(now).replaceAll('.', '').toUpperCase(),
+    day: '${now.day}',
+    name: DateFormat.EEEE(locale).format(now),
+    glyphs: glyphs,
+    dye: dye,
+  );
+
   static TextStyle style(BuildContext context, double size) =>
       Theme.of(context).textTheme.titleMedium!.copyWith(
         fontSize: size,
@@ -553,24 +592,6 @@ class _LookDateViewState extends State<LookDateView> {
     super.dispose();
   }
 
-  String _words(String locale, DateTime now, TextStyle style) {
-    final short = '${DateFormat.E(locale).format(now)} ${now.day}';
-    if (widget.date == LookDate.short) return short;
-    for (final words in [
-      DateFormat.MMMMEEEEd(locale).format(now),
-      DateFormat.MMMEd(locale).format(now),
-    ]) {
-      final painter = TextPainter(
-        text: TextSpan(text: words, style: style),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      final fits = painter.width <= widget.width;
-      painter.dispose();
-      if (fits) return words;
-    }
-    return short;
-  }
-
   @override
   Widget build(BuildContext context) {
     final locale = context.l10n.localeName;
@@ -590,14 +611,11 @@ class _LookDateViewState extends State<LookDateView> {
               child: RepaintBoundary(
                 child: CustomPaint(
                   size: Size(wide, wide * LookClock.sheetTall),
-                  painter: LookSheetPainter(
-                    month: DateFormat.MMM(
-                      locale,
-                    ).format(now).replaceAll('.', '').toUpperCase(),
-                    day: '${now.day}',
-                    name: DateFormat.EEEE(locale).format(now),
-                    glyphs: _glyphs,
-                    dye: widget.dye,
+                  painter: LookDateView.sheetOf(
+                    locale,
+                    now,
+                    _glyphs,
+                    widget.dye,
                   ),
                 ),
               ),
@@ -608,7 +626,13 @@ class _LookDateViewState extends State<LookDateView> {
         return Align(
           alignment: align,
           child: Text(
-            _words(locale, now, LookDateView.style(context, widget.room)),
+            LookDateView.wordsOf(
+              widget.date,
+              locale,
+              now,
+              LookDateView.style(context, widget.room),
+              widget.width,
+            ),
             maxLines: 1,
             softWrap: false,
             overflow: TextOverflow.fade,

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/models/look_clock.dart';
 import 'package:mornye/models/player_look.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_canvas.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_facts.dart';
@@ -12,11 +13,14 @@ import 'package:mornye/theme/look_colors.dart';
 import 'package:mornye/utils/look_curve.dart';
 import 'package:mornye/utils/look_layout.dart';
 import 'package:mornye/widgets/player_look/look_art_painters.dart';
+import 'package:mornye/widgets/player_look/look_clock.dart';
+import 'package:mornye/widgets/player_look/look_clock_painters.dart';
 import 'package:mornye/widgets/player_look/look_controls.dart';
 import 'package:mornye/widgets/player_look/look_curve_painter.dart';
 import 'package:mornye/widgets/player_look/look_ground.dart';
 import 'package:mornye/widgets/player_look/look_panel.dart';
 import 'package:mornye/widgets/player_look/look_player.dart';
+import 'package:mornye/widgets/player_look/look_shade.dart';
 import 'package:mornye/widgets/player_look/look_sticker.dart';
 import 'package:mornye/widgets/player_look/look_timeline.dart';
 import 'package:mornye/widgets/player_look/look_title.dart';
@@ -29,24 +33,29 @@ const _whole = AlwaysStoppedAnimation(1.0);
 const _heard = '1:24';
 const _length = '3:30';
 
-/// The players people put together, in small: their own layout, drawn by the
-/// painters of the player itself.
+/// What a lock screen's clock says here.
+const _time = [LookDigit('0'), LookDigit('8'), LookDigit('2'), LookDigit('6')];
+
+/// The players and lock screens people put together, in small: their own
+/// layout, drawn by the painters of the player itself.
 class OwnPlayerPicture {
   OwnPlayerPicture(this.kit);
 
   final PictureCanvas kit;
   final _scenes = <PlayerLook, _Scene>{};
 
-  /// Draws [look] on the small app in [box].
-  void paint(PlayerLook look, Rect box, double strength) {
+  /// Draws [look] on the small app in [box], on the page of [form] or the one
+  /// the small app has.
+  void paint(PlayerLook look, Rect box, double strength, {LookForm? form}) {
+    form ??= kit.look.computer ? LookForm.computer : LookForm.phone;
     var scene = _scenes[look];
-    if (scene == null || !scene.isOf(kit, box)) {
+    if (scene == null || !scene.isOf(kit, box, form)) {
       _scenes.remove(look)?.dispose();
       // Only the one before it is still needed, while it leaves.
       while (_scenes.length > 1) {
         _scenes.remove(_scenes.keys.first)!.dispose();
       }
-      scene = _scenes[look] = _Scene(kit, look, box);
+      scene = _scenes[look] = _Scene(kit, look, box, form);
     }
     kit.faded(strength, () => scene!.paint(box));
   }
@@ -65,10 +74,9 @@ typedef _Turning = ({Offset middle, double radius, bool ring});
 /// One player as it is set now. What stands still is kept as two images,
 /// below the turning cover and above it.
 class _Scene {
-  _Scene(this.kit, this.look, Rect box)
+  _Scene(this.kit, this.look, Rect box, this.form)
     : _facts = kit.facts,
       _dress = kit.look,
-      form = kit.look.computer ? LookForm.computer : LookForm.phone,
       _aspect = box.size.aspectRatio {
     window = Size(form.width, form.width / _aspect);
     final background = _peek(look.background?.picture);
@@ -122,13 +130,15 @@ class _Scene {
 
   _Turning? _turning;
   LookCurve? _curve;
+  final _glyphs = LookGlyphs();
   ui.Image? _below;
   ui.Image? _above;
 
   static LookPicture? _peek(String? id) =>
       id == null ? null : LookPictures.instance.peek(id);
 
-  bool isOf(PictureCanvas kit, Rect box) =>
+  bool isOf(PictureCanvas kit, Rect box, LookForm form) =>
+      form == this.form &&
       identical(_facts, kit.facts) &&
       _dress == kit.look &&
       (_aspect - box.size.aspectRatio).abs() < .01;
@@ -136,6 +146,7 @@ class _Scene {
   void dispose() {
     _below?.dispose();
     _above?.dispose();
+    _glyphs.clear();
   }
 
   // ---- the three kinds of pages
@@ -173,7 +184,8 @@ class _Scene {
     final stage = LookStage.fit(
       form,
       window,
-      top: LookStage.headerOf(form) * .6,
+      top: LookStage.headerOf(form, lock: look.isLock) * .6,
+      lock: look.isLock,
     );
     final layout = layOutLook(
       look,
@@ -193,7 +205,7 @@ class _Scene {
         rtl: kit.isRtl,
         room: Rect.fromLTRB(
           16 - shift.dx,
-          LookStage.headerOf(form) - 6,
+          LookStage.headerOf(form, lock: look.isLock) - 6,
           window.width / stage.scale - shift.dx - 16,
           window.height / stage.scale - shift.dy - 12,
         ),
@@ -394,7 +406,7 @@ class _Scene {
   void _keep(Rect box) {
     // As large as it gets while its tile opens.
     final width =
-        (math.max(box.width, form == LookForm.computer ? 380 : 204) *
+        (math.max(box.width, form == LookForm.phone ? 204 : 380) *
                 math.min(_dress.pixelRatio, 3))
             .ceil();
     final height = (width / _aspect).ceil();
@@ -476,9 +488,40 @@ class _Scene {
       );
       return;
     }
+    final layout = _layout;
+    final shade = layout == null
+        ? 0.0
+        : lookShadeBehind(
+            look,
+            slot,
+            items: _items,
+            layout: layout,
+            art: _art,
+            stickers: page.stickers,
+          );
+    if (shade > 0) {
+      _in(
+        slot,
+        (size) => LookShadePainter.shade(
+          kit.canvas,
+          Offset.zero & size,
+          colors.surface,
+          shade,
+        ),
+      );
+    }
     _in(
       slot,
       (size) => switch (slot) {
+        LookSlot.clock => _clock(size),
+        LookSlot.date => _date(item),
+        LookSlot.lock => kit.glyph(
+          Icons.lock_outline,
+          size.width / 2,
+          size.height / 2,
+          23,
+          _ink.onSurfaceVariant,
+        ),
         LookSlot.title => _title(item),
         LookSlot.line => _times(size),
         LookSlot.buttons => _buttons(size),
@@ -920,6 +963,126 @@ class _Scene {
         _ink.surfaceContainerLow,
         first: i == 0,
       );
+    }
+  }
+
+  // ---- the time of a lock screen
+
+  void _clock(Size size) {
+    final clock = look.clock!;
+    final dye = LookDye.of(kit.scheme.primary);
+    final fills = clock.face.fills;
+    final covered = fills && clock.fill == LookFill.cover;
+    LookDigitsPainter digits({required bool masked}) => LookDigitsPainter(
+      clock: clock,
+      digits: _time,
+      change: _whole,
+      glyphs: _glyphs,
+      strong: _ink.primary,
+      ink: _ink.onSurface,
+      quiet: Color.lerp(_ink.surface, _ink.primary, .3)!,
+      place: clock.fill == LookFill.song ? _place : null,
+      phase: _none,
+      swell: _whole,
+      masked: masked,
+    );
+    final canvas = kit.canvas;
+    if (covered) {
+      digits(masked: false).paintOff(canvas, size);
+      _through(size, digits(masked: true));
+      return;
+    }
+    final painter = switch (clock.face) {
+      LookFace.flip => LookFlipPainter(
+        card: clock.card,
+        digits: _time,
+        change: _whole,
+        glyphs: _glyphs,
+        dye: dye,
+      ),
+      LookFace.tubes => LookTubesPainter(
+        glow: clock.glow,
+        digits: _time,
+        change: _whole,
+        dye: dye,
+      ),
+      LookFace.hands => LookHandsPainter(
+        dial: clock.dial,
+        time: () => DateTime(2026, 1, 1, 8, 26, 36),
+        glyphs: _glyphs,
+        strong: _ink.primary,
+        ink: _ink.onSurface,
+        page: _ink.surface,
+        on: lookDialOn(_items, _art),
+        swings: false,
+      ),
+      _ => digits(masked: false),
+    };
+    painter.paint(canvas, size);
+  }
+
+  /// The cover seen through [digits], in the strength they are read at.
+  void _through(Size size, LookDigitsPainter digits) {
+    final around = size.shortestSide * .03 + 1;
+    final box = (Offset.zero & size).inflate(around);
+    final dark = _ink.brightness == Brightness.dark;
+    final dye = LookDye.of(_ink.primary);
+    final canvas = kit.canvas..saveLayer(box, Paint());
+    digits.paint(canvas, size);
+    canvas.saveLayer(box, Paint()..blendMode = BlendMode.srcIn);
+    kit.placed(
+      size.width / 2,
+      size.height / 2,
+      () => _picture(size.longestSide + around * 2),
+    );
+    canvas
+      ..drawRect(
+        box,
+        Paint()
+          ..color = dark ? dye(.56, .07) : dye(.6, .09)
+          ..blendMode = dark ? BlendMode.lighten : BlendMode.darken,
+      )
+      ..restore()
+      ..restore();
+  }
+
+  void _date(LookItem item) {
+    final locale = _facts.words.locale;
+    final now = DateTime.now();
+    try {
+      if (look.clock!.date == LookDate.sheet) {
+        final wide = item.size * LookClock.sheetWide;
+        kit.placed(
+          (item.w - wide) * item.align,
+          0,
+          () => LookDateView.sheetOf(
+            locale,
+            now,
+            _glyphs,
+            LookDye.of(kit.scheme.primary),
+          ).paint(kit.canvas, Size(wide, wide * LookClock.sheetTall)),
+        );
+        return;
+      }
+      final style = TextStyle(
+        fontFamily: _dress.fontFamily,
+        fontSize: item.size,
+        height: 1.2,
+        fontWeight: FontWeight.w600,
+        color: _ink.primary,
+      );
+      final words = LookDateView.wordsOf(
+        look.clock!.date,
+        locale,
+        now,
+        style,
+        item.w,
+      );
+      _laid(words, style, item.w, align: item.align, lines: 1)
+        ..paint(kit.canvas, Offset.zero)
+        ..dispose();
+    } catch (_) {
+      // Dates of this language are not loaded: the page does without.
     }
   }
 

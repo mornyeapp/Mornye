@@ -11508,6 +11508,8 @@
   "playerLookMadeByYou": "Feito por si",
   "playerLookGone": "{name}: eliminado",
   "playerLookSurprise": "Surpreenda-me",
+  "playerLookReset": "Repor predefinição",
+  "playerLookIsReset": "{name} voltou à predefinição",
   "playerLookSampleTitle": "Título da música",
   "playerLookSampleArtist": "Artista",
   "playerLookNameClassic": "Clássico",

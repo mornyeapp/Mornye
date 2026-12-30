@@ -233,8 +233,20 @@ class NowPlayingScreen extends ConsumerStatefulWidget {
     this.initialPage = 0,
     this.embedded = false,
     this.docked,
-  });
+  }) : picture = null;
 
+  /// The page as a picture of itself, for the list of players: what reads
+  /// the song's tags and lyrics belongs to its host.
+  const NowPlayingScreen.picture({
+    super.key,
+    required PlayerMetadataController metadata,
+  }) : picture = metadata,
+       metadataControllerFactory = null,
+       initialPage = 0,
+       embedded = false,
+       docked = null;
+
+  final PlayerMetadataController? picture;
   final PlayerMetadataController Function()? metadataControllerFactory;
 
   /// The page shown first: 0 is the player, 1 the lyrics and 2 Up Next
@@ -272,7 +284,10 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       ref.read(settingsProvider).playerShowLyricSnippet ||
       ref.read(shownPlayerLookProvider) != null;
   late final _trackMetadata =
-      widget.metadataControllerFactory?.call() ?? PlayerMetadataController();
+      widget.picture ??
+      widget.metadataControllerFactory?.call() ??
+      PlayerMetadataController();
+  bool get _isPicture => widget.picture != null;
   late final LyricsTranslationController _lyricsTranslation;
   late int _currentPage = widget.initialPage;
   bool _landscape = false;
@@ -351,6 +366,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     super.initState();
     _lyricsTranslation = ref.read(lyricsTranslationProvider.notifier);
     _mixer.addListener(_onMixerChanged);
+    if (_isPicture) return;
     if (widget.embedded) desktopInspectorPanel.addListener(_onInspectorChanged);
     _mediaItemSub = ref.listenManual<AsyncValue<MediaItem?>>(
       currentMediaItemProvider,
@@ -560,7 +576,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     _nextColoursTimer?.cancel();
     _lyricLineSub?.close();
     _lyricsTranslation.cancel(owner: this);
-    _trackMetadata.dispose();
+    if (!_isPicture) _trackMetadata.dispose();
     _artworkDim.dispose();
     _titleTop.dispose();
     _seekPreview.dispose();
@@ -573,7 +589,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
 
   Widget _buildPage(BuildContext context) {
     if (widget.docked case final form?) return _dockedPlayer(context, form);
-    if (!ref.watch(playerUiEnabledProvider)) {
+    if (!_isPicture && !ref.watch(playerUiEnabledProvider)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && ModalRoute.of(context)?.isCurrent == true) {
           Navigator.of(context).maybePop();
@@ -581,7 +597,9 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       });
       return const SizedBox.shrink();
     }
-    final mediaItem = ref.watch(currentMediaItemProvider).value;
+    final mediaItem =
+        ref.watch(currentMediaItemProvider).value ??
+        (_isPicture ? lookSampleSong(context) : null);
     final mornye = context.isMornye;
     final fullScreenCover = ref.watch(
       settingsProvider.select(
@@ -598,7 +616,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     final movingBackground =
         !widget.embedded &&
         ref.watch(settingsProvider.select((s) => s.playerMovingBackground));
-    final look = widget.embedded || mediaItem == null
+    final look = _isPicture || widget.embedded || mediaItem == null
         ? null
         : watchShownLook(context, ref);
     final app = Theme.of(context).colorScheme;
@@ -635,6 +653,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                         // A very short window keeps the sheet.
                         enabled:
                             mediaItem != null &&
+                            !_isPicture &&
                             !widget.embedded &&
                             materialPhonePlayer(context) &&
                             !materialPlayerShort(context),
@@ -733,6 +752,12 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     );
     if (mounted && !docked && LookDock.openBeside()) _minimize();
   }
+
+  /// The running sleep timer in the bar, or else its [title]. The timer has
+  /// one place on the screen, which a picture must not take.
+  Widget? _timerPill(ColorScheme colorScheme, {Widget? title}) => _isPicture
+      ? title
+      : SleepTimerPill(colorScheme: colorScheme, title: title);
 
   Widget _lookMoreButton(
     BuildContext context,
@@ -892,6 +917,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     BuildContext context,
     ModalRoute<Object?>? route,
   ) {
+    if (_isPicture) return kAlwaysCompleteAnimation;
     if (route is! NowPlayingRoute) {
       return (route?.animation ?? kAlwaysCompleteAnimation).drive(_contentFade);
     }
@@ -1209,8 +1235,8 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                           ),
                         ),
                       )
-              : SleepTimerPill(
-                  colorScheme: colorScheme,
+              : _timerPill(
+                  colorScheme,
                   // A phone's page needs no name: the cover and title say it.
                   title: materialPhone
                       ? null
@@ -1284,7 +1310,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
           child: Column(
             children: [
               // The desktop inspector's cover is small and stays still.
-              if (!widget.embedded)
+              if (!widget.embedded && !_isPicture)
                 PlayerNextArtworkPrewarmer(
                   coverWidth: mornye || materialFullScreen
                       ? PlayerArtwork.transitionCacheWidth(context)

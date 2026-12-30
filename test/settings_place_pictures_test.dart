@@ -3,8 +3,10 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/models/playback_output.dart';
+import 'package:mornye/models/lock_look_ready.dart';
 import 'package:mornye/models/player_look.dart';
 import 'package:mornye/models/player_look_ready.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_canvas.dart';
@@ -17,6 +19,7 @@ import 'package:mornye/utils/raster_snapshots.dart';
 PictureLook _look({
   Brightness brightness = Brightness.dark,
   bool computer = false,
+  bool tablet = false,
   bool still = false,
   double pixelRatio = 1,
   TextDirection direction = TextDirection.ltr,
@@ -27,15 +30,22 @@ PictureLook _look({
   ),
   fontFamily: null,
   computer: computer,
-  tablet: false,
+  tablet: tablet,
   still: still,
   textDirection: direction,
   pixelRatio: pixelRatio,
 );
 
 // Not const, so that two of them are equal by value only.
-PictureFacts _facts({double mix = .5, PlayerLook? player}) => PictureFacts(
+PictureFacts _facts({
+  double mix = .5,
+  PlayerLook? player,
+  PlayerLook? lockLook,
+  bool coverWhole = false,
+}) => PictureFacts(
   player: player,
+  lockLook: lockLook,
+  coverWhole: coverWhole,
   songs: [
     for (var i = 0; i < 5; i++)
       PictureSong(title: 'Song $i', artist: 'Artist $i', album: 'Album'),
@@ -441,6 +451,30 @@ void main() {
     });
   }
 
+  for (final where in const ['a phone', 'a tablet', 'a computer']) {
+    test('the lock screen people chose is drawn on $where', () async {
+      await initializeDateFormatting('en');
+      final pictures = PlacePictures()
+        ..look = _look(
+          computer: where == 'a computer',
+          tablet: where == 'a tablet',
+        )
+        ..facts = _facts();
+      addTearDown(pictures.dispose);
+      _paint(pictures, SettingsPart.lock);
+      for (final look in readyLockLooks) {
+        if (lockStyleOf(look) != null) continue;
+        pictures.facts = _facts(lockLook: look);
+        expect(pictures.isSettling, isTrue, reason: look.id);
+        for (var i = 0; i < 600 && pictures.isSettling; i++) {
+          pictures.step(1 / 60);
+          _paint(pictures, SettingsPart.lock);
+        }
+        expect(pictures.isSettling, isFalse, reason: look.id);
+      }
+    });
+  }
+
   testWidgets('covers and moving words wait for a surface to rasterize', (
     tester,
   ) async {
@@ -588,6 +622,12 @@ void main() {
     expect(_facts(), _facts());
     expect(_facts().hashCode, _facts().hashCode);
     expect(_facts(), isNot(_facts(mix: .6)));
+    expect(_facts(), isNot(_facts(coverWhole: true)));
+    expect(_facts(), isNot(_facts(lockLook: readyLockLooks.last)));
+    expect(
+      _facts(lockLook: readyLockLooks.last).copyWith().lockLook,
+      readyLockLooks.last,
+    );
     expect(_facts(), isNot(const PictureFacts()));
     const words = PictureWords(home: 'Start');
     expect(_facts().copyWith(words: words).words.home, 'Start');

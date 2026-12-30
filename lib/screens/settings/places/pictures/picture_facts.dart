@@ -155,6 +155,7 @@ class PictureFacts {
     this.fullScreenCover = true,
     this.coverSize = 1,
     this.coverFade = .45,
+    this.coverWhole = false,
     this.movingBackground = false,
     this.player,
     this.playerArt = 0,
@@ -212,6 +213,7 @@ class PictureFacts {
     this.outside = const OutsideLook(),
     this.lockPlayer = const LockPlayerLook(),
     this.lockPlayerIsMornye = false,
+    this.lockLook,
     this.backupOn = false,
     this.backupRunning = false,
     this.backupFailed = false,
@@ -253,12 +255,16 @@ class PictureFacts {
 
   /// The share of a full screen cover that fades.
   final double coverFade;
+
+  /// Whether a full screen cover keeps its sides.
+  final bool coverWhole;
   final bool movingBackground;
 
   /// The player in use where it is not the classic one.
   final PlayerLook? player;
 
-  /// Counts the pictures and textures of [player] that have come in.
+  /// Counts the pictures and textures of [player] and [lockLook] that have
+  /// come in.
   final int playerArt;
 
   /// A computer's player that stays open at the bottom.
@@ -369,6 +375,9 @@ class PictureFacts {
   final OutsideLook outside;
   final LockPlayerLook lockPlayer;
   final bool lockPlayerIsMornye;
+
+  /// The lock screen in use where it is not one of the app's own three.
+  final PlayerLook? lockLook;
   final bool backupOn;
   final bool backupRunning;
   final bool backupFailed;
@@ -397,6 +406,7 @@ class PictureFacts {
         fullScreenCover: fullScreenCover,
         coverSize: coverSize,
         coverFade: coverFade,
+        coverWhole: coverWhole,
         movingBackground: movingBackground,
         player: player,
         playerArt: playerArt,
@@ -454,6 +464,7 @@ class PictureFacts {
         outside: outside,
         lockPlayer: lockPlayer,
         lockPlayerIsMornye: lockPlayerIsMornye,
+        lockLook: lockLook,
         backupOn: backupOn,
         backupRunning: backupRunning,
         backupFailed: backupFailed,
@@ -480,6 +491,7 @@ class PictureFacts {
     fullScreenCover,
     coverSize,
     coverFade,
+    coverWhole,
     movingBackground,
     player,
     playerArt,
@@ -533,6 +545,7 @@ class PictureFacts {
     outside,
     lockPlayer,
     lockPlayerIsMornye,
+    lockLook,
     backupOn,
     backupRunning,
     backupFailed,

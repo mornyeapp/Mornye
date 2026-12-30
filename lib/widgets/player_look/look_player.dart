@@ -24,6 +24,7 @@ import 'package:mornye/widgets/player_look/look_clock_painters.dart';
 import 'package:mornye/widgets/player_look/look_controls.dart';
 import 'package:mornye/widgets/player_look/look_ground.dart';
 import 'package:mornye/widgets/player_look/look_playback.dart';
+import 'package:mornye/widgets/player_look/look_shade.dart';
 import 'package:mornye/widgets/player_look/look_sticker.dart';
 import 'package:mornye/widgets/player_look/look_timeline.dart';
 import 'package:mornye/widgets/player_look/look_title.dart';
@@ -407,14 +408,7 @@ class _LookPlayerState extends State<LookPlayer> {
         : LookStage.headerOf(widget.form);
     final under = _underHeader(items, layout.order, stickers, headerEnd);
     final dye = LookDye.of(widget.cover.primary);
-    final dial = switch ((items[LookSlot.clock], items[LookSlot.cover])) {
-      (final clock?, final below?) when art != LookArt.words => () {
-        final away = Offset(clock.cx - below.cx, clock.cy - below.cy).distance;
-        final cover = away < below.h / 2;
-        return (cover: cover, past: !cover || clock.w * .465 > below.h / 2);
-      }(),
-      _ => (cover: false, past: true),
-    };
+    final dial = lookDialOn(items, art);
 
     final swipe = LookSwipe.maybeOf(context);
     Widget placed(String name) {
@@ -486,7 +480,14 @@ class _LookPlayerState extends State<LookPlayer> {
                   curve: around ? curveOn(item) : null,
                 )._duringHold(_heldParts),
               ),
-        shade: _shade(name, items, layout, art, stickers),
+        shade: lookShadeBehind(
+          look,
+          name,
+          items: items,
+          layout: layout,
+          art: art,
+          stickers: page.stickers,
+        ),
         shadeBelow: switch (items[name]) {
           final item? => _readable(name, item, layout).h - item.h,
           null => 0,
@@ -554,7 +555,8 @@ class _LookPlayerState extends State<LookPlayer> {
                     ? const []
                     : [
                         for (final name in LookSlot.flat)
-                          if (_isText(name, layout) && items[name] != null)
+                          if (lookTextIsBare(look, name, layout) &&
+                              items[name] != null)
                             _windowRect(
                               _readable(name, items[name]!, layout),
                               stage,
@@ -650,23 +652,6 @@ class _LookPlayerState extends State<LookPlayer> {
     );
   }
 
-  /// Whether a part is text without a ground of its own.
-  bool _isText(String slot, LookLayoutResult layout) => switch (slot) {
-    LookSlot.title || LookSlot.lyric || LookSlot.volume => true,
-    // One around the cover has only its times to read.
-    LookSlot.line => !layout.curved,
-    LookSlot.buttons => widget.look.buttons == LookButtons.plain,
-    LookSlot.parts =>
-      widget.look.buttons == LookButtons.plain && !layout.bareParts,
-    LookSlot.date => widget.look.clock?.date != LookDate.sheet,
-    LookSlot.lock => true,
-    // Only behind one that lies over a picture of the page.
-    LookSlot.clock =>
-      widget.look.background != null &&
-          (widget.look.clock?.face.fills ?? false),
-    _ => false,
-  };
-
   /// The side three digits keep to: the one of the date in their column.
   double _digitsSide(Map<String, LookItem> items, LookItem at, double page) {
     final date = items[LookSlot.date];
@@ -693,53 +678,6 @@ class _LookPlayerState extends State<LookPlayer> {
       item.w * stage.scale,
       item.h * stage.scale,
     );
-  }
-
-  static bool _meets(LookItem item, Rect at, {required bool round}) {
-    if (round) {
-      final near = Offset(
-        item.cx.clamp(at.left, at.right),
-        item.cy.clamp(at.top, at.bottom),
-      );
-      return (near - Offset(item.cx, item.cy)).distance < item.w * .49;
-    }
-    return Rect.fromLTWH(
-      item.left,
-      item.top,
-      item.w,
-      item.h,
-    ).deflate(math.min(item.w, item.h) * .04).overlaps(at);
-  }
-
-  /// How much of the page's color a text needs behind it because it lies
-  /// over the cover or a picture.
-  double _shade(
-    String slot,
-    Map<String, LookItem> items,
-    LookLayoutResult layout,
-    LookArt art,
-    Map<String, LookSticker> stickers,
-  ) {
-    final item = items[slot];
-    if (item == null || slot == LookSlot.clock || !_isText(slot, layout)) {
-      return 0;
-    }
-    var at = Rect.fromLTWH(item.left, item.top, item.w, item.h).deflate(4);
-    // A line on the very edge of the cover needs nothing behind it.
-    if (slot == LookSlot.line && widget.look.isLock) {
-      at = item.standing
-          ? Rect.fromLTRB(at.left + 14, at.top, at.right - 14, at.bottom)
-          : Rect.fromLTRB(at.left, at.top + 14, at.right, at.bottom + 20);
-    }
-    for (final name in layout.order) {
-      if (name == slot) return 0;
-      final below = items[name];
-      if (below == null) continue;
-      final cover = name == LookSlot.cover && art != LookArt.words;
-      if (!cover && stickers[name]?.picture == null) continue;
-      if (_meets(below, at, round: cover && art.round)) return .86;
-    }
-    return 0;
   }
 
   /// The last cover or picture that reaches under the page's own buttons.

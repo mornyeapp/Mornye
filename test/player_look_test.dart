@@ -152,6 +152,28 @@ void main() {
       expect(looks().all, contains(ready('giant')));
     });
 
+    test('go back to the ready one, and are then nobody else\'s', () async {
+      final container = await _container();
+      final notifier = container.read(playerLooksProvider.notifier);
+      final desk = ready('desk');
+      final mine = notifier
+          .copyOf(desk)
+          .copyWith(buttons: LookButtons.joined, name: () => 'Evening');
+      notifier.keep(mine);
+      final fresh = notifier.fresh(mine);
+      expect((fresh.id, fresh.name), (mine.id, 'Evening'));
+      expect(fresh.pages, desk.pages);
+      expect(fresh.buttons, desk.buttons);
+
+      final theirs = notifier.fresh(
+        mine.copyWith(id: 'desk-2', by: () => 'Kim'),
+      );
+      expect((theirs.name, theirs.by), (null, null));
+      expect(theirs.number, 1);
+      // A ready one is as it came already.
+      expect(notifier.fresh(desk), desk);
+    });
+
     test('come back from a backup', () async {
       final container = await _container();
       final notifier = container.read(playerLooksProvider.notifier);

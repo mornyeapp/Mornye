@@ -18148,6 +18148,8 @@
   "playerLookMadeByYou": "由你制作",
   "playerLookGone": "已删除{name}",
   "playerLookSurprise": "给我惊喜",
+  "playerLookReset": "恢复默认",
+  "playerLookIsReset": "{name}已恢复默认",
   "playerLookSampleTitle": "歌曲名",
   "playerLookSampleArtist": "艺人",
   "playerLookNameClassic": "经典",

@@ -11728,6 +11728,8 @@
   "playerLookMadeByYou": "由你製作",
   "playerLookGone": "已刪除{name}",
   "playerLookSurprise": "給我驚喜",
+  "playerLookReset": "恢復預設",
+  "playerLookIsReset": "{name}已恢復預設",
   "playerLookSampleTitle": "歌曲名稱",
   "playerLookSampleArtist": "藝人",
   "playerLookNameClassic": "經典",

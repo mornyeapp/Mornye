@@ -88,8 +88,17 @@ import 'package:mornye/widgets/song_share_sheet.dart';
 /// small for both panes shows one at a time. Close or Escape return to the
 /// shell ([desktopNowPlayingOpen]).
 class DesktopNowPlaying extends ConsumerStatefulWidget {
-  const DesktopNowPlaying({super.key, this.metadataControllerFactory});
+  const DesktopNowPlaying({super.key, this.metadataControllerFactory})
+    : picture = null;
 
+  /// As [NowPlayingScreen.picture].
+  const DesktopNowPlaying.picture({
+    super.key,
+    required PlayerMetadataController metadata,
+  }) : picture = metadata,
+       metadataControllerFactory = null;
+
+  final PlayerMetadataController? picture;
   final PlayerMetadataController Function()? metadataControllerFactory;
 
   static const _controlsStart = 20.0;
@@ -216,7 +225,10 @@ void _followInspectorPanel() {
 
 class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
   late final _metadata =
-      widget.metadataControllerFactory?.call() ?? PlayerMetadataController();
+      widget.picture ??
+      widget.metadataControllerFactory?.call() ??
+      PlayerMetadataController();
+  bool get _isPicture => widget.picture != null;
   final _seekPreview = PlaybackSeekPreview();
   ProviderSubscription<AsyncValue<MediaItem?>>? _mediaItemSub;
   late final LyricsTranslationController _lyricsTranslation;
@@ -275,6 +287,7 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
   /// Tells the shortcuts and the local player API which panel shows, after
   /// the frame that lays it out.
   void _publishShown(DesktopInspectorPanel? panel) {
+    if (_isPicture) return;
     _shownToPublish = panel;
     if (_publishing || desktopShownPanel.value == panel) return;
     _publishing = true;
@@ -306,6 +319,7 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
           _seekPreview.reset();
         }
         if (previous?.value?.id == next.value?.id && previous != null) return;
+        if (_isPicture) return;
         // A station or talk has no tags, lyrics or format to read.
         final item = next.value;
         unawaited(
@@ -326,11 +340,13 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
     _metadata.removeListener(_lyricsChanged);
     _songMayHaveLyrics.dispose();
     _sleepPillUp.dispose();
-    _metadata.dispose();
     _seekPreview.dispose();
     _mixer.dispose();
-    desktopShownPanel.value = null;
-    _pageRests = false;
+    if (!_isPicture) {
+      _metadata.dispose();
+      desktopShownPanel.value = null;
+      _pageRests = false;
+    }
     super.dispose();
   }
 
@@ -389,7 +405,9 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
       SongMixerScope(controller: _mixer, child: _buildPage(context));
 
   Widget _buildPage(BuildContext context) {
-    final mediaItem = ref.watch(currentMediaItemProvider).value;
+    final mediaItem =
+        ref.watch(currentMediaItemProvider).value ??
+        (_isPicture ? lookSampleSong(context) : null);
     if (context.isMornye) {
       final player = _buildPlayer(context, mediaItem);
       if (!desktopTitleBarColorFollowed) return player;
@@ -410,7 +428,9 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
     // Material takes the track's artwork scheme. Providers are read above,
     // so the scoped builder reads none. The scheme swaps in one step and
     // only the page background moves, as on the phone player.
-    final look = mediaItem == null ? null : watchShownLook(context, ref);
+    final look = _isPicture || mediaItem == null
+        ? null
+        : watchShownLook(context, ref);
     final app = Theme.of(context).colorScheme;
     return PlayerArtworkTheme(
       artUri: mediaItem?.artUri?.toString(),
@@ -418,6 +438,8 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
       child: Builder(
         builder: (context) => look != null
             ? _ownPlayer(context, mediaItem!, look, app)
+            : _isPicture
+            ? _buildPlayer(context, mediaItem)
             : DesktopTitleBarColor(
                 layer: 2,
                 color: Theme.of(context).colorScheme.surface,
@@ -813,9 +835,11 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                     builder: (context, ref, upNext) {
                       final kind = ref.watch(playerMediaKindProvider);
                       // The test [_shownPanel] makes, for the shortcuts.
-                      _pageRests =
-                          !mornye &&
-                          _holdsBothPanes(MediaQuery.sizeOf(context));
+                      if (!_isPicture) {
+                        _pageRests =
+                            !mornye &&
+                            _holdsBothPanes(MediaQuery.sizeOf(context));
+                      }
                       return Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -947,7 +971,8 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
     required Widget child,
   }) {
     final controls = _Capsule(child: child);
-    if (context.isMornye || mediaItem == null) return controls;
+    // The timer has one place on the screen, which a picture must not take.
+    if (context.isMornye || mediaItem == null || _isPicture) return controls;
     final window = MediaQuery.sizeOf(context);
     // Beside a lone cover column the pill has no room next to the buttons.
     final side =

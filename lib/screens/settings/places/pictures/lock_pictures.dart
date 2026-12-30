@@ -4,7 +4,9 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/models/lock_player_look.dart';
 import 'package:mornye/models/lock_player_state.dart';
+import 'package:mornye/models/player_look.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
+import 'package:mornye/screens/settings/places/pictures/own_player_picture.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_canvas.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_words.dart';
 import 'package:mornye/utils/raster_snapshots.dart';
@@ -13,7 +15,8 @@ import 'package:mornye/widgets/lock_player/lock_player_scene.dart';
 import 'package:mornye/widgets/lock_player/lock_player_stage.dart';
 
 /// The looks of the lock screen player beside each other, the chosen one
-/// larger. On a computer they are the page it shows while nobody uses it.
+/// larger. On a computer they are the page it shows while nobody uses it. One
+/// people put together stands between two of the app's own.
 class LockPictures {
   LockPictures(this.kit);
 
@@ -21,6 +24,15 @@ class LockPictures {
 
   LockPlayerLook get _look => kit.facts.lockPlayer;
   bool get _isMornye => kit.facts.lockPlayerIsMornye;
+  late final _own = OwnPlayerPicture(kit);
+
+  /// What is shown, where null is the one that was put together.
+  List<LockPlayerStyle?> get _shown => kit.facts.lockLook == null
+      ? LockPlayerStyle.values
+      : const [LockPlayerStyle.clock, null, LockPlayerStyle.cover];
+
+  LockPlayerStyle? get _chosen =>
+      kit.facts.lockLook == null ? _look.style : null;
 
   Size get _page => kit.look.computer
       ? const Size(1280, 780)
@@ -28,13 +40,20 @@ class LockPictures {
       ? const Size(1160, 780)
       : const Size(360, 776);
 
+  LookForm get _form => kit.look.computer
+      ? LookForm.computer
+      : kit.look.tablet
+      ? LookForm.tablet
+      : LookForm.phone;
+
   void lock(Rect room, double open) {
     final screens = _screensNow();
     final page = _page;
     final on = clamped(kit.flag('lock on', _look.enabled));
+    final shown = _shown;
     final chosen = [
-      for (final style in LockPlayerStyle.values)
-        clamped(kit.flag(('lock look', style), style == _look.style), 0, 1.1),
+      for (final style in shown)
+        clamped(kit.flag(('lock look', style), style == _chosen), 0, 1.1),
     ];
     final strength = mix(.62, 1, on);
     if (page.width < page.height) {
@@ -50,7 +69,8 @@ class LockPictures {
         final tall = height * mix(small, 1, chosen[i]);
         final wide = tall * page.aspectRatio;
         _screen(
-          screens?[i],
+          shown[i],
+          screens,
           Rect.fromLTWH(x, room.center.dy - tall / 2, wide, tall),
           mix(.78, 1, chosen[i]) * strength,
           height * .06,
@@ -66,7 +86,7 @@ class LockPictures {
     );
     final width = height * page.aspectRatio;
     final reach = math.min(width * .52, (room.width - width * .8) / 2);
-    final at = kit.spring('lock at', _look.style.index.toDouble());
+    final at = kit.spring('lock at', shown.indexOf(_chosen).toDouble());
     final places = [
       for (var i = 0; i < 3; i++) (index: i, along: (i - at + 1.5) % 3 - 1.5),
     ]..sort((a, b) => b.along.abs().compareTo(a.along.abs()));
@@ -74,7 +94,8 @@ class LockPictures {
       final away = along.abs();
       final size = mix(1, .74, math.min(1, away));
       _screen(
-        screens?[index],
+        shown[index],
+        screens,
         Rect.fromCenter(
           center: room.center.translate(
             reach * along * (kit.isRtl ? -1 : 1),
@@ -91,7 +112,8 @@ class LockPictures {
   }
 
   void _screen(
-    ui.Image? image,
+    LockPlayerStyle? style,
+    List<ui.Image>? screens,
     Rect box,
     double alpha,
     double corner, {
@@ -105,22 +127,20 @@ class LockPictures {
         outline.shift(Offset(0, corner * .35)).inflate(corner * .12),
         kit.fillPaint(kit.scheme.shadow.withValues(alpha: .16)),
       );
-      if (image == null) {
+      if (style != null && screens == null) {
         canvas.drawRRect(outline, kit.fillPaint(kit.scheme.surface));
         return;
       }
-      canvas
-        ..save()
-        ..clipRRect(outline)
-        ..drawImageRect(
-          image,
-          Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
-          box,
-          Paint()
-            ..filterQuality = FilterQuality.medium
-            ..color = kit.fillPaint(const Color(0xFF000000)).color,
-        )
-        ..restore();
+      kit.clipped(
+        outline,
+        () => style == null
+            ? _own.paint(kit.facts.lockLook!, box, 1, form: _form)
+            : kit.image(
+                screens![style.index],
+                box,
+                quality: FilterQuality.medium,
+              ),
+      );
       if (dimmed > .01) {
         canvas.drawRRect(
           outline,
@@ -152,7 +172,7 @@ class LockPictures {
     );
     if (_screens != null && _drawnFor == drawnFor) return _screens;
     if (!RasterSnapshots.ready) return null;
-    clear();
+    _clearScreens();
     _drawnFor = drawnFor;
     return _screens = [
       for (final style in LockPlayerStyle.values)
@@ -270,6 +290,11 @@ class LockPictures {
   }
 
   void clear() {
+    _own.clear();
+    _clearScreens();
+  }
+
+  void _clearScreens() {
     for (final screen in _screens ?? const <ui.Image>[]) {
       screen.dispose();
     }

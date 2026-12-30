@@ -11808,6 +11808,8 @@
   "playerLookMadeByYou": "Hecho por ti",
   "playerLookGone": "{name}: eliminado",
   "playerLookSurprise": "Sorpréndeme",
+  "playerLookReset": "Restablecer valores predeterminados",
+  "playerLookIsReset": "{name} vuelve a su diseño predeterminado",
   "playerLookSampleTitle": "Título de la canción",
   "playerLookSampleArtist": "Artista",
   "playerLookNameClassic": "Clásico",

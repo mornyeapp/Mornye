@@ -355,6 +355,28 @@ class _OnRestState extends State<_OnRest> {
   }
 }
 
+/// Makes the whole player the ready one again, at the foot of its choices.
+class _ResetButton extends StatelessWidget {
+  const _ResetButton({required this.editor, required this.host});
+
+  final PlayerLookEditor editor;
+  final LookOptionsHost host;
+
+  @override
+  Widget build(BuildContext context) => _OnRest(
+    editor: editor,
+    builder: (context) => SizedBox(
+      width: double.infinity,
+      child: ExpressiveButton(
+        tonal: true,
+        onPressed: host.canReset(editor.look) ? host.onReset : null,
+        icon: const Icon(Icons.restart_alt, size: 18),
+        child: Text(context.l10n.playerLookReset),
+      ),
+    ),
+  );
+}
+
 /// The choices on a phone, one group at a time.
 class LookOptionsSheet extends StatelessWidget {
   const LookOptionsSheet({
@@ -417,16 +439,22 @@ class LookOptionsSheet extends StatelessWidget {
                   heightFactor: 1,
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 560),
-                    child: _OnRest(
-                      editor: editor,
-                      live: section.slides,
-                      builder: (context) => LookOptions(
-                        section: section,
-                        editor: editor,
-                        host: host,
-                        app: app,
-                        cover: cover,
-                      ),
+                    child: Column(
+                      children: [
+                        _OnRest(
+                          editor: editor,
+                          live: section.slides,
+                          builder: (context) => LookOptions(
+                            section: section,
+                            editor: editor,
+                            host: host,
+                            app: app,
+                            cover: cover,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        _ResetButton(editor: editor, host: host),
+                      ],
                     ),
                   ),
                 ),
@@ -506,61 +534,80 @@ class _LookOptionsPaneState extends State<LookOptionsPane> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final fade = _fade(context);
+    final reset = _ResetButton(editor: widget.editor, host: widget.host);
+    // A low window needs all its height for the choices.
+    final low = MediaQuery.sizeOf(context).height < 560;
+    final choices = Scrollbar(
+      controller: _scroll,
+      child: SingleChildScrollView(
+        controller: _scroll,
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final section in LookSection.of(
+              widget.editor.look,
+              widget.editor.form,
+            ))
+              Padding(
+                key: _groups[section],
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+                      child: Semantics(
+                        header: true,
+                        child: AnimatedDefaultTextStyle(
+                          duration: fade.duration,
+                          style: theme.textTheme.titleMedium!.copyWith(
+                            color: section == widget.section
+                                ? scheme.primary
+                                : scheme.onSurface,
+                          ),
+                          child: Text(section.nameIn(context.l10n)),
+                        ),
+                      ),
+                    ),
+                    _OnRest(
+                      editor: widget.editor,
+                      live: section.slides,
+                      builder: (context) => LookOptions(
+                        section: section,
+                        editor: widget.editor,
+                        host: widget.host,
+                        app: widget.app,
+                        cover: widget.cover,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (low)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: reset,
+              ),
+          ],
+        ),
+      ),
+    );
     return Material(
       color: scheme.surfaceContainerLow,
       borderRadius: BorderRadius.circular(28),
       clipBehavior: Clip.antiAlias,
-      child: Scrollbar(
-        controller: _scroll,
-        child: SingleChildScrollView(
-          controller: _scroll,
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final section in LookSection.of(
-                widget.editor.look,
-                widget.editor.form,
-              ))
+      child: low
+          ? choices
+          : Column(
+              children: [
+                Expanded(child: choices),
                 Padding(
-                  key: _groups[section],
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
-                        child: Semantics(
-                          header: true,
-                          child: AnimatedDefaultTextStyle(
-                            duration: fade.duration,
-                            style: theme.textTheme.titleMedium!.copyWith(
-                              color: section == widget.section
-                                  ? scheme.primary
-                                  : scheme.onSurface,
-                            ),
-                            child: Text(section.nameIn(context.l10n)),
-                          ),
-                        ),
-                      ),
-                      _OnRest(
-                        editor: widget.editor,
-                        live: section.slides,
-                        builder: (context) => LookOptions(
-                          section: section,
-                          editor: widget.editor,
-                          host: widget.host,
-                          app: widget.app,
-                          cover: widget.cover,
-                        ),
-                      ),
-                    ],
-                  ),
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                  child: reset,
                 ),
-            ],
-          ),
-        ),
-      ),
+              ],
+            ),
     );
   }
 }

@@ -13937,6 +13937,8 @@
   "playerLookMadeByYou": "Buatan Anda",
   "playerLookGone": "{name} dihapus",
   "playerLookSurprise": "Beri kejutan",
+  "playerLookReset": "Kembalikan ke bawaan",
+  "playerLookIsReset": "{name} kembali ke bawaannya",
   "playerLookSampleTitle": "Judul lagu",
   "playerLookSampleArtist": "Artis",
   "playerLookNameClassic": "Klasik",

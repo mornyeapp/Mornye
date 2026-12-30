@@ -11746,6 +11746,8 @@
   "playerLookMadeByYou": "Senin yaptığın",
   "playerLookGone": "{name} silindi",
   "playerLookSurprise": "Beni şaşırt",
+  "playerLookReset": "Varsayılana sıfırla",
+  "playerLookIsReset": "{name} varsayılana döndü",
   "playerLookSampleTitle": "Şarkı adı",
   "playerLookSampleArtist": "Sanatçı",
   "playerLookNameClassic": "Klasik",

@@ -11737,6 +11737,8 @@
   "playerLookMadeByYou": "Creato da te",
   "playerLookGone": "{name}: eliminato",
   "playerLookSurprise": "Sorprendimi",
+  "playerLookReset": "Ripristina predefinito",
+  "playerLookIsReset": "{name} è tornato all’aspetto predefinito",
   "playerLookSampleTitle": "Titolo del brano",
   "playerLookSampleArtist": "Artista",
   "playerLookNameClassic": "Classico",

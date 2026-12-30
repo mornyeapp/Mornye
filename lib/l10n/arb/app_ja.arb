@@ -11441,6 +11441,8 @@
   "playerLookMadeByYou": "自分で作成",
   "playerLookGone": "{name}を削除しました",
   "playerLookSurprise": "おまかせ",
+  "playerLookReset": "デフォルトに戻す",
+  "playerLookIsReset": "{name}をデフォルトに戻しました",
   "playerLookSampleTitle": "曲名",
   "playerLookSampleArtist": "アーティスト",
   "playerLookNameClassic": "クラシック",

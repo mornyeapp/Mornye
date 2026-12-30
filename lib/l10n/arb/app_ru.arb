@@ -11702,6 +11702,8 @@
   "playerLookMadeByYou": "Сделано вами",
   "playerLookGone": "{name}: удалено",
   "playerLookSurprise": "Удиви меня",
+  "playerLookReset": "Сбросить до исходного",
+  "playerLookIsReset": "{name}: исходный вид восстановлен",
   "playerLookSampleTitle": "Название песни",
   "playerLookSampleArtist": "Исполнитель",
   "playerLookNameClassic": "Классика",

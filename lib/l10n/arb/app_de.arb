@@ -11487,6 +11487,8 @@
   "playerLookMadeByYou": "Von dir gemacht",
   "playerLookGone": "{name} gelöscht",
   "playerLookSurprise": "Überrasch mich",
+  "playerLookReset": "Auf Standard zurücksetzen",
+  "playerLookIsReset": "{name} ist wieder im Standard",
   "playerLookSampleTitle": "Songtitel",
   "playerLookSampleArtist": "Interpret",
   "playerLookNameClassic": "Klassisch",

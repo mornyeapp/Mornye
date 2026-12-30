@@ -82,9 +82,10 @@ PlayerLook _lock(
 );
 
 /// Which of the app's own lock screens [look] is, as it always had them.
-/// Null for the ones that are put together from parts.
+/// Null for the ones that are put together from parts, and for a player,
+/// which can have the same id.
 LockPlayerStyle? lockStyleOf(PlayerLook look) =>
-    LockPlayerStyle.values.asNameMap()[look.id];
+    look.isLock ? LockPlayerStyle.values.asNameMap()[look.id] : null;
 
 /// The lock screen in [json], which can be one that comes with the app.
 PlayerLook? lockLookFrom(Object? json) =>

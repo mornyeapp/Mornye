@@ -11582,6 +11582,8 @@
   "playerLookMadeByYou": "Fait par vous",
   "playerLookGone": "{name} : supprimé",
   "playerLookSurprise": "Surprenez-moi",
+  "playerLookReset": "Rétablir par défaut",
+  "playerLookIsReset": "{name} a retrouvé son apparence par défaut",
   "playerLookSampleTitle": "Titre du morceau",
   "playerLookSampleArtist": "Artiste",
   "playerLookNameClassic": "Classique",

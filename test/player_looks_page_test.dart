@@ -10,11 +10,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/look_clock.dart';
+import 'package:mornye/models/lock_player_look.dart';
 import 'package:mornye/models/look_kind.dart';
 import 'package:mornye/models/player_look.dart';
 import 'package:mornye/models/player_look_ready.dart';
+import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/player_look_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/now_playing_screen.dart';
+import 'package:mornye/screens/player_look/app_look_picture.dart';
 import 'package:mornye/screens/player_look/look_edit_layer.dart';
 import 'package:mornye/screens/player_look/look_editor_chrome.dart';
 import 'package:mornye/screens/player_look/player_looks_page.dart';
@@ -23,11 +28,15 @@ import 'package:mornye/services/player_look_file.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
+import 'package:mornye/widgets/desktop/desktop_now_playing.dart';
+import 'package:mornye/widgets/lock_player/lock_player_stage.dart';
+import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/player_look/look_player.dart';
 import 'package:mornye/widgets/player_look/look_preview.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/fixed_settings.dart';
 import 'support/painted_objects.dart';
 
 const _song = MediaItem(
@@ -91,6 +100,7 @@ void main() {
     Stream<MediaItem?>? song,
     bool still = true,
     LookKind kind = LookKind.player,
+    AppSettings settings = const AppSettings(),
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -98,6 +108,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          settingsProvider.overrideWith(() => FixedSettingsNotifier(settings)),
           currentMediaItemProvider.overrideWithBuild(
             (ref, notifier) => song ?? Stream.value(_song),
           ),
@@ -157,6 +168,132 @@ void main() {
     await settle(tester);
     expect(looks().chosen, 'record');
     expect(find.byType(PlayerLooksPage), findsNothing);
+  });
+
+  Finder card(Type page) => find.descendant(
+    of: find.byType(AppLookPicture),
+    matching: find.byType(page),
+  );
+
+  testWidgets('the classic card is the player as people set it up', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      settings: const AppSettings(playerShowLyricSnippet: true),
+    );
+    expect(card(NowPlayingScreen), findsOneWidget);
+    final volume = find.descendant(
+      of: find.byType(AppLookPicture),
+      matching: find.byType(PlayerVolumeControl),
+    );
+    expect(volume, findsOneWidget);
+    // Changed, it starts with the same parts.
+    await tester.tap(find.text('Customize'));
+    await settle(tester);
+    final gone = find.ancestor(
+      of: find.byType(AppLookPicture),
+      matching: find.byType(FadeTransition),
+    );
+    expect(tester.widget<FadeTransition>(gone.first).opacity.value, 0);
+    final parts = tester
+        .widgetList<LookPlayer>(find.byType(LookPlayer))
+        .first
+        .look
+        .page(LookForm.phone)
+        .parts;
+    expect(parts, containsAll([LookPart.volume, LookPart.lyricLine]));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the classic card leaves out what is turned off', (tester) async {
+    await open(tester, settings: const AppSettings(playerShowVolume: false));
+    expect(card(NowPlayingScreen), findsOneWidget);
+    expect(card(PlayerVolumeControl), findsNothing);
+  });
+
+  testWidgets('the classic card of a computer is its own player', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    await open(tester, size: const Size(1440, 900));
+    expect(card(DesktopNowPlaying), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("the app's own lock screens are shown as they are set", (
+    tester,
+  ) async {
+    await open(
+      tester,
+      kind: LookKind.lock,
+      settings: const AppSettings(
+        lockPlayer: LockPlayerLook(enabled: true, movingCovers: false),
+      ),
+    );
+    final stages = tester.widgetList<LockPlayerStage>(card(LockPlayerStage));
+    expect(stages, isNotEmpty);
+    for (final stage in stages) {
+      expect(stage.picture, isTrue);
+      expect(stage.look.movingCovers, isFalse);
+      expect(stage.state.song?.title, 'A song');
+      // As it plays, also while nothing does.
+      expect((stage.state.playing, stage.state.speed), (true, 0));
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a changed player goes back to how it came', (tester) async {
+    final looks = await open(tester);
+    await next(tester);
+    await tester.tap(find.text('Customize'));
+    await settle(tester);
+    Finder reset() => find.ancestor(
+      of: find.text('Reset to default'),
+      matching: find.byType(ExpressiveButton),
+    );
+    bool ready() => tester.widget<ExpressiveButton>(reset()).onPressed != null;
+    expect(ready(), isFalse);
+
+    await tester.ensureVisible(find.text('Buttons'));
+    await tester.tap(find.text('Buttons'));
+    await settle(tester);
+    final before = readyPlayerLooks.firstWhere(
+      (look) => look.id == 'turntable',
+    );
+    await tester.tap(find.text('Joined'));
+    await settle(tester);
+    expect(ready(), isTrue);
+    await tester.ensureVisible(reset());
+    await tester.tap(reset());
+    await settle(tester);
+    expect(looks().own.single.buttons, before.buttons);
+    expect(looks().own.single.base, 'turntable');
+    expect(ready(), isFalse);
+
+    // One undo brings the change back.
+    await tester.tap(find.byTooltip('Undo'));
+    await settle(tester);
+    expect(looks().own.single.buttons, LookButtons.joined);
+
+    // The same from the menu of the closed player.
+    await tester.tap(find.text('Done'));
+    await settle(tester);
+    await tester.tap(find.text('Open'));
+    await settle(tester);
+    expect(find.text('My Turntable'), findsOneWidget);
+    final menu = MaterialLocalizations.of(tester.element(find.text('Use')));
+    await tester.tap(find.byTooltip(menu.moreButtonTooltip).hitTestable());
+    await settle(tester);
+    await tester.tap(find.text('Reset to default'));
+    await settle(tester);
+    expect(looks().own.single.buttons, before.buttons);
+    expect(looks().look.id, looks().own.single.id);
+    await tester.tap(find.text('Undo').last);
+    await settle(tester);
+    expect(looks().own.single.buttons, LookButtons.joined);
+    await tester.pump(const Duration(seconds: 10));
   });
 
   testWidgets('chooses and changes a lock screen', (tester) async {
@@ -221,10 +358,14 @@ void main() {
   });
 
   for (final kind in LookKind.values) {
-    Finder preview(int index) => find.byWidgetPredicate(
-      (widget) =>
-          widget is LookPreview && widget.look.id == kind.ready[index].id,
+    Finder cardOf(String id) => find.byWidgetPredicate(
+      (widget) => switch (widget) {
+        LookPreview(:final look) ||
+        AppLookPicture(:final look) => look.id == id,
+        _ => false,
+      },
     );
+    Finder preview(int index) => cardOf(kind.ready[index].id);
 
     testWidgets(
       'the first move and a reversal keep the ${kind.name} card under the finger',
@@ -301,7 +442,9 @@ void main() {
         final first = preview(0);
         final centre = tester.getCenter(first);
         final scene = tester.renderObject(
-          find.descendant(of: first, matching: find.byType(LookThemed)).first,
+          card(
+            kind == LookKind.lock ? LockPlayerStage : NowPlayingScreen,
+          ).first,
         );
         final finger = await tester.startGesture(centre);
         await finger.moveBy(const Offset(-28, 0));
@@ -347,10 +490,7 @@ void main() {
     ) async {
       final looks = await open(tester, still: false, kind: kind);
       await settle(tester);
-      final initial = looks().all.first.id;
-      final card = find.byWidgetPredicate(
-        (widget) => widget is LookPreview && widget.look.id == initial,
-      );
+      final card = cardOf(looks().all.first.id);
       final center = tester.getCenter(card);
       final finger = await tester.startGesture(center);
       await finger.moveBy(const Offset(-28, 0));
@@ -389,13 +529,14 @@ void main() {
     ) async {
       final looks = await open(tester, still: false, kind: kind);
       await settle(tester);
-      final previews = find.byType(LookPreview);
-      expect(previews, findsAtLeastNWidgets(2));
-      final existing = previews.evaluate().toSet();
-      final initial = looks().all.first.id;
-      final card = find.byWidgetPredicate(
-        (widget) => widget is LookPreview && widget.look.id == initial,
-      );
+      // The first one rests once it has left the middle, its page as it was.
+      final existing = {
+        for (final type in [LookPreview, NowPlayingScreen])
+          ...find.byType(type).evaluate(),
+        if (kind == LookKind.lock) ...preview(1).evaluate(),
+      };
+      expect(existing.length, greaterThan(kind == LookKind.lock ? 0 : 1));
+      final card = cardOf(looks().all.first.id);
       final center = tester.getCenter(card);
       var rebuilt = 0;
       final previous = debugOnRebuildDirtyWidget;
@@ -412,7 +553,8 @@ void main() {
       await finger.up();
       await settle(tester);
       expect(tester.getCenter(card).dx, lessThan(center.dx - 90));
-      expect(rebuilt, 0);
+      // A lock screen that comes to the middle begins to move.
+      expect(rebuilt, kind == LookKind.lock ? 1 : 0);
     });
   }
 
@@ -593,7 +735,7 @@ void main() {
     await settle(tester);
     expect(find.text('My Turntable'), findsOneWidget);
     final menu = MaterialLocalizations.of(tester.element(find.text('Use')));
-    await tester.tap(find.byTooltip(menu.moreButtonTooltip));
+    await tester.tap(find.byTooltip(menu.moreButtonTooltip).hitTestable());
     await settle(tester);
     await tester.tap(find.text('Delete'));
     await settle(tester);

@@ -74,6 +74,12 @@ void main() {
     expect(lockStyleOf(_own('clock')), isNull);
   });
 
+  test('a player of the same name is not one of them', () {
+    for (final look in readyPlayerLooks) {
+      expect(lockStyleOf(look), isNull, reason: look.id);
+    }
+  });
+
   test('every one survives the settings, and the way to the lock screen', () {
     for (final look in readyLockLooks) {
       final own = _own(look.id);

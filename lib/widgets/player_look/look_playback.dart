@@ -223,6 +223,16 @@ class _LookPlaybackData extends InheritedWidget {
   }
 }
 
+const _sampleLength = Duration(minutes: 3, seconds: 42);
+
+/// What a player shows where nothing plays.
+MediaItem lookSampleSong(BuildContext context) => MediaItem(
+  id: 'sample',
+  title: context.l10n.playerLookSampleTitle,
+  artist: context.l10n.playerLookSampleArtist,
+  duration: _sampleLength,
+);
+
 /// Follows the playing song for the players in [child].
 class LookPlaybackScope extends ConsumerStatefulWidget {
   const LookPlaybackScope({
@@ -267,8 +277,6 @@ class _LookPlaybackScopeState extends ConsumerState<LookPlaybackScope>
   final _second = ValueNotifier<Duration>(Duration.zero);
   PlayerMetadataController? _ownMetadata;
   PlaybackSeekPreview? _ownPreview;
-
-  static const _sampleLength = Duration(minutes: 3, seconds: 42);
 
   PlayerMetadataController get _metadata =>
       widget.metadata ?? (_ownMetadata ??= PlayerMetadataController());

@@ -141,19 +141,39 @@ class PlayerLooksNotifier extends Notifier<PlayerLooks> {
   /// A copy of [look] to change; one people made is its own copy.
   PlayerLook copyOf(PlayerLook look) {
     if (!look.ready) return look;
+    return look.copyWith(
+      id: '${look.id}-${DateTime.now().microsecondsSinceEpoch}',
+      base: look.id,
+      number: _freeNumber(look.id),
+    );
+  }
+
+  int _freeNumber(String base) {
     final numbers = {
       for (final own in state.own)
-        if (own.base == look.id && own.name == null) own.number,
+        if (own.base == base && own.name == null) own.number,
     };
     var number = 1;
     while (numbers.contains(number)) {
       number++;
     }
-    return look.copyWith(
-      id: '${look.id}-${DateTime.now().microsecondsSinceEpoch}',
-      base: look.id,
-      number: number,
-    );
+    return number;
+  }
+
+  /// [look], one people made, as the ready one it started from. One from a
+  /// file is then no longer its maker's and loses their names.
+  PlayerLook fresh(PlayerLook look) {
+    final base = look.base;
+    if (base == null) return look;
+    final theirs = look.by != null;
+    return kind.ready
+        .firstWhere((ready) => ready.id == base)
+        .copyWith(
+          id: look.id,
+          base: base,
+          number: theirs ? _freeNumber(base) : look.number,
+          name: () => theirs ? null : look.name,
+        );
   }
 
   /// Keeps [look], one people made, as it is now.

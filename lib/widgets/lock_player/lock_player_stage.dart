@@ -51,6 +51,7 @@ class LockPlayerStage extends StatelessWidget {
     this.film,
     this.awake = true,
     this.leftAlone = false,
+    this.picture = false,
     this.calm = false,
     this.onCommand,
     this.onUnlock,
@@ -74,6 +75,9 @@ class LockPlayerStage extends StatelessWidget {
   final String? film;
   final bool awake;
   final bool leftAlone;
+
+  /// See [LockPlayerView.picture].
+  final bool picture;
   final bool calm;
   final LockPlayerAction? onCommand;
   final VoidCallback? onUnlock;
@@ -110,6 +114,7 @@ class LockPlayerStage extends StatelessWidget {
       light: light,
       awake: awake,
       leftAlone: leftAlone,
+      picture: picture,
       calm: calm,
       swipeSkips: look.swipeSkips,
       film: film == null || !look.movingCovers || !awake

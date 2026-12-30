@@ -116,6 +116,8 @@ class LookOptionsHost {
     required this.onWords,
     required this.onSection,
     required this.onMove,
+    required this.canReset,
+    required this.onReset,
   });
 
   final LookPictureUse use;
@@ -135,6 +137,11 @@ class LookOptionsHost {
 
   /// Makes the player large to move its parts; null where it is already.
   final VoidCallback? onMove;
+
+  /// Whether a player differs from the ready one it started from, and what
+  /// makes it that one again.
+  final bool Function(PlayerLook look) canReset;
+  final VoidCallback onReset;
 }
 
 class LookOptions extends StatelessWidget {

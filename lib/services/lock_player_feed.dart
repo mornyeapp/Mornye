@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
@@ -74,6 +75,50 @@ List<(double, int)> _wordsIn(String text, List<LyricWord> words) {
   return starts;
 }
 
+/// The lines of [lyrics], those of [item], as the page sings them: in the
+/// version [preference] asks for and at the time set for this song.
+Future<List<LockPlayerLine>> readLockPlayerLines(
+  MediaItem item,
+  ParsedLyrics lyrics,
+  LockScreenLyricsPreference preference, {
+  Future<Duration> Function(MediaItem item)? offsetOf,
+  LyricVersionFiller fillVersions = fillLyricVersions,
+}) async {
+  if (!lyrics.synced) return const [];
+  try {
+    final offset =
+        await (offsetOf?.call(item) ??
+            storedLyricsOffset(item.title, item.artist));
+    final filled = preference == LockScreenLyricsPreference.original
+        ? lyrics
+        : await fillVersions(lyrics, preference);
+    return lockPlayerLines(filled, offset: offset, preference: preference);
+  } catch (error) {
+    _log.w('No lyrics for the lock screen player: $error');
+    return const [];
+  }
+}
+
+/// The file with the cover of [item], which can be inside the song itself.
+Future<File?> readLockPlayerCover(
+  MediaItem item, {
+  Future<String?> Function(String source)? extract,
+}) async {
+  try {
+    final file = await coverFileOf(item.artUri);
+    if (file != null) return file;
+    final own = await resolveEmbeddedArtworkUri(
+      item.extras?['source']?.toString() ?? '',
+      item.artUri?.toString(),
+      extract: extract ?? DownloadedEmbeddedCoverResolver.resolveOrExtract,
+    );
+    return own == null ? null : await coverFileOf(Uri.parse(own));
+  } catch (error) {
+    _log.w('No cover for the lock screen player: $error');
+    return null;
+  }
+}
+
 /// What plays, the songs beside it and its lyrics, for the lock screen player
 /// and for the same page on a computer left alone. It follows the player only
 /// while [active].
@@ -84,15 +129,12 @@ class LockPlayerFeed {
     Future<Duration> Function(MediaItem item)? lyricsOffset,
     this.fillVersions = fillLyricVersions,
   }) : _createMetadata = metadata ?? PlayerMetadataController.new,
-       _extractCover =
-           extractCover ?? DownloadedEmbeddedCoverResolver.resolveOrExtract,
-       _lyricsOffset =
-           lyricsOffset ??
-           ((item) => storedLyricsOffset(item.title, item.artist));
+       _extractCover = extractCover,
+       _lyricsOffset = lyricsOffset;
 
   final PlayerMetadataController Function() _createMetadata;
-  final Future<String?> Function(String source) _extractCover;
-  final Future<Duration> Function(MediaItem item) _lyricsOffset;
+  final Future<String?> Function(String source)? _extractCover;
+  final Future<Duration> Function(MediaItem item)? _lyricsOffset;
   final LyricVersionFiller fillVersions;
 
   final state = ValueNotifier(const LockPlayerState());
@@ -329,22 +371,10 @@ class LockPlayerFeed {
   }
 
   Future<void> _readCover(String key, MediaItem item) async {
-    try {
-      var file = await coverFileOf(item.artUri);
-      if (file == null) {
-        final own = await resolveEmbeddedArtworkUri(
-          item.extras?['source']?.toString() ?? '',
-          item.artUri?.toString(),
-          extract: _extractCover,
-        );
-        if (own != null) file = await coverFileOf(Uri.parse(own));
-      }
-      if (file == null || !_covers.containsKey(key)) return;
-      _covers[key] = file.path;
-      _tell();
-    } catch (error) {
-      _log.w('No cover for the lock screen player: $error');
-    }
+    final file = await readLockPlayerCover(item, extract: _extractCover);
+    if (file == null || !_covers.containsKey(key)) return;
+    _covers[key] = file.path;
+    _tell();
   }
 
   void _loadLyrics(MediaItem? item) {
@@ -386,22 +416,13 @@ class LockPlayerFeed {
     if (id == null || found == null || item == null || item.id != id) return;
     final from = (id, found, _preference);
     if (from == _lyricsTold) return;
-    var lines = const <LockPlayerLine>[];
-    if (found.synced) {
-      try {
-        final offset = await _lyricsOffset(item);
-        final filled = _preference == LockScreenLyricsPreference.original
-            ? found
-            : await fillVersions(found, _preference);
-        lines = lockPlayerLines(
-          filled,
-          offset: offset,
-          preference: _preference,
-        );
-      } catch (error) {
-        _log.w('No lyrics for the lock screen player: $error');
-      }
-    }
+    final lines = await readLockPlayerLines(
+      item,
+      found,
+      _preference,
+      offsetOf: _lyricsOffset,
+      fillVersions: fillVersions,
+    );
     if (read != _lyricReads) return;
     _lyricsTold = from;
     lyrics.value = LockPlayerLyrics(id, lines);

@@ -233,8 +233,14 @@ class LockPlayerScene {
   double _phase = 0;
   double _drift = 0;
 
-  /// For the picture in Settings, which holds still in the middle of a song.
-  bool holdsStill = false;
+  /// For a picture of the page, which holds still in the middle of a song.
+  bool get holdsStill => _holdsStill;
+  bool _holdsStill = false;
+  set holdsStill(bool value) {
+    if (_holdsStill == value) return;
+    _holdsStill = value;
+    if (value) _finishMotion();
+  }
 
   LockPlayerState get state => _state;
   LockPlayerLayout? get layout => _to;

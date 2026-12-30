@@ -22320,6 +22320,19 @@
   "@playerLookSurprise": {
     "description": "Button with a die that mixes a player by chance"
   },
+  "playerLookReset": "Reset to default",
+  "@playerLookReset": {
+    "description": "Button that makes a player or lock screen people changed look as it did at first"
+  },
+  "playerLookIsReset": "{name} is back to its default",
+  "@playerLookIsReset": {
+    "description": "Message after Reset to default, with a button to undo it",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "playerLookSampleTitle": "Song title",
   "@playerLookSampleTitle": {
     "description": "Stands for a song's title in a player while nothing plays"

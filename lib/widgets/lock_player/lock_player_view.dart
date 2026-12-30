@@ -78,7 +78,7 @@ class LockPlayerView extends StatefulWidget {
     this.light = false,
     this.awake = true,
     this.leftAlone = false,
-    this.still = false,
+    this.picture = false,
     this.calm = false,
     this.swipeSkips = true,
     this.film,
@@ -105,8 +105,9 @@ class LockPlayerView extends StatefulWidget {
   /// The page of a computer nobody uses, without buttons.
   final bool leftAlone;
 
-  /// A picture of the page, for Settings.
-  final bool still;
+  /// A picture of the page, which takes no touches. Where tickers rest it
+  /// stands still.
+  final bool picture;
 
   /// Leaves out the motion that never ends.
   final bool calm;
@@ -195,7 +196,8 @@ class LockPlayerViewState extends State<LockPlayerView>
 
   int get _now => widget.clock().millisecondsSinceEpoch;
   bool _visible = true;
-  bool get _active => _visible && widget.awake && !widget.still;
+  bool get _active => _visible && widget.awake;
+  bool get _rests => widget.picture && !_visible;
 
   @override
   void initState() {
@@ -203,7 +205,7 @@ class LockPlayerViewState extends State<LockPlayerView>
     _ticker = createTicker(_tick);
     _slow = DecorativeFrameTicker(_slowTick);
     _scene = _newScene();
-    if (widget.still) return;
+    if (widget.picture) return;
     _scene.sleep();
     if (widget.awake) _scene.wake();
   }
@@ -213,7 +215,7 @@ class LockPlayerViewState extends State<LockPlayerView>
     _belowFilm = scene.under.map(_layer).toList();
     _aboveFilm = scene.over.map(_layer).toList();
     return scene
-      ..holdsStill = widget.still
+      ..holdsStill = _rests
       ..calm = widget.calm
       ..hint = widget.onUnlock == null ? '' : widget.labels.swipeUp
       ..onChange = _drive
@@ -229,7 +231,7 @@ class LockPlayerViewState extends State<LockPlayerView>
     _scene = _newScene();
     _readMedia();
     _setTime();
-    if (!widget.still && !widget.awake) _scene.sleep();
+    if (!widget.awake) _scene.sleep();
     if (_shown != null) _setStyle(jump: true);
     // The layers on the page still listen to the old one until they are built.
     SchedulerBinding.instance.addPostFrameCallback((_) => old.dispose());
@@ -240,6 +242,7 @@ class LockPlayerViewState extends State<LockPlayerView>
     super.didChangeDependencies();
     _visible = TickerMode.valuesOf(context).enabled;
     if (!_visible) _endTouch();
+    _scene.holdsStill = _rests;
     _readMedia();
     _setTime();
     _drive();
@@ -258,17 +261,16 @@ class LockPlayerViewState extends State<LockPlayerView>
     final old = oldWidget;
     if (old.mornye != widget.mornye) _changeScene();
     _scene
-      ..holdsStill = widget.still
       ..calm = widget.calm
       ..hint = widget.onUnlock == null ? '' : widget.labels.swipeUp
       ..setLight(widget.light);
-    if (old.calm != widget.calm || old.still != widget.still) {
+    if (old.calm != widget.calm) {
       _scene.markAll();
     } else if ((old.onUnlock == null) != (widget.onUnlock == null) ||
         old.labels.swipeUp != widget.labels.swipeUp) {
       _scene.buttons.mark();
     }
-    var covers = old.light != widget.light || old.still != widget.still;
+    var covers = old.light != widget.light;
     if (old.state != widget.state) {
       final ahead = _ahead;
       if (ahead == null || widget.state.song?.id == ahead) {
@@ -443,7 +445,7 @@ class LockPlayerViewState extends State<LockPlayerView>
           text: _text,
           leftAlone: widget.leftAlone,
         ),
-        jump: jump || first || widget.still,
+        jump: jump || first || _rests,
       )
       ..lyricsOn = sings;
     if (first || jump) _scene.step(0, _seconds);
@@ -464,8 +466,11 @@ class LockPlayerViewState extends State<LockPlayerView>
     final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2;
     final layout = _scene.layout!;
     final cover = _scene.coverLength(layout) * layout.scale * dpr;
-    // What the time shows of it is always large.
-    return cover.clamp(widget.still ? 256 : 512, 1400).ceil();
+    // What the time shows of it is always large. A picture of the page is at
+    // most two thirds of it.
+    return (widget.picture ? (cover * .67).clamp(384, 1400) : cover)
+        .clamp(widget.picture ? 384 : 512, 1400)
+        .ceil();
   }
 
   /// Reads the covers that are missing, one after the other.
@@ -768,11 +773,7 @@ class LockPlayerViewState extends State<LockPlayerView>
     builder: (context, constraints) {
       final media = MediaQuery.of(context);
       final size = constraints.biggest;
-      _setPage(
-        size,
-        widget.still ? EdgeInsets.zero : media.viewPadding,
-        widget.still ? 1 : media.textScaler.scale(16) / 16,
-      );
+      _setPage(size, media.viewPadding, media.textScaler.scale(16) / 16);
       final layout = _scene.layout;
       if (layout == null) return const SizedBox.expand();
       Widget page = Stack(
@@ -794,9 +795,6 @@ class LockPlayerViewState extends State<LockPlayerView>
           ..._aboveFilm,
         ],
       );
-      if (widget.still) {
-        return ExcludeSemantics(child: IgnorePointer(child: page));
-      }
       page = ValueListenableBuilder(
         valueListenable: _scene.shift,
         builder: (context, shift, child) {
@@ -815,7 +813,7 @@ class LockPlayerViewState extends State<LockPlayerView>
         },
         child: page,
       );
-      if (widget.leftAlone) return page;
+      if (widget.leftAlone || widget.picture) return page;
       return ColoredBox(
         color: const Color(0xff000000),
         child: ValueListenableBuilder(

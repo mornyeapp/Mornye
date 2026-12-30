@@ -11565,6 +11565,8 @@
   "playerLookMadeByYou": "직접 만듦",
   "playerLookGone": "{name} 삭제됨",
   "playerLookSurprise": "랜덤으로 만들기",
+  "playerLookReset": "기본값으로 재설정",
+  "playerLookIsReset": "{name}을(를) 기본값으로 되돌렸습니다",
   "playerLookSampleTitle": "노래 제목",
   "playerLookSampleArtist": "아티스트",
   "playerLookNameClassic": "클래식",
