@@ -125,6 +125,8 @@ class _SelectionOverlayHostState extends State<SelectionOverlayHost>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _mornyeTouch = mornyePicksInChrome(context);
+    // A switch to reduced motion or a hidden route can interrupt the swap.
+    if (_builder != null || _leavingBar != null) _syncPick();
   }
 
   void _syncPick() {

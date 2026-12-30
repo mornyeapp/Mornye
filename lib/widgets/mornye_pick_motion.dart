@@ -72,7 +72,7 @@ class MornyePickMotion {
     required bool still,
     VoidCallback? onSettled,
   }) {
-    if (picking == _picking) return;
+    if (picking == _picking && !(still && _controller.isAnimating)) return;
     _fromShape = shape.value;
     _fromTabs = tabs.value;
     _fromActions = actions.value;
@@ -86,7 +86,10 @@ class MornyePickMotion {
     final motion = MornyeMotion.glassMorph;
     _curve = motion.curve;
     final whole = motion.duration.inMicroseconds;
-    _swapStart = MotionPace.duration(_leave).inMicroseconds / whole;
+    // A reversal may have no outgoing icons at all. Let the visible row
+    // respond right away, reserving the full exit for a fully visible row.
+    final leaving = picking ? _fromTabs : _fromActions;
+    _swapStart = leaving * MotionPace.duration(_leave).inMicroseconds / whole;
     _swapEnd = _swapStart + MotionPace.duration(_arrive).inMicroseconds / whole;
     _controller
       ..duration = motion.duration
@@ -181,11 +184,10 @@ class MornyePickFade extends StatelessWidget {
         .getInheritedWidgetOfExactType<MornyePickState>()
         ?.motion;
     if (motion == null) return child;
-    return AnimatedBuilder(
-      animation: motion.shape,
-      builder: (context, child) => Opacity(
-        opacity: (1 - amount * motion.shape.value).clamp(0.0, 1.0),
-        child: child,
+    return FadeTransition(
+      opacity: _Part(
+        motion.shape,
+        () => (1 - amount * motion.shape.value).clamp(0.0, 1.0),
       ),
       child: child,
     );

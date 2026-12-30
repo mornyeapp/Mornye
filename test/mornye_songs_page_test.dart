@@ -24,6 +24,7 @@ import 'package:mornye/widgets/desktop/desktop_navigation.dart';
 import 'package:mornye/widgets/mornye_bottom_bar.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_letter_index.dart';
+import 'package:mornye/widgets/mornye_pick_motion.dart';
 import 'package:mornye/widgets/mornye_selection_bar.dart';
 import 'package:mornye/widgets/mornye_song_list.dart';
 import 'package:mornye/widgets/mornye_tablet_shell.dart';
@@ -406,6 +407,33 @@ void main() {
     await pumpFrames(tester);
     expect(_spoken('Filters'), findsOneWidget);
     semantics.dispose();
+    expect(find.text('Play next'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('reduced motion hands a returning bar straight to the tabs', (
+    tester,
+  ) async {
+    await pumpSongs(tester, shell: _onPhone);
+    await tester.longPress(row('Alder 001'));
+    await pumpFrames(tester);
+    await tester.tap(find.text('Select'));
+    await pumpFrames(tester);
+    final motion = tester
+        .widget<MornyePickState>(find.byType(MornyePickState))
+        .motion;
+    expect(motion.actions.value, 1);
+    await tester.tap(find.byTooltip('Done'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 48));
+    expect(motion.actions.value, inExclusiveRange(0, 1));
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pump();
+    await tester.pump();
+    expect(motion.tabs.value, 1);
+    expect(motion.actions.value, 0);
     expect(find.text('Play next'), findsNothing);
     expect(tester.takeException(), isNull);
   });
