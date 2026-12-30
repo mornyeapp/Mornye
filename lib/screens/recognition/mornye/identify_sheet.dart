@@ -226,10 +226,11 @@ class _SheetTurn extends StatelessWidget {
   Widget build(BuildContext context) {
     final slides = MediaQuery.disableAnimationsOf(context) ? 0.0 : width;
     final way = Directionality.of(context) == TextDirection.rtl ? -1.0 : 1.0;
+    // Build the list on demand, once for the whole turn in either direction.
+    final history = Builder(builder: songs);
     Widget page(double off, double shown, Widget child) => Visibility(
       visible: shown > 0,
       maintainState: true,
-      maintainAnimation: true,
       child: IgnorePointer(
         ignoring: shown < .5,
         child: Transform.translate(
@@ -256,11 +257,7 @@ class _SheetTurn extends StatelessWidget {
                 left: 0,
                 right: 0,
                 height: songsHeight,
-                child: page(
-                  1 - turn.value,
-                  turn.value,
-                  Builder(builder: songs),
-                ),
+                child: page(1 - turn.value, turn.value, history),
               ),
           ],
         ),

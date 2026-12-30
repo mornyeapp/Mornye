@@ -411,6 +411,25 @@ void main() {
   }
 
   group('the sheet', () {
+    testWidgets('turning to the history keeps its list on every frame', (
+      tester,
+    ) async {
+      final page = await _Page.pump(tester, _Device.phone);
+      await page.open();
+      await tester.tap(find.text('Recently Identified'));
+      await tester.pump();
+      final lists = <IdentifySongs>{};
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(microseconds: 8333));
+        lists.add(tester.widget<IdentifySongs>(find.byType(IdentifySongs)));
+      }
+      expect(lists, hasLength(1));
+      await tester.binding.handlePopRoute();
+      await page.settle();
+      expect(page.isOpen, isTrue);
+      expect(find.byType(IdentifySongs), findsNothing);
+    });
+
     testWidgets('back goes from the songs to the song, then out', (
       tester,
     ) async {
