@@ -28,6 +28,7 @@ import 'package:mornye/widgets/player_lyric_preview.dart'
     show shouldRefreshLyricPreview;
 import 'package:mornye/widgets/song_details/fact_run.dart';
 import 'package:mornye/widgets/song_details/fact_tile.dart';
+import 'package:mornye/widgets/sung_line_index.dart';
 
 /// The words of one song, line by line.
 @immutable
@@ -278,7 +279,7 @@ class SongWordsLines extends StatelessWidget {
 
     return ValueListenableBuilder(
       valueListenable: sung,
-      builder: (context, now, child) => _SungIndex(
+      builder: (context, now, child) => SungLineIndex(
         identical(now?.lyrics, lyrics) ? now!.index : null,
         child: child!,
       ),
@@ -313,7 +314,7 @@ class SongWordsLines extends StatelessWidget {
       padding: EdgeInsets.symmetric(vertical: size.gap),
       child: Builder(
         builder: (context) {
-          final lit = _SungIndex.of(context, index);
+          final lit = SungLineIndex.of(context, index);
           final colored = style.copyWith(
             color: lit == index
                 // Mornye lights words in white or black, as its player does.
@@ -350,27 +351,6 @@ class SongWordsLines extends StatelessWidget {
     }
     return KeyedSubtree(key: keys?[index], child: words);
   }
-}
-
-/// Playback normally changes two colours. Starting or stopping playback
-/// changes every line between its resting and its dimmed colour.
-class _SungIndex extends InheritedModel<int> {
-  const _SungIndex(this.index, {required super.child});
-
-  final int? index;
-
-  static int? of(BuildContext context, int line) =>
-      InheritedModel.inheritFrom<_SungIndex>(context, aspect: line)?.index;
-
-  @override
-  bool updateShouldNotify(_SungIndex oldWidget) => oldWidget.index != index;
-
-  @override
-  bool updateShouldNotifyDependent(_SungIndex oldWidget, Set<int> lines) =>
-      index == null ||
-      oldWidget.index == null ||
-      lines.contains(index) ||
-      lines.contains(oldWidget.index);
 }
 
 /// [SongWordsLines] in a box that keeps the sung line in sight. Scrolling by

@@ -8,7 +8,7 @@ import 'package:mornye/widgets/playback_seek_slider.dart';
 
 /// Where the song is, between its two times, in a sheet that listens along:
 /// the lyrics editor and the check of found lyrics.
-class SheetPlaybackTime extends ConsumerWidget {
+class SheetPlaybackTime extends StatelessWidget {
   const SheetPlaybackTime({
     super.key,
     required this.songId,
@@ -39,25 +39,38 @@ class SheetPlaybackTime extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final position = active
-        ? ref.watch(playbackPositionProvider)
-        : Duration.zero;
+  Widget build(BuildContext context) {
     final style = timeStyle(context);
+    final visible = TickerMode.valuesOf(context).enabled;
     return Directionality(
       textDirection: TextDirection.ltr,
       child: Row(
         children: [
-          Text(formatClock(position.inSeconds), style: style),
+          Consumer(
+            builder: (context, ref, _) {
+              final follow = visible ? ref.watch : ref.read;
+              final seconds = active
+                  ? follow(playbackPositionProvider.select((p) => p.inSeconds))
+                  : 0;
+              return Text(formatClock(seconds), style: style);
+            },
+          ),
           Expanded(
             child: _seekInk(
               context,
-              PlaybackSeekSlider(
-                key: ValueKey(songId),
-                position: position,
-                duration: active ? duration : Duration.zero,
-                onSeek: onSeek,
-                playing: playing,
+              Consumer(
+                builder: (context, ref, _) {
+                  final follow = visible ? ref.watch : ref.read;
+                  return PlaybackSeekSlider(
+                    key: ValueKey(songId),
+                    position: active
+                        ? follow(playbackPositionProvider)
+                        : Duration.zero,
+                    duration: active ? duration : Duration.zero,
+                    onSeek: onSeek,
+                    playing: playing,
+                  );
+                },
               ),
             ),
           ),

@@ -14,6 +14,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/lyrics_editor_sheet.dart';
 import 'package:mornye/widgets/mornye_player_slider.dart';
@@ -207,6 +208,10 @@ void main() {
       );
       const notPlaying = 'This song is no longer playing';
       expect(find.textContaining(notPlaying), findsNothing);
+      final oldPlay = tester
+          .widgetList<AppIconButton>(find.byType(AppIconButton))
+          .singleWhere((button) => button.tooltip == 'Play')
+          .onPressed!;
       await metadata.load(
         _item.copyWith(
           id: 'next',
@@ -214,6 +219,9 @@ void main() {
           extras: const {'source': '/music/next.flac'},
         ),
       );
+      // A pointer release can arrive before the old icon has been replaced.
+      oldPlay();
+      expect(player.playPauseCalls, 0);
       playback.add(PlaybackState(updatePosition: const Duration(seconds: 90)));
       await tester.pumpAndSettle();
       // The greyed sync tools say why.
@@ -265,6 +273,78 @@ void main() {
     expect(metadata.item, isNull);
     expect(metadata.lyrics.isEmpty, isTrue);
   });
+
+  testWidgets('play and pause leave an active edit in place', (tester) async {
+    await open(tester, '[00:01.00]One\n[00:02.00]Two');
+    final first = find.byType(TextField).first;
+    await tester.enterText(first, 'Revised');
+    await tester.pumpAndSettle();
+    final field = tester.widget<TextField>(first);
+    expect(field.focusNode!.hasFocus, isTrue);
+    for (final playing in [true, false]) {
+      playback.add(PlaybackState(playing: playing));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(findByTooltip(playing ? 'Pause' : 'Play'), findsOneWidget);
+      expect(tester.widget<TextField>(first), same(field));
+      expect(field.focusNode!.hasFocus, isTrue);
+      expect(field.controller!.text, 'Revised');
+    }
+  });
+
+  testWidgets('only the handle follows position ticks within a second', (
+    tester,
+  ) async {
+    await open(tester, '[00:01.00]One\n[00:02.00]Two');
+    Future<void> move(int ms) async {
+      playback.add(PlaybackState(updatePosition: Duration(milliseconds: ms)));
+      await tester.pumpAndSettle();
+    }
+
+    await move(1200);
+    final elapsed = tester.widget<Text>(find.text('0:01'));
+    final total = tester.widget<Text>(find.text('3:00'));
+    await move(1800);
+    expect(
+      tester
+          .widget<PlaybackSeekSlider>(find.byType(PlaybackSeekSlider))
+          .position,
+      const Duration(milliseconds: 1800),
+    );
+    expect(tester.widget<Text>(find.text('0:01')), same(elapsed));
+    expect(tester.widget<Text>(find.text('3:00')), same(total));
+    await move(2050);
+    expect(find.text('0:02'), findsOneWidget);
+    expect(tester.widget<Text>(find.text('3:00')), same(total));
+  });
+
+  for (final desktop in [false, true]) {
+    testWidgets(
+      'passing a timestamp only updates its time (desktop: $desktop)',
+      (tester) async {
+        await open(
+          tester,
+          '[00:01.00]One\n[00:02.00]Two\n[00:03.00]Three',
+          desktop: desktop,
+          mornye: desktop,
+        );
+        playback.add(PlaybackState(updatePosition: const Duration(seconds: 1)));
+        await tester.pumpAndSettle();
+        final fields = find.byType(TextField);
+        final before = tester.widgetList<TextField>(fields).toList();
+        final first = tester.widget<Text>(find.text('00:01.00'));
+        final second = tester.widget<Text>(find.text('00:02.00'));
+        final third = tester.widget<Text>(find.text('00:03.00'));
+        playback.add(PlaybackState(updatePosition: const Duration(seconds: 2)));
+        await tester.pumpAndSettle();
+        expect(tester.widget<Text>(find.text('00:01.00')), isNot(same(first)));
+        expect(tester.widget<Text>(find.text('00:02.00')), isNot(same(second)));
+        expect(tester.widget<Text>(find.text('00:03.00')), same(third));
+        expect(before, hasLength(3));
+        expect(tester.widgetList<TextField>(fields), orderedEquals(before));
+      },
+    );
+  }
 
   testWidgets('playback within one line leaves its text fields alone', (
     tester,

@@ -33,6 +33,7 @@ import 'package:mornye/widgets/sheet_playback_time.dart';
 import 'package:mornye/widgets/sheet_pages.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
+import 'package:mornye/widgets/sung_line_index.dart';
 
 final _log = AppLogger('LyricsEditor');
 
@@ -348,7 +349,10 @@ class _LyricsEditorSheetState extends ConsumerState<LyricsEditorSheet> {
       if ((widget.item.artist ?? '').trim().isNotEmpty) widget.item.artist!,
     ].join(' · '),
     lines: _buildLines(context),
-    footer: (actions) => _buildFooter(context, actions),
+    footer: (actions) => Consumer(
+      builder: (context, controls, _) =>
+          _buildFooter(context, controls, actions),
+    ),
     dirty: _dirty,
     saving: _saving,
     mayLeave: _mayLeave,
@@ -374,12 +378,9 @@ class _LyricsEditorSheetState extends ConsumerState<LyricsEditorSheet> {
 
   Widget _buildLines(BuildContext context) {
     final active = _editingCurrentTrack;
-    final playing = active
-        ? ref.watch(playbackPositionProvider.select(_playingLine))
-        : -1;
     final tokens = context.tokens;
     final desktop = _desktop(context);
-    return ListView.builder(
+    final rows = ListView.builder(
       padding: desktop
           ? const EdgeInsets.fromLTRB(24, 0, 24, 8)
           : const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -419,7 +420,7 @@ class _LyricsEditorSheetState extends ConsumerState<LyricsEditorSheet> {
             first: index == 0,
             last: index == _lines.length - 1,
             selected: index == _selected,
-            playing: index == playing,
+            index: index,
             outOfOrder: time != null && previous != null && time < previous,
             onSelect: () => _select(index),
             onSeek: active ? () => _seekTo(index) : null,
@@ -428,16 +429,38 @@ class _LyricsEditorSheetState extends ConsumerState<LyricsEditorSheet> {
         );
       },
     );
+    // Moving the highlight must not rebuild the fields or a focused cursor.
+    return Consumer(
+      builder: (context, ref, child) {
+        final follow = TickerMode.valuesOf(context).enabled
+            ? ref.watch
+            : ref.read;
+        final playing = active
+            ? follow(playbackPositionProvider.select(_playingLine))
+            : -1;
+        return SungLineIndex(playing, child: child!);
+      },
+      child: rows,
+    );
   }
 
-  Widget _buildFooter(BuildContext context, List<Widget> actions) {
+  Widget _buildFooter(
+    BuildContext context,
+    WidgetRef controls,
+    List<Widget> actions,
+  ) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final mornye = context.isMornye;
     final controller = ref.read(musicPlayerControllerProvider);
     final active = _editingCurrentTrack;
-    final playing = active && ref.watch(playbackPlayingProvider);
+    final playing = active && controls.watch(playbackPlayingProvider);
+    void toggle() {
+      if (!mounted || !_editingCurrentTrack) return;
+      unawaited(controller.togglePlayPause(ref.read(playbackPlayingProvider)));
+    }
+
     final duration = widget.item.duration ?? Duration.zero;
     final desktop = _desktop(context);
     final timeStyle = SheetPlaybackTime.timeStyle(context);
@@ -448,7 +471,7 @@ class _LyricsEditorSheetState extends ConsumerState<LyricsEditorSheet> {
       active: active,
       playing: playing,
       onSeek: (position) async {
-        if (_editingCurrentTrack) await controller.seek(position);
+        if (mounted && _editingCurrentTrack) await controller.seek(position);
       },
     );
 
@@ -485,9 +508,7 @@ class _LyricsEditorSheetState extends ConsumerState<LyricsEditorSheet> {
                       : CupertinoIcons.play_fill,
                   label: playing ? l10n.actionPause : l10n.tooltipPlay,
                   size: DesktopPushButton.height,
-                  onPressed: active
-                      ? () => controller.togglePlayPause(playing)
-                      : null,
+                  onPressed: active ? toggle : null,
                 ),
                 const SizedBox(width: 8),
                 nudge(
@@ -529,7 +550,7 @@ class _LyricsEditorSheetState extends ConsumerState<LyricsEditorSheet> {
     final playButton = AppIconButton.filledTonal(
       tooltip: playing ? l10n.actionPause : l10n.tooltipPlay,
       isSelected: playing,
-      onPressed: active ? () => controller.togglePlayPause(playing) : null,
+      onPressed: active ? toggle : null,
       icon: AppIcon.adaptive(
         mornye ? CupertinoIcons.play_fill : Icons.play_arrow,
       ),
@@ -663,7 +684,7 @@ class _LyricsEditorRow extends StatelessWidget {
     required this.first,
     required this.last,
     required this.selected,
-    required this.playing,
+    required this.index,
     required this.outOfOrder,
     required this.onSelect,
     required this.onSeek,
@@ -674,7 +695,7 @@ class _LyricsEditorRow extends StatelessWidget {
   final bool first;
   final bool last;
   final bool selected;
-  final bool playing;
+  final int index;
   final bool outOfOrder;
   final VoidCallback onSelect;
   final VoidCallback? onSeek;
@@ -737,23 +758,31 @@ class _LyricsEditorRow extends StatelessWidget {
                       padding: const EdgeInsetsDirectional.only(start: 8),
                       child: ExcludeSemantics(
                         excluding: time == null,
-                        child: Text(
-                          timeLabel,
-                          style: TextStyle(
-                            fontFamily: family,
-                            fontSize: 11,
-                            fontWeight: playing
-                                ? FontWeight.w600
-                                : FontWeight.w400,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                            color: outOfOrder
-                                ? red
-                                : playing
-                                ? scheme.primary
-                                : scheme.onSurfaceVariant.withValues(
-                                    alpha: time == null ? 0.6 : 1,
-                                  ),
-                          ),
+                        child: Builder(
+                          builder: (context) {
+                            final playing =
+                                SungLineIndex.of(context, index) == index;
+                            return Text(
+                              timeLabel,
+                              style: TextStyle(
+                                fontFamily: family,
+                                fontSize: 11,
+                                fontWeight: playing
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                                color: outOfOrder
+                                    ? red
+                                    : playing
+                                    ? scheme.primary
+                                    : scheme.onSurfaceVariant.withValues(
+                                        alpha: time == null ? 0.6 : 1,
+                                      ),
+                              ),
+                            );
+                          },
                         ),
                       ),
                     ),
@@ -838,21 +867,22 @@ class _LyricsEditorRow extends StatelessWidget {
       ),
     );
 
-    final Widget chip;
-    if (materialRefreshedLayout(context)) {
-      final motion = AppMotion.effectsFast(
-        context,
-        const AppMotionSpec(Duration.zero, Curves.linear),
-      );
-      chip = TweenAnimationBuilder<double>(
-        tween: Tween(end: playing ? 1 : 0),
-        duration: motion.duration,
-        curve: motion.curve,
-        builder: (context, play, _) => timeChip(play),
-      );
-    } else {
-      chip = timeChip(playing ? 1 : 0);
-    }
+    final chip = Builder(
+      builder: (context) {
+        final playing = SungLineIndex.of(context, index) == index;
+        if (!materialRefreshedLayout(context)) return timeChip(playing ? 1 : 0);
+        final motion = AppMotion.effectsFast(
+          context,
+          const AppMotionSpec(Duration.zero, Curves.linear),
+        );
+        return TweenAnimationBuilder<double>(
+          tween: Tween(end: playing ? 1 : 0),
+          duration: motion.duration,
+          curve: motion.curve,
+          builder: (context, play, _) => timeChip(play),
+        );
+      },
+    );
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(4, 2, 0, 2),
       child: Row(
