@@ -266,7 +266,8 @@ internal object NativeFinalizationPolicy {
 
     fun isLosslessAudioCodec(codec: String?): Boolean {
         val normalized = normalizeAudioCodec(codec) ?: return false
-        if (normalized.startsWith("pcm_")) return true
+        // The tag reader says "pcm" for WAV and AIFF, FFmpeg names the exact kind.
+        if (normalized == "pcm" || normalized.startsWith("pcm_")) return true
         return normalized in setOf(
             "alac",
             "flac",

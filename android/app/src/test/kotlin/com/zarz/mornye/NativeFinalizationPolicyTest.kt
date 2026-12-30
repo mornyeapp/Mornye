@@ -446,6 +446,7 @@ class NativeFinalizationPolicyTest {
         assertEquals("opus", NativeFinalizationPolicy.normalizeAudioCodec("ogg"))
         assertTrue(NativeFinalizationPolicy.isLossyAudioCodec("ac-4"))
         assertTrue(NativeFinalizationPolicy.isLosslessAudioCodec("pcm_s24le"))
+        assertTrue(NativeFinalizationPolicy.isLosslessAudioCodec("pcm"))
         assertTrue(NativeFinalizationPolicy.isLosslessAudioCodec("ALAC"))
         assertFalse(NativeFinalizationPolicy.isLosslessAudioCodec("aac"))
     }
