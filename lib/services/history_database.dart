@@ -182,6 +182,11 @@ class HistoryDatabase {
         },
         onUpgrade: HistorySchema.upgrade,
         onOpen: (db) async {
+          await sqlite.compactPathKeysOnOpen(
+            db,
+            'history',
+            'history_path_keys',
+          );
           if (Platform.isWindows) {
             await sqlite.repairWindowsPathKeysOnOpen(
               db,
@@ -196,6 +201,7 @@ class HistoryDatabase {
       // interrupted; unsupported SQLite builds remain on the LIKE fallback.
       _searchFtsAvailable ??= await HistorySchema.createSearchFts(db);
       sqlite.joinWriterQueue(db, sqlite.historyWriterQueue);
+      sqlite.returnFreePagesLater(db);
       return db;
     });
   }

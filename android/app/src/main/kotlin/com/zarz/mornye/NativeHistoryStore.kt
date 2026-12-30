@@ -282,7 +282,7 @@ internal object NativeHistoryStore {
               item_id TEXT NOT NULL,
               path_key TEXT NOT NULL,
               PRIMARY KEY (item_id, path_key)
-            )
+            ) WITHOUT ROWID
             """.trimIndent()
         )
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_history_path_keys_key ON history_path_keys(path_key)")
@@ -373,7 +373,10 @@ internal object NativeHistoryStore {
         val id = itemId?.trim().orEmpty()
         if (id.isEmpty()) return
         db.delete("history_path_keys", "item_id = ?", arrayOf(id))
-        for (key in buildPathMatchKeys(filePath)) {
+        val keys = storedPathKeys(filePath.orEmpty(), buildPathMatchKeys(filePath)) {
+            androidExternalStorageDocumentPaths(Uri.parse(it)).firstOrNull()
+        }
+        for (key in keys) {
             val values = ContentValues()
             values.put("item_id", id)
             values.put("path_key", key)

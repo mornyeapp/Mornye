@@ -186,7 +186,7 @@ void main() {
       final keys = (await history.query(
         'history_path_keys',
       )).map((row) => row['path_key']).toSet();
-      expect(keys, buildPathMatchKeys(_currentPath));
+      expect(keys, buildStoredPathKeys(_currentPath));
       expect(keys.intersection(buildPathMatchKeys(_oldPath)), isEmpty);
       expect(
         await sqlite.findPhysicalFileRowIds(history, 'history', [_currentPath]),

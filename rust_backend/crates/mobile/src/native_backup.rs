@@ -4,7 +4,7 @@ mod archive;
 mod collections;
 mod legacy;
 
-use crate::native_library::path_keys::{build, dart_trim, dart_upper, regex_whitespace};
+use crate::native_library::path_keys::{dart_trim, dart_upper, regex_whitespace, stored};
 use crate::native_library::{artist_key, artist_search_text, dart_date, normalized};
 use rusqlite::{Connection, OpenFlags, TransactionBehavior, params, params_from_iter};
 use serde_json::{Map, Value, json};
@@ -551,7 +551,7 @@ fn import(request: &Value, check: Check<'_>) -> Result<Value, String> {
                 delete_keys_stmt
                     .execute([id])
                     .map_err(|e| err("replace restore keys", e))?;
-                for key in build(text(&row, "filePath")?, android)? {
+                for key in stored(text(&row, "filePath")?, android)? {
                     insert_key_stmt
                         .execute(params![id, key])
                         .map_err(|e| err("stage restore keys", e))?;

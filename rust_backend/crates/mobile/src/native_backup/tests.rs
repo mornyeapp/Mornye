@@ -38,7 +38,11 @@ fn actual_complete_dart_history_codec_and_path_identity_parity() {
             .map(|v| v.as_str().unwrap().to_string())
             .collect::<std::collections::BTreeSet<_>>();
         assert_eq!(
-            build(row["input"]["filePath"].as_str().unwrap(), false).unwrap(),
+            crate::native_library::path_keys::build(
+                row["input"]["filePath"].as_str().unwrap(),
+                false
+            )
+            .unwrap(),
             expected
         );
     }

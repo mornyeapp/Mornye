@@ -533,6 +533,13 @@ abstract final class LibrarySchema {
   static const _containerPathsPage = 256;
 
   static Future<void> onOpen(Database db) async {
+    // The views name this table, and one of its indexes comes with them.
+    await sqlite.compactPathKeysOnOpen(
+      db,
+      'library',
+      'library_path_keys',
+      onRebuilt: _createVisibleView,
+    );
     final views = await db.rawQuery(
       "SELECT sql FROM sqlite_master WHERE type = 'view' AND name = ?",
       [visibleView],

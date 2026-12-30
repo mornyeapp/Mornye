@@ -600,11 +600,131 @@ Future<void> createPathKeyTable(DatabaseExecutor db, String table) async {
       item_id TEXT NOT NULL,
       path_key TEXT NOT NULL,
       PRIMARY KEY (item_id, path_key)
-    )
+    ) WITHOUT ROWID
   ''');
   await db.execute(
     'CREATE INDEX IF NOT EXISTS idx_${table}_key ON $table(path_key, item_id)',
   );
+}
+
+/// Rewrites a [keyTable] of an earlier version, which held every spelling of
+/// every path and each of them three times, with the keys a lookup needs.
+/// The old table has a rowid, so this runs once. Returns whether it ran.
+///
+/// Leaves out only what [buildStoredPathKeys] leaves out too, but tells it
+/// by the look of a key: building them all again takes a phone seconds.
+Future<bool> compactPathKeys(
+  Database db,
+  String sourceTable,
+  String keyTable, {
+  Future<void> Function(Transaction txn)? onRebuilt,
+}) async {
+  final tables = await db.rawQuery(
+    "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?",
+    [keyTable],
+  );
+  final sql = tables.firstOrNull?['sql'] as String?;
+  if (sql == null || sql.contains('WITHOUT ROWID')) return false;
+  const card = '/storage/emulated/0/';
+  const documents = 'content://com.android.externalstorage.documents/*';
+  await db.transaction((txn) async {
+    await txn.execute('DROP TABLE IF EXISTS temp.kept_path_keys');
+    await txn.execute('''
+      CREATE TEMP TABLE kept_path_keys AS
+      SELECT item_id, path_key FROM main.$keyTable
+      WHERE NOT (
+        path_key GLOB 'file:///*' AND path_key NOT GLOB '*[?#]*'
+        AND path_key NOT GLOB '*/.*' AND path_key NOT GLOB 'file:///*//*'
+        AND path_key NOT GLOB 'file:////*' AND path_key NOT GLOB '*%2[Ff]*'
+        AND item_id IN (
+          SELECT item_id FROM main.$keyTable WHERE path_key GLOB '/*'
+        )
+      ) AND NOT (
+        (
+          path_key GLOB '/storage/emulated/legacy/*'
+          OR path_key GLOB '/storage/self/primary/*'
+          OR path_key GLOB '/sdcard/*' OR path_key GLOB '/mnt/sdcard/*'
+        ) AND ${pathKeysOnAndroid ? 1 : 0} AND item_id IN (
+          SELECT item_id FROM main.$keyTable WHERE path_key GLOB '$card*'
+        )
+      ) AND NOT (
+        (
+          path_key GLOB '$primaryDocumentKeyPrefix*'
+          OR path_key GLOB '$documents' AND path_key NOT GLOB '*[?#]*' AND (
+            path_key GLOB '*/document/primary:?*'
+            OR path_key GLOB '*/document/primary%3[Aa]?*'
+          )
+        ) AND item_id IN (
+          SELECT item_id FROM main.$keyTable WHERE path_key GLOB '$card*'
+        ) AND item_id NOT IN (
+          SELECT id FROM main.$sourceTable WHERE file_path GLOB '*[#]*'
+        )
+      )
+    ''');
+    await txn.execute('DROP TABLE main.$keyTable');
+    await createPathKeyTable(txn, keyTable);
+    await txn.execute(
+      'INSERT OR IGNORE INTO main.$keyTable (item_id, path_key) '
+      'SELECT item_id, path_key FROM temp.kept_path_keys '
+      'ORDER BY item_id, path_key',
+    );
+    await txn.execute('DROP TABLE temp.kept_path_keys');
+    await onRebuilt?.call(txn);
+  });
+  return true;
+}
+
+/// [compactPathKeys] for a database being opened. The larger index works as
+/// well, so a failure only costs its size until the next start.
+Future<void> compactPathKeysOnOpen(
+  Database db,
+  String sourceTable,
+  String keyTable, {
+  Future<void> Function(Transaction txn)? onRebuilt,
+}) async {
+  try {
+    final watch = Stopwatch()..start();
+    if (await compactPathKeys(
+      db,
+      sourceTable,
+      keyTable,
+      onRebuilt: onRebuilt,
+    )) {
+      _log.i('Compacted $keyTable in ${watch.elapsedMilliseconds} ms');
+    }
+  } catch (error) {
+    _log.w('Could not compact $keyTable: $error');
+  }
+}
+
+/// [returnFreePages] once the app has started and settled.
+void returnFreePagesLater(Database db) =>
+    Timer(const Duration(seconds: 20), () => unawaited(returnFreePages(db)));
+
+/// Gives the space of deleted rows back to the device, a few megabytes at a
+/// time so other reads and writes get their turn. Does nothing in a file
+/// created before auto_vacuum was set.
+Future<void> returnFreePages(
+  Database db, {
+  int atLeast = 1024,
+  int step = 1024,
+  Duration pause = const Duration(milliseconds: 100),
+}) async {
+  Future<int> pragma(String name) async =>
+      Sqflite.firstIntValue(await db.rawQuery('PRAGMA $name')) ?? 0;
+  try {
+    var free = await pragma('freelist_count');
+    if (free < atLeast || await pragma('auto_vacuum') != 2) return;
+    while (free > 0) {
+      await db.rawQuery('PRAGMA incremental_vacuum($step)');
+      final left = await pragma('freelist_count');
+      if (left >= free) return;
+      free = left;
+      await Future<void>.delayed(pause);
+    }
+  } catch (error) {
+    _log.w('Could not return free pages: $error');
+  }
 }
 
 /// Adds the plain-path keys that rows stored with a Windows verbatim path
@@ -788,11 +908,12 @@ Future<void> backfillPathKeys(
       limit: pageSize,
     );
     if (rows.isEmpty) break;
+    final paths = {
+      for (final row in rows) row['id'] as String: row['file_path'] as String?,
+    };
     final missingKeys = {
-      for (final row in rows)
-        row['id'] as String: buildPathMatchKeys(
-          row['file_path'] as String?,
-        ).toSet(),
+      for (final MapEntry(:key, :value) in paths.entries)
+        key: buildStoredPathKeys(value),
     };
     final ids = missingKeys.keys.toList(growable: false);
     final existingKeys = await db.query(
@@ -805,7 +926,9 @@ Future<void> backfillPathKeys(
     for (final key in existingKeys) {
       final id = key['item_id'] as String;
       final pathKey = key['path_key'] as String;
-      if (!missingKeys[id]!.remove(pathKey)) {
+      // [compactPathKeys] removes the needless ones, all at once.
+      if (!missingKeys[id]!.remove(pathKey) &&
+          !buildPathMatchKeys(paths[id]).contains(pathKey)) {
         (batch ??= db.batch()).delete(
           keyTable,
           where: 'item_id = ? AND path_key = ?',
@@ -840,7 +963,7 @@ void putPathKeysInBatch(
   if (replaceExisting) {
     batch.delete(table, where: 'item_id = ?', whereArgs: [id]);
   }
-  for (final key in buildPathMatchKeys(filePath)) {
+  for (final key in buildStoredPathKeys(filePath)) {
     batch.insert(table, {
       'item_id': id,
       'path_key': key,

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:mornye/utils/windows_path_identity.dart';
 
 const _androidStoragePathAliases = <String>[
@@ -29,6 +30,18 @@ const _audioExtensions = <String>[
   '.aac',
 ];
 
+bool _onAndroid = Platform.isAndroid;
+
+/// Whether every spelling of the shared storage is a key of its files.
+bool get pathKeysOnAndroid => _onAndroid;
+
+/// Builds the keys of an Android phone on another host.
+@visibleForTesting
+set debugPathKeysOnAndroid(bool value) {
+  _onAndroid = value;
+  _pathMatchKeyCache.clear();
+}
+
 const _maxPathMatchKeyCacheSize = 6000;
 final Map<String, Set<String>> _pathMatchKeyCache = <String, Set<String>>{};
 
@@ -53,6 +66,71 @@ Set<String> buildPhysicalPathMatchKeys(String? filePath) =>
 Set<String> buildPathMatchKeys(String? filePath) =>
     _buildPathMatchKeys(filePath, includeExtensionless: true);
 
+/// The keys of [filePath] an index has to hold, a tenth of all on Android.
+///
+/// Whoever has one of the keys left out also has the key kept in its place,
+/// so a lookup by all of [buildPathMatchKeys] finds the same rows.
+Set<String> buildStoredPathKeys(String? filePath) {
+  final keys = buildPathMatchKeys(filePath);
+  // The tracks of a CUE sheet share its document: only their URI differs.
+  final virtual = _cleanPath(filePath).contains('#');
+  return {
+    for (final key in keys)
+      if (!_impliedByOther(key, keys, virtual: virtual)) key,
+  };
+}
+
+/// The start of the document keys that stand for a plain path in the shared
+/// storage.
+final primaryDocumentKeyPrefix =
+    'saf-document:${base64Url.encode(utf8.encode(_externalStorageAuthority))}'
+    ':primary:';
+
+bool _impliedByOther(String key, Set<String> keys, {required bool virtual}) {
+  final primary = _androidStoragePathAliases.first;
+  if (key.startsWith('/')) {
+    final path = _onAndroid ? _primaryStoragePath(key) : key;
+    return path != key && keys.contains(path);
+  }
+  if (key.startsWith('file:///')) {
+    if (key.contains('?') || key.contains('#')) return false;
+    try {
+      final path = Uri.parse(key).toFilePath(windows: false);
+      return keys.contains(path.toLowerCase());
+    } on FormatException {
+      return false;
+    } on UnsupportedError {
+      return false;
+    }
+  }
+  if (virtual) return false;
+  if (key.startsWith(primaryDocumentKeyPrefix)) {
+    final id = key.substring(
+      primaryDocumentKeyPrefix.length - 'primary:'.length,
+    );
+    return keys.contains('$primary${_primaryStorageSuffix(id)}'.toLowerCase());
+  }
+  if (key.startsWith('content://')) {
+    final uri = Uri.tryParse(key);
+    final path = uri == null
+        ? null
+        : _androidExternalStorageDocumentPaths(uri).firstOrNull;
+    return path != null && keys.contains(path.toLowerCase());
+  }
+  return false;
+}
+
+/// [path] below the spelling of the shared storage that the index keeps.
+String _primaryStoragePath(String path) {
+  for (final alias in _androidStoragePathAliases.skip(1)) {
+    if (path.startsWith('$alias/')) {
+      return '${_androidStoragePathAliases.first}'
+          '${path.substring(alias.length)}';
+    }
+  }
+  return path;
+}
+
 /// Directory prefixes in the existing file key index. Keep the separator so
 /// Music never includes Music2. A SAF download can have both a document key
 /// and a plain path, so callers must count distinct items.
@@ -72,7 +150,10 @@ Set<String> folderPathKeyPrefixes(String folder) {
       return const {};
     }
   }
-  if (!path.startsWith('content://')) return {below(path)};
+  if (!path.startsWith('content://')) {
+    final directory = below(path);
+    return {_onAndroid ? _primaryStoragePath(directory) : directory};
+  }
   final uri = Uri.tryParse(path);
   if (uri == null || uri.authority.isEmpty) return const {};
   final primary = _androidExternalStorageDocumentPaths(uri).firstOrNull;
@@ -193,7 +274,7 @@ Set<String> _buildPathMatchKeys(
       } catch (_) {}
     }
 
-    if (Platform.isAndroid) {
+    if (_onAndroid) {
       for (final alias in _androidEquivalentPaths(trimmed)) {
         if (alias != trimmed) {
           addNormalized(alias);
@@ -388,22 +469,26 @@ Iterable<String> _androidExternalStorageDocumentPaths(Uri uri) {
   final idIndex = documentIndex >= 0 ? documentIndex + 1 : treeIndex + 1;
   if (idIndex <= 0 || idIndex >= segments.length) return const [];
 
-  var documentId = segments.sublist(idIndex).join('/');
+  final suffix = _primaryStorageSuffix(segments.sublist(idIndex).join('/'));
+  if (suffix == null) return const [];
+  return _androidStoragePathAliases.map((prefix) => '$prefix$suffix');
+}
+
+/// Where a document of the shared storage lies in it; null for other volumes.
+String? _primaryStorageSuffix(String documentId) {
   try {
     documentId = Uri.decodeComponent(documentId);
   } catch (_) {}
   final separator = documentId.indexOf(':');
   if (separator < 0 ||
       documentId.substring(0, separator).toLowerCase() != 'primary') {
-    return const [];
+    return null;
   }
-
   final relativePath = documentId
       .substring(separator + 1)
       .replaceAll('\\', '/')
       .replaceFirst(RegExp(r'^/+'), '');
-  final suffix = relativePath.isEmpty ? '' : '/$relativePath';
-  return _androidStoragePathAliases.map((prefix) => '$prefix$suffix');
+  return relativePath.isEmpty ? '' : '/$relativePath';
 }
 
 Iterable<String> _androidEquivalentPaths(String path) {

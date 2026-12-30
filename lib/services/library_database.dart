@@ -97,6 +97,7 @@ class LibraryDatabase {
       // opening an existing database in case an earlier setup was
       // interrupted; unsupported SQLite builds remain on the LIKE fallback.
       _searchFtsAvailable ??= await LibrarySchema.createSearchFts(db);
+      sqlite.returnFreePagesLater(db);
       return db;
     });
   }

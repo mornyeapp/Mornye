@@ -557,7 +557,7 @@ fn import(request: &Value, delta: Option<&Value>, check: Check<'_>) -> Result<Va
                 delete_keys_stmt
                     .execute([id])
                     .map_err(|e| error("replace staged keys", e))?;
-                for key in path_keys::build(text(&row, "filePath")?, android)? {
+                for key in path_keys::stored(text(&row, "filePath")?, android)? {
                     insert_key_stmt
                         .execute(params![id, key])
                         .map_err(|e| error("stage path key", e))?;

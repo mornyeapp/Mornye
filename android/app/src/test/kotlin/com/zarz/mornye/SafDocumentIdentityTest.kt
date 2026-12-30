@@ -48,4 +48,39 @@ class SafDocumentIdentityTest {
         assertNull(safDocumentMatchKey("https", authority, listOf("document", documentId)))
         assertNull(safDocumentMatchKey("content", null, listOf("document", documentId)))
     }
+
+    @Test
+    fun onlyKeysThatNoOtherStandsForAreStored() {
+        val names = listOf("Music/Été.flac", "music/été.flac", "Music/Été", "music/été")
+        val roots = listOf(
+            "/storage/emulated/0", "/storage/emulated/legacy", "/storage/self/primary",
+            "/sdcard", "/mnt/sdcard",
+        )
+        val paths = roots.flatMap { root -> names.map { "$root/$it" } }
+        val files = roots.flatMap { root ->
+            listOf(
+                "file://$root/Music/%C3%89t%C3%A9.flac", "file://$root/music/%c3%89t%c3%a9.flac",
+                "file://$root/Music/%C3%89t%C3%A9", "file://$root/music/%c3%89t%c3%a9",
+            )
+        }
+        val provider = "content://com.android.externalstorage.documents/document/"
+        val uri = provider + "primary%3AMusic%2F%C3%89t%C3%A9.flac"
+        val document = safDocumentMatchKey(
+            "content", "com.android.externalstorage.documents",
+            listOf("document", "primary:Music/Été.flac"),
+        )!!
+        val card = provider + "ABCD-1234%3AMusic%2FA.flac"
+        val keys = (paths + files + listOf(uri, document, card)).toSet()
+        val plain: (String) -> String? = { "/sdcard/Music/Été.flac".takeIf { _ -> it == uri } }
+
+        assertEquals(paths.take(4).toSet() + card, storedPathKeys(uri, keys, plain))
+        // A CUE track is looked up by its whole URI alone.
+        assertEquals(
+            paths.take(4).toSet() + setOf(uri, document, card),
+            storedPathKeys("$uri#track01", keys, plain),
+        )
+        // Without the plain path its other spellings have to stay.
+        val alone = setOf(uri, document, "/sdcard/Music/A.flac", "file:///sdcard/Music/B.flac")
+        assertEquals(alone, storedPathKeys(uri, alone, plain))
+    }
 }

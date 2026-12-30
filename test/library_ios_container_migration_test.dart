@@ -135,7 +135,7 @@ void main() {
     expect(
       keys.map((row) => row['path_key']),
       unorderedEquals(
-        buildPathMatchKeys('$_currentRoot/Documents/Music/old-599.flac'),
+        buildStoredPathKeys('$_currentRoot/Documents/Music/old-599.flac'),
       ),
     );
     expect(

@@ -34,7 +34,7 @@ void main() {
     putPathKeysInBatch(batch, 'stage_keys', 'lib_1', path);
     expect(batch.operations.first, 'delete stage_keys lib_1');
     expect(batch.operations.skip(1), [
-      for (final key in buildPathMatchKeys(path))
+      for (final key in buildStoredPathKeys(path))
         'insert stage_keys lib_1 $key',
     ]);
   });
@@ -49,7 +49,7 @@ void main() {
       replaceExisting: false,
     );
     expect(batch.operations, [
-      for (final key in buildPathMatchKeys(path))
+      for (final key in buildStoredPathKeys(path))
         'insert stage_keys lib_1 $key',
     ]);
   });
