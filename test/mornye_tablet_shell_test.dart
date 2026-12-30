@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:flutter/rendering.dart' show debugOnProfilePaint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -161,6 +162,107 @@ void main() {
       expect(prefs.getBool('mornye_tablet_sidebar'), isFalse);
     });
   }
+
+  testWidgets('reversing before the first frame keeps the tabs', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await tester.tap(_toggle);
+    await tester.tap(_toggle);
+    await tester.pumpAndSettle();
+    expect(mornyeTabletSidebar.value, isFalse);
+    expect(_sidebar, findsNothing);
+    expect(_bar, findsOneWidget);
+  });
+
+  for (final size in [_landscape, _upright]) {
+    testWidgets('a cancelled sidebar drag restores its position on $size', (
+      tester,
+    ) async {
+      await _pump(tester, size: size);
+      await tester.tap(_toggle);
+      await tester.pumpAndSettle();
+      final home = tester.getRect(_sidebar);
+      final finger = await tester.startGesture(home.center);
+      await finger.moveBy(const Offset(-30, 0));
+      await finger.moveBy(const Offset(-170, 0));
+      await tester.pump();
+      expect(tester.getRect(_sidebar).left, lessThan(-140));
+      await finger.cancel();
+      await tester.pumpAndSettle();
+      expect(tester.getRect(_sidebar), home);
+      expect(mornyeTabletSidebar.value, size == _landscape);
+    });
+  }
+
+  testWidgets('pushing to the edge before release keeps the next tap', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await tester.tap(_toggle);
+    await tester.pumpAndSettle();
+    final finger = await tester.startGesture(tester.getCenter(_sidebar));
+    await finger.moveBy(const Offset(-30, 0));
+    await finger.moveBy(const Offset(-300, 0));
+    await tester.pump();
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(mornyeTabletSidebar.value, isFalse);
+    expect(_sidebar, findsNothing);
+    await tester.tap(_toggle);
+    await tester.pumpAndSettle();
+    expect(_sidebar, findsOneWidget);
+  });
+
+  testWidgets('the sidebar can come back from the edge on the same drag', (
+    tester,
+  ) async {
+    await _pump(tester, size: _upright, direction: TextDirection.rtl);
+    await tester.tap(_toggle);
+    await tester.pumpAndSettle();
+    final home = tester.getRect(_sidebar);
+    final finger = await tester.startGesture(home.center);
+    await finger.moveBy(const Offset(30, 0));
+    await finger.moveBy(const Offset(300, 0));
+    await tester.pump();
+    expect(tester.getRect(_sidebar).left, home.right);
+    await finger.moveBy(const Offset(-80, 0));
+    await tester.pump();
+    expect(tester.getRect(_sidebar).left, closeTo(home.right - 80, .01));
+    await finger.cancel();
+    await tester.pumpAndSettle();
+    expect(tester.getRect(_sidebar), home);
+  });
+
+  testWidgets('sliding a resting sidebar reuses the painted rows', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await tester.tap(_toggle);
+    await tester.pumpAndSettle();
+    final finger = await tester.startGesture(tester.getCenter(_sidebar));
+    await finger.moveBy(const Offset(-30, 0));
+    await tester.pump();
+    final label = tester.renderObject(find.text('Artists'));
+    final oldPaint = debugOnProfilePaint;
+    var paints = 0;
+    debugOnProfilePaint = (object) {
+      oldPaint?.call(object);
+      if (object == label) paints++;
+    };
+    addTearDown(() => debugOnProfilePaint = oldPaint);
+    var last = tester.getTopLeft(_sidebar).dx;
+    for (var i = 0; i < 12; i++) {
+      await finger.moveBy(const Offset(-4, 0));
+      await tester.pump(const Duration(microseconds: 8333));
+      final x = tester.getTopLeft(_sidebar).dx;
+      expect(x, closeTo(last - 4, .001));
+      last = x;
+    }
+    expect(paints, 0);
+    await finger.cancel();
+    await tester.pumpAndSettle();
+  });
 
   testWidgets('a cover is not read again as the sidebar comes', (tester) async {
     final widths = <int>{};

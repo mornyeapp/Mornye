@@ -130,6 +130,7 @@ class _MornyeTabletFrameState extends ConsumerState<MornyeTabletFrame>
   /// Whether the sidebar is over a page too narrow to stand beside it.
   bool _over = false;
   bool? _beside;
+  bool _dragging = false;
 
   bool get _shown => _beside! ? mornyeTabletSidebar.value : _over;
 
@@ -165,6 +166,7 @@ class _MornyeTabletFrameState extends ConsumerState<MornyeTabletFrame>
     // A turned tablet starts from the page alone or its kept sidebar.
     _beside = beside;
     _over = false;
+    _dragging = false;
     _open.value = _shown ? 1 : 0;
   }
 
@@ -178,17 +180,23 @@ class _MornyeTabletFrameState extends ConsumerState<MornyeTabletFrame>
 
   void _show(bool shown) {
     if (_beside!) {
+      // The saved setting already notifies this frame.
       _saveSidebar(shown);
-    } else {
-      _over = shown;
+      return;
     }
+    _over = shown;
     _follow();
   }
 
   void _follow([double? velocity]) {
     if (!mounted) return;
     final target = _shown ? 1.0 : 0.0;
-    if (velocity == null && _open.value == target) return;
+    if (_open.value == target) {
+      // A second tap can arrive before the first tick. Stop the old
+      // direction, and rebuild once when a finger lets go at the edge.
+      if (_open.isAnimating || velocity != null) _open.value = target;
+      return;
+    }
     final spec = AppMotion.spatial(
       context,
       const AppMotionSpec(Duration.zero, Curves.linear),
@@ -217,13 +225,21 @@ class _MornyeTabletFrameState extends ConsumerState<MornyeTabletFrame>
   }
 
   /// A finger pushes the sidebar back over its edge.
+  void _dragStart(DragStartDetails _) {
+    _dragging = true;
+    _open.stop();
+  }
+
   void _drag(DragUpdateDetails details) {
+    if (!_dragging) return;
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final by = details.primaryDelta! / MornyeTabletFrame.sidebarWidth;
     _open.value = (_open.value + (rtl ? -by : by)).clamp(0.0, 1.0);
   }
 
   void _dragEnd(DragEndDetails details) {
+    if (!_dragging) return;
+    _dragging = false;
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final speed =
         (details.primaryVelocity ?? 0) *
@@ -240,6 +256,12 @@ class _MornyeTabletFrameState extends ConsumerState<MornyeTabletFrame>
       }
     }
     _follow(speed);
+  }
+
+  void _dragCancel() {
+    if (!_dragging) return;
+    _dragging = false;
+    _follow(0);
   }
 
   void _picked(VoidCallback open) {
@@ -273,18 +295,24 @@ class _MornyeTabletFrameState extends ConsumerState<MornyeTabletFrame>
         blurEnabled: widget.blurEnabled,
       ),
     );
-    final sidebar = GestureDetector(
-      onHorizontalDragUpdate: _drag,
-      onHorizontalDragEnd: _dragEnd,
-      child: MornyeTabletSidebar(
-        destinations: widget.destinations,
-        selected: widget.selected,
-        onSelected: (tab) => _picked(() => widget.onSelected(tab)),
-        onSearch: () => _picked(widget.onSearch),
-        links: widget.libraryLinks,
-        onOpenLink: (id) => _picked(() => widget.onOpenLibraryLink(id)),
-        onOpenPin: (pin) => _picked(() => widget.onOpenPin(pin)),
-        onClose: _toggle,
+    final sidebar = Listener(
+      // An accepted horizontal drag sees a cancellation as an end.
+      onPointerCancel: (_) => _dragCancel(),
+      child: GestureDetector(
+        onHorizontalDragStart: _dragStart,
+        onHorizontalDragUpdate: _drag,
+        onHorizontalDragEnd: _dragEnd,
+        onHorizontalDragCancel: _dragCancel,
+        child: MornyeTabletSidebar(
+          destinations: widget.destinations,
+          selected: widget.selected,
+          onSelected: (tab) => _picked(() => widget.onSelected(tab)),
+          onSearch: () => _picked(widget.onSearch),
+          links: widget.libraryLinks,
+          onOpenLink: (id) => _picked(() => widget.onOpenLibraryLink(id)),
+          onOpenPin: (pin) => _picked(() => widget.onOpenPin(pin)),
+          onClose: _toggle,
+        ),
       ),
     );
     final pick = _pick;
@@ -294,6 +322,9 @@ class _MornyeTabletFrameState extends ConsumerState<MornyeTabletFrame>
       child: widget.child,
       builder: (context, child) {
         final open = _open.value.clamp(0.0, 1.0);
+        // Keep the gesture alive if the finger reaches the edge before
+        // it lifts. It can still reverse or get interrupted.
+        final presented = open > 0 || _dragging;
         final width = MornyeTabletFrame.sidebarWidth + sides;
         final start = beside ? width * open : 0.0;
         // The tabs go as the sidebar comes, well before it is all there.
@@ -382,7 +413,7 @@ class _MornyeTabletFrameState extends ConsumerState<MornyeTabletFrame>
                   ),
                 ),
               ),
-            if (!beside && open > 0)
+            if (!beside && presented)
               Positioned.fill(
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
@@ -392,7 +423,7 @@ class _MornyeTabletFrameState extends ConsumerState<MornyeTabletFrame>
                   ),
                 ),
               ),
-            if (open > 0)
+            if (presented)
               PositionedDirectional(
                 start: width * (open - 1),
                 top: 0,
