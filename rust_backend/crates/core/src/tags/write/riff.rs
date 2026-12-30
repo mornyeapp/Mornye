@@ -31,7 +31,7 @@ pub(super) fn edit(
     let mut start = 12_u64;
     let mut body_size = 4_u64;
     let mut embedded_cover = None;
-    let mut existing_wav_tag = None;
+    let mut existing_tag = None;
     let replace_cover = cover.is_some();
     let tag_fields = metadata_fields(&metadata, fields);
     let info_fields = info_fields(fields, &tag_fields);
@@ -83,7 +83,7 @@ pub(super) fn edit(
                 continue;
             }
             if size > 0
-                && size <= 16 * 1024 * 1024
+                && size as usize <= super::MAX_TAG_BYTES
                 && end <= length
                 && matches!(&header[..4], b"ID3 " | b"id3 ")
             {
@@ -91,9 +91,7 @@ pub(super) fn edit(
                 if cover.is_none() {
                     embedded_cover = id3::cover(&tag);
                 }
-                if !aiff {
-                    existing_wav_tag = Some(tag);
-                }
+                existing_tag = Some(tag);
             }
             sections.push(Section {
                 start,
@@ -174,7 +172,7 @@ pub(super) fn edit(
             .as_ref()
             .map(|(data, mime)| (data.as_slice(), mime.as_str()))
     };
-    let tag = if let Some(tag) = existing_wav_tag {
+    let tag = if let Some(tag) = existing_tag {
         id3::embedded_header(
             &mut Cursor::new(tag),
             &tag_fields,

@@ -46,6 +46,17 @@ fn read_inner(
                 metadata.year = metadata.date.clone();
             }
             b"\xa9gen" => metadata.genre = reader.text(atom),
+            // Older files store one of the numbered genres, counted from 1.
+            b"gnre" if metadata.genre.is_empty() => {
+                if let Ok(data) = reader.data(atom)
+                    && let Some(genre) = data
+                        .last_chunk::<2>()
+                        .and_then(|value| usize::from(u16::from_be_bytes(*value)).checked_sub(1))
+                        .and_then(super::id3::genre_name)
+                {
+                    metadata.genre = genre.into();
+                }
+            }
             b"\xa9wrt" => metadata.composer = reader.text(atom),
             b"\xa9cmt" => metadata.comment = reader.text(atom),
             b"cprt" => metadata.copyright = reader.text(atom),
@@ -56,7 +67,7 @@ fn read_inner(
                 if let Ok(data) = reader.data(atom)
                     && let Some(value) = data.last()
                 {
-                    metadata.explicit = *value == 1;
+                    metadata.explicit = matches!(value, 1 | 4);
                 }
             }
             b"cpil" => {

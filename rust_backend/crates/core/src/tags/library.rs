@@ -363,6 +363,7 @@ mod tests {
             .as_object_mut()
             .unwrap()
             .remove("metadataFromFilename");
+        result["format"] = format.into();
         result["trackName"] = if tags.title.is_empty() {
             filename(if hint.is_empty() { path } else { hint }).into()
         } else {

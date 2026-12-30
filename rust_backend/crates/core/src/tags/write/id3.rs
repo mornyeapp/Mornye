@@ -2,7 +2,7 @@
 
 use super::{Fields, MAX_TAG_BYTES, bytes, cover_mime, edit_index, pair, seek};
 use crate::matching::uppercase;
-use crate::tags::id3::{decode, user_text};
+use crate::tags::id3::{decode, frame_id, technical_comment, user_text};
 use std::collections::BTreeSet;
 use std::io::{Cursor, Read, Seek, SeekFrom};
 
@@ -175,7 +175,7 @@ fn edit_header(
         added.push(frame("APIC", data));
     }
     let kept = frames.into_iter().filter(|frame| {
-        !drop.contains(&frame.id)
+        (!drop.contains(&frame.id) || frame.id == b"COMM" && technical_comment(&frame.data))
             && !(frame.id == b"TXXX"
                 && drop_descriptions.contains(&uppercase(user_text(&frame.data).0.trim())))
     });
@@ -234,6 +234,21 @@ fn size(data: &[u8], syncsafe: bool) -> usize {
     }
 }
 
+/// Takes out the zero that unsynchronisation puts after each 0xff.
+fn synchronised(data: &[u8]) -> Vec<u8> {
+    let mut result = Vec::with_capacity(data.len());
+    let mut offset = 0;
+    while offset < data.len() {
+        result.push(data[offset]);
+        offset += if data[offset] == 0xff && data.get(offset + 1) == Some(&0) {
+            2
+        } else {
+            1
+        };
+    }
+    result
+}
+
 fn read_frames(
     source: &mut (impl Read + Seek),
     check: &dyn Fn() -> Result<(), String>,
@@ -271,6 +286,10 @@ fn read_frames(
     if flags & 0x10 != 0 && data.len() >= 10 && &data[data.len() - 10..data.len() - 7] == b"3DI" {
         data.truncate(data.len() - 10);
     }
+    if version < 4 && flags & 0x80 != 0 {
+        // Up to v2.3 the padding bytes run through the frame headers too.
+        data = synchronised(&data);
+    }
     let mut offset = 0;
     if flags & 0x40 != 0 && data.len() >= 4 && matches!(version, 3 | 4) {
         let length = size(&data[..4], version == 4);
@@ -307,6 +326,10 @@ fn read_frames(
         } else {
             size(&data[offset + 4..offset + 8], version == 4)
         };
+        if length == 0 && frame_id(id) {
+            offset += header_length;
+            continue;
+        }
         if length == 0 || length > data.len() - offset - header_length {
             break;
         }
@@ -334,22 +357,11 @@ fn read_frames(
                 payload = &payload[4..];
             }
         }
-        let mut payload =
-            if flags & 0x80 != 0 || (version != 2 && version != 3 && frame_flags & 2 != 0) {
-                let mut result = Vec::new();
-                let mut offset = 0;
-                while offset < payload.len() {
-                    result.push(payload[offset]);
-                    offset += if payload[offset] == 0xff && payload.get(offset + 1) == Some(&0) {
-                        2
-                    } else {
-                        1
-                    };
-                }
-                result
-            } else {
-                payload.to_vec()
-            };
+        let mut payload = if version > 3 && (flags & 0x80 != 0 || frame_flags & 2 != 0) {
+            synchronised(payload)
+        } else {
+            payload.to_vec()
+        };
         let id = if version == 2 {
             match id {
                 b"TT2" => b"TIT2".as_slice(),
@@ -363,6 +375,19 @@ fn read_frames(
                 b"TCM" => b"TCOM",
                 b"TPB" => b"TPUB",
                 b"TCR" => b"TCOP",
+                b"TCP" => b"TCMP",
+                b"TRC" => b"TSRC",
+                b"TBP" => b"TBPM",
+                b"TKE" => b"TKEY",
+                b"TT1" => b"TIT1",
+                b"TT3" => b"TIT3",
+                b"TP3" => b"TPE3",
+                b"TP4" => b"TPE4",
+                b"TS2" => b"TSO2",
+                b"TSA" => b"TSOA",
+                b"TSC" => b"TSOC",
+                b"TSP" => b"TSOP",
+                b"TST" => b"TSOT",
                 b"TXX" => b"TXXX",
                 b"ULT" => b"USLT",
                 b"COM" => b"COMM",
@@ -508,6 +533,100 @@ mod tests {
         tag.extend(body);
         tag.extend(b"audio");
         tag
+    }
+
+    fn older_tag(version: u8, flags: u8, body: &[u8]) -> Vec<u8> {
+        let mut tag = [b"ID3".as_slice(), &[version, 0, flags]].concat();
+        tag.extend(syncsafe(body.len()));
+        tag.extend(body);
+        tag.extend(b"audio");
+        tag
+    }
+
+    fn rewritten(source: Vec<u8>, field: &str, value: &str) -> (Vec<u8>, Vec<Frame>) {
+        let fields: Fields = [(field.to_owned(), value.to_owned())].into_iter().collect();
+        let (tag, _) = header(&mut Cursor::new(source), &fields, None, &|| Ok(())).unwrap();
+        let frames = read_frames(&mut Cursor::new(&tag), &|| Ok(())).unwrap().0;
+        (tag, frames)
+    }
+
+    #[test]
+    fn rewriting_an_unsynchronised_tag_keeps_every_frame() {
+        let mut body = Vec::new();
+        for (id, value) in [("TIT2", "Song"), ("TPE1", "Artist"), ("TALB", "Album")] {
+            let mut data = vec![1, 0xff, 0xfe];
+            data.extend(value.encode_utf16().flat_map(u16::to_le_bytes));
+            body.extend(id.as_bytes());
+            body.extend((data.len() as u32).to_be_bytes());
+            body.extend([0, 0]);
+            body.extend(data);
+        }
+        let mut padded = Vec::new();
+        for byte in body {
+            padded.push(byte);
+            if byte == 0xff {
+                padded.push(0);
+            }
+        }
+        let source = older_tag(3, 0x80, &padded);
+        let (tag, _) = rewritten(source, "genre", "Jazz");
+        let metadata = crate::tags::id3::read(&mut Cursor::new(&tag)).unwrap();
+        assert_eq!(metadata.title, "Song");
+        assert_eq!(metadata.artist, "Artist");
+        assert_eq!(metadata.album, "Album");
+        assert_eq!(metadata.genre, "Jazz");
+    }
+
+    #[test]
+    fn an_empty_frame_does_not_end_the_tag() {
+        let source = source_tag(vec![
+            frame("TIT2", text("Song")),
+            frame("TIT3", Vec::new()),
+            frame("TPE1", text("Artist")),
+        ]);
+        let metadata = crate::tags::id3::read(&mut Cursor::new(&source)).unwrap();
+        assert_eq!(metadata.artist, "Artist");
+        let (_, frames) = rewritten(source, "genre", "Jazz");
+        assert!(frames.iter().any(|frame| frame.id == b"TPE1"));
+    }
+
+    #[test]
+    fn a_comment_leaves_the_technical_ones_alone() {
+        let comment = |description: &str, value: &str| {
+            let mut data = b"\0eng".to_vec();
+            data.extend(description.as_bytes());
+            data.push(0);
+            data.extend(value.as_bytes());
+            frame("COMM", data)
+        };
+        let source = source_tag(vec![
+            comment("", "Bought in May"),
+            comment("iTunSMPB", " 00000000 00000210"),
+            comment("iTunNORM", " 000003A2"),
+        ]);
+        let metadata = crate::tags::id3::read(&mut Cursor::new(&source)).unwrap();
+        assert_eq!(metadata.comment, "Bought in May");
+        let (tag, frames) = rewritten(source, "comment", "A gift");
+        let metadata = crate::tags::id3::read(&mut Cursor::new(&tag)).unwrap();
+        assert_eq!(metadata.comment, "A gift");
+        assert_eq!(frames.iter().filter(|f| f.id == b"COMM").count(), 3);
+    }
+
+    #[test]
+    fn an_old_short_tag_keeps_its_tempo_and_recording_code() {
+        let mut body = Vec::new();
+        for (id, value) in [("TT2", "Song"), ("TBP", "128"), ("TRC", "EXAMPLE00001")] {
+            body.extend(id.as_bytes());
+            body.extend([0, 0, value.len() as u8 + 1, 0]);
+            body.extend(value.as_bytes());
+        }
+        let source = older_tag(2, 0, &body);
+        let metadata = crate::tags::id3::read(&mut Cursor::new(&source)).unwrap();
+        assert_eq!(metadata.isrc, "EXAMPLE00001");
+        let (_, frames) = rewritten(source, "genre", "Jazz");
+        for id in [b"TBPM", b"TSRC", b"TIT2"] {
+            assert!(frames.iter().any(|frame| frame.id == id), "{id:?}");
+        }
     }
 
     #[test]

@@ -578,15 +578,21 @@ fn riff_chunks(
         } else {
             u32::from_le_bytes(header[4..].try_into().unwrap())
         };
-        let wanted = matches!(&header[..4], b"ID3 " | b"id3 ")
+        let is_tag = matches!(&header[..4], b"ID3 " | b"id3 ");
+        let limit = if is_tag {
+            MAX_TAG_BYTES
+        } else {
+            16 * 1024 * 1024
+        };
+        let wanted = is_tag
             || if aiff {
                 matches!(&header[..4], b"NAME" | b"AUTH" | b"ANNO" | b"(c) ")
             } else {
                 &header[..4] == b"LIST"
             };
-        if wanted && length > 0 && length <= 16 * 1024 * 1024 {
+        if wanted && length > 0 && length as usize <= limit {
             if let Ok(data) = bytes(reader, length as usize) {
-                if matches!(&header[..4], b"ID3 " | b"id3 ") {
+                if is_tag {
                     tag = data;
                 } else if aiff {
                     info.insert(

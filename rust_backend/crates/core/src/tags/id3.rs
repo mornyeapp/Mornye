@@ -267,6 +267,9 @@ fn frames<R: Read + Seek>(
             }
             _ => u64::from(u32::from_be_bytes(header[4..8].try_into().unwrap())),
         };
+        if size == 0 && frame_id(&header[..id_size]) {
+            continue;
+        }
         if size == 0 || size > remaining {
             return Err("invalid ID3 frame bounds".into());
         }
@@ -277,7 +280,7 @@ fn frames<R: Read + Seek>(
         let wanted = if picture {
             cover.as_ref().is_some_and(|cover| cover.is_none())
         } else {
-            id[0] == b'T' || matches!(id, b"COMM" | b"USLT" | b"ULT")
+            id[0] == b'T' || matches!(id, b"COMM" | b"COM" | b"USLT" | b"ULT")
         };
         let unsupported =
             (version == 3 && flags & 0xc0 != 0) || (version == 4 && flags & 0x0c != 0);
@@ -388,6 +391,9 @@ fn apply(
             b"TCM" => b"TCOM",
             b"TPB" => b"TPUB",
             b"TCR" => b"TCOP",
+            b"TCP" => b"TCMP",
+            b"TRC" => b"TSRC",
+            b"COM" => b"COMM",
             b"ULT" => b"USLT",
             b"TXX" => b"TXXX",
             _ => return,
@@ -417,6 +423,7 @@ fn apply(
         b"TCMP" if truthy(value) && metadata.album_type.is_empty() => {
             metadata.album_type = "compilation".into()
         }
+        b"COMM" if technical_comment(data) => {}
         b"COMM" | b"USLT" => {
             let value = language(data);
             if !value.is_empty() {
@@ -597,6 +604,25 @@ fn language(data: &[u8]) -> String {
     decode(encoding, text)
 }
 
+/// Comments that iTunes keeps for itself beside the one people write: volume
+/// values, gapless data and disc ids.
+pub(crate) fn technical_comment(data: &[u8]) -> bool {
+    let (Some(&encoding), Some(rest)) = (data.first(), data.get(4..)) else {
+        return false;
+    };
+    separator(rest, encoding).is_some_and(|(index, _)| {
+        decode(encoding, &rest[..index])
+            .to_ascii_lowercase()
+            .starts_with("itun")
+    })
+}
+
+/// Whether `id` names a frame, as opposed to padding or damaged data.
+pub(crate) fn frame_id(id: &[u8]) -> bool {
+    id.iter()
+        .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit())
+}
+
 pub(crate) fn user_text(data: &[u8]) -> (String, String) {
     let Some((&encoding, body)) = data.split_first() else {
         return Default::default();
@@ -663,15 +689,19 @@ pub(super) fn genre(value: &str) -> String {
     if value.starts_with('(')
         && let Some(end) = value.find(')')
         && let Ok(index) = value[1..end].parse::<usize>()
-        && let Some(genre) = GENRES.get(index)
+        && let Some(genre) = genre_name(index)
     {
         return if end + 1 < value.len() {
             value[end + 1..].into()
         } else {
-            (*genre).into()
+            genre.into()
         };
     }
     value.into()
+}
+
+pub(super) fn genre_name(index: usize) -> Option<&'static str> {
+    GENRES.get(index).copied()
 }
 
 const GENRES: &[&str] = &[
