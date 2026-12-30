@@ -35,15 +35,16 @@ void main() {
     final moving = '${folder!.path}/cover.gif';
     final poster = '${folder.path}/poster.png';
     addTearDown(() => folder.delete(recursive: true));
-    for (final (enabled, reduced, visible) in [
-      (true, false, true),
-      (false, false, true),
-      (true, true, true),
-      (true, false, false),
+    for (final (enabled, reduced, disabled, visible) in [
+      (true, false, false, true),
+      (false, false, false, true),
+      (true, true, false, true),
+      (true, false, true, true),
+      (true, false, false, false),
     ]) {
       await tester.pumpWidget(
         ProviderScope(
-          key: ValueKey((enabled, reduced, visible)),
+          key: ValueKey((enabled, reduced, disabled, visible)),
           overrides: [
             settingsProvider.overrideWith(
               () => FixedSettingsNotifier(
@@ -52,7 +53,10 @@ void main() {
             ),
           ],
           child: MediaQuery(
-            data: MediaQueryData(disableAnimations: reduced),
+            data: MediaQueryData(
+              reduceMotion: reduced,
+              disableAnimations: disabled,
+            ),
             child: TickerMode(
               enabled: visible,
               child: PlayerArtwork(
@@ -65,7 +69,10 @@ void main() {
         ),
       );
       final image = tester.widget<Image>(find.byType(Image)).image as FileImage;
-      expect(image.file.path, enabled && !reduced && visible ? moving : poster);
+      expect(
+        image.file.path,
+        enabled && !reduced && !disabled && visible ? moving : poster,
+      );
     }
     await tester.pumpWidget(const SizedBox());
   });

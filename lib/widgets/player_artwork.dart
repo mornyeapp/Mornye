@@ -126,7 +126,7 @@ class PlayerArtwork extends StatelessWidget {
   Widget build(BuildContext context) {
     final animation = trackAnimation;
     if (animation != null &&
-        !MediaQuery.disableAnimationsOf(context) &&
+        !MaterialMotionScope.reduced(context) &&
         TickerMode.valuesOf(context).enabled) {
       return Consumer(
         builder: (context, ref, _) {
@@ -151,7 +151,7 @@ class PlayerArtwork extends StatelessWidget {
     final motion = crossfade;
     if (motion != null &&
         motion.duration > Duration.zero &&
-        !MediaQuery.disableAnimationsOf(context)) {
+        !MaterialMotionScope.reduced(context)) {
       return _ArtworkCrossfade(
         artUri: artUri,
         motion: motion,
@@ -248,10 +248,16 @@ class _LateCover extends StatefulWidget {
     required this.child,
   });
 
-  static AppMotionSpec fadeOf(BuildContext context) => AppMotion.effectsFast(
-    context,
-    const AppMotionSpec(Duration(milliseconds: 150), Curves.easeOut),
-  );
+  static AppMotionSpec fadeOf(BuildContext context) {
+    if (MaterialMotionScope.reduced(context) ||
+        !TickerMode.valuesOf(context).enabled) {
+      return const AppMotionSpec(Duration.zero, Curves.linear);
+    }
+    return AppMotion.effectsFast(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 150), Curves.easeOut),
+    );
+  }
 
   final bool shown;
   final Widget? waiting;
@@ -263,40 +269,58 @@ class _LateCover extends StatefulWidget {
 
 class _LateCoverState extends State<_LateCover>
     with SingleTickerProviderStateMixin {
-  late final _fade = AnimationController(
-    vsync: this,
-    value: widget.shown ? 1 : 0,
-  );
+  // A cover decoded before its first frame never needs a clock.
+  late final AnimationController? _fade = widget.shown
+      ? null
+      : AnimationController(vsync: this);
   late Widget? _waiting = widget.waiting;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final fade = _fade;
+    if (fade != null &&
+        fade.isAnimating &&
+        _LateCover.fadeOf(context).duration == Duration.zero) {
+      _waiting = null;
+      fade.value = 1;
+    }
+  }
 
   @override
   void didUpdateWidget(_LateCover oldWidget) {
     super.didUpdateWidget(oldWidget);
     _waiting = widget.waiting ?? _waiting;
-    if (!widget.shown || _fade.value > 0 || _fade.isAnimating) return;
+    final fade = _fade;
+    if (!widget.shown || fade == null || fade.value > 0 || fade.isAnimating) {
+      return;
+    }
     final motion = _LateCover.fadeOf(context);
-    if (motion.duration == Duration.zero ||
-        !TickerMode.valuesOf(context).enabled) {
-      _fade.value = 1;
+    if (motion.duration == Duration.zero) {
+      _waiting = null;
+      fade.value = 1;
     } else {
       unawaited(
-        _fade
+        fade
             .animateTo(1, duration: motion.duration, curve: motion.curve)
             .orCancel
-            .then((_) => setState(() => _waiting = null), onError: (_) {}),
+            .then((_) {
+              if (mounted) setState(() => _waiting = null);
+            }, onError: (_) {}),
       );
     }
   }
 
   @override
   void dispose() {
-    _fade.dispose();
+    _fade?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final done = _fade.isCompleted;
+    final fade = _fade;
+    final done = fade == null || fade.isCompleted;
     final waiting = widget.waiting ?? (done ? null : _waiting);
     if (done && waiting == null) return widget.child;
     return Stack(
@@ -306,7 +330,7 @@ class _LateCoverState extends State<_LateCover>
         ?waiting,
         done
             ? widget.child
-            : FadeTransition(opacity: _fade, child: widget.child),
+            : FadeTransition(opacity: fade, child: widget.child),
       ],
     );
   }

@@ -56,7 +56,7 @@ class _Covers {
     return pending;
   }
 
-  Future<void> show(int index, {bool hidden = false}) async {
+  Future<void> show(int index, {bool hidden = false, bool fade = true}) async {
     await tester.pumpWidget(
       MaterialApp(
         home: TickerMode(
@@ -69,10 +69,12 @@ class _Covers {
                 child: PlayerArtwork(
                   artUri: _path(index),
                   colorScheme: const ColorScheme.dark(),
-                  crossfade: const AppMotionSpec(
-                    Duration(milliseconds: 200),
-                    Curves.linear,
-                  ),
+                  crossfade: fade
+                      ? const AppMotionSpec(
+                          Duration(milliseconds: 200),
+                          Curves.linear,
+                        )
+                      : null,
                   crossfadeScale: const AppMotionSpec(
                     Duration(milliseconds: 300),
                     Curves.easeOut,
@@ -160,6 +162,60 @@ void main() {
       await tester.pumpAndSettle();
       expect(await covers.pixel(), [255, 255, 255, 255]);
       expect(find.byType(RawImage), findsOneWidget);
+    });
+  }
+
+  testWidgets('system Reduce Motion ends a running cover swap', (tester) async {
+    final covers = _Covers(tester);
+    await covers.prepare();
+    await covers.show(1);
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(await covers.pixel(), isNot([0, 255, 0, 255]));
+    final platform = tester.platformDispatcher;
+    addTearDown(platform.clearAccessibilityFeaturesTestValue);
+    platform.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      reduceMotion: true,
+    );
+    await tester.pump();
+    expect(await covers.pixel(), [0, 255, 0, 255]);
+    expect(find.byType(RawImage), findsOneWidget);
+    await covers.show(2);
+    expect(await covers.pixel(), [0, 0, 255, 255]);
+  });
+
+  for (final change in ['hide', 'reduce', 'disable', 'already reduced']) {
+    testWidgets('a late first cover settles on $change', (tester) async {
+      final covers = _Covers(tester);
+      await covers.prepare();
+      final image = tester.widget<RawImage>(find.byType(RawImage));
+      final decoded = ImageInfo(image: image.image!.clone());
+      await tester.pumpWidget(const SizedBox.shrink());
+      final platform = tester.platformDispatcher;
+      addTearDown(platform.clearAccessibilityFeaturesTestValue);
+      if (change == 'already reduced') {
+        platform.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(reduceMotion: true);
+      }
+      final pending = covers.delay(4);
+      await covers.show(4, fade: false);
+      pending.complete(decoded);
+      await tester.pump();
+      await tester.pump();
+      if (change != 'already reduced') {
+        await tester.pump(const Duration(milliseconds: 40));
+        expect(await covers.pixel(), isNot([255, 0, 0, 255]));
+        if (change == 'hide') {
+          await covers.show(4, hidden: true, fade: false);
+          await covers.show(4, fade: false);
+        } else {
+          platform.accessibilityFeaturesTestValue = FakeAccessibilityFeatures(
+            reduceMotion: change == 'reduce',
+            disableAnimations: change == 'disable',
+          );
+          await tester.pump();
+        }
+      }
+      expect(await covers.pixel(), [255, 0, 0, 255]);
     });
   }
 
