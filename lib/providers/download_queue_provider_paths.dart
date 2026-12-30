@@ -854,6 +854,7 @@ extension DownloadQueuePaths on DownloadQueueNotifier {
       'year': _extractYear(track.releaseDate) ?? '',
       'date': track.releaseDate ?? '',
       'isrc': track.isrc ?? '',
+      'upc': track.upc ?? '',
       'provider': provider,
       'provider_id': providerTrackId,
       'playlist_position': playlistPosition,

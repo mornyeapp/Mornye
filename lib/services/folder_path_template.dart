@@ -19,6 +19,7 @@ abstract final class FolderPathTemplate {
   ];
   static const advancedTags = [
     '{isrc}',
+    '{upc}',
     '{provider}',
     '{provider_id}',
     '{quality}',
@@ -32,7 +33,7 @@ abstract final class FolderPathTemplate {
   static final _token = RegExp(
     r'^(artist|album_artist|album|year|date|title|track|disc|playlist|'
     r'playlist_position|playlist position|playlistPosition|position|'
-    r'isrc|provider|platform|provider_id|id|quality|quality_variant|'
+    r'isrc|upc|provider|platform|provider_id|id|quality|quality_variant|'
     r'track_raw|disc_raw|playlist_position_raw|'
     r'(track|disc|playlist_position|playlistPosition|position):0?[1-9]|'
     r'date:[^{}]+)$',

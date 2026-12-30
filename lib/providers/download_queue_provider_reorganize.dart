@@ -86,8 +86,20 @@ extension DownloadQueueLibraryReorganization on DownloadQueueNotifier {
       required _TrackFacts facts,
       required List<String> historyIds,
     }) async {
+      final _TrackFacts complete;
+      try {
+        complete = await _withStoredUpc(facts, filePath, settings);
+      } catch (e) {
+        // Without its UPC the file would leave the folder it belongs in.
+        _log.w('Skipping a file with unreadable tags during reorganize: $e');
+        missing++;
+        occupied.add(
+          joinRelativeLibraryPath(location.relativeDir, location.fileName),
+        );
+        return;
+      }
       final target = await _reorganizationTarget(
-        facts,
+        complete,
         settings,
         location,
         safMode: safMode,
@@ -355,8 +367,9 @@ extension DownloadQueueLibraryReorganization on DownloadQueueNotifier {
                     duration: 0,
                   ),
           );
+    final complete = await _withStoredUpcOrNone(facts, item.filePath, settings);
     return normalizeRelativeLibraryDir(
-      await _ruleFolderFor(facts.track, facts, settings),
+      await _ruleFolderFor(complete.track, complete, settings),
     );
   }
 
@@ -366,16 +379,66 @@ extension DownloadQueueLibraryReorganization on DownloadQueueNotifier {
     DownloadHistoryItem item,
     AppSettings settings, {
     required String extension,
-  }) {
-    final track = _trackFromHistory(item);
+  }) async {
+    final facts = await _withStoredUpcOrNone(
+      _TrackFacts(
+        _trackFromHistory(item),
+        service: item.service,
+        quality: item.quality ?? '',
+      ),
+      item.filePath,
+      settings,
+    );
     return _ruleTargetFor(
-      track,
-      _TrackFacts(track, service: item.service, quality: item.quality ?? ''),
+      facts.track,
+      facts,
       settings,
       extension,
       safMode: _isSafMode(settings),
       keepFolder: _keepsPlaylistFolders(settings) ? '' : null,
     );
+  }
+
+  /// Neither history nor the Local Library keeps the UPC, so rules that name
+  /// it take it from the tags of the file.
+  Future<_TrackFacts> _withStoredUpc(
+    _TrackFacts facts,
+    String filePath,
+    AppSettings settings,
+  ) async {
+    final namesUpc = [
+      settings.filenameFormat,
+      settings.singleFilenameFormat,
+      if (!settings.separateSingles && settings.folderOrganization == 'custom')
+        settings.folderPathTemplate,
+    ].any((rule) => rule.contains('{upc}'));
+    if (!namesUpc) return facts;
+    final tags = await PlatformBridge.readDisplayAudioMetadata(filePath);
+    if (tags['error'] case final Object error) throw StateError('$error');
+    return _TrackFacts(
+      facts.track.copyWith(
+        upc: normalizeOptionalString(
+          (tags['upc'] ?? tags['barcode'])?.toString(),
+        ),
+      ),
+      service: facts.service,
+      quality: facts.quality,
+    );
+  }
+
+  /// Like [_withStoredUpc] for a copy, which is stored without its UPC when
+  /// the tags cannot be read.
+  Future<_TrackFacts> _withStoredUpcOrNone(
+    _TrackFacts facts,
+    String filePath,
+    AppSettings settings,
+  ) async {
+    try {
+      return await _withStoredUpc(facts, filePath, settings);
+    } catch (e) {
+      _log.w('Could not read the UPC of a song: $e');
+      return facts;
+    }
   }
 
   /// Whether the folder rules name the source playlist, which neither

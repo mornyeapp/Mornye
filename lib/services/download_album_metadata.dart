@@ -5,7 +5,7 @@ import 'package:mornye/utils/string_utils.dart';
 
 final _log = AppLogger('DownloadAlbumMetadata');
 
-/// Resolve release credits and missing artwork independently of track selection.
+/// Resolve release credits and a missing cover or UPC, whatever the track is.
 /// The bridge caches album responses and coalesces concurrent album lookups.
 Future<Track> resolveDownloadAlbumArtist(
   Track track,
@@ -40,9 +40,14 @@ Future<Track> resolveDownloadAlbumArtist(
         if (cover != null) break;
       }
     }
-    return (artist == null || artist == track.albumArtist) && cover == null
+    final upc = normalizeOptionalString(track.upc) == null
+        ? normalizeOptionalString((info['upc'] ?? info['barcode'])?.toString())
+        : null;
+    return (artist == null || artist == track.albumArtist) &&
+            cover == null &&
+            upc == null
         ? track
-        : track.copyWith(albumArtist: artist, coverUrl: cover);
+        : track.copyWith(albumArtist: artist, coverUrl: cover, upc: upc);
   } catch (error) {
     _log.w('Album credit lookup failed; keeping track metadata: $error');
     return track;

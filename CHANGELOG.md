@@ -31,6 +31,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Loved in the sidebar**: On computers, and on tablets in the Cupertino style, *Loved* now has a row of its own beside your playlists.
 - **Take a song out of your statistics**: Right-click or hold a song in *Listening statistics* and choose *Remove from statistics* to delete its time in the days shown.
 - **Pause when the computer sleeps**: Turn it on under *Automatic playback* in the settings, and a song no longer plays on when your computer wakes up.
+- **UPC in folder and file names**: *Custom Folder Structure* and the filename formats now have a *{upc}* tag for the barcode of the release, which keeps a deluxe edition and the standard one apart.
 
 ### Improved
 

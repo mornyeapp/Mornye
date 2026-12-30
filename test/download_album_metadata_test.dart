@@ -62,6 +62,26 @@ void main() {
     expect(prepared, same(selected));
   });
 
+  test('a missing UPC comes from the album, never over the own one', () async {
+    Future<Track> prepare(Track track, Map<String, dynamic> album) =>
+        resolveDownloadAlbumArtist(
+          track,
+          'example-provider',
+          loadMetadata: (_, _, _) async => {'album_info': album},
+        );
+    final fromUpc = await prepare(solo, {'id': 'release-1', 'upc': '0123'});
+    expect(fromUpc.upc, '0123');
+    expect(fromUpc.albumArtist, solo.albumArtist);
+    final fromBarcode = await prepare(solo, {
+      'id': 'release-1',
+      'barcode': 4567,
+    });
+    expect(fromBarcode.upc, '4567');
+    final own = solo.copyWith(upc: '9999');
+    expect(await prepare(own, {'id': 'release-1', 'upc': '0123'}), same(own));
+    expect(await prepare(solo, {'id': 'other', 'upc': '0123'}), same(solo));
+  });
+
   test('a different release never supplies playlist track artwork', () async {
     final prepared = await resolveDownloadAlbumArtist(
       solo,

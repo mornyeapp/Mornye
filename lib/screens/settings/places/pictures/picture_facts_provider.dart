@@ -125,6 +125,7 @@ final pictureFilesProvider = FutureProvider.autoDispose<PictureFiles>((
     'year': year,
     'date': track.releaseDate,
     'isrc': 'EXABC2600001',
+    'upc': '012345678905',
     'provider': 'example',
     'provider_id': '123',
     'playlist_position': 5,

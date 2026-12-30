@@ -1854,6 +1854,7 @@ class SettingsSearchCatalog {
              'custom path',
              'release date',
              'subfolders',
+             'upc',
            ],
          ),
          SettingsSearchEntry(

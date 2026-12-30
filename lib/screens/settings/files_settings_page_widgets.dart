@@ -82,6 +82,7 @@ class _FilenameFormatEditorSheetState
   ];
   static const _advancedTags = [
     '{isrc}',
+    '{upc}',
     '{provider}',
     '{provider_id}',
     '{track_raw}',
@@ -107,8 +108,9 @@ class _FilenameFormatEditorSheetState
   static final _filenameToken = RegExp(
     r'^(title|artist|album|track|track_raw|disc|disc_raw|playlist_position|'
     r'playlist position|playlistPosition|position|playlist_position_raw|'
-    r'year|date|quality|quality_variant|isrc|provider|platform|provider_id|'
-    r'id|(track|disc|playlist_position|playlistPosition|position):[0-9]+|'
+    r'year|date|quality|quality_variant|isrc|upc|provider|platform|'
+    r'provider_id|id|'
+    r'(track|disc|playlist_position|playlistPosition|position):[0-9]+|'
     r'date:[^{}]+)$',
   );
 
@@ -142,7 +144,7 @@ class _FilenameFormatEditorSheetState
     super.initState();
     _controller = TextEditingController(text: widget.initialText);
     _showAdvancedTags = RegExp(
-      r'\{(?:isrc|provider|platform|provider_id|id|track_raw|disc_raw|track:\d+|disc:\d+|date:[^}]+)\}',
+      r'\{(?:isrc|upc|provider|platform|provider_id|id|track_raw|disc_raw|track:\d+|disc:\d+|date:[^}]+)\}',
       caseSensitive: false,
     ).hasMatch(widget.initialText);
     if (widget.folderTemplate) {
@@ -188,6 +190,7 @@ class _FilenameFormatEditorSheetState
           'playlist': 'Example Playlist',
           'playlist_position': 5,
           'isrc': 'EXABC2600001',
+          'upc': '012345678905',
           'provider': 'example',
           'provider_id': '123',
           'quality': 'LOSSLESS',

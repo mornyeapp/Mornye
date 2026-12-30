@@ -154,7 +154,12 @@ void main() {
       const backend = MethodChannel('com.zarz.mornye/backend');
       final messenger =
           TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
+      var tagReads = 0;
       messenger.setMockMethodCallHandler(backend, (call) async {
+        if (call.method == 'readAudioMetadata') {
+          tagReads++;
+          return jsonEncode({'trackName': '01 Intro', 'upc': '0123'});
+        }
         if (call.method != 'buildFilename') return null;
         final args = call.arguments as Map;
         final metadata = jsonDecode(args['metadata'] as String) as Map;
@@ -173,6 +178,17 @@ void main() {
         ),
         'Band/2024 - First Record',
       );
+      expect(tagReads, 0);
+      expect(
+        await folder(
+          AppSettings(
+            folderOrganization: 'custom',
+            folderPathTemplate: '{album_artist}/{upc}',
+          ),
+        ),
+        'Band/0123',
+      );
+      expect(tagReads, 1);
     });
   });
 

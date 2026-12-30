@@ -107,11 +107,16 @@ void main() {
   late Directory root;
   late List<Map<String, Object?>> historyRows;
   late List<Map<String, Object?>> libraryRows;
+  // The UPC in the tags of each file, by its name.
+  late Map<String, String> upcs;
+  late int tagReads;
 
   setUp(() async {
     root = await Directory.systemTemp.createTemp('library-reorganize-plan-');
     historyRows = [];
     libraryRows = [];
+    upcs = {};
+    tagReads = 0;
     addTearDown(() => root.delete(recursive: true));
   });
 
@@ -205,6 +210,12 @@ void main() {
             RegExp(r'[<>:"/\\|?*]'),
             ' ',
           );
+        case 'readAudioMetadata':
+          tagReads++;
+          final upc = upcs[p.basename(args['file_path'] as String)];
+          return upc == null ? null : jsonEncode({'upc': upc});
+        case 'readFileMetadata':
+          throw PlatformException(code: 'ERROR', message: 'Unreadable tags');
       }
       return null;
     });
@@ -527,6 +538,47 @@ void main() {
       );
     },
   );
+
+  test('a rule with the UPC reads it from the tags of each file', () async {
+    final placed = await write('Artist/Album [0123]/Song A.flac');
+    final loose = await write('Song B.flac');
+    final untagged = await write('Song C.flac');
+    final unreadable = await write('Artist/Album [0123]/Song D.flac');
+    upcs = {'Song A.flac': '0123', 'Song B.flac': '4567', 'Song C.flac': ''};
+    historyRows = [
+      _historyRow('a', placed.path, title: 'Song A', totalTracks: 10),
+      _historyRow('c', untagged.path, title: 'Song C', totalTracks: 10),
+      _historyRow('d', unreadable.path, title: 'Song D', totalTracks: 10),
+    ];
+    libraryRows = [
+      _libraryRow('b', loose.path, title: 'Song B', totalTracks: 10),
+    ];
+    final settings = AppSettings(
+      downloadDirectory: root.path,
+      folderOrganization: 'custom',
+      folderPathTemplate: '{artist}/{album} [{upc}]',
+      filenameFormat: '{title}',
+    );
+    final queue = await queueWith(settings);
+    final plan = await queue.planLibraryReorganization();
+    expect(plan.alreadyOrganized, 1);
+    // A file whose tags cannot be read stays where it is.
+    expect(plan.missing, 1);
+    expect(
+      {for (final m in plan.moves) m.sourceDisplayPath: m.targetDisplayPath},
+      {
+        'Song B.flac': 'Artist/Album [4567]/Song B.flac',
+        // The stand-in formatter keeps the brackets the native one drops.
+        'Song C.flac': 'Artist/Album []/Song C.flac',
+      },
+    );
+
+    tagReads = 0;
+    await (await queueWith(
+      settings.copyWith(folderPathTemplate: '{artist}/{album}'),
+    )).planLibraryReorganization();
+    expect(tagReads, 0);
+  });
 
   testWidgets('the plan is asked about in one sheet', (tester) async {
     tester.view

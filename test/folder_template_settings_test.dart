@@ -457,7 +457,7 @@ void main() {
         );
       }
 
-      await tester.enterText(input, '{track:02} - {title} ({date:%Y})');
+      await tester.enterText(input, '{track:02} - {title} ({date:%Y}) [{upc}]');
       await tester.pumpAndSettle();
       expect(error, findsNothing);
       await tester.ensureVisible(save);
@@ -466,7 +466,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         container.read(settingsProvider).filenameFormat,
-        '{track:02} - {title} ({date:%Y})',
+        '{track:02} - {title} ({date:%Y}) [{upc}]',
       );
       await tester.pumpWidget(const SizedBox());
       await tester.pumpAndSettle();

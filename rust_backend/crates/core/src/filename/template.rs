@@ -78,6 +78,7 @@ pub fn build_filename_checked(
         ("quality", string(metadata, "quality")),
         ("quality_variant", string(metadata, "quality_variant")),
         ("isrc", string(metadata, "isrc")),
+        ("upc", string(metadata, "upc")),
         ("provider", string(metadata, "provider")),
         ("platform", string(metadata, "provider")),
         ("provider_id", string(metadata, "provider_id")),
@@ -90,7 +91,10 @@ pub fn build_filename_checked(
     for (key, value) in placeholders {
         let placeholder = format!("{{{key}}}");
         if value.is_empty()
-            && matches!(key, "isrc" | "provider" | "platform" | "provider_id" | "id")
+            && matches!(
+                key,
+                "isrc" | "upc" | "provider" | "platform" | "provider_id" | "id"
+            )
             && result.contains(&placeholder)
         {
             cleanup = true;
@@ -205,4 +209,28 @@ fn padded(number: isize, width: isize) -> String {
     output.extend(std::iter::repeat_n('0', width.saturating_sub(digits.len())));
     output.push_str(&digits);
     output
+}
+
+#[cfg(test)]
+mod tests {
+    use super::build_filename;
+    use serde_json::{Value, json};
+
+    fn build(template: &str, upc: Value) -> String {
+        let metadata = json!({"album": "Example Album", "upc": upc});
+        build_filename(template, metadata.as_object().unwrap())
+    }
+
+    #[test]
+    fn upc_names_the_release_and_leaves_nothing_behind_without_one() {
+        let template = "{album} [{upc}]";
+        assert_eq!(
+            build(template, json!("012345678905")),
+            "Example Album [012345678905]"
+        );
+        assert_eq!(build(template, json!("")), "Example Album");
+        assert_eq!(build(template, Value::Null), "Example Album");
+        assert_eq!(build("{upc} - {album}", json!("")), "Example Album");
+        assert_eq!(build("{upc}", json!("")), "");
+    }
 }
