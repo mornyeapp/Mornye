@@ -711,6 +711,34 @@ void main() {
     expect(startedPaths, hasLength(paths.length));
   });
 
+  test('covers a full queue dropped are asked for again', () async {
+    final paths = await Future.wait([
+      for (var index = 0; index < 40; index++) createAudioFixture('row-$index'),
+    ]);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(backendChannel, (call) async {
+          final arguments = call.arguments as Map<Object?, Object?>;
+          await File(
+            arguments['output_path']! as String,
+          ).writeAsBytes(const [16, 17, 18]);
+          return jsonEncode({'success': true});
+        });
+    final shown = <String>{};
+    final all = Completer<void>();
+    void show(String path) {
+      final cover = DownloadedEmbeddedCoverResolver.resolve(
+        path,
+        onChanged: () => show(path),
+      );
+      if (cover == null) return;
+      shown.add(path);
+      if (shown.length == paths.length && !all.isCompleted) all.complete();
+    }
+
+    paths.forEach(show);
+    await all.future.timeout(const Duration(seconds: 10));
+  });
+
   test('force refresh drops a stale cover when artwork is removed', () async {
     final sourcePath = await createAudioFixture('removed-cover');
     var extractionCalls = 0;

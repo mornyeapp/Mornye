@@ -95,6 +95,7 @@ class DownloadedEmbeddedCoverResolver {
   static const int _maxFailedExtractEntries = 360;
   static const int _maxConcurrentExtractions = 2;
   static const int _maxQueuedBackgroundExtractions = 24;
+  static const int _maxDroppedCallbacks = 160;
   static const String _persistentCacheDirectoryName = 'embedded_cover_previews';
   // v1 SAF previews could contain the Library's 800px thumbnail instead of
   // original embedded artwork. Re-extract even when the audio has not changed.
@@ -111,6 +112,11 @@ class DownloadedEmbeddedCoverResolver {
   _foregroundExtractionQueue = Queue<_PendingEmbeddedCoverExtraction>();
   static final Queue<_PendingEmbeddedCoverExtraction>
   _backgroundExtractionQueue = Queue<_PendingEmbeddedCoverExtraction>();
+
+  /// Who asked for a cover the full queue dropped, the latest last. They hear
+  /// of it once the queue is empty, so those still on screen ask again.
+  static final LinkedHashSet<VoidCallback> _droppedCallbacks =
+      LinkedHashSet<VoidCallback>();
   static int _activeExtractions = 0;
   static bool _drainScheduled = false;
   static final Map<String, int> _cacheGeneration = <String, int>{};
@@ -431,6 +437,7 @@ class DownloadedEmbeddedCoverResolver {
     _pendingExtract.clear();
     _foregroundExtractionQueue.clear();
     _backgroundExtractionQueue.clear();
+    _droppedCallbacks.clear();
     _pendingRefresh.clear();
     _pendingPreviewValidation.clear();
     await _previewValidationFuture;
@@ -682,6 +689,10 @@ class DownloadedEmbeddedCoverResolver {
         _maxQueuedBackgroundExtractions) {
       final staleJob = _backgroundExtractionQueue.removeFirst();
       staleJob.cancelled = true;
+      _droppedCallbacks.addAll(staleJob.callbacks);
+      while (_droppedCallbacks.length > _maxDroppedCallbacks) {
+        _droppedCallbacks.remove(_droppedCallbacks.first);
+      }
       if (identical(_pendingExtract[staleJob.cleanPath], staleJob)) {
         _pendingExtract.remove(staleJob.cleanPath);
       }
@@ -708,6 +719,13 @@ class DownloadedEmbeddedCoverResolver {
       } else if (_backgroundExtractionQueue.isNotEmpty) {
         job = _backgroundExtractionQueue.removeFirst();
       } else {
+        if (_activeExtractions == 0 && _droppedCallbacks.isNotEmpty) {
+          final dropped = _droppedCallbacks.toList();
+          _droppedCallbacks.clear();
+          for (final callback in dropped) {
+            callback();
+          }
+        }
         return;
       }
 

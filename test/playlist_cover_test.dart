@@ -25,6 +25,13 @@ class _Collections extends LibraryCollectionsNotifier {
       LibraryCollectionsState(playlists: playlists, isLoaded: true);
 }
 
+class _Revision extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void bump() => state++;
+}
+
 CollectionTrackEntry _song(int id, {String? cover}) => CollectionTrackEntry(
   key: 'example:$id',
   addedAt: DateTime.utc(2026),
@@ -94,6 +101,36 @@ void main() {
     await tester.pump();
     expect(_shownCover(tester), '/covers/first.jpg');
     expect(asked, [null]);
+  });
+
+  testWidgets('a cover stays while the changed Library is asked again', (
+    tester,
+  ) async {
+    var answer = Future<String?>.value('/covers/first.jpg');
+    final library = NotifierProvider<_Revision, int>(_Revision.new);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          playlistCoverProvider.overrideWith((ref, request) {
+            ref.watch(library);
+            return answer;
+          }),
+        ],
+        child: MaterialApp(
+          home: PlaylistCover(playlist: _playlist(), size: 40),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(_shownCover(tester), '/covers/first.jpg');
+
+    answer = Completer<String?>().future;
+    ProviderScope.containerOf(
+      tester.element(find.byType(PlaylistCover)),
+    ).read(library.notifier).bump();
+    await tester.pump();
+    await tester.pump();
+    expect(_shownCover(tester), '/covers/first.jpg');
   });
 
   testWidgets('a playlist found in the Library shows its cover', (

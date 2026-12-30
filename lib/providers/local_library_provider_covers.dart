@@ -257,25 +257,22 @@ String? watchPlaylistCover(WidgetRef ref, UserPlaylistCollection playlist) {
   if (playlist.trackCount == 0 || collectionCoverIsPortable(cover)) {
     return cover;
   }
+  final looked = ref.watch(
+    playlistCoverProvider((
+      id: playlist.id,
+      cover: cover,
+      updatedAt: playlist.updatedAt,
+    )),
+  );
+  // A Library change asks again; the answer before stays on show meanwhile.
+  if (looked.hasValue) return looked.value;
   return ref
-      .watch(
-        playlistCoverProvider((
-          id: playlist.id,
-          cover: cover,
-          updatedAt: playlist.updatedAt,
-        )),
-      )
-      .maybeWhen(
-        data: (cover) => cover,
-        orElse: () =>
-            ref
-                .read(_playlistCoversProvider)
-                .entries
-                .where((entry) => entry.key.id == playlist.id)
-                .lastOrNull
-                ?.value ??
-            cover,
-      );
+          .read(_playlistCoversProvider)
+          .entries
+          .where((entry) => entry.key.id == playlist.id)
+          .lastOrNull
+          ?.value ??
+      cover;
 }
 
 Future<String?> _playlistCover(_PlaylistCoverRequest request) async {
