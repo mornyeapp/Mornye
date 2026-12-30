@@ -2200,6 +2200,39 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final size in [_phone, const Size(1280, 800)]) {
+    testWidgets('a field stays above the keyboard at ${size.width.round()}', (
+      tester,
+    ) async {
+      final container = await _pump(tester, size: size);
+      await container.read(themeProvider.notifier).setUseDynamicColor(false);
+      await _open(tester, SettingsPlace.appearance);
+      final own = find.byKey(const ValueKey('accent-own'));
+      // Clear of the picture and the tabs, which stay over the rows.
+      await Scrollable.ensureVisible(tester.element(own), alignment: .8);
+      await tester.pump();
+      await _tap(tester, own);
+      final field = find.byType(EditableText);
+      // At the lower edge, where a keyboard would cover it.
+      await Scrollable.ensureVisible(tester.element(field), alignment: 1);
+      await _settle(tester);
+      const keyboard = 320.0;
+      expect(tester.getRect(field).bottom, greaterThan(size.height - keyboard));
+
+      await tester.tap(field);
+      await tester.pump();
+      final text = tester.widget<EditableText>(field).controller;
+      expect(text.selection.textInside(text.text), text.text);
+      for (final height in [80.0, 200.0, keyboard]) {
+        tester.view.viewInsets = FakeViewPadding(bottom: height);
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await _settle(tester);
+      expect(tester.getRect(field).bottom, lessThan(size.height - keyboard));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final size in [_phone, _tablet]) {
     testWidgets('Mornye keeps its own list at ${size.width.round()}', (
       tester,

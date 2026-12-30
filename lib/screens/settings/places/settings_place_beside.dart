@@ -181,45 +181,49 @@ class _BesideList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) => page._marked(
-      CustomScrollView(
-        key: ValueKey(page._list),
-        controller: page._scroll,
-        slivers: [
-          SliverToBoxAdapter(child: SizedBox(height: top)),
-          SliverPadding(
-            padding: EdgeInsetsDirectional.only(
-              end: math.max(0, constraints.maxWidth - width),
-            ),
-            sliver: SliverMainAxisGroup(
-              slivers: [
-                for (final (index, part) in parts.indexed) ...[
-                  SliverToBoxAdapter(
-                    key: page._headings.putIfAbsent(part, GlobalKey.new),
-                    child: index == 0
-                        ? const SizedBox.shrink()
-                        : SettingsPartScope(
-                            entrance: page._entrance,
-                            child: Builder(
-                              builder: (context) => SettingsRowEntrance.of(
-                                context,
-                                _PartName(part.title(context.l10n)),
+    builder: (context, constraints) => _AboveKeyboard(
+      child: page._marked(
+        CustomScrollView(
+          key: ValueKey(page._list),
+          controller: page._scroll,
+          slivers: [
+            SliverToBoxAdapter(child: SizedBox(height: top)),
+            SliverPadding(
+              padding: EdgeInsetsDirectional.only(
+                end: math.max(0, constraints.maxWidth - width),
+              ),
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  for (final (index, part) in parts.indexed) ...[
+                    SliverToBoxAdapter(
+                      key: page._headings.putIfAbsent(part, GlobalKey.new),
+                      child: index == 0
+                          ? const SizedBox.shrink()
+                          : SettingsPartScope(
+                              entrance: page._entrance,
+                              child: Builder(
+                                builder: (context) => SettingsRowEntrance.of(
+                                  context,
+                                  _PartName(part.title(context.l10n)),
+                                ),
                               ),
                             ),
-                          ),
-                  ),
-                  KeyedSubtree(
-                    key: ValueKey(part),
-                    child: page._partSliver(part),
-                  ),
+                    ),
+                    KeyedSubtree(
+                      key: ValueKey(part),
+                      child: page._partSliver(part),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-          SliverToBoxAdapter(
-            child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 40),
-          ),
-        ],
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: MediaQuery.paddingOf(context).bottom + 40,
+              ),
+            ),
+          ],
+        ),
       ),
     ),
   );

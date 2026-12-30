@@ -701,6 +701,20 @@ const _rowsRamp = OpeningRamp(.5, .95);
 /// The place's name under or beside its picture.
 const _nameRamp = OpeningRamp(.46, .85);
 
+/// Ends [child] at the keyboard, so that a field in it scrolls into view.
+/// The page has no scaffold that would do this.
+class _AboveKeyboard extends StatelessWidget {
+  const _AboveKeyboard({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    child: child,
+  );
+}
+
 /// Only the first and last visible frames change which controls can be
 /// reached. Keep the contents built while their opacity follows the page.
 class _ControlFade extends ValueNotifier<bool> {

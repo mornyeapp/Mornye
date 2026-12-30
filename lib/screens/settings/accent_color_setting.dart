@@ -540,6 +540,18 @@ class _OwnColorState extends ConsumerState<_OwnColor> {
     unawaited(_themes.setCustomSeedColor(color));
   }
 
+  // A new code replaces the old one. The tap places its caret first.
+  void _focused(bool focused) {
+    if (!focused) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _code.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _code.text.length,
+      );
+    });
+  }
+
   Future<void> _paste() async {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     if (!mounted) return;
@@ -586,25 +598,30 @@ class _OwnColorState extends ConsumerState<_OwnColor> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
-          child: AppTextField(
-            controller: _code,
-            label: l10n.appearanceColorCode,
-            hint: '#1DB954',
-            errorText: _wrong ? l10n.appearanceColorCodeError : null,
-            leading: Center(
-              widthFactor: 1,
-              child: Container(
-                width: 24,
-                height: 24,
-                decoration: BoxDecoration(
-                  color: _color,
-                  shape: BoxShape.circle,
+          child: Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            onFocusChange: _focused,
+            child: AppTextField(
+              controller: _code,
+              label: l10n.appearanceColorCode,
+              hint: '#1DB954',
+              errorText: _wrong ? l10n.appearanceColorCodeError : null,
+              leading: Center(
+                widthFactor: 1,
+                child: Container(
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: _color,
+                    shape: BoxShape.circle,
+                  ),
                 ),
               ),
+              textInputAction: TextInputAction.done,
+              onChanged: (text) => _written(text, finished: false),
+              onSubmitted: (text) => _written(text, finished: true),
             ),
-            textInputAction: TextInputAction.done,
-            onChanged: (text) => _written(text, finished: false),
-            onSubmitted: (text) => _written(text, finished: true),
           ),
         ),
         const SizedBox(width: 8),

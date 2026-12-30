@@ -71,7 +71,7 @@ class _PlaceUpright extends StatelessWidget {
         ],
       ),
     );
-    if (!isDesktopPlatform) return options;
+    if (!isDesktopPlatform) return _AboveKeyboard(child: options);
     final asideTop = head.top + (PlaceHead.bar - kToolbarHeight) / 2 + 4;
     return Stack(
       fit: StackFit.expand,
