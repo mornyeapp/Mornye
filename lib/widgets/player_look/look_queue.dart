@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:audio_service/audio_service.dart' show MediaItem;
-import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -15,6 +14,7 @@ import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/look_layout.dart';
 import 'package:mornye/utils/look_text.dart';
 import 'package:mornye/utils/string_utils.dart';
+import 'package:mornye/widgets/indexed_extent_sliver.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_look/look_controls.dart';
 import 'package:mornye/widgets/player_look/look_ground.dart';
@@ -272,7 +272,7 @@ class _LookQueueState extends ConsumerState<LookQueue>
           ),
           sliver: AnimatedBuilder(
             animation: _open,
-            builder: (context, _) => _QueueSliver(
+            builder: (context, _) => IndexedExtentSliver(
               delegate: rows,
               sizes: _RowSizes(songs.length, row + _gap, extra, _shares()),
             ),
@@ -467,7 +467,7 @@ class _QueueEdges extends CustomPainter {
 
 /// At most one open song's worth of height is added to the regular
 /// rows, no matter how far into the queue the player is.
-class _RowSizes {
+class _RowSizes implements IndexedRowSizes {
   const _RowSizes(this.count, this.step, this.extra, this.shares);
 
   final int count;
@@ -475,11 +475,14 @@ class _RowSizes {
   final double extra;
   final Map<int, double> shares;
 
+  @override
   double get total => count == 0 ? 0 : count * step + extra;
 
-  double? extent(int index, SliverLayoutDimensions _) =>
+  @override
+  double? extent(int index) =>
       index >= count ? null : step + extra * (shares[index] ?? 0);
 
+  @override
   double start(int index) {
     if (index >= count) return total;
     var offset = index * step;
@@ -489,6 +492,7 @@ class _RowSizes {
     return offset;
   }
 
+  @override
   int indexAt(double offset) {
     if (offset <= 0 || count == 0) return 0;
     if (offset >= total) return count - 1;
@@ -507,67 +511,6 @@ class _RowSizes {
     }
     return low;
   }
-}
-
-class _QueueSliver extends SliverVariedExtentList {
-  _QueueSliver({required super.delegate, required this.sizes})
-    : super(itemExtentBuilder: sizes.extent);
-
-  final _RowSizes sizes;
-
-  @override
-  _RenderQueueSliver createRenderObject(BuildContext context) =>
-      _RenderQueueSliver(
-        childManager: context as SliverMultiBoxAdaptorElement,
-        itemExtentBuilder: itemExtentBuilder,
-        sizes: sizes,
-      );
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    covariant _RenderQueueSliver renderObject,
-  ) {
-    renderObject.sizes = sizes;
-    super.updateRenderObject(context, renderObject);
-  }
-}
-
-class _RenderQueueSliver extends RenderSliverVariedExtentList {
-  _RenderQueueSliver({
-    required super.childManager,
-    required super.itemExtentBuilder,
-    required this.sizes,
-  });
-
-  _RowSizes sizes;
-
-  @override
-  double indexToLayoutOffset(double itemExtent, int index) =>
-      sizes.start(index);
-
-  @override
-  int getMinChildIndexForScrollOffset(double scrollOffset, double itemExtent) =>
-      sizes.indexAt(scrollOffset);
-
-  @override
-  int getMaxChildIndexForScrollOffset(double scrollOffset, double itemExtent) =>
-      sizes.indexAt(scrollOffset);
-
-  @override
-  double computeMaxScrollOffset(
-    SliverConstraints constraints,
-    double itemExtent,
-  ) => sizes.total;
-
-  @override
-  double estimateMaxScrollOffset(
-    SliverConstraints constraints, {
-    int? firstIndex,
-    int? lastIndex,
-    double? leadingScrollOffset,
-    double? trailingScrollOffset,
-  }) => sizes.total;
 }
 
 // Scrubbing updates the clock at finger speed. Keep each label until its
