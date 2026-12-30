@@ -71,6 +71,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Mornye Link uses less battery**: While your computer is off or you are away from home, the phone looks for it only now and then, and it sends its song list at most once a minute while downloads finish.
 - **Loved, Wishlist and playlists**: marking many songs is quicker, and the buttons of the selection bar no longer come and go with each mark.
 - **Playlist files in music folders**: Your folders are searched for them only after a scan, not at every change in the Library, and an open one no longer jumps meanwhile.
+- **Link**: The song list of a phone reaches the computer without waiting for its web covers.
 
 ### Fixed
 

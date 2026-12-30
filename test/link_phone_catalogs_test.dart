@@ -627,6 +627,45 @@ void main() {
       });
     });
 
+    test('the next list does not wait for covers of the last one', () async {
+      final download = Completer<Uint8List?>();
+      final fetched = <String>[];
+      catalogs = LinkPhoneCatalogs(
+        root: () async => root,
+        paired: (deviceId) async => paired.contains(deviceId),
+        onCommit: commits.add,
+        fetchCover: (url) {
+          fetched.add(url.path);
+          return url.path == '/old.jpg'
+              ? download.future
+              : Future.value(base64Decode(jpeg));
+        },
+      )..register(router = LinkHostRouter());
+      const newUrl = 'https://images.example.com/new.jpg';
+      await page(0, 1, [
+        {..._song(1), 'coverUrl': 'https://images.example.com/old.jpg'},
+      ]);
+      await pumpEventQueue();
+      expect(fetched, ['/old.jpg']);
+
+      const soon = Duration(seconds: 2);
+      await page(0, 1, [
+        {..._song(2), 'coverUrl': newUrl},
+      ], version: 'v2').timeout(soon);
+      expect(await call(LinkOps.phoneCatalog, 'GET').timeout(soon), {
+        'version': 'v2',
+      });
+
+      // The late cover belongs to no song any more.
+      download.complete(base64Decode(jpeg));
+      await catalogs.idle(sourceId);
+      final key = linkCoverUrlId(newUrl);
+      expect(await catalogs.coverPaths(sourceId), {
+        key: '${root.path}/$sourceId/covers/$key.jpg',
+      });
+      expect(fetched, ['/old.jpg', '/new.jpg']);
+    });
+
     test('a large cover is kept shrunk and a failed one is tried again '
         'on the next run', () async {
       const largeUrl = 'https://images.example.com/large.jpg';

@@ -90,6 +90,10 @@ class LinkPhoneCatalogs {
   final _versions = <String, String?>{};
   final _coverBytes = <String, int>{};
   final _queues = <String, Future<void>>{};
+  final _fetches = <String, Future<void>>{};
+
+  /// Counts the lists of each phone, up at a commit and a removal.
+  final _lists = <String, int>{};
   final _deleted = <String, Future<Set<String>>>{};
 
   /// The last cover removal queued for each phone. `GET phone/covers` waits
@@ -114,7 +118,20 @@ class LinkPhoneCatalogs {
   /// Completes when the writes and cover fetches queued so far for the
   /// phone [sourceId] are done.
   @visibleForTesting
-  Future<void> idle(String sourceId) => _queues[sourceId] ?? Future.value();
+  Future<void> idle(String sourceId) async {
+    await _fetches[sourceId];
+    await _queues[sourceId];
+  }
+
+  int _listOf(String sourceId) => _lists[sourceId] ?? 0;
+
+  /// Runs the cover fetches of one phone one after another, beside its
+  /// writes: a slow store must not hold up the phone's next request.
+  void _queueFetch(String sourceId, Future<void> Function() fetch) {
+    _fetches[sourceId] = (_fetches[sourceId] ?? Future<void>.value())
+        .then((_) => fetch())
+        .onError((Object _, StackTrace _) {});
+  }
 
   /// Runs the writes of one phone one after another.
   Future<T> _serial<T>(String sourceId, Future<T> Function() action) {
@@ -157,9 +174,13 @@ class LinkPhoneCatalogs {
         // for Library rows go once a rescan moved the rows, and covers a
         // failed fetch left out of its list get another try.
         _queuePrune(sourceId, () => _pruneDropped(sourceId));
-        unawaited(
-          _serial(sourceId, () => _fetchListedCovers(deviceId, sourceId)),
-        );
+        _queueFetch(sourceId, () async {
+          final (urls, list) = await _serial(
+            sourceId,
+            () async => (await _listedCoverUrls(sourceId), _listOf(sourceId)),
+          );
+          await _fetchCovers(deviceId, sourceId, urls, list);
+        });
       }
       return {'version': await version(sourceId)};
     }
@@ -228,27 +249,26 @@ class LinkPhoneCatalogs {
     await upload.commit(File('$folder/$_catalogName'));
     await _pruneDeleted(sourceId);
     _versions[sourceId] = version;
+    final list = _lists[sourceId] = _listOf(sourceId) + 1;
     _committedCovers[sourceId] = upload.coverIds;
     _onCommit?.call(deviceId);
     final coverUrls = upload.coverUrls;
-    if (coverUrls.isNotEmpty) {
-      // The phone's request does not wait for them.
-      unawaited(
-        _serial(sourceId, () => _fetchCovers(deviceId, sourceId, coverUrls)),
-      );
-    }
+    _queueFetch(
+      sourceId,
+      () => _fetchCovers(deviceId, sourceId, coverUrls, list),
+    );
     return const {'ok': true};
   }
 
-  /// Fetches the web covers of the phone's committed songs.
-  Future<void> _fetchListedCovers(String deviceId, String sourceId) async {
+  /// The web covers the phone's committed songs name, by cover key.
+  Future<Map<String, String>> _listedCoverUrls(String sourceId) async {
     final urls = <String, String>{};
     await for (final song in songs(sourceId)) {
       if (song.coverId == null && song.coverUrl != null) {
         urls[song.coverKey!] = song.coverUrl!;
       }
     }
-    if (urls.isNotEmpty) await _fetchCovers(deviceId, sourceId, urls);
+    return urls;
   }
 
   /// Removes the covers an earlier commit left out but kept while Library
@@ -272,65 +292,97 @@ class LinkPhoneCatalogs {
   }
 
   /// Fetches the covers of [urls] (by cover key) not held or tried yet,
-  /// then shows the phone's songs again when any arrived.
+  /// then shows the phone's songs again when any arrived. Only writing them
+  /// takes a turn among the phone's writes, and a newer list than [list]
+  /// ends it: that one fetches what it names.
   Future<void> _fetchCovers(
     String deviceId,
     String sourceId,
     Map<String, String> urls,
+    int list,
   ) async {
+    if (urls.isEmpty) return;
     final held = await coverPaths(sourceId);
     final tried = _triedCovers.putIfAbsent(sourceId, () => <String>{});
     final missing = [
       for (final MapEntry(:key, :value) in urls.entries)
-        if (!held.containsKey(key) && tried.add(key))
+        if (!held.containsKey(key) && !tried.contains(key))
           (id: key, url: Uri.parse(value)),
     ];
-    if (missing.isEmpty) return;
-    final folder = '${await _folder(sourceId)}/covers';
-    await Directory(folder).create(recursive: true);
-    var stored = await _storedBytes(sourceId, held);
     var added = 0;
     try {
       // A few at a time, so a large first list does not flood the network.
-      fetching:
       for (var start = 0; start < missing.length; start += 4) {
+        if (_listOf(sourceId) != list) break;
         final batch = missing.skip(start).take(4).toList();
-        final fetched = await Future.wait([
-          for (final cover in batch)
-            _fetch(
-              cover.url,
-            ).then<Uint8List?>((bytes) => bytes, onError: (Object _) => null),
+        final covers = await Future.wait([
+          for (final cover in batch) _fetchCover(cover.url),
         ]);
-        for (var i = 0; i < batch.length; i++) {
-          var bytes = fetched[i];
-          // Stores often serve covers at full size, several megabytes.
-          if (bytes != null && bytes.length > maxCoverBytes) {
-            bytes = await _shrink(bytes);
-          }
-          final ext = bytes == null ? null : linkCoverExtension(bytes);
-          if (ext == null) continue;
-          if (stored + bytes!.length > maxCoverStore) {
-            _log.w('Phone covers are over their limit; leaving the rest out');
-            break fetching;
-          }
-          await writeLinkCover(folder, batch[i].id, ext, bytes);
-          stored += bytes.length;
-          added++;
+        final written = await _serial(sourceId, () async {
+          if (_listOf(sourceId) != list) return null;
+          tried.addAll([for (final cover in batch) cover.id]);
+          return _writeFetched(sourceId, {
+            for (var i = 0; i < batch.length; i++) batch[i].id: ?covers[i],
+          });
+        });
+        if (written == null) break;
+        added += written.count;
+        if (written.full) {
+          _log.w('Phone covers are over their limit; leaving the rest out');
+          tried.addAll([for (final cover in missing) cover.id]);
+          break;
         }
       }
     } on Object catch (error) {
       _log.w('Could not fetch the phone songs\' covers: $error');
-    } finally {
-      _coverBytes[sourceId] = stored;
     }
     if (added > 0) _onCommit?.call(deviceId);
   }
 
+  /// The image at [url], shrunk to what is kept, or null.
+  Future<Uint8List?> _fetchCover(Uri url) async {
+    try {
+      final bytes = await _fetch(url);
+      // Stores often serve covers at full size, several megabytes.
+      return bytes == null || bytes.length <= maxCoverBytes
+          ? bytes
+          : await _shrink(bytes);
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Writes [covers] by cover key until the phone's share is full.
+  Future<({int count, bool full})> _writeFetched(
+    String sourceId,
+    Map<String, Uint8List> covers,
+  ) async {
+    final folder = '${await _folder(sourceId)}/covers';
+    await Directory(folder).create(recursive: true);
+    var stored = await _storedBytes(sourceId);
+    var count = 0;
+    try {
+      for (final MapEntry(key: id, value: bytes) in covers.entries) {
+        final ext = linkCoverExtension(bytes);
+        if (ext == null) continue;
+        if (stored + bytes.length > maxCoverStore) {
+          return (count: count, full: true);
+        }
+        await writeLinkCover(folder, id, ext, bytes);
+        stored += bytes.length;
+        count++;
+      }
+    } finally {
+      _coverBytes[sourceId] = stored;
+    }
+    return (count: count, full: false);
+  }
+
   /// The bytes of the covers held for the phone [sourceId].
-  Future<int> _storedBytes(String sourceId, Map<String, String> held) async {
+  Future<int> _storedBytes(String sourceId, [Map<String, String>? held]) async {
     if (_coverBytes[sourceId] case final bytes?) return bytes;
     var bytes = 0;
-    for (final path in held.values) {
+    for (final path in (held ?? await coverPaths(sourceId)).values) {
       try {
         bytes += await File(path).length();
       } on FileSystemException {
@@ -698,6 +750,7 @@ class LinkPhoneCatalogs {
     _versions.remove(sourceId);
     _coverBytes.remove(sourceId);
     _triedCovers.remove(sourceId);
+    _lists[sourceId] = _listOf(sourceId) + 1;
     _deleted.remove(sourceId);
     try {
       await Directory(await _folder(sourceId)).delete(recursive: true);
