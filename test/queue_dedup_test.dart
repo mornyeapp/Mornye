@@ -76,6 +76,48 @@ void main() {
         isNot(queueIdentityKey(_song('/music/a.mp3'))),
       );
     });
+
+    test('a malformed URI cannot block the next addition', () {
+      for (final source in [
+        'content://provider/document/%FF',
+        'content://provider/tree/%FA/document/track',
+        'file:///Music/%FF.flac',
+      ]) {
+        expect(queueIdentityKey(_song(source)), source);
+      }
+    });
+
+    test('SAF document ids stay opaque across folders and encodings', () {
+      const source = 'content://provider/tree/Music/document/';
+      String key(String tail) => queueIdentityKey(_song('$source$tail'));
+      expect(key('folder%2fa'), key('folder%2Fa'));
+      expect(key('folder%252Fa'), isNot(key('folder%2Fa')));
+      expect(key('folder%2FA'), isNot(key('folder%2Fa')));
+      expect(key('a%20b'), isNot(key('a+b')));
+      expect(key('a%20b'), key('a b'));
+    });
+
+    test('common volume paths agree with decoded SAF documents', () {
+      const provider = 'content://com.android.externalstorage.documents';
+      for (final volume in ['primary', '12AB-5678']) {
+        for (final name in [
+          "Music/A !()*'~_.- 100%/Track.flac",
+          'Music/Disc:2/a%2Fb.flac',
+          'Music/あ/Ü + #1?.flac',
+        ]) {
+          final id = Uri.encodeComponent('$volume:$name');
+          final direct = '$provider/document/$id';
+          final tree = '$provider/tree/$volume%3AMusic/document/$id';
+          expect(queueIdentityKey(_song(direct)), direct);
+          expect(queueIdentityKey(_song(tree)), direct);
+          expect(queueIdentityKey(_song('$tree?display=1')), direct);
+          expect(
+            queueIdentityKey(_song(tree.replaceAll('%2F', '%2f'))),
+            direct,
+          );
+        }
+      }
+    });
   });
 
   group('planQueueWithoutDuplicates', () {
@@ -128,6 +170,97 @@ void main() {
       );
       expect(plan.remove, isEmpty);
       expect(_sources(plan.insert), ['/a.flac']);
+    });
+
+    test('a batch through one tree matches individual document lookups', () {
+      const tree = 'content://documents/tree/Music/document/';
+      const direct = 'content://documents/document/';
+      const ids = [
+        'first',
+        'primary%3AMusic%2Fa',
+        'primary%3AMusic%2F%F0%9F%8C%92',
+        'あ%20song',
+        'a+b',
+        'a%20b',
+        'a%2520b',
+        'a%3Fb%23c',
+        'invalid%',
+        '%FF',
+        'track?name=other',
+        'track#fragment',
+        'dir/child',
+        '.',
+        '..',
+        'document',
+        '',
+      ];
+      for (final id in ids) {
+        final source = '$tree$id';
+        final incoming = '$direct$id';
+        // Distinct entries so a prior lookup cannot warm the batch.
+        final matches =
+            queueIdentityKey(_song(source)) ==
+            queueIdentityKey(_song(incoming));
+        final plan = planQueueWithoutDuplicates(
+          queue: [
+            _song('/current.flac'),
+            _song(source),
+            _song('${tree}last'),
+            _song('content://other/document/$id'),
+          ],
+          current: 0,
+          incoming: [_song(incoming)],
+        );
+        expect(plan.remove, matches ? [1] : isEmpty, reason: id);
+      }
+    });
+
+    test('local filenames keep the platform file URI rules in a batch', () {
+      const file = 'file:///Music/Album%20A/';
+      for (final leaf in [
+        'track.flac',
+        'a%20b.flac',
+        'a%2Fb.flac',
+        'a%252Fb.flac',
+        'a%5Cb.flac',
+        'a%3Fb.flac',
+        'a#part',
+        'a?part',
+        '%FF',
+        '..',
+        '../b.flac',
+        'a\\b.flac',
+        'あ.ogg',
+        'side/a.ogg',
+      ]) {
+        final source = '$file$leaf';
+        final expected = queueIdentityKey(_song(source));
+        final plan = planQueueWithoutDuplicates(
+          queue: [_song(source), _song('${file}last.flac')],
+          current: -1,
+          incoming: [_song(expected)],
+        );
+        expect(plan.remove, [0], reason: leaf);
+      }
+    });
+
+    test('a replay with the same ids still uses the current sources', () {
+      const direct = 'content://documents/document/one';
+      const alias = 'content://documents/tree/Music/document/one';
+      final entries = [_song('/current'), _song(alias, id: 'same')];
+      List<int> remove() => planQueueWithoutDuplicates(
+        queue: entries,
+        current: 0,
+        incoming: [
+          _song(direct),
+          _song(Uri.parse('file:///new.flac').toFilePath()),
+        ],
+      ).remove;
+      expect(remove(), [1]);
+      entries[1] = _song('/old.flac', id: 'same');
+      expect(remove(), isEmpty);
+      entries[1] = _song('file:///new.flac', id: 'same');
+      expect(remove(), [1]);
     });
   });
 
