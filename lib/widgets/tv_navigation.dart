@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:material_3_expressive/material_3_expressive.dart'
+    show M3EButtonGroup;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -249,6 +251,14 @@ class _TvNavigationState extends ConsumerState<TvNavigation> {
         open();
         return KeyEventResult.handled;
       }
+    }
+    // A connected button group answers no arrow and would hold the remote.
+    if (direction != null &&
+        event is! KeyUpEvent &&
+        focused.context?.findAncestorWidgetOfExactType<M3EButtonGroup>() !=
+            null &&
+        _policy.inDirection(focused, direction)) {
+      return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
   }

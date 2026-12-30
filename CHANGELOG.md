@@ -76,6 +76,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Lyrics that lit up too early**: In the Cupertino style, the next line of lyrics timed word by word no longer flashes for a moment as it moves up, most of all in fast songs.
 - **The title on its way to the queue**: In the Material style on phones, the title and artist no longer darken for a moment while you open and close *Up next* in the player.
 - **The artist on the way to the player**: In the Material style on phones, the artist no longer fades out and back in while the player opens from the mini player or closes into it, and the title's letters change smoothly.
+- **Joined buttons on a TV**: On Android TV, the remote now moves on from rows of joined buttons such as *System*, *Light* and *Dark* instead of getting stuck there.
 - **Covers on Discord sooner**: *Discord Rich Presence* now shows a song's cover as soon as it is found, most often together with the title, instead of up to 15 seconds later.
 - **The quality label in the middle**: In the player, a label such as *Lossless* stands in the middle between the two times again.
 - **Drag handles that always answer**: In every list you can put in order, dragging from the edge of the handle now moves the row instead of scrolling the page.

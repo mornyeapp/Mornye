@@ -1,4 +1,6 @@
 import 'package:audio_service/audio_service.dart';
+import 'package:material_3_expressive/material_3_expressive.dart'
+    show M3EButtonGroup;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -682,6 +684,43 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('arrows walk connected buttons and leave them', (tester) async {
+    final pressed = <String>[];
+    Widget button(String name) =>
+        TextButton(onPressed: () => pressed.add(name), child: Text(name));
+    await pumpTv(
+      tester,
+      Column(
+        children: [
+          button('Above'),
+          SettingsSegmentedChoice<String>(
+            options: const [
+              SettingsSegmentOption(value: 'one', label: 'One'),
+              SettingsSegmentOption(value: 'two', label: 'Two'),
+              SettingsSegmentOption(value: 'three', label: 'Three'),
+            ],
+            selected: 'one',
+            onChanged: pressed.add,
+          ),
+          button('Below'),
+        ],
+      ),
+    );
+    expect(find.byType(M3EButtonGroup), findsOneWidget);
+    // Down from the button in the middle lands on the segment in the middle.
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    await key(tester, LogicalKeyboardKey.arrowRight);
+    await key(tester, LogicalKeyboardKey.select);
+    expect(pressed, ['three']);
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    await key(tester, LogicalKeyboardKey.select);
+    expect(pressed, ['three', 'Below']);
+    await key(tester, LogicalKeyboardKey.arrowUp);
+    await key(tester, LogicalKeyboardKey.arrowUp);
+    await key(tester, LogicalKeyboardKey.select);
+    expect(pressed, ['three', 'Below', 'Above']);
+  });
 
   testWidgets('Mornye level slider adjusts by remote and releases focus', (
     tester,
