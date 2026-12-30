@@ -114,11 +114,13 @@ class LibraryDatabase {
   Future<({int inserted, int skipped})> replaceSourceScanFile(
     String sourceId,
     LibraryScanNDJSONFile scan, {
+    bool firstScan = false,
     required String requestId,
     required bool Function() isCancelled,
   }) => _ingestion.replaceSourceScanFile(
     sourceId,
     scan,
+    firstScan: firstScan,
     requestId: requestId,
     isCancelled: isCancelled,
   );

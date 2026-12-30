@@ -355,6 +355,29 @@ void main() {
     await cleaned();
   });
 
+  test('a first scan dates the songs its steps stored anew', () async {
+    await live.update('library', {'sort_added': 7});
+    final start = DateTime.now().millisecondsSinceEpoch;
+    await adapter.importScanFile(
+      'source',
+      await scan([
+        nativeLibraryTrack('old', timestamp: 1000),
+        nativeLibraryTrack('new', timestamp: 2000),
+      ]),
+      firstScan: true,
+      requestId: 'first',
+      isCancelled: () => false,
+    );
+    final added = {
+      for (final row in await live.query('library'))
+        row['id']: row['sort_added'] as int,
+    };
+    expect(added['old'], greaterThan(start - 1000));
+    expect(added['new'], added['old']! + 1);
+    expect(added['other'], 7, reason: 'the songs of another folder stay');
+    await cleaned();
+  });
+
   test(
     'partial and empty scans preserve missing rows only for partial scans',
     () async {

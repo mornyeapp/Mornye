@@ -173,6 +173,7 @@ class LibraryNativeAdapter {
   Future<Map<String, dynamic>> importScanFile(
     String sourceId,
     LibraryScanNDJSONFile scan, {
+    bool firstScan = false,
     required String requestId,
     required bool Function() isCancelled,
   }) => _import(
@@ -184,6 +185,7 @@ class LibraryNativeAdapter {
       'error_count': scan.errorCount,
     },
     incremental: false,
+    firstScan: firstScan,
     preserveMissing: scan.errorCount > 0,
     preserveMissingPaths: scan.preserveMissingPaths,
     requestId: requestId,
@@ -215,6 +217,7 @@ class LibraryNativeAdapter {
     String sourceId,
     Map<String, dynamic> operation, {
     required bool incremental,
+    bool firstScan = false,
     required bool preserveMissing,
     List<String>? preserveMissingPaths,
     required String requestId,
@@ -258,6 +261,7 @@ class LibraryNativeAdapter {
         p.join(directory.path, 'local_library.db'),
         result,
         incremental: incremental,
+        firstScan: firstScan,
         preserveMissing: preserveMissing || invalidPaths.isNotEmpty,
         preserveMissingPaths: protectedPaths == null
             ? null
@@ -278,6 +282,7 @@ class LibraryNativeAdapter {
     String privatePath,
     Map<String, dynamic> nativeResult, {
     required bool incremental,
+    required bool firstScan,
     required bool preserveMissing,
     List<String>? preserveMissingPaths,
     required bool Function() isCancelled,
@@ -296,7 +301,11 @@ class LibraryNativeAdapter {
           .map((name) => libraryStageColumn(name, 's."$name"'))
           .join(', ');
       // The rows a scan replaces still tell when their files came in.
-      await stampLibraryAddedDates(txn, '$alias.library');
+      await stampLibraryAddedDates(
+        txn,
+        '$alias.library',
+        firstScanOf: firstScan ? sourceId : null,
+      );
       final match = sqlite.matchingDownloadSql(
         's.id',
         keys: '$alias.library_path_keys',

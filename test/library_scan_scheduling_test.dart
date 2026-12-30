@@ -74,9 +74,15 @@ class _Database implements LibraryDatabase {
   Future<({int inserted, int skipped})> replaceSourceScanFile(
     String sourceId,
     LibraryScanNDJSONFile scan, {
+    bool firstScan = false,
     required String requestId,
     required bool Function() isCancelled,
-  }) => fullReplacement!();
+  }) {
+    firstScans.add(firstScan);
+    return fullReplacement!();
+  }
+
+  final firstScans = <bool>[];
 
   @override
   Future<LocalLibraryLookupIndex> getLookupIndex() async =>
@@ -1029,6 +1035,7 @@ void main() {
     database.songCounts['active'] = 2;
     await library.startSourceScan('active');
     expect(full, 2);
+    expect(database.firstScans, [true]);
     expect(isLocalLibrarySourcePartial(prefs, 'active'), isFalse);
   });
 

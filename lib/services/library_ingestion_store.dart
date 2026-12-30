@@ -70,6 +70,7 @@ class LibraryIngestionStore {
   Future<({int inserted, int skipped})> replaceSourceScanFile(
     String sourceId,
     LibraryScanNDJSONFile scan, {
+    bool firstScan = false,
     required String requestId,
     required bool Function() isCancelled,
   }) async {
@@ -80,6 +81,7 @@ class LibraryIngestionStore {
       final result = await LibraryNativeAdapter(db).importScanFile(
         sourceId,
         scan,
+        firstScan: firstScan,
         requestId: requestId,
         isCancelled: isCancelled,
       );
@@ -108,6 +110,7 @@ class LibraryIngestionStore {
     return replaceSourceStream(
       sourceId,
       validatedRows(),
+      firstScan: firstScan,
       preserveMissing: scan.errorCount > 0,
       preserveMissingPaths: scan.preserveMissingPaths,
     );
@@ -291,6 +294,7 @@ class LibraryIngestionStore {
   Future<({int staged, int skipped})> _mergeStageExcludingHistory(
     Database db,
     _ScanStage stage, {
+    String? firstScanOf,
     Future<void> Function(Transaction txn)? beforeMerge,
   }) async {
     final historyMatch =
@@ -314,7 +318,7 @@ class LibraryIngestionStore {
 
     await sqlite.transactionWithBusyRetry(db, (txn) async {
       // The rows a full scan replaces still tell when their files came in.
-      await stampLibraryAddedDates(txn, stage.rows);
+      await stampLibraryAddedDates(txn, stage.rows, firstScanOf: firstScanOf);
       if (beforeMerge != null) await beforeMerge(txn);
       await txn.rawDelete('''
         DELETE FROM library_path_keys
@@ -346,6 +350,7 @@ class LibraryIngestionStore {
     String sourceId,
     Stream<Map<String, dynamic>> items, {
     int batchSize = 300,
+    bool firstScan = false,
     bool preserveMissing = false,
     List<String>? preserveMissingPaths,
   }) async {
@@ -374,6 +379,7 @@ class LibraryIngestionStore {
       final (:staged, :skipped) = await _mergeStageExcludingHistory(
         db,
         _scanStage,
+        firstScanOf: firstScan ? sourceId : null,
         beforeMerge: (txn) => deleteReplacedLibraryScanRows(
           txn,
           sourceId,

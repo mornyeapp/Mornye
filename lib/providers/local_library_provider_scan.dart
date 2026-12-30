@@ -204,6 +204,7 @@ extension _LocalLibraryScan on LocalLibraryNotifier {
       final result = await _db.replaceSourceScanFile(
         sourceId,
         scanFile,
+        firstScan: intake != null,
         requestId: _nativeLibraryRequestId ?? 'desktop-library-scan',
         isCancelled: () => _scanCancelRequested || !ref.mounted,
       );

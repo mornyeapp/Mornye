@@ -144,6 +144,38 @@ void main() {
     expect(await tempTables(), isEmpty);
   });
 
+  test(
+    'a first scan stored in steps still puts the newest file first',
+    () async {
+      final rows = [
+        nativeLibraryTrack('newest', timestamp: 3000),
+        nativeLibraryTrack('oldest', timestamp: 1000),
+        nativeLibraryTrack('middle', timestamp: 2000),
+      ];
+      for (final row in rows) {
+        await store.upsertBatchExcludingHistory([row], sourceId: 'source');
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      await store.replaceSourceStream(
+        'source',
+        Stream.fromIterable(rows),
+        firstScan: true,
+      );
+      expect(
+        [
+          for (final row in await database.query(
+            'library',
+            where: 'source_id = ?',
+            whereArgs: ['source'],
+            orderBy: 'sort_added DESC',
+          ))
+            row['id'],
+        ],
+        ['newest', 'middle', 'oldest'],
+      );
+    },
+  );
+
   test('source replacement swaps one source and excludes History', () async {
     final result = await store.replaceSourceStream(
       'source',
