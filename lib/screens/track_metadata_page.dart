@@ -420,6 +420,7 @@ class _SongPageState extends ConsumerState<_SongPage>
 
   void _openAlbum() => navigateToAlbum(
     context,
+    askFirst: true,
     albumName: _song.albumName,
     artistName: _song.albumArtist ?? _song.artistName,
     coverUrl: _song._coverUrl,

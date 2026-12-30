@@ -2,10 +2,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
-import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
-import 'package:mornye/screens/downloaded_album_screen.dart';
-import 'package:mornye/screens/local_album_screen.dart';
 import 'package:mornye/utils/logger.dart';
 
 final _log = AppLogger('PlayerTrackNavigation');
@@ -31,64 +28,34 @@ Future<void> openPlayingAlbum(
   required MediaItem mediaItem,
   required String source,
 }) async {
-  final albumName = (mediaItem.album ?? '').trim();
-  if (albumName.isEmpty) return;
-
-  // Prefer the stored collection so this action remains useful offline and
-  // opens the exact files the user is currently playing.
+  var albumName = (mediaItem.album ?? '').trim();
+  var artist = mediaItem.artist;
+  // A guest credit on the player may differ from the album artist. Resolve
+  // the saved song first, even for a queue restored from a file path.
+  final item = source.isEmpty || source == mediaItem.extras?['source']
+      ? mediaItem
+      : mediaItem.copyWith(extras: {...?mediaItem.extras, 'source': source});
+  final song = ref.listenManual(
+    playerCollectionTrackProvider(item).future,
+    (_, _) {},
+  );
   try {
-    final historyItem = source.isEmpty
-        ? null
-        : await ref
-              .read(downloadHistoryProvider.notifier)
-              .getByFilePathAsync(source);
-    if (!context.mounted) return;
-    if (historyItem != null) {
-      final albumArtist = (historyItem.albumArtist ?? '').trim();
-      pushViaPreferredNavigator(
-        context,
-        (_) => DownloadedAlbumScreen(
-          albumName: historyItem.albumName,
-          artistName: albumArtist.isNotEmpty
-              ? albumArtist
-              : historyItem.artistName,
-          coverUrl: historyItem.coverUrl,
-        ),
-      );
-      return;
-    }
-  } catch (e) {
-    _log.w('Failed to resolve downloaded album: $e');
+    final track = await song.read().timeout(const Duration(seconds: 1));
+    if (track.albumName.trim().isNotEmpty) albumName = track.albumName.trim();
+    final owner = track.albumArtist?.trim() ?? '';
+    artist = owner.isNotEmpty ? owner : track.artistName;
+  } on Object catch (error) {
+    _log.w('Could not resolve the playing song: ${error.runtimeType}');
+  } finally {
+    song.close();
   }
 
-  try {
-    final album = await ref
-        .read(musicPlayerControllerProvider)
-        .localAlbumFor(mediaItem.id);
-    if (!context.mounted) return;
-    if (album != null) {
-      final (:item, :tracks) = album;
-      final albumArtist = (item.albumArtist ?? '').trim();
-      pushViaPreferredNavigator(
-        context,
-        (_) => LocalAlbumScreen(
-          albumName: item.albumName,
-          artistName: albumArtist.isNotEmpty ? albumArtist : item.artistName,
-          coverPath: item.coverPath,
-          tracks: tracks,
-        ),
-      );
-      return;
-    }
-  } catch (e) {
-    _log.w('Failed to resolve local album: $e');
-  }
-
-  if (!context.mounted) return;
+  if (!context.mounted || albumName.isEmpty) return;
   await navigateToAlbum(
     context,
+    askFirst: true,
     albumName: albumName,
-    artistName: mediaItem.artist,
+    artistName: artist,
     coverUrl: mediaItem.artUri?.toString(),
   );
 }

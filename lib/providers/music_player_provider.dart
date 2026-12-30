@@ -598,17 +598,6 @@ class MusicPlayerController {
 
   Future<void> playSingle(PlayableMedia item) => playAll([item]);
 
-  Future<({LocalLibraryItem item, List<LocalLibraryItem> tracks})?>
-  localAlbumFor(String mediaId) async {
-    final database = _runtime.dependencies.libraryDatabase;
-    final row = await database.getById(mediaId);
-    if (row == null) return null;
-    final item = LocalLibraryItem.fromJson(row);
-    final rows = await database.getQueueLocalAlbumTracksByKey(item.albumKey);
-    final tracks = rows.map(LocalLibraryItem.fromJson).toList(growable: false);
-    return tracks.isEmpty ? null : (item: item, tracks: tracks);
-  }
-
   /// Plays every Library song, downloads and enabled scanned sources alike,
   /// from a random one with shuffle on. The queue keeps the Library order
   /// underneath, so turning shuffle off returns to that order. With [artist],

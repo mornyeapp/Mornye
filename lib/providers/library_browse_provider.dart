@@ -188,6 +188,28 @@ final libraryBrowsePageLoaderProvider =
       };
     });
 
+/// The same album as the Library grid, including single songs and albums
+/// split across downloads and scanned folders. Only read its summary here.
+final libraryAlbumLookupProvider =
+    Provider<Future<LibraryBrowseEntry?> Function(String)>((ref) {
+      final includeLocal = ref.watch(
+        settingsProvider.select((s) => s.localLibraryEnabled),
+      );
+      return (key) async {
+        final page = await LibraryDatabase.instance.getQueueAlbumPageResult(
+          QueueLibraryDbQuery(
+            albumKey: key,
+            includeLocal: includeLocal,
+            includeSingleTrackAlbums: true,
+            combineAlbumSources: true,
+            limit: 1,
+          ),
+        );
+        if (page.rows.isEmpty) return null;
+        return LibraryBrowseEntry.fromRow(page.rows.first, isArtist: false);
+      };
+    });
+
 final libraryBrowseProvider = AsyncNotifierProvider.autoDispose
     .family<LibraryBrowseNotifier, LibraryBrowseState, LibraryBrowseRequest>(
       LibraryBrowseNotifier.new,

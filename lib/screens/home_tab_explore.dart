@@ -1116,12 +1116,14 @@ extension _HomeTabExploreUI on _HomeTabState {
         return;
       }
 
-      pushPage<void>(
-        context,
-        (context) => ExtensionAlbumScreen(
+      unawaited(
+        navigateToAlbum(
+          context,
+          askFirst: true,
           extensionId: extensionId,
           albumId: item.albumId!,
           albumName: item.albumName ?? '',
+          artistName: item.artists,
           coverUrl: item.coverUrl,
           previewCacheWidth: previewCacheWidth,
         ),

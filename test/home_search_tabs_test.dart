@@ -1142,7 +1142,8 @@ void main() {
             await tester.pumpAndSettle();
             await tester.tap(find.text('Go to Album'));
           } else {
-            await tester.tap(find.text('Example Album'));
+            // The card handles taps in a layer above its caption.
+            await tester.tapAt(tester.getCenter(find.text('Example Album')));
           }
         },
       );

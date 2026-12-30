@@ -169,6 +169,7 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
           kind: MenuKind.album,
           onTap: () => navigateToAlbum(
             screenContext,
+            askFirst: true,
             albumName: albumName,
             artistName: albumArtist ?? artistName,
             coverUrl: _coverUrl,

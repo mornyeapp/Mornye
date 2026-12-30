@@ -358,29 +358,25 @@ Future<List<LocalLibraryItem>> _localTracks(LibraryBrowseEntry album) async => [
 ];
 
 /// Opens a Library album as the Library's album grid does.
-Future<void> openLibraryAlbum(
-  BuildContext context,
-  LibraryBrowseEntry album,
-) async {
-  await pushCardPage<void>(
-    context,
-    (_) => album.source == 'mixed'
-        ? LibraryMixScreen.album(album: album)
-        : album.source == 'local'
-        ? LocalAlbumScreen(
-            albumName: album.name,
-            artistName: album.artist,
-            coverPath: album.cover,
-            loadTracks: () => _localTracks(album),
-          )
-        : DownloadedAlbumScreen(
-            albumName: album.name,
-            artistName: album.artist,
-            coverUrl: album.cover,
-            sampleFile: album.samplePath,
-          ),
-  );
-}
+Future<void> openLibraryAlbum(BuildContext context, LibraryBrowseEntry album) =>
+    pushCardPage<void>(context, (_) => libraryAlbumPage(album));
+
+/// Also used by Go to Album, which opens in the player's preferred navigator.
+Widget libraryAlbumPage(LibraryBrowseEntry album) => switch (album.source) {
+  'mixed' => LibraryMixScreen.album(album: album),
+  'local' => LocalAlbumScreen(
+    albumName: album.name,
+    artistName: album.artist,
+    coverPath: album.cover,
+    loadTracks: () => _localTracks(album),
+  ),
+  _ => DownloadedAlbumScreen(
+    albumName: album.name,
+    artistName: album.artist,
+    coverUrl: album.cover,
+    sampleFile: album.samplePath,
+  ),
+};
 
 int _decodeWidth(BuildContext context, double size) {
   final pixels = (size * MediaQuery.devicePixelRatioOf(context)).round();

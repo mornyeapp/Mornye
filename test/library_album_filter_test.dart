@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
@@ -10,10 +11,15 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart'
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_queue_store.dart';
+import 'package:mornye/models/settings.dart';
+import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/library_song_reads.dart';
+import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/library_schema.dart';
 import 'package:mornye/services/library_row_mapper.dart';
 import 'package:mornye/services/sqlite_helpers.dart' as sqlite;
+
+import 'support/fixed_settings.dart';
 
 const _artists = ['Aurora Lane', 'Night Shift', 'Paper Moons'];
 const _formats = ['flac', 'm4a', 'mp3'];
@@ -412,6 +418,32 @@ void main() {
       expect(albumRow['queue_source'], 'mixed');
       expect(albumRow['track_count'], 10);
       final key = albumRow['album_key'] as String;
+      for (final local in [true, false]) {
+        final container = ProviderContainer.test(
+          overrides: [
+            settingsProvider.overrideWith(
+              () => FixedSettingsNotifier(
+                AppSettings(localLibraryEnabled: local),
+              ),
+            ),
+          ],
+        );
+        final lookup = container.read(libraryAlbumLookupProvider);
+        final match = await lookup(
+          sqlite.libraryAlbumKey(album, artist, 'Guest'),
+        );
+        expect(match?.source, local ? 'mixed' : 'downloaded');
+        expect(match?.trackCount, local ? 10 : 8);
+        expect(match?.key, key);
+        final other = await lookup(
+          sqlite.libraryAlbumKey(album, 'Another artist', null),
+        );
+        expect(other?.trackCount, 1);
+        expect(
+          await lookup(sqlite.libraryAlbumKey(album, 'Missing', null)),
+          isNull,
+        );
+      }
       final songs = await readLibrarySongs(includeLocal: true, albumKey: key);
       expect(songs.map((song) => song.filePath), [
         for (var n = 1; n <= 10; n++) '/music/$n.flac',

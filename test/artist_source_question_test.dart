@@ -12,13 +12,16 @@ import 'package:mornye/controllers/player_track_navigation.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/models/track.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/library_artist_songs_provider.dart';
 import 'package:mornye/providers/library_browse_provider.dart';
+import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/artist_screen.dart';
+import 'package:mornye/screens/downloaded_album_screen.dart';
 import 'package:mornye/screens/extension_collection_screens.dart';
 import 'package:mornye/screens/library_artist_screen.dart';
 import 'package:mornye/services/artist_snapshot_store.dart';
@@ -65,6 +68,15 @@ class _History extends DownloadHistoryNotifier {
 
 const _playing = MediaItem(id: 'p1', title: 'Song', artist: 'Ana, Zed');
 
+final _track = Track(
+  id: 'song',
+  name: 'Song',
+  albumName: 'First Album',
+  artistName: 'Guest',
+  albumArtist: 'Ana',
+  duration: 180,
+);
+
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 16; i++) {
     await tester.runAsync(
@@ -94,7 +106,31 @@ Future<List<String>> _open(
     final name = (call.arguments as Map)['query'] as String;
     asked.add(name);
     return jsonEncode([
-      if (name != 'Bea') {'id': 'id-$name', 'name': name},
+      if (name == 'First Album Ana') ...[
+        {'id': 'namesake', 'name': 'First Album', 'artists': 'Anabel'},
+        {
+          'item_type': 'track',
+          'id': 'song',
+          'name': 'First Album',
+          'album_id': 'release',
+          'album_name': 'First Album',
+          'artists': 'Guest',
+          'album_artist': 'Ana',
+        },
+      ] else if (name == 'Second Record Ana')
+        {'id': 'other', 'name': 'Unrelated release', 'artists': 'Ana'}
+      else if (name == 'Second Record') ...[
+        {'id': 'wrong', 'name': name, 'artists': 'Anabel'},
+        {
+          'item_type': '',
+          'id': 'song',
+          'name': 'Opening Song',
+          'album_id': 'second',
+          'album_name': name,
+          'artists': 'Ana',
+        },
+      ] else if (name != 'Bea')
+        {'id': 'id-$name', 'name': name},
     ]);
   });
   addTearDown(() => messenger.setMockMethodCallHandler(backend, null));
@@ -108,6 +144,21 @@ Future<List<String>> _open(
         ),
         extensionProvider.overrideWith(_Extensions.new),
         downloadHistoryProvider.overrideWith(_History.new),
+        playerCollectionTrackProvider.overrideWith((ref, item) => _track),
+        libraryAlbumLookupProvider.overrideWithValue((key) async {
+          if (key != 'first album|ana') return null;
+          return const LibraryBrowseEntry(
+            key: 'first album|ana',
+            name: 'First Album',
+            artist: 'Ana',
+            source: 'downloaded',
+            samplePath: '',
+            trackCount: 2,
+          );
+        }),
+        downloadedAlbumTracksProvider.overrideWith(
+          (ref, request) async => const [],
+        ),
         libraryBrowsePageLoaderProvider.overrideWithValue(
           (request) async => const LibraryBrowsePage([]),
         ),
@@ -141,6 +192,126 @@ Future<List<String>> _open(
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  for (final mornye in [false, true]) {
+    testWidgets('Go to Album uses the saved album artist before looking online '
+        '(mornye: $mornye)', (tester) async {
+      final asked = await _open(
+        tester,
+        mornye: mornye,
+        onPressed: (context, ref) => openPlayingAlbum(
+          context,
+          ref,
+          mediaItem: _playing.copyWith(album: 'First Album', artist: 'Guest'),
+          source: '/songs/one.flac',
+        ),
+      );
+      expect(find.text('First Album'), findsOneWidget);
+      expect(find.text('2 songs'), findsOneWidget);
+      expect(find.text('Online'), findsOneWidget);
+      expect(asked, isEmpty);
+      await tester.tap(find.text('In your Library'));
+      await _settle(tester);
+      final page = tester.widget<DownloadedAlbumScreen>(
+        find.byType(DownloadedAlbumScreen),
+      );
+      expect(page.artistName, 'Ana');
+      expect(asked, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets('Online searches for the album only after the choice', (
+    tester,
+  ) async {
+    final asked = await _open(
+      tester,
+      onPressed: (context, _) => navigateToTrackAlbum(context, _track),
+    );
+    expect(asked, isEmpty);
+    await tester.tap(find.text('Online'));
+    await _settle(tester);
+    expect(asked, ['First Album Ana']);
+    final page = tester.widget<ExtensionAlbumScreen>(
+      find.byType(ExtensionAlbumScreen),
+    );
+    expect(page.albumId, 'release');
+    expect(page.extensionId, 'catalog');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('cancelling Go to Album opens neither source', (tester) async {
+    final asked = await _open(
+      tester,
+      onPressed: (context, _) => navigateToTrackAlbum(context, _track),
+    );
+    expect(find.text('Online'), findsOneWidget);
+    await tester.tapAt(const Offset(8, 8));
+    await _settle(tester);
+    expect(find.text('Online'), findsNothing);
+    expect(find.byType(DownloadedAlbumScreen), findsNothing);
+    expect(find.byType(ExtensionAlbumScreen), findsNothing);
+    expect(asked, isEmpty);
+  });
+
+  testWidgets('Go to Album retries by title before opening another release', (
+    tester,
+  ) async {
+    final asked = await _open(
+      tester,
+      onPressed: (context, _) => navigateToAlbum(
+        context,
+        albumName: 'Second Record',
+        artistName: 'Ana',
+      ),
+    );
+    expect(asked, ['Second Record Ana', 'Second Record']);
+    final page = tester.widget<ExtensionAlbumScreen>(
+      find.byType(ExtensionAlbumScreen),
+    );
+    expect(page.albumId, 'second');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Go to Album opens the Library directly offline', (tester) async {
+    const connectivity = MethodChannel(
+      'dev.fluttercommunity.plus/connectivity',
+    );
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(connectivity, (_) async => ['none']);
+    addTearDown(() => messenger.setMockMethodCallHandler(connectivity, null));
+    final asked = await _open(
+      tester,
+      onPressed: (context, _) => navigateToTrackAlbum(context, _track),
+    );
+    expect(find.text('Online'), findsNothing);
+    expect(find.byType(DownloadedAlbumScreen), findsOneWidget);
+    expect(asked, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a direct release link skips the album question', (tester) async {
+    final asked = await _open(
+      tester,
+      onPressed: (context, _) => navigateToAlbum(
+        context,
+        albumName: 'First Album',
+        artistName: 'Ana',
+        albumId: 'direct',
+        extensionId: 'catalog',
+      ),
+    );
+    expect(find.text('Online'), findsNothing);
+    expect(
+      tester
+          .widget<ExtensionAlbumScreen>(find.byType(ExtensionAlbumScreen))
+          .albumId,
+      'direct',
+    );
+    expect(asked, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   for (final mornye in [false, true]) {
     testWidgets('an artist in the Library asks before anything is looked up '

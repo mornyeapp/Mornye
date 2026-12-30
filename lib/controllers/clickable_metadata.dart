@@ -7,6 +7,7 @@ import 'package:mornye/models/track.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/library_artist_songs_provider.dart';
+import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/routes/mornye_zoom_route.dart';
 import 'package:mornye/screens/artist_screen.dart';
@@ -17,11 +18,16 @@ import 'package:mornye/screens/album_screen.dart';
 import 'package:mornye/screens/extension_collection_screens.dart'
     show ExtensionArtistScreen, ExtensionAlbumScreen;
 import 'package:mornye/services/shell_navigation_service.dart';
+import 'package:mornye/services/sqlite_helpers.dart' show libraryAlbumKey;
 import 'package:mornye/theme/page_transitions.dart';
+import 'package:mornye/utils/album_track_metadata.dart'
+    show catalogAlbumResults, metadataSearchKey;
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/artist_utils.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/string_utils.dart';
+import 'package:mornye/widgets/album_related_shelves.dart'
+    show libraryAlbumPage;
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
@@ -41,6 +47,7 @@ Future<_MetadataSearchResult?> _searchMetadataProviders(
   BuildContext context,
   String query, {
   required String filter,
+  String? albumArtist,
   int limit = 5,
   String? sourceProviderId,
 }) async {
@@ -50,19 +57,37 @@ Future<_MetadataSearchResult?> _searchMetadataProviders(
   final byId = {
     for (final extension in state.extensions) extension.id: extension,
   };
+  final withArtist = albumArtist?.isNotEmpty == true;
+  final queries = [if (withArtist) '$query $albumArtist', query];
+  final title = filter == 'album' ? metadataSearchKey(query) : '';
 
   for (final providerId in providerIds) {
     try {
       // Each catalog declares its own filter IDs, even for the same kind.
       final filterId =
           byId[providerId]?.searchBehavior?.filterIdForKind(filter) ?? filter;
-      final items = await PlatformBridge.customSearchWithExtension(
-        providerId,
-        query,
-        options: {'filter': filterId, 'limit': limit},
-      );
-      if (items.isNotEmpty) {
-        return _MetadataSearchResult(providerId: providerId, items: items);
+      for (final term in queries) {
+        if (!context.mounted) return null;
+        final results = await PlatformBridge.customSearchWithExtension(
+          providerId,
+          term,
+          options: {'filter': filterId, 'limit': limit},
+        );
+        final items = filter == 'album'
+            ? catalogAlbumResults(
+                    results,
+                    artist: albumArtist,
+                    requireArtist: withArtist && term == query,
+                  )
+                  .where((item) {
+                    final name = metadataSearchKey(item['name']);
+                    return title.isEmpty || _nameMatchScore(title, name) >= 0.5;
+                  })
+                  .toList(growable: false)
+            : results;
+        if (items.isNotEmpty) {
+          return _MetadataSearchResult(providerId: providerId, items: items);
+        }
       }
     } catch (e) {
       _log.w(
@@ -229,9 +254,16 @@ Future<void> navigateToArtist(
       ).timeout(const Duration(seconds: 1), onTimeout: () => null);
       if (!context.mounted) return;
       if (library != null) {
-        final source = await _askArtistSource(context, library, online: online);
+        final source = await _askSource(
+          context,
+          title: library.name,
+          songs: library.songs,
+          onlineHint: online
+              ? context.l10n.artistOnlineHint
+              : context.l10n.artistOnlineSavedHint,
+        );
         if (!context.mounted || source == null) return;
-        if (source == _ArtistSource.library) {
+        if (source == _Source.library) {
           _pushLibraryArtist(context, library.name);
           return;
         }
@@ -351,20 +383,20 @@ Future<_LibraryArtist?> _libraryArtist(
   return null;
 }
 
-/// Where an artist opens.
-enum _ArtistSource { library, online }
+enum _Source { library, online }
 
 /// Asks whether to open the songs the Library has or the online page, which
 /// is the copy saved earlier when it cannot be reached now. Null when the
 /// question is closed.
-Future<_ArtistSource?> _askArtistSource(
-  BuildContext context,
-  _LibraryArtist artist, {
-  required bool online,
-}) => showAppBottomSheet<_ArtistSource>(
+Future<_Source?> _askSource(
+  BuildContext context, {
+  required String title,
+  required int songs,
+  required String onlineHint,
+}) => showAppBottomSheet<_Source>(
   context: context,
   useRootNavigator: true,
-  title: artist.name,
+  title: title,
   maxHeightFactor: 0.6,
   builder: (context) {
     final l10n = context.l10n;
@@ -377,16 +409,14 @@ Future<_ArtistSource?> _askArtistSource(
             AppSheetOption(
               leading: const Icon(Icons.library_music_outlined),
               title: Text(l10n.artistInYourLibrary),
-              subtitle: Text(l10n.tracksCount(artist.songs)),
-              onTap: () => Navigator.pop(context, _ArtistSource.library),
+              subtitle: Text(l10n.tracksCount(songs)),
+              onTap: () => Navigator.pop(context, _Source.library),
             ),
             AppSheetOption(
               leading: const Icon(Icons.public),
               title: Text(l10n.artistOnline),
-              subtitle: Text(
-                online ? l10n.artistOnlineHint : l10n.artistOnlineSavedHint,
-              ),
-              onTap: () => Navigator.pop(context, _ArtistSource.online),
+              subtitle: Text(onlineHint),
+              onTap: () => Navigator.pop(context, _Source.online),
             ),
           ],
         ),
@@ -469,6 +499,27 @@ Future<void> _openArtistWithoutCatalog(
   );
 }
 
+Future<LibraryBrowseEntry?> _libraryAlbum(
+  BuildContext context,
+  String album,
+  String artist,
+) async {
+  try {
+    final lookup = ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).read(libraryAlbumLookupProvider);
+    return await lookup(
+      libraryAlbumKey(album, artist, null),
+    ).timeout(const Duration(seconds: 1), onTimeout: () => null);
+  } on Object catch (error) {
+    _log.w('Could not read the Library album: ${error.runtimeType}');
+    return null;
+  }
+}
+
+/// Song actions offer the Library copy. Direct links to a catalog release
+/// keep opening that exact release without looking in the Library.
 Future<void> navigateToAlbum(
   BuildContext context, {
   required String albumName,
@@ -477,6 +528,7 @@ Future<void> navigateToAlbum(
   String? coverUrl,
   int? previewCacheWidth,
   String? extensionId,
+  bool askFirst = false,
 }) async {
   // A song can supply just the ID. Let the album page resolve its title.
   final hasAlbumId = albumId != null && !_isUnknownResourceId(albumId);
@@ -486,6 +538,35 @@ Future<void> navigateToAlbum(
   }
   // Taken before the lookup, so an album card still zooms open after it.
   final card = takeTappedCard();
+
+  final artist = artistName?.trim() ?? '';
+  if (askFirst && albumName.trim().isNotEmpty && artist.isNotEmpty) {
+    final library = await _libraryAlbum(context, albumName, artist);
+    if (!context.mounted) return;
+    if (library != null) {
+      final online =
+          (hasAlbumId || _lookupProviders(context, extensionId).isNotEmpty) &&
+          !await _deviceOffline();
+      if (!context.mounted) return;
+      final source = online
+          ? await _askSource(
+              context,
+              title: library.name,
+              songs: library.trackCount,
+              onlineHint: library.artist,
+            )
+          : _Source.library;
+      if (!context.mounted || source == null) return;
+      if (source == _Source.library) {
+        pushViaPreferredNavigator(
+          context,
+          (_) => libraryAlbumPage(library),
+          card: card,
+        );
+        return;
+      }
+    }
+  }
 
   if (hasAlbumId) {
     _pushAlbumScreen(
@@ -502,14 +583,11 @@ Future<void> navigateToAlbum(
 
   _showLoadingSnackBar(context, context.l10n.clickableLookingUpAlbum);
   try {
-    final query = artistName != null && artistName.isNotEmpty
-        ? '$albumName $artistName'
-        : albumName;
-
     final searchResult = await _searchMetadataProviders(
       context,
-      query,
+      albumName,
       filter: 'album',
+      albumArtist: artist,
       limit: 20,
       sourceProviderId: extensionId,
     );
@@ -574,6 +652,7 @@ Future<void> navigateToTrackAlbum(BuildContext context, Track track) async {
       context,
       albumName: albumName,
       albumId: hasAlbumId ? albumId : null,
+      askFirst: true,
       artistName: _preferredAlbumArtist(track),
       coverUrl: _albumCover(track),
       extensionId: track.source,
@@ -628,6 +707,7 @@ Future<void> navigateToTrackAlbum(BuildContext context, Track track) async {
       context,
       albumName: resolvedAlbumName,
       albumId: hasResolvedAlbumId ? resolvedAlbumId : null,
+      askFirst: true,
       artistName: _preferredAlbumArtist(resolvedTrack),
       coverUrl: resolvedTrack.coverUrl ?? _albumCover(track),
       extensionId: providerId,
@@ -1080,14 +1160,14 @@ Map<String, dynamic>? _pickBestResultByName(
 ) {
   if (results.isEmpty) return null;
 
-  final normalizedQuery = _normalizeForMatch(query);
+  final normalizedQuery = metadataSearchKey(query);
   if (normalizedQuery.isEmpty) return results.first;
 
   Map<String, dynamic>? best;
   double bestScore = -1;
   for (final result in results) {
     final name = result['name'] as String? ?? '';
-    final normalizedName = _normalizeForMatch(name);
+    final normalizedName = metadataSearchKey(name);
     if (normalizedName.isEmpty) continue;
 
     if (normalizedName == normalizedQuery) {
@@ -1118,14 +1198,6 @@ Map<String, dynamic>? _pickBestResultByName(
     'falling back to first result "${results.first['name']}"',
   );
   return results.first;
-}
-
-String _normalizeForMatch(String value) {
-  return value
-      .toLowerCase()
-      .replaceAll(RegExp(r'[^\p{L}\p{N}\s]', unicode: true), ' ')
-      .replaceAll(RegExp(r'\s+'), ' ')
-      .trim();
 }
 
 /// Returns a similarity score in [0, 1] between two normalized names.
@@ -1183,6 +1255,7 @@ class ClickableAlbumName extends StatelessWidget {
     return GestureDetector(
       onTap: () => navigateToAlbum(
         context,
+        askFirst: true,
         albumName: albumName,
         albumId: albumId,
         artistName: artistName,
