@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/providers/word_timing_provider.dart';
 import 'package:mornye/services/lyrics_ai_client.dart';
 import 'package:mornye/services/lyrics_language_guess.dart';
 import 'package:mornye/services/lyrics_romanization.dart';
@@ -235,6 +236,13 @@ class LyricsTranslationController extends Notifier<LyricsTranslationState> {
       );
     });
     ref.onDispose(incoming.cancel);
+    // Word times go on the lyrics in [shown], whose views watch the results.
+    ref.listen(wordTimingProvider.select((timing) => timing.songs), (_, _) {
+      state = LyricsTranslationState(
+        results: {...state.results},
+        job: state.job,
+      );
+    });
     ref.listen(
       settingsProvider.select(
         (settings) => (
@@ -405,11 +413,13 @@ class LyricsTranslationController extends Notifier<LyricsTranslationState> {
     return _apply(lyrics, source, result);
   }
 
-  /// [lyrics] as the player shows them: [display], with the offline
-  /// romanization and the main line the settings choose. Saving uses
-  /// [display]: offline romanization is worked out again, never saved.
+  /// [lyrics] as the player shows them: [display], with the word times heard
+  /// on this device, the offline romanization and the main line the settings
+  /// choose. Saving uses [display]: those are worked out again, never saved.
   ParsedLyrics shown(ParsedLyrics lyrics) {
-    final translated = display(lyrics);
+    final translated = ref
+        .read(wordTimingProvider.notifier)
+        .apply(display(lyrics), lyrics);
     final settings = ref.read(settingsProvider);
     final romanize = settings.lyricsRomanize;
     final mainLine = settings.lyricsRomanizedMainLine;

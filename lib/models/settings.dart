@@ -798,6 +798,10 @@ class AppSettings {
   /// Align AI translations and readings to sung words instead of whole lines.
   final bool lyricsAiWordSync;
 
+  /// Listen to songs as they play, to time the words of lyrics that only
+  /// time their lines.
+  final bool lyricsTimeWords;
+
   /// Where saved lyrics translations go: [lyricsTranslationSaveToSongFile],
   /// the song's own lyrics where they can carry them, or
   /// [lyricsTranslationSaveToMlrc], a `.mlrc` file next to the song.
@@ -1056,6 +1060,7 @@ class AppSettings {
     this.lyricsRomanize = true,
     this.lyricsRomanizedMainLine = false,
     this.lyricsAiWordSync = false,
+    this.lyricsTimeWords = false,
     this.lyricsTranslationSaveTo = lyricsTranslationSaveToSongFile,
     this.lyricsTranslationAutoSave = false,
     this.lyricsTranslateDownloads = false,
@@ -1317,6 +1322,7 @@ class AppSettings {
     bool? lyricsRomanize,
     bool? lyricsRomanizedMainLine,
     bool? lyricsAiWordSync,
+    bool? lyricsTimeWords,
     String? lyricsTranslationSaveTo,
     bool? lyricsTranslationAutoSave,
     bool? lyricsTranslateDownloads,
@@ -1613,6 +1619,7 @@ class AppSettings {
       lyricsRomanizedMainLine:
           lyricsRomanizedMainLine ?? this.lyricsRomanizedMainLine,
       lyricsAiWordSync: lyricsAiWordSync ?? this.lyricsAiWordSync,
+      lyricsTimeWords: lyricsTimeWords ?? this.lyricsTimeWords,
       lyricsTranslationSaveTo:
           lyricsTranslationSaveTo ?? this.lyricsTranslationSaveTo,
       lyricsTranslationAutoSave:

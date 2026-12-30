@@ -69,6 +69,7 @@ fn execute(
         "directory_stats" => crate::native_directory_stats::execute(request, check),
         "validate_custom_font" => crate::native_font::execute(bytes, check),
         "analyze_music_haptics" => crate::native_music_haptics::execute(request, check),
+        "time_lyrics_words" => crate::native_word_timing::execute(request, check),
         "train_autoplay_taste" => crate::native_autoplay_taste::execute(request, check),
         "matches_network_upload" => crate::network_tags::matches_upload(request, check),
         "network_metadata" => {

@@ -171,18 +171,29 @@ bool lyricsAlreadyIn(List<String> texts, String code) {
   return guess == code.split('-').first.toLowerCase();
 }
 
-String? _latinLanguage(String text) {
+/// The words of [text], and how many are common ones of each language.
+(List<String> words, Map<String, int> hits) lyricsCommonWords(String text) {
   final words = _word
       .allMatches(text.toLowerCase().replaceAll('’', "'"))
       .map((match) => match[0]!.replaceAll(RegExp(r"^'+|'+$"), ''))
       .where((word) => word.isNotEmpty)
       .toList();
+  return (
+    words,
+    {
+      for (final MapEntry(key: language, value: common) in _commonWords.entries)
+        language: words.where(common.contains).length,
+    },
+  );
+}
+
+String? _latinLanguage(String text) {
+  final (words, counts) = lyricsCommonWords(text);
   if (words.length < 20) return null;
   String? best;
   var bestHits = 0;
   var secondHits = 0;
-  for (final MapEntry(key: language, value: common) in _commonWords.entries) {
-    final hits = words.where(common.contains).length;
+  for (final MapEntry(key: language, value: hits) in counts.entries) {
     if (hits > bestHits) {
       secondHits = bestHits;
       bestHits = hits;

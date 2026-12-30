@@ -22664,5 +22664,109 @@
   "lockLookNotHere": "This is a lock screen. It works on Android and on computers.",
   "@lockLookNotHere": {
     "description": "Message when a shared lock screen is opened on an iPhone or a TV, which cannot show it"
+  },
+  "wordTimingTitle": "Word by word",
+  "@wordTimingTitle": {
+    "description": "Lyrics menu row, page title and settings row: lyrics that light up each word as it is sung, found by listening to the song"
+  },
+  "wordTimingAbout": "These lyrics light up a whole line at a time. Mornye can listen to the song on this device and find when each word is sung.",
+  "@wordTimingAbout": {
+    "description": "What the word by word page offers, for lyrics that only have line times"
+  },
+  "wordTimingBusy": "Keep listening. The words light up by themselves as soon as they are ready.",
+  "@wordTimingBusy": {
+    "description": "Shown while the language is downloaded or the song is listened to"
+  },
+  "wordTimingListening": "Listening to the song",
+  "@wordTimingListening": {
+    "description": "Progress: the app itself listens to the song to time its words"
+  },
+  "wordTimingDownloading": "Downloading, {percent}%",
+  "@wordTimingDownloading": {
+    "description": "Progress of the language download on the lyrics menu row",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "wordTimingDone": "Timed on this device",
+  "@wordTimingDone": {
+    "description": "Under the word by word switch of a song whose words were timed here"
+  },
+  "wordTimingMissed": "Could not follow the voice. Nothing was changed.",
+  "@wordTimingMissed": {
+    "description": "The sung voice did not match the lyrics, so the lyrics stay as they were"
+  },
+  "wordTimingDownloadFailed": "Could not download the language. Check your connection and free space.",
+  "@wordTimingDownloadFailed": {
+    "description": "The language download failed"
+  },
+  "wordTimingSongFailed": "Could not read this song. Nothing was changed.",
+  "@wordTimingSongFailed": {
+    "description": "The song's file could not be opened or decoded"
+  },
+  "wordTimingSongLanguage": "Language of the song",
+  "@wordTimingSongLanguage": {
+    "description": "Row that shows and picks the language the song is sung in"
+  },
+  "wordTimingListen": "Listen to the song",
+  "@wordTimingListen": {
+    "description": "Button that has the app listen to the song and time its words"
+  },
+  "wordTimingAuto": "Time songs as they play",
+  "@wordTimingAuto": {
+    "description": "Switch: time the words of every song that plays"
+  },
+  "wordTimingAutoInfo": "When their lyrics only follow whole lines",
+  "@wordTimingAutoInfo": {
+    "description": "Under the switch: only songs whose lyrics have line times and no word times"
+  },
+  "wordTimingLanguages": "Languages",
+  "@wordTimingLanguages": {
+    "description": "Header over the languages that can be downloaded to time words"
+  },
+  "wordTimingMoreLanguages": "More languages",
+  "@wordTimingMoreLanguages": {
+    "description": "Row that opens the rest of the languages"
+  },
+  "wordTimingOnDevice": "{size} on this device",
+  "@wordTimingOnDevice": {
+    "description": "Room a downloaded language takes, such as 36.9 MB",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "wordTimingDownloadLanguage": "Download {name}",
+  "@wordTimingDownloadLanguage": {
+    "description": "Tooltip and spoken label of a language's download button",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "wordTimingDeleteLanguage": "Delete {name}",
+  "@wordTimingDeleteLanguage": {
+    "description": "Tooltip of a downloaded language's delete button, and the question's title",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "wordTimingDeleteInfo": "Songs that are already timed stay timed.",
+  "@wordTimingDeleteInfo": {
+    "description": "Under the question whether to delete a downloaded language"
+  },
+  "wordTimingSettingsInfo": "Find when each word is sung",
+  "@wordTimingSettingsInfo": {
+    "description": "Under the word by word row of the lyrics settings"
+  },
+  "wordTimingSample": "Every word, right when it is sung",
+  "@wordTimingSample": {
+    "description": "Sentence drawn in the picture, whose words light up one after another"
   }
 }

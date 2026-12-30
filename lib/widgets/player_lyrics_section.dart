@@ -8,6 +8,8 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/lyrics_translation_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
+import 'package:mornye/providers/word_timing_provider.dart';
+import 'package:mornye/services/word_timing/word_times.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -26,6 +28,7 @@ import 'package:mornye/widgets/player_lyrics.dart';
 import 'package:mornye/widgets/lyrics_text_scale.dart';
 import 'package:mornye/widgets/settings_group.dart' show materialWideLayout;
 import 'package:mornye/widgets/transition_tap_guard.dart';
+import 'package:mornye/widgets/word_timing/word_timing_light.dart';
 
 /// Below this height the synced lines next to the centred one reach the
 /// options button, so they end above it.
@@ -80,15 +83,18 @@ class PlayerLyricsSection extends ConsumerWidget {
           settings.lyricsAiWordSync,
           settings.lyricsRomanize,
           settings.lyricsRomanizedMainLine,
+          settings.lyricsTimeWords,
         ),
       ),
     );
     ref.watch(lyricsTranslationProvider.select((state) => state.results));
+    final fresh = ref.watch(wordTimingProvider.select((state) => state.fresh));
     final translation = ref.read(lyricsTranslationProvider.notifier);
     return ListenableBuilder(
       listenable: metadata,
       child: options,
       builder: (context, options) {
+        ref.read(wordTimingProvider.notifier).seen(metadata);
         final lyrics = _LyricsStateFade(
           // A new song gets its own wait even if the old loading state
           // is still fading out when the next read starts.
@@ -105,19 +111,26 @@ class PlayerLyricsSection extends ConsumerWidget {
           ),
         );
         return LyricsOptionsActivity(
-          child: options == null
-              ? lyrics
-              : Stack(
-                  fit: StackFit.passthrough,
-                  children: [
-                    lyrics,
-                    PositionedDirectional(
-                      end: context.isMornye ? mornyeLyricsContentInset : 24,
-                      bottom: 8,
-                      child: options,
-                    ),
-                  ],
+          child: Stack(
+            fit: StackFit.passthrough,
+            children: [
+              lyrics,
+              Positioned.fill(
+                child: WordTimingLight(
+                  song: metadata.lyrics,
+                  timed:
+                      fresh != null && fresh == wordTimesKey(metadata.lyrics),
+                  colors: colorScheme,
                 ),
+              ),
+              if (options != null)
+                PositionedDirectional(
+                  end: context.isMornye ? mornyeLyricsContentInset : 24,
+                  bottom: 8,
+                  child: options,
+                ),
+            ],
+          ),
         );
       },
     );

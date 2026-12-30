@@ -13,6 +13,7 @@ import 'package:mornye/providers/lyrics_translation_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
+import 'package:mornye/providers/word_timing_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
@@ -266,6 +267,7 @@ class _LyricPreviewLineState extends ConsumerState<_LyricPreviewLine> {
       listenable: widget.metadata,
       builder: (context, _) {
         final metadata = widget.metadata;
+        if (visible) ref.read(wordTimingProvider.notifier).seen(metadata);
         final track = metadata.item?.id;
         final pending = metadata.loading || metadata.searchingOnline;
         ParsedLyrics? lyrics;

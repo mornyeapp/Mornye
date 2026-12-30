@@ -232,6 +232,7 @@ flutter:
     - assets/licenses/libsmb2.txt
     - assets/licenses/native_palette.txt
     - assets/licenses/native_data_jobs.txt
+    - assets/licenses/tinyasr.txt
     - assets/licenses/romanization.txt
     - assets/licenses/logos.txt
     - assets/romanization/pinyin.bin

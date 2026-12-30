@@ -14,6 +14,7 @@ import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/control_surface.dart';
@@ -377,6 +378,16 @@ class _Session {
       changed = true;
       unawaited(HapticFeedback.lightImpact());
       onSelected();
+      return;
+    }
+    if (action.switched != null) {
+      changed = true;
+      onSelected();
+      // The switch is seen turning before the menu makes way.
+      await Future<void>.delayed(const Duration(milliseconds: 360));
+      if (context.mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
+        Navigator.pop(context);
+      }
       return;
     }
     if (action.hostedIn(panel: asksInPlace)) {
@@ -1120,6 +1131,15 @@ Widget menuRow(
   required ValueChanged<ContextMenuAction> onSelected,
 }) {
   final onTap = action.onSelected == null ? null : () => onSelected(action);
+  if (action.switched case final switched?) {
+    return SettingsSwitchItem(
+      icon: action.icon,
+      title: action.label,
+      subtitle: action.value,
+      value: switched,
+      onChanged: onTap == null ? null : (_) => onTap(),
+    );
+  }
   final error = action.destructive ? Theme.of(context).colorScheme.error : null;
   return SettingsDimmed(
     enabled: onTap != null,

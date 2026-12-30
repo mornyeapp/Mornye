@@ -10,11 +10,13 @@ import 'package:mornye/providers/lyrics_translation_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
 import 'package:mornye/providers/song_mixer_provider.dart';
+import 'package:mornye/providers/word_timing_provider.dart';
 import 'package:mornye/services/lyrics_ai_client.dart';
 import 'package:mornye/services/lyrics_translation.dart';
 import 'package:mornye/services/lyrics_translation_languages.dart';
 import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/services/song_parts.dart';
+import 'package:mornye/services/word_timing/word_times.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
@@ -43,6 +45,7 @@ import 'package:mornye/widgets/song_menu/menu_kind.dart';
 import 'package:mornye/widgets/song_menu/song_menu_sheet.dart';
 import 'package:mornye/widgets/song_mixer/mixer_scope.dart';
 import 'package:mornye/widgets/song_mixer/mixer_style.dart';
+import 'package:mornye/widgets/word_timing/word_timing_page.dart';
 
 final _log = AppLogger('LyricsOptions');
 
@@ -358,6 +361,22 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
         ? mixer
         : null;
     final mixing = _mixer != null && (_mixer!.open || _mixed);
+    // Which languages are here decides what the word by word row does.
+    final listens = ref.watch(wordTimingProvider.select((state) => state.job));
+    ref.watch(
+      wordTimingPacksProvider.select(
+        (packs) => (packs.installed, packs.percentOf(listens?.pack)),
+      ),
+    );
+    final packs = ref.read(wordTimingPacksProvider);
+    final listening = wordTimingJobText(context.l10n, listens, packs);
+    final fetched = listens?.step == WordTimingStep.download
+        ? packs.percentOf(listens?.pack) / 100
+        : null;
+    ref.listen(
+      wordTimingProvider.select((state) => state.problem),
+      (_, problem) => _tellTiming(problem),
+    );
     // The button sits over lyric text, so it fades whether or not the
     // player's own controls stay. Accessible navigation keeps it unless
     // hiding was chosen there.
@@ -368,7 +387,17 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
     final options = ListenableBuilder(
       listenable: widget.metadata,
       builder: (context, _) {
-        final button = _buildButton(context, job, ready);
+        final button = _buildButton(
+          context,
+          job,
+          ready,
+          // Songs timed by the settings need no attention.
+          listening != null &&
+                  listens!.asked &&
+                  listens.song == wordTimesKey(widget.metadata.lyrics)
+              ? (listening, fetched)
+              : null,
+        );
         // It stays while it says that a part is turned down.
         final canHide =
             autoHide && button != null && _activity != null && !mixing;
@@ -431,6 +460,7 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
     BuildContext context,
     LyricsTranslationJob? job,
     bool ready,
+    (String, double?)? listening,
   ) {
     final metadata = widget.metadata;
     if (metadata.loading || metadata.lyrics.isEmpty) {
@@ -467,6 +497,7 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
         ref.read(settingsProvider).lyricsTranslationAutoSave) {
       _scheduleAutoSave(lyrics);
     }
+    final words = WordTiming.canTime(metadata);
     final language =
         pronunciation ||
         translation ||
@@ -492,15 +523,19 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
         ),
         tooltip: translating
             ? context.l10n.nowPlayingTranslatingLyrics(percent)
+            : listening != null
+            ? listening.$1
             : languageOnly
             ? context.l10n.nowPlayingLyricsLanguageOptions
             : context.l10n.lyricsOffsetOptions,
-        icon: translating
+        icon: translating || listening != null
             ? SizedBox.square(
                 dimension: 20,
                 child: AppProgressIndicator.circular(
                   key: const ValueKey('lyrics-translation-progress'),
-                  value: job.done == 0 ? null : job.progress,
+                  value: translating
+                      ? (job.done == 0 ? null : job.progress)
+                      : listening!.$2,
                   color: foreground,
                   strokeWidth: 2.5,
                   wavy: false,
@@ -526,6 +561,7 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
           canChoose: canChoose,
           canEdit: canEdit,
           timing: timing,
+          words: words,
         ),
       ),
     );
@@ -620,6 +656,7 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
     required bool canChoose,
     required bool canEdit,
     required bool timing,
+    required bool words,
   }) async {
     final settings = ref.read(settingsProvider);
     final l10n = context.l10n;
@@ -700,6 +737,7 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
               : l10n.lyricsTranslationAddTitle,
           Icons.edit_outlined,
         ),
+      if (words) ('words', l10n.wordTimingTitle, Icons.graphic_eq),
       if (timing) ('timing', l10n.lyricsOffset, Icons.timer_outlined),
       if (canChoose) ('choose', l10n.lyricsPickerTitle, Icons.manage_search),
       if (canEdit) ('edit', l10n.lyricsEditTitle, Icons.edit_note),
@@ -712,6 +750,10 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
         await _showSongMenu(buttonContext, original, actions, anchor, mix);
         return;
       }
+      final wordState = words ? _wordState(original) : null;
+      final wordInfo = wordState == null
+          ? null
+          : wordState.running ?? (wordState.on ? l10n.wordTimingDone : null);
       var menuWidth = 240.0;
       for (final (_, label, _) in actions) {
         final painter = TextPainter(
@@ -749,7 +791,12 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
                       MornyeMenuAction(
                         icon: icon,
                         label: label,
-                        subtitle: value == 'mixer' && _mixed ? mix : null,
+                        subtitle: switch (value) {
+                          'mixer' => _mixed ? mix : null,
+                          'words' => wordInfo,
+                          _ => null,
+                        },
+                        selected: value == 'words' && wordState!.on,
                         onPressed: () => Navigator.of(menuContext).pop(value),
                       ),
                   ],
@@ -766,6 +813,7 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
               AppMenuItem(
                 value: value,
                 label: label,
+                subtitle: value == 'words' ? wordInfo : null,
                 leading: AppIcon(icon, size: 20),
               ),
           ],
@@ -791,7 +839,7 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
       at: anchor?.topRight,
       aboveEnd: true,
       lifts: false,
-      menu: (_, _) => SongMenu(
+      menu: (_, menuRef) => SongMenu(
         subject: switch (widget.metadata.item) {
           final item? => MenuSubject(
             title: item.title,
@@ -805,28 +853,99 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
         groups: [
           [
             for (final (value, label, icon) in actions)
-              ContextMenuAction(
-                icon: icon,
-                label: label,
-                value: value == 'mixer' ? mix : null,
-                kind: switch (value) {
-                  'mixer' ||
-                  'pronunciation' ||
-                  'mainLine' ||
-                  'translation' => MenuKind.value,
-                  'timing' || 'choose' => MenuKind.hostedValue,
-                  'translateInto' => MenuKind.asks,
-                  // Too wide for the panel beside a computer's menu.
-                  'edit' || 'editTranslation' => MenuKind.roomyTool,
-                  _ => null,
-                },
-                onSelected: () => work = _run(value, original),
-              ),
+              if (value == 'words')
+                _wordRow(
+                  menuRef,
+                  original,
+                  icon,
+                  label,
+                  () => work = _run(value, original),
+                )
+              else
+                ContextMenuAction(
+                  icon: icon,
+                  label: label,
+                  value: value == 'mixer' ? mix : null,
+                  kind: switch (value) {
+                    'mixer' ||
+                    'pronunciation' ||
+                    'mainLine' ||
+                    'translation' => MenuKind.value,
+                    'timing' || 'choose' => MenuKind.hostedValue,
+                    'translateInto' => MenuKind.asks,
+                    // Too wide for the panel beside a computer's menu.
+                    'edit' || 'editTranslation' => MenuKind.roomyTool,
+                    _ => null,
+                  },
+                  onSelected: () => work = _run(value, original),
+                ),
           ],
         ],
       ),
     );
     await work;
+  }
+
+  /// The word by word row: a switch where the song can be timed at once,
+  /// else the way to the page that gets its language.
+  ContextMenuAction _wordRow(
+    WidgetRef ref,
+    ParsedLyrics original,
+    IconData icon,
+    String label,
+    VoidCallback onSelected,
+  ) {
+    ref.watch(wordTimingPacksProvider);
+    ref.watch(wordTimingProvider);
+    final words = _wordState(original);
+    return ContextMenuAction(
+      icon: icon,
+      label: label,
+      value: words.running ?? (words.on ? context.l10n.wordTimingDone : null),
+      switched: words.asks ? null : words.on,
+      kind: words.asks ? MenuKind.hostedTool : MenuKind.tool,
+      onSelected: onSelected,
+    );
+  }
+
+  /// What the word by word row stands for: whether the times are [on],
+  /// whether it [asks] on its page first, and what is [running].
+  ({bool on, bool asks, String? running}) _wordState(ParsedLyrics original) {
+    final timing = ref.read(wordTimingProvider.notifier);
+    final job = ref.read(wordTimingProvider).job;
+    if (job != null && job.asked && job.song == wordTimesKey(original)) {
+      final packs = ref.read(wordTimingPacksProvider);
+      final step = wordTimingJobText(context.l10n, job, packs);
+      return (on: false, asks: true, running: step);
+    }
+    final times = timing.timesOf(original);
+    if (times != null && !times.missed) {
+      return (on: times.shown, asks: false, running: null);
+    }
+    final pack = timing.languageOf(original)?.pack;
+    final here = pack != null && ref.read(wordTimingPacksProvider).has(pack);
+    return (on: false, asks: times != null || !here, running: null);
+  }
+
+  Future<void> _wordByWord(ParsedLyrics original) async {
+    final words = _wordState(original);
+    if (words.asks) return showWordTimingPage(context, widget.metadata);
+    final timing = ref.read(wordTimingProvider.notifier);
+    if (timing.timesOf(original) != null) {
+      return timing.show(original, !words.on);
+    }
+    final language = timing.languageOf(original);
+    if (language != null) unawaited(timing.start(widget.metadata, language));
+  }
+
+  /// Says what stopped the timing where no page does.
+  void _tellTiming(({String song, WordTimingProblem kind})? problem) {
+    if (problem == null || _open || !mounted) return;
+    if (problem.song != wordTimesKey(widget.metadata.lyrics)) return;
+    showAppSnackBar(
+      context,
+      content: Text(wordTimingProblemText(context.l10n, problem.kind)),
+    );
   }
 
   /// Does what a row of the menu says; done once what it opened has closed.
@@ -860,6 +979,8 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
         ref.read(lyricsTranslationProvider.notifier).cancel();
       case 'saveTranslation':
         unawaited(_saveTranslation());
+      case 'words':
+        await _wordByWord(original);
       case 'timing':
         final item = widget.metadata.item;
         await showLyricsTimingSheet(

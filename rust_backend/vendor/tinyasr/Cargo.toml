@@ -1,0 +1,25 @@
+[package]
+name = "tinyasr"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Speech recognition with quantized INT4 models of 30 to 38 MiB for 75 languages."
+keywords = ["speech-to-text", "asr", "speech-recognition", "transcription", "audio"]
+repository = "https://github.com/dkaraush/tinyasr"
+publish = false
+
+[lib]
+crate-type = ["rlib"]
+
+[features]
+default = ["std"]
+std = []
+c-api = []
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"

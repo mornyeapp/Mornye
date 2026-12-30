@@ -43,10 +43,12 @@ class SongFeatureAnalyzer {
   final _nativeRequests = NativeAnalysisRequests();
   int _generation = 0;
 
-  /// Starts decoding a short window of a file or an Android document.
+  /// Starts decoding a short window of a file or an Android document; a whole
+  /// song needs more [timeout].
   static Future<({int id, Future<bool> completed})> startWindow(
-    List<String> arguments,
-  ) async {
+    List<String> arguments, {
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
     final inputIndex = arguments.indexOf('-i') + 1;
     if (!isDesktopPlatform &&
         inputIndex > 0 &&
@@ -61,7 +63,7 @@ class SongFeatureAnalyzer {
       }
       arguments = List.of(arguments)..[inputIndex] = input;
     }
-    return startPcmWindow(arguments, const Duration(seconds: 30));
+    return startPcmWindow(arguments, timeout);
   }
 
   /// Where the windows start, in seconds. Unknown durations start past most

@@ -1470,6 +1470,7 @@ class SettingsSearchCatalog {
          {
            l10n.lyricsTextSize,
            l10n.lyricsOffset,
+           l10n.wordTimingTitle,
            l10n.lyricsKeepScreenOn,
            l10n.lyricsLockScreen,
            l10n.lyricsLockScreenPreference,
@@ -1501,6 +1502,18 @@ class SettingsSearchCatalog {
                'car',
              ],
            ),
+           if (!isAndroidTv)
+             SettingsSearchEntry(
+               icon: Icons.graphic_eq,
+               title: l10n.wordTimingTitle,
+               subtitle: l10n.wordTimingSettingsInfo,
+               keywords: [
+                 l10n.wordTimingAuto,
+                 'karaoke',
+                 'word sync',
+                 'word timing',
+               ],
+             ),
            SettingsSearchEntry(
              icon: Icons.light_mode_outlined,
              title: l10n.lyricsKeepScreenOn,

@@ -384,6 +384,7 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
   lyricsRomanize: readLyricsRomanize(json, 'lyricsRomanize') as bool? ?? true,
   lyricsRomanizedMainLine: json['lyricsRomanizedMainLine'] as bool? ?? false,
   lyricsAiWordSync: json['lyricsAiWordSync'] as bool? ?? false,
+  lyricsTimeWords: json['lyricsTimeWords'] as bool? ?? false,
   lyricsTranslationSaveTo: json['lyricsTranslationSaveTo'] == null
       ? lyricsTranslationSaveToSongFile
       : lyricsTranslationSaveToFromJson(json['lyricsTranslationSaveTo']),
@@ -622,6 +623,7 @@ Map<String, dynamic> _$AppSettingsToJson(
   'lyricsRomanize': instance.lyricsRomanize,
   'lyricsRomanizedMainLine': instance.lyricsRomanizedMainLine,
   'lyricsAiWordSync': instance.lyricsAiWordSync,
+  'lyricsTimeWords': instance.lyricsTimeWords,
   'lyricsTranslationSaveTo': instance.lyricsTranslationSaveTo,
   'lyricsTranslationAutoSave': instance.lyricsTranslationAutoSave,
   'lyricsTranslateDownloads': instance.lyricsTranslateDownloads,

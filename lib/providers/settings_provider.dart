@@ -1147,6 +1147,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setLyricsAiWordSync(bool enabled) =>
       _commit(state.copyWith(lyricsAiWordSync: enabled));
 
+  void setLyricsTimeWords(bool enabled) =>
+      _commit(state.copyWith(lyricsTimeWords: enabled));
+
   void setLyricsTranslationSaveTo(String target) => _commit(
     state.copyWith(
       lyricsTranslationSaveTo: lyricsTranslationSaveToFromJson(target),

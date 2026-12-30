@@ -12,6 +12,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/screens/settings/lyrics_ai_translation_page.dart';
 import 'package:mornye/screens/settings/lyrics_provider_priority_page.dart';
+import 'package:mornye/screens/settings/word_timing_settings_page.dart';
 import 'package:mornye/services/lyrics_ai_client.dart';
 import 'package:mornye/widgets/settings_choice_item.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -19,6 +20,7 @@ import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/lyrics_provider_names.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
@@ -146,6 +148,7 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
           if (context.isMornye && ref.watch(mornyeLiquidGlassProvider))
             const SettingsCustomRow(child: LyricsBlurSetting()),
           _timingRow(),
+          if (!isAndroidTv) _wordTimingRow(),
           _keepScreenOnRow(),
           if (android || ios) ...[
             _lockScreenRow(),
@@ -227,7 +230,12 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
       SliverToBoxAdapter(
         child: SettingsGroup(
           connected: true,
-          children: [_sizeRow(), _keepScreenOnRow(), _timingRow()],
+          children: [
+            _sizeRow(),
+            _keepScreenOnRow(),
+            _timingRow(),
+            _wordTimingRow(),
+          ],
         ),
       ),
       ..._outputSlivers(),
@@ -376,6 +384,14 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
   Widget _timingRow() => SettingsSearchTarget(
     label: context.l10n.lyricsOffset,
     child: const SettingsCustomRow(child: LyricsOffsetSetting()),
+  );
+
+  Widget _wordTimingRow() => SettingsItem(
+    key: const ValueKey('lyrics-word-timing'),
+    icon: Icons.graphic_eq,
+    title: context.l10n.wordTimingTitle,
+    subtitle: context.l10n.wordTimingSettingsInfo,
+    onTap: () => pushPage<void>(context, (_) => const WordTimingSettingsPage()),
   );
 
   Widget _keepScreenOnRow() => SettingsSwitchItem(

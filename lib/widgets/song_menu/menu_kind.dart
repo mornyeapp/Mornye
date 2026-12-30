@@ -117,6 +117,7 @@ extension HostedMenuAction on ContextMenuAction {
       value == other.value &&
       art == other.art &&
       progress == other.progress &&
+      switched == other.switched &&
       stays == other.stays &&
       destructive == other.destructive &&
       checked == other.checked &&

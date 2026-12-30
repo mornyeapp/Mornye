@@ -7,6 +7,11 @@ quantization (Google LLC, Apache-2.0) and Dart SDK Random compatibility
 rusqlite 0.44.0 and roxmltree 0.21.3 under their MIT licenses, packaged in
 `assets/licenses/native_data_jobs.txt`.
 
+`vendor/tinyasr` is TinyASR under the Apache License 2.0, with the changes
+listed in `vendor/README.md`. It finds when the words of known lyrics are sung.
+Its language models are not part of the application; people download them from
+the TinyASR project. Credits are packaged in `assets/licenses/tinyasr.txt`.
+
 The English title-casing control flow in
 `crates/core/src/metadata/musicbrainz/casing.rs` follows
 `golang.org/x/text/cases`. Its frozen Unicode 15 data is generated using the

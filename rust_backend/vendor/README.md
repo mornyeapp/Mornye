@@ -89,3 +89,33 @@ References:
 - [Reported desktop issue](https://github.com/mornyeapp/Mornye-Desktop/issues/3)
 - [Upstream get_path](https://github.com/bytecodealliance/cap-std/blob/main/cap-primitives/src/windows/fs/get_path.rs)
 - [MoveFileExW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw)
+
+# TinyASR for word times
+
+`tinyasr` is vendored from the main branch of
+[dkaraush/tinyasr](https://github.com/dkaraush/tinyasr) at commit `c2e03f26`.
+It listens to a song on the device and finds when each word of its known lyrics
+is sung. The upstream `LICENSE` (Apache License 2.0) is retained.
+
+Take nothing from before commit `ded454fb8` (2026-12-29). The code and the
+models were under GPL-3 until then, and so is the crates.io package `0.1.0`.
+
+Changes to upstream:
+- `src/model/known.rs` is new: it walks the recognizer along a given text
+  instead of choosing the words itself, and returns a time and a certainty for
+  each token.
+- `src/lib.rs` makes `model` and `par` public, and `src/model.rs` declares the
+  new module.
+- `Cargo.toml` leaves out the static library and packaging fields.
+
+The upstream sources that word times do not use (speech detection, language
+identification, live sessions, the C API) stay unchanged for easier upgrades.
+The linker drops them. Silero VAD and its model are not used or shipped.
+
+The language models are not in the repository or the app. People download the
+ones they want; `lib/services/word_timing/word_timing_pack.dart` pins their
+revision, size and SHA-256. They are Apache-2.0 and trained on data that
+includes YODAS v3 (CC BY 3.0).
+
+Run `cargo test -p mornye-mobile --lib native_word_timing` after an upgrade.
+A test with a real model needs a downloaded language and is not automated.

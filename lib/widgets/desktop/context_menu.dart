@@ -47,6 +47,7 @@ class ContextMenuAction {
     this.value,
     this.art,
     this.progress,
+    this.switched,
     this.stays = false,
     this.live,
   });
@@ -76,6 +77,10 @@ class ContextMenuAction {
 
   /// How far the work it started is, which fills its button.
   final double? progress;
+
+  /// Draws the row with a switch in this position on Material's song menu,
+  /// which closes once the switch has turned.
+  final bool? switched;
 
   /// Whether the menu stays open and shows the change in place, as a heart
   /// that fills. Its new state comes from [live].
@@ -114,6 +119,7 @@ class ContextMenuAction {
       value: value,
       art: art,
       progress: progress,
+      switched: switched,
       stays: stays,
       live: live == null ? null : (ref) => live(ref).when(allowed),
       destructive: destructive,

@@ -205,6 +205,9 @@ void main() {
           'roxmltree',
         ], await rootBundle.loadString('assets/licenses/native_data_jobs.txt'));
         yield LicenseEntryWithLineBreaks(const [
+          'TinyASR',
+        ], await rootBundle.loadString('assets/licenses/tinyasr.txt'));
+        yield LicenseEntryWithLineBreaks(const [
           'Unihan (Unicode Han Database)',
           'phrase-pinyin-data',
         ], await rootBundle.loadString('assets/licenses/romanization.txt'));

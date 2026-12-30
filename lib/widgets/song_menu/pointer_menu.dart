@@ -431,7 +431,11 @@ class _PointerMenuState extends ConsumerState<_PointerMenu>
                         _PointerRow.valueRoom,
                         measure(value, theme.textTheme.bodySmall),
                       )) +
-            (row.opens || row.checked ? 26 : 0),
+            (row.switched != null
+                ? 48
+                : row.opens || row.checked
+                ? 26
+                : 0),
       );
       if (widest + chrome >= 380) break;
     }
@@ -921,6 +925,7 @@ class _RowText {
     this.value,
     this.opens = false,
     this.checked = false,
+    this.switched,
   });
 
   factory _RowText.of(BuildContext context, MenuLine line) => switch (line) {
@@ -932,6 +937,7 @@ class _RowText {
       },
       opens: action.hostedIn(panel: true) && !_asksOnly(action),
       checked: action.checked && !action.stays,
+      switched: action.switched,
     ),
     MenuPageLine(:final page) => _RowText(
       _pageTitle(context, page),
@@ -947,6 +953,7 @@ class _RowText {
   final String? value;
   final bool opens;
   final bool checked;
+  final bool? switched;
 }
 
 /// The contents of a panel: what stands over the list, then the list, which
@@ -1217,6 +1224,7 @@ class _PointerRow extends StatelessWidget {
       removes: removes,
       toggled: switch (line) {
         MenuActionLine(:final action) when action.stays => action.checked,
+        MenuActionLine(:final action) => action.switched,
         _ => null,
       },
       shape: (_) =>
@@ -1248,6 +1256,20 @@ class _PointerRow extends StatelessWidget {
                     child: MenuChangingText(
                       value,
                       style: theme.textTheme.bodySmall!.copyWith(color: quiet),
+                    ),
+                  ),
+                ],
+                if (text.switched case final switched?) ...[
+                  const SizedBox(width: 12),
+                  // The row turns it.
+                  ExcludeSemantics(
+                    child: IgnorePointer(
+                      child: SizedBox(
+                        height: 22,
+                        child: FittedBox(
+                          child: AppSwitch(value: switched, onChanged: (_) {}),
+                        ),
+                      ),
                     ),
                   ),
                 ],
