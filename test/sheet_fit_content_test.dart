@@ -105,6 +105,116 @@ void main() {
   }
 
   for (final mornye in [false, true]) {
+    Future<Finder> changingSheet(
+      WidgetTester tester,
+      ValueNotifier<SizedBox> body,
+    ) async {
+      await _open(
+        tester,
+        (context) => showAppBottomSheet<void>(
+          context: context,
+          title: 'Rows',
+          builder: (_) =>
+              ValueListenableBuilder(valueListenable: body, builder: _same),
+        ),
+        theme: mornye ? MornyeTheme.build(Brightness.light) : null,
+      );
+      return find
+          .ancestor(
+            of: find.byType(AppBottomSheet),
+            matching: find.byType(SheetResizeBox),
+          )
+          .first;
+    }
+
+    testWidgets('a resize that reverses on the next frame keeps its height '
+        '(Mornye $mornye)', (tester) async {
+      final body = ValueNotifier(const SizedBox(height: 60));
+      addTearDown(body.dispose);
+      final sheet = await changingSheet(tester, body);
+      double height() => tester.getSize(sheet).height;
+      final before = height();
+      body.value = const SizedBox(height: 260);
+      await tester.pump();
+      body.value = const SizedBox(height: 60);
+      await tester.pump(const Duration(microseconds: 8333));
+      expect(height(), inInclusiveRange(before, before + 30));
+      await tester.pumpAndSettle();
+      expect(height(), closeTo(before, .01));
+    });
+
+    testWidgets('a second block of content eases from the visible height '
+        '(Mornye $mornye)', (tester) async {
+      final body = ValueNotifier(const SizedBox(height: 60));
+      addTearDown(body.dispose);
+      final sheet = await changingSheet(tester, body);
+      double height() => tester.getSize(sheet).height;
+      final start = height();
+      body.value = const SizedBox(height: 160);
+      await tester.pump();
+      body.value = const SizedBox(height: 300);
+      await tester.pump(const Duration(microseconds: 8333));
+      expect(height(), inInclusiveRange(start, start + 30));
+      await tester.pumpAndSettle();
+      expect(height(), closeTo(start + 240, .01));
+    });
+
+    testWidgets('letting a resizing sheet return resumes from the drag '
+        '(Mornye $mornye)', (tester) async {
+      final body = ValueNotifier(const SizedBox(height: 120));
+      addTearDown(body.dispose);
+      final sheet = await changingSheet(tester, body);
+      double height() => tester.getSize(sheet).height;
+      final start = height();
+      body.value = const SizedBox(height: 280);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 48));
+      final visible = height();
+      final finger = await tester.startGesture(tester.getCenter(sheet));
+      await finger.moveBy(const Offset(0, 28));
+      await tester.pump();
+      await finger.moveBy(const Offset(0, 20));
+      await tester.pump();
+      final route = ModalRoute.of(tester.element(sheet))!;
+      expect(route.animation!.value, inExclusiveRange(.5, 1));
+      body.value = const SizedBox(height: 320);
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(height(), closeTo(visible, .01));
+      await finger.up();
+      await tester.pump();
+      expect(height(), closeTo(visible, .01));
+      await tester.pumpAndSettle();
+      expect(height(), closeTo(start + 200, .01));
+    });
+
+    for (final growing in [true, false]) {
+      testWidgets('Back carries the visible height of a resizing sheet '
+          '(Mornye $mornye, growing $growing)', (tester) async {
+        const short = SizedBox(height: 60);
+        const tall = SizedBox(height: 260);
+        final body = ValueNotifier(growing ? short : tall);
+        addTearDown(body.dispose);
+        final sheet = await changingSheet(tester, body);
+        double height() => tester.getSize(sheet).height;
+        final start = height();
+        body.value = growing ? tall : short;
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 48));
+        final visible = height();
+        expect((visible - start).abs(), inExclusiveRange(0, 200));
+        Navigator.pop(tester.element(sheet));
+        await tester.pump();
+        expect(height(), closeTo(visible, .01));
+        body.value = const SizedBox(height: 350);
+        for (var i = 0; i < 5; i++) {
+          await tester.pump(const Duration(microseconds: 8333));
+          expect(height(), closeTo(visible, .01));
+        }
+        await tester.pumpAndSettle();
+        expect(find.byType(AppBottomSheet), findsNothing);
+      });
+    }
+
     testWidgets('content that comes while the sheet rises does not make it '
         'leap (Mornye $mornye)', (tester) async {
       final body = ValueNotifier(const SizedBox(height: 60));

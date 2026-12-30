@@ -1585,6 +1585,7 @@ class _SheetResizeState extends State<_SheetResize>
   late final _resize = AnimationController(vsync: this);
   Animation<double>? _route;
   bool _risen = false;
+  bool _held = false;
   bool _sizesItself = false;
   double? _inset;
 
@@ -1596,18 +1597,26 @@ class _SheetResizeState extends State<_SheetResize>
     _stopWatching();
     _route = route?..addStatusListener(_onStatus);
     _risen = route?.isCompleted ?? true;
-    if (!_risen) route?.addListener(_onRise);
+    _held = route?.status == AnimationStatus.reverse;
+    if (!_risen && !_held) route?.addListener(_onRise);
   }
 
   void _stopWatching() => _route
     ?..removeListener(_onRise)
     ..removeStatusListener(_onStatus);
 
-  // A drag on the sheet or its leaving moves the route, which stops easing.
+  // While a drag or Back moves the route, keep the height under the finger.
+  // A cancelled drag can resume the resize once the route is back in place.
   void _onStatus(AnimationStatus status) {
     if (status != AnimationStatus.forward) _route!.removeListener(_onRise);
-    if (status.isCompleted != _risen) {
-      setState(() => _risen = status.isCompleted);
+    final held =
+        !status.isCompleted &&
+        (_risen || _held || status == AnimationStatus.reverse);
+    if (status.isCompleted != _risen || held != _held) {
+      setState(() {
+        _risen = status.isCompleted;
+        _held = held;
+      });
     }
   }
 
@@ -1654,16 +1663,15 @@ class _SheetResizeState extends State<_SheetResize>
     }
     final motion = AppMotion.surface(context);
     _resize.duration = motion.duration;
+    final canEase =
+        !_sizesItself && !keyboardMoved && motion.duration > Duration.zero;
     return NotificationListener<DraggableScrollableNotification>(
       onNotification: _onSheetDrag,
       child: SheetResizeBox(
         animation: _resize,
         curve: motion.curve,
-        eases:
-            _risen &&
-            !_sizesItself &&
-            !keyboardMoved &&
-            motion.duration > Duration.zero,
+        eases: _risen && canEase,
+        held: _held && canEase,
         child: widget.child,
       ),
     );
@@ -1678,6 +1686,7 @@ class SheetResizeBox extends SingleChildRenderObjectWidget {
     required this.animation,
     required this.curve,
     required this.eases,
+    this.held = false,
     this.pageKey,
     required super.child,
   });
@@ -1685,6 +1694,9 @@ class SheetResizeBox extends SingleChildRenderObjectWidget {
   final AnimationController animation;
   final Curve curve;
   final bool eases;
+
+  /// Keep the visible height while the route itself moves away.
+  final bool held;
 
   /// A new page can arrive on the very next frame. Its height change is
   /// independent of the previous page's own layout animation.
@@ -1695,6 +1707,7 @@ class SheetResizeBox extends SingleChildRenderObjectWidget {
     animation,
     curve: curve,
     eases: eases,
+    held: held,
     pageKey: pageKey,
   );
 
@@ -1703,6 +1716,7 @@ class SheetResizeBox extends SingleChildRenderObjectWidget {
     (renderObject as _RenderSheetResize)
       ..curve = curve
       ..pageKey = pageKey
+      ..held = held
       ..eases = eases;
   }
 }
@@ -1714,13 +1728,16 @@ class _RenderSheetResize extends RenderProxyBox {
     this._animation, {
     required this.curve,
     required bool eases,
+    required bool held,
     required Key? pageKey,
   }) : _eases = eases,
+       _held = held,
        _pageKey = pageKey;
 
   final AnimationController _animation;
   Curve curve;
   bool _eases;
+  bool _held;
   Key? _pageKey;
   double? _from;
   double? _to;
@@ -1728,7 +1745,13 @@ class _RenderSheetResize extends RenderProxyBox {
   set pageKey(Key? value) {
     if (value == _pageKey) return;
     _pageKey = value;
-    _moved = false;
+    _lastStep = 0;
+    markNeedsLayout();
+  }
+
+  set held(bool value) {
+    if (_held == value) return;
+    _held = value;
     markNeedsLayout();
   }
 
@@ -1738,8 +1761,8 @@ class _RenderSheetResize extends RenderProxyBox {
     if (!value && _from != _to) markNeedsLayout();
   }
 
-  /// Whether the child changed its height in the last layout.
-  bool _moved = false;
+  /// A child's own height animation moves in consecutive small steps.
+  double _lastStep = 0;
   bool _laying = false;
   final _clip = LayerHandle<ClipRectLayer>();
 
@@ -1786,25 +1809,29 @@ class _RenderSheetResize extends RenderProxyBox {
     }
     child.layout(constraints, parentUsesSize: true);
     final target = child.size.height;
-    final moved = _to != null && target != _to;
-    if (_to == null || !_eases) {
+    final step = target - (_to ?? target);
+    if (_held && hasSize) {
+      _animation.stop();
+      _from = _to = size.height;
+    } else if (_to == null || !_eases) {
       _animation.stop();
       _from = _to = target;
-    } else if (moved && _moved) {
-      // Content that eases its own height is followed at once.
-      _from = _from! + target - _to!;
+    } else if (step * _lastStep > 0 && step.abs() <= kMinInteractiveDimension) {
+      // Follow a moving child. A reversal or a whole new block of content
+      // needs its own resize, even if it arrived on the very next frame.
+      _from = _from! + step;
       _to = target;
       if (!_animation.isAnimating) {
         // The ticks notice when the content has stopped.
         _from = target;
         _run();
       }
-    } else if (moved) {
+    } else if (step != 0) {
       _from = _height;
       _to = target;
       _run();
     }
-    _moved = moved && _eases;
+    _lastStep = _eases && !_held ? step : 0;
     size = constraints.constrain(Size(child.size.width, _height));
   }
 
