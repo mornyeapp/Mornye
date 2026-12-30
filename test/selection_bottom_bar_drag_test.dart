@@ -333,6 +333,56 @@ void main() {
       expect(closed, 0);
     });
 
+    for (final handle in [true, false]) {
+      testWidgets('$name keeps actions on a cancelled pull from '
+          '${handle ? 'the handle' : 'the list'}', (tester) async {
+        var closed = 0;
+        await showPanel(tester, () => closed++);
+        final panel = find.byType(SelectionBottomBar);
+        final height = tester.getSize(panel).height;
+        final start = handle
+            ? find.byType(AppSheetHandle)
+            : find.byType(SingleChildScrollView);
+        final hand = await tester.startGesture(tester.getCenter(start));
+        await hand.moveBy(const Offset(0, 27));
+        await hand.moveBy(const Offset(0, 125));
+        await tester.pump();
+        expect(tester.getSize(panel).height, lessThan(height - 80));
+        await hand.cancel();
+        await tester.pumpAndSettle();
+        expect(closed, 0);
+        expect(tester.getSize(panel).height, closeTo(height, .01));
+        expect(find.text('Action').hitTestable(), findsOneWidget);
+      });
+    }
+
+    testWidgets('$name keeps a compact selection when the system cancels', (
+      tester,
+    ) async {
+      var closed = 0;
+      await showPanel(tester, () => closed++);
+      final handle = find.byType(AppSheetHandle);
+      await tester.drag(handle, const Offset(0, 170));
+      await tester.pumpAndSettle();
+      expect(find.text('Action').hitTestable(), findsNothing);
+      final rest = tester.getCenter(handle);
+      final hand = await tester.startGesture(rest);
+      await hand.moveBy(const Offset(0, 24));
+      await tester.pump(const Duration(microseconds: 8333));
+      expect(tester.getCenter(handle).dy, closeTo(rest.dy + 24, .01));
+      await hand.moveBy(const Offset(0, 120));
+      await tester.pump();
+      expect(tester.getCenter(handle).dy, greaterThan(rest.dy + 90));
+      await hand.cancel();
+      await tester.pumpAndSettle();
+      expect(closed, 0);
+      expect(tester.getCenter(handle).dy, closeTo(rest.dy, .01));
+      expect(find.text('Action').hitTestable(), findsNothing);
+      await tester.drag(handle, const Offset(0, 150));
+      await tester.pumpAndSettle();
+      expect(closed, 1);
+    });
+
     testWidgets('$name: pulling actions at the top also collapses the panel', (
       tester,
     ) async {

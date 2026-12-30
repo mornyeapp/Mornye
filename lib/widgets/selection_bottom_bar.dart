@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,6 +29,7 @@ import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart'
     show FloatingChrome, FloatingChromeFrame, FloatingChromeSurface;
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
+import 'package:mornye/widgets/repainting_slide_transition.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/selection_quick_actions.dart'
     show splitSelectionActions;
@@ -1499,6 +1501,7 @@ class _SelectionPanelDragState extends State<_SelectionPanelDrag>
   final _actionsKey = GlobalKey();
   bool _expanded = true;
   bool? _dragFromExpanded;
+  bool _cancelled = false;
   double _pull = 0;
   double _actionHeight = 1;
   bool _closing = false;
@@ -1554,6 +1557,10 @@ class _SelectionPanelDragState extends State<_SelectionPanelDrag>
   }
 
   bool _settle(double velocity) {
+    if (_cancelled && _dragFromExpanded != null) {
+      _cancelDrag();
+      return true;
+    }
     _sheetDrag.release();
     if (_closing) return true;
     final fromExpanded = _dragFromExpanded;
@@ -1682,17 +1689,22 @@ class _SelectionPanelDragState extends State<_SelectionPanelDrag>
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _offset,
-    builder: (_, child) => SheetDragScope(
+  // Both the handle and the scrolling actions can end an accepted drag
+  // on a system cancel. Use the pointer that actually ends the drag.
+  Widget _follow(Widget child) => Listener(
+    onPointerDown: (_) => _cancelled = false,
+    onPointerUp: (_) => _cancelled = false,
+    onPointerPanZoomEnd: (_) => _cancelled = false,
+    onPointerCancel: (_) => _cancelled = true,
+    child: SheetDragScope(
       drag: _sheetDrag,
-      child: Transform.translate(
-        offset: Offset(0, _offset.value),
-        child: child,
-      ),
+      child: RepaintingTranslation(distance: _offset, child: child),
     ),
-    child: widget.surfaceBuilder(
+  );
+
+  @override
+  Widget build(BuildContext context) => _follow(
+    widget.surfaceBuilder(
       ConstrainedBox(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(context).height * 0.72,
@@ -1718,6 +1730,7 @@ class _SelectionPanelDragState extends State<_SelectionPanelDrag>
               children: [
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
+                  dragStartBehavior: DragStartBehavior.down,
                   onVerticalDragUpdate: (details) => _drag(details.delta.dy),
                   onVerticalDragEnd: (details) =>
                       _settle(details.primaryVelocity ?? 0),
