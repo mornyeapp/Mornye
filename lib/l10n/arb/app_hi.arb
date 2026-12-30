@@ -7058,10 +7058,6 @@
   "@nowPlayingSearchLyricsOnline": {
     "description": "Button in the player's empty lyrics state that looks up lyrics from the enabled lyrics providers"
   },
-  "nowPlayingNoLyricsOnline": "No lyrics found online",
-  "@nowPlayingNoLyricsOnline": {
-    "description": "Empty state after an online lyrics search for the playing track found nothing"
-  },
   "nowPlayingTranslateLyrics": "Translate Lyrics",
   "@nowPlayingTranslateLyrics": {
     "description": "Player lyrics menu action that translates the current lyrics with the user's AI provider"

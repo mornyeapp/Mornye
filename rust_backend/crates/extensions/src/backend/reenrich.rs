@@ -94,7 +94,15 @@ impl Backend {
             check()?;
             let mut lyrics = String::new();
             let mut status = "not_requested";
-            if request.selected("lyrics", "lyrics") {
+            let selected = request.selected("lyrics", "lyrics");
+            if selected && lrc::has_usable_content(&request.chosen_lyrics) {
+                status = if lrc::is_instrumental_marker(&request.chosen_lyrics) {
+                    "instrumental"
+                } else {
+                    "updated"
+                };
+                lyrics.clone_from(&request.chosen_lyrics);
+            } else if selected {
                 if let Ok(existing) = file::extract(
                     &request.file_path,
                     &|path| {

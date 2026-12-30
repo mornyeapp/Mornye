@@ -5545,6 +5545,20 @@
     "description": "Button in the edit metadata lyrics section that searches every lyrics provider"
   },
   "lyricsPickerTitle": "選擇歌詞",
+  "lyricsPickerSave": "儲存歌詞",
+  "lyricsPickerUse": "使用此歌詞",
+  "lyricsPickerUntimed": "沒有時間資訊，因此不會跟隨歌曲捲動。",
+  "lyricsPickerPlayToCheck": "播放歌曲以檢查時間是否準確。",
+  "lyricsReviewTitle": "檢查歌詞",
+  "lyricsReviewHint": "尚未儲存任何內容。點一下歌曲即可閱讀歌詞或選擇其他歌詞。",
+  "lyricsReviewSave": "儲存歌詞（{count}）",
+  "lyricsPickerReplaceMessage": "這會取代歌曲中已儲存的歌詞，包括你自己的修改。",
+  "findLyricsProgress": "正在尋找歌詞...",
+  "findLyricsNotFound": "{count, plural, other{{count} 首歌曲找不到歌詞。}}",
+  "findLyricsSkipped": "{count, plural, other{{count} 首歌曲已有歌詞，將略過。}}",
+  "findLyricsAdded": "{count, plural, =0{未新增歌詞。} other{已為 {count} 首歌曲新增歌詞。}}",
+  "findLyricsAllHave": "所選歌曲都已有歌詞。",
+  "nowPlayingLyricsSearchFailed": "無法連線到歌詞服務。請檢查網路連線後再試一次。",
   "@lyricsPickerTitle": {
     "description": "Title of the sheet listing each lyrics provider's result"
   },
@@ -7470,10 +7484,6 @@
   "nowPlayingSearchLyricsOnline": "線上搜尋",
   "@nowPlayingSearchLyricsOnline": {
     "description": "Button in the player's empty lyrics state that looks up lyrics from the enabled lyrics providers"
-  },
-  "nowPlayingNoLyricsOnline": "在線上找不到歌詞",
-  "@nowPlayingNoLyricsOnline": {
-    "description": "Empty state after an online lyrics search for the playing track found nothing"
   },
   "nowPlayingTranslateLyrics": "Translate Lyrics",
   "@nowPlayingTranslateLyrics": {

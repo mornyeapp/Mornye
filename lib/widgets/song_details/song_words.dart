@@ -14,6 +14,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/utils/lyrics_timeline.dart';
@@ -169,6 +170,32 @@ class _SungLineFollowerState extends ConsumerState<SungLineFollower> {
   }
 }
 
+/// Plays the song of [row] in the app's player, from [at] where given.
+/// [open] starts it where another song is on.
+Future<void> playSongFrom(
+  WidgetRef ref,
+  PlaybackRowKey row, {
+  required Future<void> Function()? open,
+  Duration? at,
+}) async {
+  final before = ref.read(mediaItemPlaybackUiProvider(row));
+  if (!before.isCurrent) {
+    if (open == null) return;
+    await open();
+    if (!ref.context.mounted) return;
+  }
+  final player = ref.read(musicPlayerControllerProvider);
+  if (at != null) {
+    final now = songLyricsOffsetKeyOf(ref.read(currentMediaItemProvider).value);
+    final offset = ref.read(lyricsOffsetMsForSongProvider(now));
+    final place = at + Duration(milliseconds: offset);
+    await player.seek(place < Duration.zero ? Duration.zero : place);
+  }
+  if (before.isCurrent && !before.isPlaying) {
+    await player.togglePlayPause(false);
+  }
+}
+
 /// How large the lines are drawn, and the room around them.
 @immutable
 class WordsSize {
@@ -270,7 +297,8 @@ class SongWordsLines extends StatelessWidget {
           final lit = _SungIndex.of(context, index);
           final colored = style.copyWith(
             color: lit == index
-                ? scheme.primary
+                // Mornye lights words in white or black, as its player does.
+                ? (context.isMornye ? scheme.onSurface : scheme.primary)
                 : scheme.onSurface.withValues(alpha: lit == null ? .92 : .42),
           );
           if (duration == Duration.zero) {

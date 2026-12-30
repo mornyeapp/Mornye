@@ -213,6 +213,9 @@ Map<String, dynamic> buildBatchReEnrichRequest({
 
   /// A result a person picked; it is applied instead of searching.
   Map<String, dynamic>? selectedCandidate,
+
+  /// Lyrics a person looked over; they are written instead of a new search.
+  String? chosenLyrics,
 }) {
   final request = <String, dynamic>{
     'file_path': item.filePath,
@@ -255,6 +258,7 @@ Map<String, dynamic> buildBatchReEnrichRequest({
       'quick_candidates': true,
     },
     'selected_candidate': ?selectedCandidate,
+    'chosen_lyrics': ?chosenLyrics,
   };
   if (resolvedMetadata != null) {
     request.addAll(resolvedMetadata);
@@ -419,6 +423,9 @@ class BatchReEnrichPreview {
   /// the metadata editor's save, since the re-enrich write embeds only URLs.
   final String? coverFile;
 
+  /// The lyrics to write, looked over by a person.
+  final String? lyrics;
+
   const BatchReEnrichPreview({
     required this.item,
     required this.updateFields,
@@ -428,6 +435,7 @@ class BatchReEnrichPreview {
     this.candidates = const [],
     this.chosen,
     this.coverFile,
+    this.lyrics,
   });
 
   /// No result fitted well enough to apply on its own, but one could be

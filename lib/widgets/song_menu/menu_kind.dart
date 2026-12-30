@@ -54,11 +54,12 @@ enum MenuKind {
   artist(MenuSpot.tile),
   value(MenuSpot.tile),
   hostedValue(MenuSpot.tile, hosted: true),
+  roomyValue(MenuSpot.tile, hosted: true, roomy: true),
 
   convert(MenuSpot.tools, hosted: true, tiled: true),
   editDetails(MenuSpot.tools, hosted: true, tiled: true, roomy: true),
   findDetails(MenuSpot.tools, hosted: true, tiled: true, roomy: true),
-  findLyrics(MenuSpot.tools, hosted: true, tiled: true),
+  findLyrics(MenuSpot.tools, hosted: true, tiled: true, roomy: true),
   saveCover(MenuSpot.tools, tiled: true),
   saveLyrics(MenuSpot.tools, tiled: true),
   tool(MenuSpot.tools),

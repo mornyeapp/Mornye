@@ -31,7 +31,7 @@ import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/lyrics_editor_sheet.dart';
-import 'package:mornye/widgets/lyrics_provider_picker.dart';
+import 'package:mornye/widgets/lyrics_finder/lyrics_finder.dart';
 import 'package:mornye/widgets/lyrics_translation_editor_sheet.dart';
 import 'package:mornye/widgets/lyrics_accessibility.dart';
 import 'package:mornye/widgets/lyrics_options_activity.dart';
@@ -905,9 +905,10 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
                     'pronunciation' ||
                     'mainLine' ||
                     'translation' => MenuKind.value,
-                    'timing' || 'choose' => MenuKind.hostedValue,
+                    'timing' => MenuKind.hostedValue,
                     'translateInto' => MenuKind.asks,
                     // Too wide for the panel beside a computer's menu.
+                    'choose' => MenuKind.roomyValue,
                     'edit' || 'editTranslation' => MenuKind.roomyTool,
                     _ => null,
                   },

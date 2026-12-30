@@ -4014,7 +4014,7 @@
   "@trackSaveLyrics": {
     "description": "Menu action - save lyrics as .lrc file"
   },
-  "trackSaveLyricsProgress": "Saving lyrics...",
+  "trackSaveLyricsProgress": "A guardar a letra...",
   "@trackSaveLyricsProgress": {
     "description": "Snackbar while saving lyrics to file"
   },
@@ -5316,7 +5316,23 @@
   "@editMetadataLyricsSearch": {
     "description": "Button in the edit metadata lyrics section that searches every lyrics provider"
   },
-  "lyricsPickerTitle": "Choose lyrics",
+  "lyricsPickerTitle": "Escolher letra",
+  "lyricsPickerSave": "Guardar letra",
+  "lyricsPickerUse": "Usar esta letra",
+  "lyricsPickerUntimed": "Sem tempos, por isso não acompanha a música.",
+  "lyricsPickerPlayToCheck": "Reproduza a música para verificar a sincronização.",
+  "lyricsReviewTitle": "Verifique as letras",
+  "lyricsReviewHint": "Ainda nada foi guardado. Toque numa música para ler a letra ou escolher outra.",
+  "lyricsReviewSave": "Guardar letras ({count})",
+  "lyricsPickerReplaceMessage": "Substitui a letra guardada com a música, incluindo as suas alterações.",
+  "findLyricsProgress": "A procurar letras...",
+  "findLyricsNotFound": "{count, plural, =1{Nenhuma letra encontrada para 1 música.} other{Nenhuma letra encontrada para {count} músicas.}}",
+  "findLyricsSkipped": "{count, plural, =1{1 música já tem letra e é ignorada.} other{{count} músicas já têm letra e são ignoradas.}}",
+  "findLyricsAdded": "{count, plural, =0{Nenhuma letra adicionada.} =1{Letra adicionada a 1 música.} other{Letras adicionadas a {count} músicas.}}",
+  "findLyricsAllHave": "Todas as músicas selecionadas já têm letra.",
+  "nowPlayingLyricsSearchFailed": "Não foi possível contactar os serviços de letras. Verifique a ligação e tente novamente.",
+  "lyricsEditSaved": "Letra guardada",
+  "lyricsEditSaveFailed": "Não foi possível guardar a letra",
   "@lyricsPickerTitle": {
     "description": "Title of the sheet listing each lyrics provider's result"
   },
@@ -5324,19 +5340,19 @@
   "@lyricsPickerNeedsTitle": {
     "description": "Snackbar when searching lyrics without a title or artist"
   },
-  "lyricsPickerNoProviders": "No lyrics providers are enabled. Turn some on in Settings > Lyrics.",
+  "lyricsPickerNoProviders": "Nenhum fornecedor de letras está ativo. Ative alguns em Definições > Letras.",
   "@lyricsPickerNoProviders": {
     "description": "Shown in the lyrics picker when no provider is enabled"
   },
-  "lyricsPickerWordSynced": "Word-synced",
+  "lyricsPickerWordSynced": "Sincronizada por palavra",
   "@lyricsPickerWordSynced": {
     "description": "Lyrics result timed word by word"
   },
-  "lyricsPickerSynced": "Synced",
+  "lyricsPickerSynced": "Sincronizada",
   "@lyricsPickerSynced": {
     "description": "Lyrics result timed line by line"
   },
-  "lyricsPickerPlain": "Plain text",
+  "lyricsPickerPlain": "Texto simples",
   "@lyricsPickerPlain": {
     "description": "Lyrics result without timing"
   },
@@ -5344,11 +5360,11 @@
   "@lyricsPickerInstrumental": {
     "description": "Lyrics result that marks the track as instrumental"
   },
-  "lyricsPickerNotFound": "No lyrics found",
+  "lyricsPickerNotFound": "Nenhuma letra encontrada",
   "@lyricsPickerNotFound": {
     "description": "A lyrics provider returned nothing for this track"
   },
-  "lyricsPickerLineCount": "{count, plural, =1{1 line} other{{count} lines}}",
+  "lyricsPickerLineCount": "{count, plural, =1{1 linha} other{{count} linhas}}",
   "@lyricsPickerLineCount": {
     "description": "Number of lyric lines in a provider's result",
     "placeholders": {
@@ -7242,10 +7258,6 @@
   "nowPlayingSearchLyricsOnline": "Search online",
   "@nowPlayingSearchLyricsOnline": {
     "description": "Button in the player's empty lyrics state that looks up lyrics from the enabled lyrics providers"
-  },
-  "nowPlayingNoLyricsOnline": "No lyrics found online",
-  "@nowPlayingNoLyricsOnline": {
-    "description": "Empty state after an online lyrics search for the playing track found nothing"
   },
   "nowPlayingTranslateLyrics": "Translate Lyrics",
   "@nowPlayingTranslateLyrics": {
@@ -9259,7 +9271,7 @@
   "audioInfoNotSupported": "Not supported",
   "audioInfoSpatial": "Spatial audio",
   "audioInfoHeadTracking": "Head tracking",
-  "audioInfoUnavailable": "Unavailable",
+  "audioInfoUnavailable": "Indisponível",
   "audioInfoFixedVolume": "Controlled by the device",
   "audioInfoCopy": "Copy report",
   "audioInfoCopied": "Audio info copied",

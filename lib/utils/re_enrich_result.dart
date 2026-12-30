@@ -37,11 +37,11 @@ class ReEnrichLyricsSummary {
   /// The outcome of a lyrics lookup, one line per kind of result.
   String findMessage(
     AppLocalizations l10n, {
+    required int missing,
     required int skipped,
     required int failed,
   }) {
     final added = (_counts['updated'] ?? 0) + (_counts['instrumental'] ?? 0);
-    final missing = _counts['not_found'] ?? 0;
     return [
       l10n.findLyricsAdded(added),
       if (missing > 0) l10n.findLyricsNotFound(missing),

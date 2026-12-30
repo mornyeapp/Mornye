@@ -237,7 +237,7 @@ void main() {
     return events;
   }
 
-  testWidgets('Find lyrics asks, skips songs with lyrics and says so', (
+  testWidgets('Find lyrics shows them, skips songs with lyrics and says so', (
     tester,
   ) async {
     final requests = <String>[];
@@ -245,16 +245,18 @@ void main() {
       if (call.method == 'readAudioMetadata') {
         return {'trackName': 'Song', 'hasLyrics': false};
       }
+      if (call.method == 'getLyricsLRCWithSource') {
+        return {
+          'lyrics': (call.arguments as Map)['track_name'] == 'Song 1'
+              ? '[00:01.00]Found'
+              : '',
+        };
+      }
       if (call.method != 'reEnrichFile') return null;
       final request =
           jsonDecode((call.arguments as Map)['request_json'] as String) as Map;
-      requests.add(request['track_name'] as String);
-      return {
-        'method': 'native',
-        'lyrics_status': request['track_name'] == 'Song 1'
-            ? 'updated'
-            : 'not_found',
-      };
+      requests.add('${request['track_name']}: ${request['chosen_lyrics']}');
+      return {'method': 'native', 'lyrics_status': 'updated'};
     });
     // Documents of a folder grant keep this off the real file system.
     final events = await findLyrics(tester, [
@@ -262,11 +264,11 @@ void main() {
       _song('2', path: 'content://music/2.flac'),
       _song('3', hasLyrics: true),
     ]);
-    expect(find.textContaining('for 2 songs?'), findsOneWidget);
-    expect(find.textContaining('1 song already has lyrics'), findsOneWidget);
-    await tester.tap(find.text('Find lyrics').last);
+    expect(find.textContaining('No lyrics found for 1 song'), findsOneWidget);
+    expect(requests, isEmpty);
+    await tester.tap(find.text('Save lyrics (1)'));
     await tester.pumpAndSettle();
-    expect(requests, ['Song 1', 'Song 2']);
+    expect(requests, ['Song 1: [00:01.00]Found']);
     expect(
       find.text(
         'Lyrics added to 1 song.\nNo lyrics found for 1 song.\n'
@@ -276,7 +278,7 @@ void main() {
     );
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
-    expect(events, ['hide', 'wrote 1,2', 'complete']);
+    expect(events, ['hide', 'wrote 1', 'complete']);
     expect(tester.takeException(), isNull);
   });
 

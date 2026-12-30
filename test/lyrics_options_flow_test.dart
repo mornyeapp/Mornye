@@ -17,7 +17,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/lyrics_options_button.dart';
-import 'package:mornye/widgets/lyrics_provider_picker.dart';
+import 'package:mornye/widgets/lyrics_finder/lyrics_finder.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'lyrics_translation_provider_test.dart' show MemoryLyricsAiKeyStore;
@@ -260,7 +260,7 @@ void main() {
   });
 
   for (final form in MenuForm.values) {
-    testWidgets('a ${form.name} asks to replace lyrics in the menu', (
+    testWidgets('a ${form.name} chooses other lyrics in the menu', (
       tester,
     ) async {
       final lyrics = await metadata();
@@ -272,7 +272,7 @@ void main() {
           ContextMenuAction(
             icon: Icons.manage_search,
             label: 'Choose lyrics',
-            kind: MenuKind.asks,
+            kind: MenuKind.roomyValue,
             onSelected: () => choosePlayerLyrics(
               context,
               lyrics,
@@ -291,27 +291,31 @@ void main() {
         ],
       );
       final open = openSurfaces();
-      final found = find.text('Words of the second').hitTestable();
-      await tester.tap(found);
+      final save = find.text('Save lyrics').hitTestable();
+      expect(save, findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('lyrics-provider-second')));
       await turnPage(tester);
-      expect(find.text('Replace the lyrics?').hitTestable(), findsOneWidget);
+      expect(
+        find.text('Words of the second', findRichText: true).hitTestable(),
+        findsWidgets,
+      );
+      expect(find.textContaining('replaces the lyrics'), findsOneWidget);
       expect(openSurfaces(), open);
 
-      // No is back at the list, and Back from there at the menu.
-      await tester.tap(find.text('Cancel').hitTestable());
-      await turnPage(tester);
-      expect(found, findsOneWidget);
       expect(saved, isEmpty);
-      await tester.tap(backButton());
-      await turnPage(tester);
-      expect(found, findsNothing);
-      expect(find.text('Other row').hitTestable(), findsOneWidget);
-      expect(openSurfaces(), open);
 
-      await choose(tester, 'Choose lyrics');
-      await tester.tap(found);
-      await turnPage(tester);
-      await tester.tap(find.text('Replace').hitTestable());
+      if (form != MenuForm.computer) {
+        // Back leads to the menu.
+        await tester.tap(backButton());
+        await turnPage(tester);
+        expect(save, findsNothing);
+        expect(find.text('Other row').hitTestable(), findsOneWidget);
+        expect(openSurfaces(), open);
+        await choose(tester, 'Choose lyrics');
+        await tester.tap(find.byKey(const ValueKey('lyrics-provider-second')));
+        await turnPage(tester);
+      }
+      await tester.tap(save);
       await tester.pumpAndSettle();
       expect(saved.single, contains('Words of the second'));
       expect(openSurfaces(), 0);

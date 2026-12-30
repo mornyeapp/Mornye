@@ -2829,7 +2829,7 @@ void main() {
   );
 
   test(
-    'online lyrics leave direct SAF playback and its gapless repeat intact',
+    'saved lyrics leave direct SAF playback and its gapless repeat intact',
     () async {
       SharedPreferences.setMockInitialValues({});
       const source = 'content://music/document/playing.flac';
@@ -2868,14 +2868,15 @@ void main() {
       })!;
       await player.setQueueAndPlay([song, song, _track]);
       final metadata = PlayerMetadataController(
-        fetchOnlineLyrics: (_) async => lyrics,
         parseLyrics: (raw) async => LyricsParser.parse(raw),
       );
       addTearDown(metadata.dispose);
       await metadata.load(player.mediaItem.value);
-      await metadata.searchOnline();
+      await metadata.saveEditedLyrics(
+        lyrics,
+        edit: metadata.beginLyricsEdit()!,
+      );
       expect(metadata.rawLyrics, lyrics);
-      expect(metadata.onlineLyricsSaveFailed, isFalse);
       expect(player.playbackState.value.queueIndex, 0);
       expect(deck.state, PlaybackDeckState.playing);
       expect(edits, isEmpty);

@@ -18,11 +18,11 @@ import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/utils/text_direction.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
-import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart'
     show DesktopPushButtonScope;
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/lyrics_editor_sheet.dart';
+import 'package:mornye/widgets/lyrics_finder/lyrics_finder.dart';
 import 'package:mornye/widgets/lyrics_options_activity.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
 import 'package:mornye/widgets/lyrics_text_scale.dart';
@@ -100,9 +100,7 @@ class PlayerLyricsSection extends ConsumerWidget {
           // is still fading out when the next read starts.
           state: (
             metadata.item?.id,
-            metadata.loading || metadata.searchingOnline
-                ? null
-                : metadata.lyrics.isEmpty,
+            metadata.loading ? null : metadata.lyrics.isEmpty,
           ),
           child: _buildLyricsSection(
             context,
@@ -143,7 +141,7 @@ class PlayerLyricsSection extends ConsumerWidget {
   ) {
     // Center in the part the player's controls leave visible. Only these
     // states depend on it, so a lyric list does not rebuild as they fade.
-    if (metadata.loading || metadata.searchingOnline) {
+    if (metadata.loading) {
       return Builder(
         builder: (context) => Padding(
           padding: LyricsRoomAbove.clearOf(context),
@@ -188,21 +186,7 @@ class PlayerLyricsSection extends ConsumerWidget {
 
   String _noLyricsText(BuildContext context) => metadata.instrumental
       ? context.l10n.trackInstrumental
-      : metadata.onlineSearchFailed
-      ? context.l10n.nowPlayingLyricsSearchFailed
-      : metadata.onlineSearchMissed
-      ? context.l10n.nowPlayingNoLyricsOnline
       : context.l10n.nowPlayingNoLyrics;
-
-  Future<void> _searchOnline(BuildContext context) async {
-    await metadata.searchOnline();
-    if (context.mounted && metadata.onlineLyricsSaveFailed) {
-      showAppSnackBar(
-        context,
-        content: Text(context.l10n.snackbarFailedToEmbedLyrics),
-      );
-    }
-  }
 
   // A computer says it in one gray line with small capsules under it.
   Widget _desktopNoLyrics(BuildContext context) {
@@ -237,7 +221,7 @@ class PlayerLyricsSection extends ConsumerWidget {
                     if (search)
                       ExpressiveButton(
                         tonal: true,
-                        onPressed: () => _searchOnline(context),
+                        onPressed: () => choosePlayerLyrics(context, metadata),
                         child: Text(context.l10n.nowPlayingSearchLyricsOnline),
                       ),
                     if (write)
@@ -300,7 +284,7 @@ class PlayerLyricsSection extends ConsumerWidget {
           const SizedBox(height: 16),
           ExpressiveButton(
             tonal: true,
-            onPressed: () => _searchOnline(context),
+            onPressed: () => choosePlayerLyrics(context, metadata),
             icon: const Icon(Icons.manage_search),
             child: Text(context.l10n.nowPlayingSearchLyricsOnline),
           ),

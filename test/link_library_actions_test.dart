@@ -11,6 +11,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/screens/track_metadata_edit_sheet.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
+import 'package:mornye/services/batch_metadata_re_enrich.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/desktop/link_library_jobs_host.dart';
@@ -30,12 +31,15 @@ import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/link/link_library_actions.dart';
 import 'package:mornye/widgets/batch_convert_sheet.dart';
 import 'package:mornye/widgets/batch_progress_dialog.dart';
+import 'package:mornye/widgets/lyrics_finder/find_lyrics_batch.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/utils/audio_conversion_utils.dart';
 
+import 'support/fake_backend.dart';
 import 'support/link_fakes.dart';
 import 'support/fixed_settings.dart';
 import 'support/pump_frames.dart';
+import 'support/re_enrich_settings.dart';
 import 'support/song_menu.dart';
 import 'support/tooltip_finder.dart';
 
@@ -433,6 +437,164 @@ void main() {
     );
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  for (final agrees in [true, false]) {
+    testWidgets(
+      agrees
+          ? 'lyrics for remote songs are saved once they were looked at'
+          : 'lyrics for remote songs that are not agreed to stay here',
+      (tester) async {
+        answerBackend(
+          tester,
+          (method, arguments) async => switch (method) {
+            'getEnabledLyricsProviders' => ['lrclib'],
+            'getLyricsFromProvider' => {
+              'lyrics': '[00:01.00]Words of ${arguments['track_name']}',
+              'sync_type': 'LINE_SYNCED',
+            },
+            'getLyricsLRCWithSource' =>
+              arguments['track_name'] == 'Unknown'
+                  ? {'lyrics': ''}
+                  : {
+                      'lyrics': '[00:01.00]Words of ${arguments['track_name']}',
+                      'source': 'Example Lyrics',
+                    },
+            _ => null,
+          },
+        );
+        // The third has lyrics on the computer already.
+        final titles = ['Song', 'Unknown', 'Has lyrics', 'Other'];
+        final items = [
+          for (final title in titles)
+            UnifiedLibraryItem.fromLocalLibrary(
+              LocalLibraryItem(
+                id: title,
+                trackName: title,
+                artistName: 'Artist',
+                albumName: 'Album',
+                filePath: linkDesktopSongSource(
+                  linkTestServer,
+                  'l:$title',
+                  format: 'flac',
+                ),
+                format: 'flac',
+                scannedAt: DateTime(2026),
+              ),
+            ),
+        ];
+        final client = FakeLinkClient(
+          onGet: (_, _) => {
+            'actions': ['reEnrich', 'reEnrichPreview', 'editMetadata'],
+            'jobs': <Object?>[],
+          },
+          onPost: (_, body) {
+            final songs = body['songIds'] as List;
+            return LinkLibraryJob(
+              id: body['id'] as String,
+              action: LinkLibraryAction.values.byName(body['action'] as String),
+              status: LinkLibraryJobStatus.completed,
+              total: songs.length,
+              finished: songs.length,
+              succeeded: songs.length,
+              results: [
+                for (final id in songs)
+                  {
+                    'songId': id,
+                    'changes': [
+                      {
+                        'field': 'lyrics',
+                        'oldValue': id == 'l:Has lyrics'
+                            ? reEnrichHasLyricsValue
+                            : '',
+                        'newValue': 'Online lyrics',
+                      },
+                    ],
+                  },
+              ],
+            ).toJson();
+          },
+        );
+        final container = ProviderContainer(
+          overrides: [
+            linkPhoneClientProvider.overrideWithValue(client),
+            linkLibraryReconcileProvider.overrideWithValue((_, _) async {}),
+            settingsProvider.overrideWith(ReEnrichTestSettings.new),
+            extensionProvider.overrideWith(_Extensions.new),
+          ],
+        );
+        addTearDown(() async {
+          container.dispose();
+          await client.close();
+        });
+        var accepted = 0;
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              theme: AppTheme.light(),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Scaffold(
+                body: Builder(
+                  builder: (context) => TextButton(
+                    onPressed: () => unawaited(
+                      runLinkLibraryAction(
+                        context,
+                        container,
+                        items,
+                        LinkLibraryAction.reEnrich,
+                        task: ReEnrichTask.findLyrics,
+                        onAccepted: () => accepted++,
+                      ),
+                    ),
+                    child: const Text('Remote lyrics'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Remote lyrics'));
+        await tester.pumpAndSettle();
+        expect(find.byType(LyricsReview), findsOneWidget);
+        expect(find.textContaining('Words of'), findsNWidgets(2));
+        expect(
+          [for (final post in client.posts) post.body['action']],
+          ['reEnrichPreview'],
+        );
+        await tester.tap(find.text(agrees ? 'Save lyrics (2)' : 'Cancel'));
+        await tester.pumpAndSettle();
+        expect(find.byType(BottomSheet), findsNothing);
+        expect(accepted, agrees ? 1 : 0);
+        expect(
+          [
+            for (final post in client.posts.skip(1))
+              [post.body['action'], post.body['songIds'], post.body['options']],
+          ],
+          agrees
+              ? [
+                  for (final title in ['Song', 'Other'])
+                    [
+                      'editMetadata',
+                      ['l:$title'],
+                      {
+                        'metadata': {'lyrics': '[00:01.00]Words of $title'},
+                      },
+                    ],
+                ]
+              : isEmpty,
+        );
+        expect(
+          find.text(
+            'Lyrics added to 2 songs.\nNo lyrics found for 1 song.\n'
+            '1 song already has lyrics and is skipped.',
+          ),
+          agrees ? findsOneWidget : findsNothing,
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
 
   testWidgets('remote tags open for editing in the sheet that read them', (
     tester,

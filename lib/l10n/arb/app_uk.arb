@@ -5580,6 +5580,20 @@
     "description": "Button in the edit metadata lyrics section that searches every lyrics provider"
   },
   "lyricsPickerTitle": "Виберіть текст пісні",
+  "lyricsPickerSave": "Зберегти текст",
+  "lyricsPickerUse": "Використати цей текст",
+  "lyricsPickerUntimed": "Без міток часу, тому текст не йтиме за піснею.",
+  "lyricsPickerPlayToCheck": "Увімкніть пісню, щоб перевірити синхронізацію.",
+  "lyricsReviewTitle": "Перевірте тексти",
+  "lyricsReviewHint": "Ще нічого не збережено. Торкніться пісні, щоб прочитати текст або вибрати інший.",
+  "lyricsReviewSave": "Зберегти тексти ({count})",
+  "lyricsPickerReplaceMessage": "Замінить текст, збережений із піснею, разом із вашими правками.",
+  "findLyricsProgress": "Пошук текстів...",
+  "findLyricsNotFound": "{count, plural, one{Для {count} пісні текст не знайдено.} few{Для {count} пісень текст не знайдено.} many{Для {count} пісень текст не знайдено.} other{Для {count} пісень текст не знайдено.}}",
+  "findLyricsSkipped": "{count, plural, one{{count} пісня вже має текст, її пропущено.} few{{count} пісні вже мають текст, їх пропущено.} many{{count} пісень уже мають текст, їх пропущено.} other{{count} пісень уже мають текст, їх пропущено.}}",
+  "findLyricsAdded": "{count, plural, =0{Тексти не додано.} one{Текст додано до {count} пісні.} few{Тексти додано до {count} пісень.} many{Тексти додано до {count} пісень.} other{Тексти додано до {count} пісень.}}",
+  "findLyricsAllHave": "Усі вибрані пісні вже мають текст.",
+  "nowPlayingLyricsSearchFailed": "Не вдалося зв'язатися із сервісами текстів. Перевірте з'єднання та спробуйте ще раз.",
   "@lyricsPickerTitle": {
     "description": "Title of the sheet listing each lyrics provider's result"
   },
@@ -7506,10 +7520,6 @@
   "nowPlayingSearchLyricsOnline": "Пошук онлайн",
   "@nowPlayingSearchLyricsOnline": {
     "description": "Button in the player's empty lyrics state that looks up lyrics from the enabled lyrics providers"
-  },
-  "nowPlayingNoLyricsOnline": "Текст пісні не знайдено в мережі",
-  "@nowPlayingNoLyricsOnline": {
-    "description": "Empty state after an online lyrics search for the playing track found nothing"
   },
   "nowPlayingTranslateLyrics": "Translate Lyrics",
   "@nowPlayingTranslateLyrics": {

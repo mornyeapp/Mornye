@@ -116,7 +116,6 @@ class _Harness {
   final WidgetTester tester;
   final bool restatePosition;
   int reads = 0;
-  int searches = 0;
   final pending = <String, Future<String>>{};
   LyricsSidecarStore? lrcFile;
   LyricsSidecarStore? sidecar;
@@ -149,10 +148,6 @@ class _Harness {
         return {'lyrics': await pending[path] ?? _lyrics[path] ?? ''};
       },
       parseLyrics: (raw) async => LyricsParser.parse(raw),
-      fetchOnlineLyrics: (_) async {
-        searches++;
-        return '';
-      },
       lrcFile: lrcFile,
       sidecar: sidecar,
     ),
@@ -483,7 +478,6 @@ void main() {
       expect(h.os.artists.last, 'Clouds');
       expect(h.widget.value?.text, 'Clouds');
       expect(h.reads, 1);
-      expect(h.searches, 0);
       await h.close();
     });
 
@@ -583,7 +577,6 @@ void main() {
       await h.elapse(0.5);
       expect(h.os.titles.last, '사랑해');
       expect(h.reads, 1);
-      expect(h.searches, 0);
       await h.close();
     });
 

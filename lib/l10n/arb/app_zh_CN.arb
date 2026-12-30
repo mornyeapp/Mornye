@@ -5405,6 +5405,19 @@
     "description": "Button in the edit metadata lyrics section that searches every lyrics provider"
   },
   "lyricsPickerTitle": "选择歌词",
+  "lyricsPickerSave": "保存歌词",
+  "lyricsPickerUse": "使用此歌词",
+  "lyricsPickerUntimed": "没有时间信息，因此不会跟随歌曲滚动。",
+  "lyricsPickerPlayToCheck": "播放歌曲以检查时间是否准确。",
+  "lyricsReviewTitle": "检查歌词",
+  "lyricsReviewHint": "尚未保存任何内容。点按歌曲可阅读歌词或选择其他歌词。",
+  "lyricsReviewSave": "保存歌词（{count}）",
+  "lyricsPickerReplaceMessage": "这会替换歌曲中已保存的歌词，包括你自己的修改。",
+  "findLyricsProgress": "正在查找歌词...",
+  "findLyricsNotFound": "{count, plural, other{{count} 首歌曲未找到歌词。}}",
+  "findLyricsSkipped": "{count, plural, other{{count} 首歌曲已有歌词，将跳过。}}",
+  "findLyricsAdded": "{count, plural, =0{未添加歌词。} other{已为 {count} 首歌曲添加歌词。}}",
+  "findLyricsAllHave": "所选歌曲都已有歌词。",
   "@lyricsPickerTitle": {
     "description": "Title of the sheet listing each lyrics provider's result"
   },
@@ -7295,10 +7308,6 @@
   "nowPlayingSearchLyricsOnline": "在线搜索",
   "@nowPlayingSearchLyricsOnline": {
     "description": "Button in the player's empty lyrics state that looks up lyrics from the enabled lyrics providers"
-  },
-  "nowPlayingNoLyricsOnline": "在线未找到歌词",
-  "@nowPlayingNoLyricsOnline": {
-    "description": "Empty state after an online lyrics search for the playing track found nothing"
   },
   "nowPlayingTranslateLyrics": "Translate Lyrics",
   "@nowPlayingTranslateLyrics": {

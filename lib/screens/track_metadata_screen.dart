@@ -149,7 +149,7 @@ import 'package:mornye/controllers/collapsing_header_scroll_mixin.dart';
 import 'package:mornye/screens/track_metadata_edit_sheet.dart';
 import 'package:mornye/controllers/song_sound_check.dart';
 import 'package:mornye/models/download_item.dart';
-import 'package:mornye/providers/song_lyrics_offset_provider.dart';
+import 'package:mornye/widgets/lyrics_finder/lyrics_finder.dart';
 import 'package:mornye/utils/lyrics_parser.dart' show LyricLine;
 import 'package:mornye/utils/retail_barcode.dart' show encodeRetailBarcode;
 import 'package:mornye/widgets/collection_hero/collection_hero.dart';

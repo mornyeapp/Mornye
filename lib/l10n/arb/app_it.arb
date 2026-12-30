@@ -5548,6 +5548,20 @@
     "description": "Button in the edit metadata lyrics section that searches every lyrics provider"
   },
   "lyricsPickerTitle": "Scegli testi",
+  "lyricsPickerSave": "Salva testo",
+  "lyricsPickerUse": "Usa questo testo",
+  "lyricsPickerUntimed": "Senza tempi, quindi non seguirà il brano.",
+  "lyricsPickerPlayToCheck": "Riproduci il brano per controllare la sincronizzazione.",
+  "lyricsReviewTitle": "Controlla i testi",
+  "lyricsReviewHint": "Non è ancora stato salvato nulla. Tocca un brano per leggerne il testo o sceglierne un altro.",
+  "lyricsReviewSave": "Salva testi ({count})",
+  "lyricsPickerReplaceMessage": "Sostituisce il testo salvato con il brano, comprese le tue modifiche.",
+  "findLyricsProgress": "Ricerca dei testi...",
+  "findLyricsNotFound": "{count, plural, =1{Nessun testo trovato per 1 brano.} other{Nessun testo trovato per {count} brani.}}",
+  "findLyricsSkipped": "{count, plural, =1{1 brano ha già un testo e viene saltato.} other{{count} brani hanno già un testo e vengono saltati.}}",
+  "findLyricsAdded": "{count, plural, =0{Nessun testo aggiunto.} =1{Testo aggiunto a 1 brano.} other{Testi aggiunti a {count} brani.}}",
+  "findLyricsAllHave": "Tutti i brani selezionati hanno già un testo.",
+  "nowPlayingLyricsSearchFailed": "Impossibile raggiungere i servizi dei testi. Controlla la connessione e riprova.",
   "@lyricsPickerTitle": {
     "description": "Title of the sheet listing each lyrics provider's result"
   },
@@ -7473,10 +7487,6 @@
   "nowPlayingSearchLyricsOnline": "Cerca online",
   "@nowPlayingSearchLyricsOnline": {
     "description": "Button in the player's empty lyrics state that looks up lyrics from the enabled lyrics providers"
-  },
-  "nowPlayingNoLyricsOnline": "Nessun testo trovato online",
-  "@nowPlayingNoLyricsOnline": {
-    "description": "Empty state after an online lyrics search for the playing track found nothing"
   },
   "nowPlayingTranslateLyrics": "Translate Lyrics",
   "@nowPlayingTranslateLyrics": {

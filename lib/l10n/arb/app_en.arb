@@ -6577,15 +6577,6 @@
   "@selectionFindLyrics": {
     "description": "Action for selected songs, and the title of its dialogs: look up lyrics online for the songs that have none"
   },
-  "findLyricsConfirm": "{count, plural, =1{Look for lyrics online for 1 song?} other{Look for lyrics online for {count} songs?}}",
-  "@findLyricsConfirm": {
-    "description": "Confirmation before looking up lyrics for the selected songs without lyrics",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "findLyricsSkipped": "{count, plural, =1{1 song already has lyrics and is skipped.} other{{count} songs already have lyrics and are skipped.}}",
   "@findLyricsSkipped": {
     "description": "Line in the confirmation and the result of Find lyrics: songs left alone because they have lyrics",
@@ -7985,17 +7976,42 @@
   "@lyricsPickerNoProviders": {
     "description": "Shown in the lyrics picker when no provider is enabled"
   },
-  "lyricsPickerReplaceTitle": "Replace the lyrics?",
-  "@lyricsPickerReplaceTitle": {
-    "description": "Dialog title after choosing other lyrics for the playing song, which already has lyrics"
-  },
   "lyricsPickerReplaceMessage": "This replaces the lyrics saved with the song, including your own edits.",
   "@lyricsPickerReplaceMessage": {
-    "description": "Dialog text after choosing other lyrics for the playing song, which already has lyrics"
+    "description": "Note above Save lyrics when the song already has lyrics"
   },
-  "lyricsPickerReplace": "Replace",
-  "@lyricsPickerReplace": {
-    "description": "Button that replaces the playing song's lyrics with the chosen ones"
+  "lyricsPickerSave": "Save lyrics",
+  "@lyricsPickerSave": {
+    "description": "Button that writes the lyrics on show into the song file. Nothing is written before it"
+  },
+  "lyricsPickerUse": "Use these lyrics",
+  "@lyricsPickerUse": {
+    "description": "Button that takes the lyrics on show over without writing the song file, such as into the metadata form"
+  },
+  "lyricsPickerUntimed": "No timing, so they will not follow the song.",
+  "@lyricsPickerUntimed": {
+    "description": "Note over a preview of lyrics without timestamps"
+  },
+  "lyricsPickerPlayToCheck": "Play the song to check the timing.",
+  "@lyricsPickerPlayToCheck": {
+    "description": "Note over a preview of synced lyrics, which has a play button below it"
+  },
+  "lyricsReviewTitle": "Check the lyrics",
+  "@lyricsReviewTitle": {
+    "description": "Title of the list of lyrics found for several songs, before they are saved"
+  },
+  "lyricsReviewHint": "Nothing is saved yet. Tap a song to read its lyrics or choose others.",
+  "@lyricsReviewHint": {
+    "description": "Note over the list of lyrics found for several songs"
+  },
+  "lyricsReviewSave": "Save lyrics ({count})",
+  "@lyricsReviewSave": {
+    "description": "Button that saves the found lyrics of the songs switched on",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "lyricsPickerWordSynced": "Word-synced",
   "@lyricsPickerWordSynced": {
@@ -11342,10 +11358,6 @@
   "nowPlayingSearchLyricsOnline": "Search online",
   "@nowPlayingSearchLyricsOnline": {
     "description": "Button in the player's empty lyrics state that looks up lyrics from the enabled lyrics providers"
-  },
-  "nowPlayingNoLyricsOnline": "No lyrics found online",
-  "@nowPlayingNoLyricsOnline": {
-    "description": "Empty state after an online lyrics search for the playing track found nothing"
   },
   "nowPlayingTranslateLyricsTo": "Translate to {language}",
   "@nowPlayingTranslateLyricsTo": {

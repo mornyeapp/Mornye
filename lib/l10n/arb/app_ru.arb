@@ -5515,6 +5515,20 @@
     "description": "Button in the edit metadata lyrics section that searches every lyrics provider"
   },
   "lyricsPickerTitle": "Выберите текст",
+  "lyricsPickerSave": "Сохранить текст",
+  "lyricsPickerUse": "Использовать этот текст",
+  "lyricsPickerUntimed": "Без меток времени, поэтому текст не будет следовать за песней.",
+  "lyricsPickerPlayToCheck": "Включите песню, чтобы проверить синхронизацию.",
+  "lyricsReviewTitle": "Проверьте тексты",
+  "lyricsReviewHint": "Пока ничего не сохранено. Нажмите на песню, чтобы прочитать текст или выбрать другой.",
+  "lyricsReviewSave": "Сохранить тексты ({count})",
+  "lyricsPickerReplaceMessage": "Заменит текст, сохранённый с песней, включая ваши правки.",
+  "findLyricsProgress": "Поиск текстов...",
+  "findLyricsNotFound": "{count, plural, one{Для {count} песни текст не найден.} few{Для {count} песен текст не найден.} many{Для {count} песен текст не найден.} other{Для {count} песен текст не найден.}}",
+  "findLyricsSkipped": "{count, plural, one{У {count} песни уже есть текст, она пропущена.} few{У {count} песен уже есть текст, они пропущены.} many{У {count} песен уже есть текст, они пропущены.} other{У {count} песен уже есть текст, они пропущены.}}",
+  "findLyricsAdded": "{count, plural, =0{Тексты не добавлены.} one{Текст добавлен к {count} песне.} few{Тексты добавлены к {count} песням.} many{Тексты добавлены к {count} песням.} other{Тексты добавлены к {count} песням.}}",
+  "findLyricsAllHave": "У всех выбранных песен уже есть текст.",
+  "nowPlayingLyricsSearchFailed": "Не удалось связаться с сервисами текстов. Проверьте подключение и повторите попытку.",
   "@lyricsPickerTitle": {
     "description": "Title of the sheet listing each lyrics provider's result"
   },
@@ -7440,10 +7454,6 @@
   "nowPlayingSearchLyricsOnline": "Искать в Интернете",
   "@nowPlayingSearchLyricsOnline": {
     "description": "Button in the player's empty lyrics state that looks up lyrics from the enabled lyrics providers"
-  },
-  "nowPlayingNoLyricsOnline": "Текст песни не найден онлайн",
-  "@nowPlayingNoLyricsOnline": {
-    "description": "Empty state after an online lyrics search for the playing track found nothing"
   },
   "nowPlayingTranslateLyrics": "Translate Lyrics",
   "@nowPlayingTranslateLyrics": {

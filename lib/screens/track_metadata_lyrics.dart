@@ -651,6 +651,7 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
   /// "Load Lyrics" button uses that.
   Future<void> _fetchLyrics({bool checkEmbedded = false}) async {
     if (_lyricsLoading) return;
+    if (!checkEmbedded && _canEditMetadataFile) return _findLyrics();
     final sourcePath = cleanFilePath;
     // A swipe to another song while the lyrics load drops them.
     bool isCurrent() => mounted && sourcePath == cleanFilePath;
@@ -753,9 +754,45 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
     }
   }
 
+  /// Shows what the providers have before anything is written: the lyrics are
+  /// saved in the song once the person agrees to them.
+  Future<void> _findLyrics() async {
+    if (_isEmbedding) return;
+    final sourcePath = cleanFilePath;
+    final path = rawFilePath;
+    await ref.read(settingsProvider.notifier).syncLyricsSettingsToBackend();
+    if (!mounted || sourcePath != cleanFilePath) return;
+    final found = await showLyricsFinder(
+      context,
+      LyricsFinderSong(
+        title: trackName,
+        artist: artistName,
+        spotifyId: _spotifyId ?? '',
+        durationMs: (duration ?? 0) * 1000,
+        row: (id: _itemId, path: path),
+        open: ref.read(settingsProvider).playerMode == 'internal'
+            ? () => _openFile(context, path)
+            : null,
+      ),
+      replaces: _lyricsEmbedded && (_lyrics?.isNotEmpty ?? false),
+    );
+    if (found == null || !mounted || sourcePath != cleanFilePath) return;
+    final instrumental = isInstrumentalLyricsMarker(found.text);
+    _setState(() {
+      _lyrics = instrumental ? null : cleanLyricsForDisplay(found.text);
+      _rawLyrics = instrumental ? null : found.text;
+      _isInstrumental = instrumental;
+      _lyricsSource = found.source;
+      _lyricsEmbedded = false;
+      _lyricsError = null;
+    });
+    await _embedLyrics(found.text);
+  }
+
   /// Looks online for the words. The ones the song has stay where nothing
   /// better is found.
   Future<void> _lookForLyrics() async {
+    if (_canEditMetadataFile) return _findLyrics();
     final (lyrics, raw, source, embedded) = (
       _lyrics,
       _rawLyrics,
@@ -779,10 +816,12 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
     _showSnackBarMessage(message);
   }
 
-  Future<void> _embedLyrics() async {
-    if (_isEmbedding || _rawLyrics == null || !_fileExists) return;
+  /// Writes [text], or else the lyrics on show, into the song's file.
+  Future<void> _embedLyrics([String? text]) async {
+    final rawLyrics = text ?? _rawLyrics;
+    if (_isEmbedding || rawLyrics == null || !_fileExists) return;
     if (_isNetworkItem) {
-      await _embedNetworkLyrics();
+      await _embedNetworkLyrics(rawLyrics);
       return;
     }
 
@@ -803,7 +842,6 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
     String? coverPath;
 
     try {
-      final rawLyrics = _rawLyrics!;
       var workingPath = sourcePath;
 
       if (isSafFile) {
@@ -941,10 +979,10 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
     }
   }
 
-  Future<void> _embedNetworkLyrics() async {
+  Future<void> _embedNetworkLyrics(String lyrics) async {
     if (!_canEditMetadataFile) return;
     final sourcePath = cleanFilePath;
-    final lyrics = _rawLyrics!;
+    final instrumental = isInstrumentalLyricsMarker(lyrics);
     final artistTagMode = artistTagModeForExistingTags(
       ref.read(settingsProvider).artistTagMode,
     );
@@ -974,8 +1012,8 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
       _setState(() {
         _editedMetadata = refreshed;
         _tagsChanged = false;
-        _rawLyrics = lyrics;
-        _lyrics = cleanLyricsForDisplay(lyrics);
+        _rawLyrics = instrumental ? null : lyrics;
+        _lyrics = instrumental ? null : cleanLyricsForDisplay(lyrics);
         _lyricsEmbedded = true;
         _embeddedLyricsChecked = true;
       });

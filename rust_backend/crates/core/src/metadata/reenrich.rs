@@ -87,6 +87,8 @@ pub struct Request {
     pub quick_candidates: bool,
     pub selected_candidate: Option<Value>,
     pub provider_ids: Option<Vec<Option<String>>>,
+    /// Lyrics a person agreed to, written instead of looking for some.
+    pub chosen_lyrics: String,
 }
 lenient_deserialize!(Request {
     "file_path" => file_path, "cover_url" => cover_url, "header_video" => header_video,
@@ -103,6 +105,7 @@ lenient_deserialize!(Request {
     "replace_release_metadata" => replace_release_metadata,
     "include_candidates" => include_candidates, "quick_candidates" => quick_candidates,
     "selected_candidate" => selected_candidate, "provider_ids" => provider_ids,
+    "chosen_lyrics" => chosen_lyrics,
 });
 
 pub fn text<'a>(value: &'a Value, key: &str) -> &'a str {

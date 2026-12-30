@@ -5374,6 +5374,22 @@
     "description": "Button in the edit metadata lyrics section that searches every lyrics provider"
   },
   "lyricsPickerTitle": "가사 선택",
+  "lyricsPickerSave": "가사 저장",
+  "lyricsPickerUse": "이 가사 사용",
+  "lyricsPickerUntimed": "시간 정보가 없어 노래를 따라가지 않습니다.",
+  "lyricsPickerPlayToCheck": "노래를 재생해 타이밍을 확인하세요.",
+  "lyricsReviewTitle": "가사 확인",
+  "lyricsReviewHint": "아직 저장된 것은 없습니다. 노래를 탭해 가사를 읽거나 다른 가사를 선택하세요.",
+  "lyricsReviewSave": "가사 저장 ({count})",
+  "lyricsPickerReplaceMessage": "직접 편집한 내용을 포함해 노래에 저장된 가사를 바꿉니다.",
+  "findLyricsProgress": "가사를 찾는 중...",
+  "findLyricsNotFound": "{count, plural, other{{count}곡의 가사를 찾지 못했습니다.}}",
+  "findLyricsSkipped": "{count, plural, other{{count}곡은 이미 가사가 있어 건너뜁니다.}}",
+  "findLyricsAdded": "{count, plural, =0{추가된 가사가 없습니다.} other{{count}곡에 가사를 추가했습니다.}}",
+  "findLyricsAllHave": "선택한 모든 노래에 이미 가사가 있습니다.",
+  "nowPlayingLyricsSearchFailed": "가사 서비스에 연결할 수 없습니다. 연결을 확인하고 다시 시도하세요.",
+  "lyricsEditSaved": "가사를 저장했습니다",
+  "lyricsEditSaveFailed": "가사를 저장하지 못했습니다",
   "@lyricsPickerTitle": {
     "description": "Title of the sheet listing each lyrics provider's result"
   },
@@ -7299,10 +7315,6 @@
   "nowPlayingSearchLyricsOnline": "온라인 검색",
   "@nowPlayingSearchLyricsOnline": {
     "description": "Button in the player's empty lyrics state that looks up lyrics from the enabled lyrics providers"
-  },
-  "nowPlayingNoLyricsOnline": "온라인에서 가사를 찾을 수 없습니다",
-  "@nowPlayingNoLyricsOnline": {
-    "description": "Empty state after an online lyrics search for the playing track found nothing"
   },
   "nowPlayingTranslateLyrics": "가사 번역",
   "@nowPlayingTranslateLyrics": {

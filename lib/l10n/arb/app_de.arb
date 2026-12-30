@@ -5295,7 +5295,23 @@
   "@editMetadataLyricsSearch": {
     "description": "Button in the edit metadata lyrics section that searches every lyrics provider"
   },
-  "lyricsPickerTitle": "Choose lyrics",
+  "lyricsPickerTitle": "Songtext auswählen",
+  "lyricsPickerSave": "Songtext speichern",
+  "lyricsPickerUse": "Diesen Songtext verwenden",
+  "lyricsPickerUntimed": "Ohne Zeitangaben, er läuft also nicht mit dem Song mit.",
+  "lyricsPickerPlayToCheck": "Spiele den Song ab, um das Timing zu prüfen.",
+  "lyricsReviewTitle": "Songtexte prüfen",
+  "lyricsReviewHint": "Noch ist nichts gespeichert. Tippe auf einen Song, um den Text zu lesen oder einen anderen zu wählen.",
+  "lyricsReviewSave": "Songtexte speichern ({count})",
+  "lyricsPickerReplaceMessage": "Ersetzt den mit dem Song gespeicherten Text, auch deine eigenen Änderungen.",
+  "findLyricsProgress": "Songtexte werden gesucht...",
+  "findLyricsNotFound": "{count, plural, =1{Für 1 Song wurde kein Text gefunden.} other{Für {count} Songs wurde kein Text gefunden.}}",
+  "findLyricsSkipped": "{count, plural, =1{1 Song hat bereits einen Text und wird übersprungen.} other{{count} Songs haben bereits einen Text und werden übersprungen.}}",
+  "findLyricsAdded": "{count, plural, =0{Keine Songtexte hinzugefügt.} =1{Songtext zu 1 Song hinzugefügt.} other{Songtexte zu {count} Songs hinzugefügt.}}",
+  "findLyricsAllHave": "Alle ausgewählten Songs haben bereits einen Text.",
+  "nowPlayingLyricsSearchFailed": "Die Songtext-Dienste sind nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.",
+  "lyricsEditSaved": "Songtext gespeichert",
+  "lyricsEditSaveFailed": "Songtext konnte nicht gespeichert werden",
   "@lyricsPickerTitle": {
     "description": "Title of the sheet listing each lyrics provider's result"
   },
@@ -5303,11 +5319,11 @@
   "@lyricsPickerNeedsTitle": {
     "description": "Snackbar when searching lyrics without a title or artist"
   },
-  "lyricsPickerNoProviders": "No lyrics providers are enabled. Turn some on in Settings > Lyrics.",
+  "lyricsPickerNoProviders": "Keine Songtext-Anbieter aktiviert. Aktiviere welche unter Einstellungen > Songtexte.",
   "@lyricsPickerNoProviders": {
     "description": "Shown in the lyrics picker when no provider is enabled"
   },
-  "lyricsPickerWordSynced": "Word-synced",
+  "lyricsPickerWordSynced": "Wortgenau synchronisiert",
   "@lyricsPickerWordSynced": {
     "description": "Lyrics result timed word by word"
   },
@@ -5323,11 +5339,11 @@
   "@lyricsPickerInstrumental": {
     "description": "Lyrics result that marks the track as instrumental"
   },
-  "lyricsPickerNotFound": "No lyrics found",
+  "lyricsPickerNotFound": "Kein Songtext gefunden",
   "@lyricsPickerNotFound": {
     "description": "A lyrics provider returned nothing for this track"
   },
-  "lyricsPickerLineCount": "{count, plural, =1{1 line} other{{count} lines}}",
+  "lyricsPickerLineCount": "{count, plural, =1{1 Zeile} other{{count} Zeilen}}",
   "@lyricsPickerLineCount": {
     "description": "Number of lyric lines in a provider's result",
     "placeholders": {
@@ -7221,10 +7237,6 @@
   "nowPlayingSearchLyricsOnline": "Search online",
   "@nowPlayingSearchLyricsOnline": {
     "description": "Button in the player's empty lyrics state that looks up lyrics from the enabled lyrics providers"
-  },
-  "nowPlayingNoLyricsOnline": "No lyrics found online",
-  "@nowPlayingNoLyricsOnline": {
-    "description": "Empty state after an online lyrics search for the playing track found nothing"
   },
   "nowPlayingTranslateLyrics": "Translate Lyrics",
   "@nowPlayingTranslateLyrics": {

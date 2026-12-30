@@ -5391,6 +5391,22 @@
     "description": "Button in the edit metadata lyrics section that searches every lyrics provider"
   },
   "lyricsPickerTitle": "Sélectionner des paroles",
+  "lyricsPickerSave": "Enregistrer les paroles",
+  "lyricsPickerUse": "Utiliser ces paroles",
+  "lyricsPickerUntimed": "Sans minutage, elles ne suivront pas le morceau.",
+  "lyricsPickerPlayToCheck": "Lancez le morceau pour vérifier la synchronisation.",
+  "lyricsReviewTitle": "Vérifiez les paroles",
+  "lyricsReviewHint": "Rien n'est encore enregistré. Touchez un morceau pour lire ses paroles ou en choisir d'autres.",
+  "lyricsReviewSave": "Enregistrer les paroles ({count})",
+  "lyricsPickerReplaceMessage": "Remplace les paroles enregistrées avec le morceau, y compris vos modifications.",
+  "findLyricsProgress": "Recherche des paroles...",
+  "findLyricsNotFound": "{count, plural, =1{Aucune parole trouvée pour 1 morceau.} other{Aucune parole trouvée pour {count} morceaux.}}",
+  "findLyricsSkipped": "{count, plural, =1{1 morceau a déjà des paroles et est ignoré.} other{{count} morceaux ont déjà des paroles et sont ignorés.}}",
+  "findLyricsAdded": "{count, plural, =0{Aucune parole ajoutée.} =1{Paroles ajoutées à 1 morceau.} other{Paroles ajoutées à {count} morceaux.}}",
+  "findLyricsAllHave": "Tous les morceaux sélectionnés ont déjà des paroles.",
+  "nowPlayingLyricsSearchFailed": "Impossible de joindre les services de paroles. Vérifiez votre connexion et réessayez.",
+  "lyricsEditSaved": "Paroles enregistrées",
+  "lyricsEditSaveFailed": "Impossible d'enregistrer les paroles",
   "@lyricsPickerTitle": {
     "description": "Title of the sheet listing each lyrics provider's result"
   },
@@ -7316,10 +7332,6 @@
   "nowPlayingSearchLyricsOnline": "Recherche en ligne",
   "@nowPlayingSearchLyricsOnline": {
     "description": "Button in the player's empty lyrics state that looks up lyrics from the enabled lyrics providers"
-  },
-  "nowPlayingNoLyricsOnline": "Aucune parole de morceau n'a été trouvée en ligne",
-  "@nowPlayingNoLyricsOnline": {
-    "description": "Empty state after an online lyrics search for the playing track found nothing"
   },
   "nowPlayingTranslateLyrics": "Translate Lyrics",
   "@nowPlayingTranslateLyrics": {
@@ -9333,7 +9345,7 @@
   "audioInfoNotSupported": "Not supported",
   "audioInfoSpatial": "Spatial audio",
   "audioInfoHeadTracking": "Head tracking",
-  "audioInfoUnavailable": "Unavailable",
+  "audioInfoUnavailable": "Indisponible",
   "audioInfoFixedVolume": "Controlled by the device",
   "audioInfoCopy": "Copy report",
   "audioInfoCopied": "Audio info copied",

@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/services/source_metadata_events.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/theme/app_theme.dart';
@@ -15,11 +17,19 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/lyrics_finder/lyrics_finder.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
 import 'package:mornye/widgets/player_lyrics_section.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/empty_lyrics_sidecar.dart';
+import 'support/fake_backend.dart';
+import 'support/fixed_settings.dart';
+
+class _Events extends SourceMetadataEvents {
+  @override
+  Future<void> publish(String source) async {}
+}
 
 class _NoLyrics extends PlayerMetadataController {
   _NoLyrics({this.search = true});
@@ -39,8 +49,12 @@ class _NoLyrics extends PlayerMetadataController {
   @override
   bool get canSearchOnline => search;
 
+  /// The first step of a search.
   @override
-  Future<void> searchOnline() async => searches++;
+  PlayerLyricsEdit? beginLyricsEdit() {
+    searches++;
+    return null;
+  }
 }
 
 Future<_NoLyrics> _pump(
@@ -171,68 +185,77 @@ void main() {
 
   for (final desktop in [false, true]) {
     for (final mornye in [false, true]) {
-      testWidgets(
-        'Search online saves found lyrics and reports write failure (desktop=$desktop, Mornye=$mornye)',
-        (tester) async {
-          debugDesktopPlatformOverride = desktop;
-          addTearDown(() => debugDesktopPlatformOverride = null);
-          final saving = Completer<void>();
-          final writes = <(String, String)>[];
-          final metadata = PlayerMetadataController(
-            sidecar: const EmptyLyricsSidecar(),
-            lrcFile: const EmptyLyricsSidecar(),
-            readMetadata: (_) async => const {},
-            parseLyrics: (raw) async => LyricsParser.parse(raw),
-            fetchOnlineLyrics: (_) async => 'Found lyrics',
-            saveOnlineLyrics: (source, raw) async {
-              writes.add((source, raw));
-              await saving.future;
-              throw StateError('Read-only file');
+      testWidgets('Search online shows lyrics before they are saved '
+          '(desktop=$desktop, Mornye=$mornye)', (tester) async {
+        debugDesktopPlatformOverride = desktop;
+        addTearDown(() => debugDesktopPlatformOverride = null);
+        SharedPreferences.setMockInitialValues({});
+        answerBackend(
+          tester,
+          (method, _) async => switch (method) {
+            'getEnabledLyricsProviders' => ['lrclib'],
+            'getLyricsFromProvider' => {
+              'lyrics': '[00:01.00]Found lyrics',
+              'sync_type': 'LINE_SYNCED',
             },
-          );
-          final preview = PlaybackSeekPreview();
-          addTearDown(metadata.dispose);
-          addTearDown(preview.dispose);
-          await metadata.load(
-            MediaItem(
-              id: 'song',
-              title: 'Song',
-              artist: 'Artist',
-              extras: const {'source': '/music/song.flac'},
-            ),
-          );
-          await tester.pumpWidget(
-            ProviderScope(
-              child: MaterialApp(
-                theme: mornye
-                    ? MornyeTheme.build(Brightness.dark)
-                    : AppTheme.light(),
-                localizationsDelegates: AppLocalizations.localizationsDelegates,
-                supportedLocales: AppLocalizations.supportedLocales,
-                home: Scaffold(
-                  body: PlayerLyricsSection(
-                    metadata: metadata,
-                    seekPreview: preview,
-                    colorScheme: const ColorScheme.dark(),
-                    isActive: true,
-                  ),
+            _ => null,
+          },
+        );
+        final writes = <(String, String)>[];
+        final metadata = PlayerMetadataController(
+          sidecar: const EmptyLyricsSidecar(),
+          lrcFile: const EmptyLyricsSidecar(),
+          readMetadata: (_) async => const {},
+          parseLyrics: (raw) async => LyricsParser.parse(raw),
+          saveOnlineLyrics: (source, raw) async => writes.add((source, raw)),
+          metadataEvents: _Events(),
+        );
+        final preview = PlaybackSeekPreview();
+        addTearDown(metadata.dispose);
+        addTearDown(preview.dispose);
+        await metadata.load(
+          MediaItem(
+            id: 'song',
+            title: 'Song',
+            artist: 'Artist',
+            extras: const {'source': '/music/song.flac'},
+          ),
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsProvider.overrideWith(FixedSettingsNotifier.new),
+            ],
+            child: MaterialApp(
+              theme: mornye
+                  ? MornyeTheme.build(Brightness.dark)
+                  : AppTheme.light(),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Scaffold(
+                body: PlayerLyricsSection(
+                  metadata: metadata,
+                  seekPreview: preview,
+                  colorScheme: const ColorScheme.dark(),
+                  isActive: true,
                 ),
               ),
             ),
-          );
-          await tester.pumpAndSettle();
-          await tester.tap(search);
-          await tester.pumpAndSettle();
-          expect(writes, [('/music/song.flac', 'Found lyrics')]);
-          expect(find.text('Found lyrics'), findsOneWidget);
-          expect(search, findsNothing);
-          saving.complete();
-          await tester.pumpAndSettle();
-          expect(find.text('Found lyrics'), findsOneWidget);
-          expect(find.byType(SnackBar), findsOneWidget);
-          expect(metadata.onlineLyricsSaveFailed, isTrue);
-        },
-      );
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(search);
+        await tester.pumpAndSettle();
+        expect(find.byType(LyricsFinder), findsOneWidget);
+        expect(writes, isEmpty);
+        expect(metadata.lyrics.isEmpty, isTrue);
+        await tester.tap(find.text('Save lyrics'));
+        await tester.pumpAndSettle();
+        expect(writes, [('/music/song.flac', '[00:01.00]Found lyrics')]);
+        expect(find.byType(LyricsFinder), findsNothing);
+        expect(metadata.lyrics.lines.single.text, 'Found lyrics');
+        expect(search, findsNothing);
+      });
     }
   }
 

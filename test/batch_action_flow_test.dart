@@ -2,106 +2,68 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/controllers/batch_track_actions.dart';
 import 'package:mornye/controllers/local_track_batch_actions.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/settings_provider.dart';
-import 'package:mornye/services/backend/native_backend_transport.dart';
-import 'package:mornye/services/backend/rust_ffi_backend.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/re_enrich_undo.dart';
 import 'package:mornye/services/re_enrich_undo_store.dart';
+import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/batch_convert_sheet.dart';
 import 'package:mornye/widgets/batch_progress_dialog.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/hires_batch_check_sheet.dart';
+import 'package:mornye/widgets/lyrics_finder/find_lyrics_batch.dart';
 
+import 'support/fake_backend.dart';
 import 'support/menu_flow.dart';
 import 'support/re_enrich_settings.dart';
 
-LocalLibraryItem _song(String id) => LocalLibraryItem(
-  id: id,
-  trackName: 'Song $id',
-  artistName: 'Artist',
-  albumName: 'Album',
-  filePath: 'content://music/$id.flac',
-  format: 'flac',
-  scannedAt: DateTime(2026),
-);
+LocalLibraryItem _song(String id, {String folder = 'music'}) =>
+    LocalLibraryItem(
+      id: id,
+      trackName: 'Song $id',
+      artistName: 'Artist',
+      albumName: 'Album',
+      filePath: 'content://$folder/$id.flac',
+      format: 'flac',
+      scannedAt: DateTime(2026),
+    );
 
 final _songs = [_song('1'), _song('2')];
 final _items = [
   for (final song in _songs) UnifiedLibraryItem.fromLocalLibrary(song),
 ];
 
-/// A computer's backend with the answers of a phone's.
-class _ComputerBackend implements NativeBackendTransport {
-  _ComputerBackend(this._answer);
-
-  final Future<Object?> Function(String method, Object? arguments) _answer;
-  late NativeMessageListener _listener;
-
-  @override
-  void init(Uint8List configJson, NativeMessageListener listener) =>
-      _listener = listener;
-
-  @override
-  void call(int id, String method, Uint8List argsJson, Uint8List? bytes) {
-    final raw = jsonDecode(utf8.decode(argsJson));
-    unawaited(
-      _answer(
-        method,
-        raw is Map && raw.containsKey('request_json')
-            ? raw
-            : {'request_json': raw is String ? raw : jsonEncode(raw)},
-      ).then(
-        (value) => _listener(
-          id,
-          NativeMessageKind.result,
-          utf8.encode(jsonEncode(value)),
-        ),
-      ),
-    );
-  }
-
-  @override
-  void subscribe(int kind) {}
-
-  @override
-  void unsubscribe(int kind) {}
-}
-
 /// Answers the lookups and writes of a re-enrich, each once it is let go.
 class _Backend {
   _Backend(WidgetTester tester) {
-    const channel = MethodChannel('com.zarz.mornye/backend');
-    final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(
-      channel,
-      (call) => _answer(call.method, call.arguments),
-    );
-    RustFfiBackend.debugShared = RustFfiBackend(
-      openTransport: () => _ComputerBackend(_answer),
-      loadConfig: () async => const DesktopBackendConfig(
-        appSupportDir: '/support',
-        documentsDir: '/documents',
-        tempDir: '/tmp',
-      ),
-    );
-    addTearDown(() {
-      RustFfiBackend.debugShared = null;
-      messenger.setMockMethodCallHandler(channel, null);
-    });
+    answerBackend(tester, _answer);
   }
 
-  Future<Object?> _answer(String method, Object? arguments) async {
+  Future<Object?> _answer(
+    String method,
+    Map<Object?, Object?> arguments,
+  ) async {
     if (method == 'readFileMetadata') return {'title': 'Song'};
+    if (method == 'getEnabledLyricsProviders') return ['lrclib', 'genius'];
+    if (method == 'getLyricsFromProvider') {
+      return {'lyrics': '[00:02.00]Words of ${arguments['provider']}'};
+    }
+    if (method == 'getLyricsLRCWithSource') {
+      searched++;
+      await search?.future;
+      return {
+        'lyrics': '[00:01.00]Words of ${arguments['track_name']}',
+        'sync_type': 'LINE_SYNCED',
+        'source': 'Example Lyrics',
+      };
+    }
     if (method != 'reEnrichFile') return null;
-    final request =
-        jsonDecode((arguments! as Map)['request_json'] as String) as Map;
+    final request = jsonDecode(arguments['request_json'] as String) as Map;
     if (request['preview_only'] == true) {
       searched++;
       await search?.future;
@@ -112,19 +74,39 @@ class _Backend {
     }
     await write?.future;
     written++;
-    return {'method': 'native'};
+    final chosen = request['chosen_lyrics'] as String?;
+    if (chosen == null) return {'method': 'native'};
+    lyrics.add(chosen);
+    return {'method': 'native', 'lyrics_status': 'updated'};
   }
 
   Completer<void>? search;
   Completer<void>? write;
   int searched = 0;
   int written = 0;
+  final lyrics = <String>[];
 }
 
 final _noUndo = ReEnrichUndo(
   store: ReEnrichUndoStore(
     directory: () async => throw const FileSystemException('No storage'),
   ),
+);
+
+/// As [_openTool], for songs whose tags no test has read: those are kept.
+Future<List<String>> _openFindLyrics(
+  WidgetTester tester,
+  String folder, {
+  MenuForm form = MenuForm.phone,
+}) => _openTool(
+  tester,
+  form: form,
+  task: ReEnrichTask.findLyrics,
+  kind: MenuKind.findLyrics,
+  songs: [
+    _song('1', folder: folder),
+    _song('2', folder: folder),
+  ],
 );
 
 /// Starts a tag tool on two songs from its menu and tells what became of the
@@ -135,6 +117,7 @@ Future<List<String>> _openTool(
   bool menu = true,
   ReEnrichTask task = ReEnrichTask.reEnrich,
   MenuKind kind = MenuKind.findDetails,
+  List<LocalLibraryItem>? songs,
 }) async {
   final events = <String>[];
   await openMenuFlow(
@@ -151,7 +134,7 @@ Future<List<String>> _openTool(
         onSelected: () => reEnrichLocalTracks(
           context,
           ref,
-          _songs,
+          songs ?? _songs,
           task: task,
           isActive: () => true,
           onSelectionHide: () async {
@@ -317,23 +300,80 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('find lyrics asks and writes in the menu', (tester) async {
-    final backend = _Backend(tester)..write = Completer();
-    await _openTool(
+  for (final form in MenuForm.values) {
+    testWidgets('a ${form.name} checks found lyrics before they are written', (
       tester,
-      task: ReEnrichTask.findLyrics,
-      kind: MenuKind.findLyrics,
-    );
-    expect(find.textContaining('for 2 songs?').hitTestable(), findsOneWidget);
-    await tester.tap(find.text('Find lyrics').hitTestable().last);
+    ) async {
+      final backend = _Backend(tester)..search = Completer();
+      final events = await _openFindLyrics(tester, form.name, form: form);
+      // It looks at once: nothing has to be agreed to for that.
+      expect(find.text('Looking for lyrics...').hitTestable(), findsOneWidget);
+      final open = openSurfaces();
+      backend.search!.complete();
+      await turnPage(tester);
+      expect(find.text('Save lyrics (2)').hitTestable(), findsOneWidget);
+      expect(find.textContaining('Words of Song 2'), findsOneWidget);
+      expect(find.text('Example Lyrics · Synced · 1 line'), findsNWidgets(2));
+      expect(openSurfaces(), open);
+      expect(backend.written, 0);
+
+      // Other lyrics for the second song, and none for the first.
+      await tester.tap(find.byKey(const ValueKey('lyrics-review-2')));
+      await turnPage(tester);
+      await tester.tap(find.byKey(const ValueKey('lyrics-provider-genius')));
+      await turnPage(tester);
+      await tester.tap(find.text('Use these lyrics').hitTestable());
+      await turnPage(tester);
+      expect(find.textContaining('Words of genius'), findsOneWidget);
+      expect(find.text('Save lyrics (2)').hitTestable(), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('lyrics-review-1')),
+          matching: find.byType(AppSwitch),
+        ),
+      );
+      await turnPage(tester);
+      expect(backend.written, 0);
+      await tester.tap(find.text('Save lyrics (1)').hitTestable());
+      await turnPage(tester);
+      expect(backend.lyrics, ['[00:02.00]Words of genius']);
+      expect(find.textContaining('Lyrics added to 1 song.'), findsOneWidget);
+      await tester.tap(find.text('OK').hitTestable());
+      await tester.pumpAndSettle();
+      expect(openSurfaces(), 0);
+      expect(events, contains('complete'));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('lyrics that are not agreed to are not written', (tester) async {
+    final backend = _Backend(tester);
+    final events = await _openFindLyrics(tester, 'cancelled');
+    await tester.tap(find.text('Cancel').hitTestable());
     await turnPage(tester);
-    expect(find.text('Run in Background').hitTestable(), findsOneWidget);
-    expect(openSurfaces(), 1);
-    backend.write!.complete();
-    await turnPage(tester);
-    await tester.tap(find.text('OK').hitTestable());
+    expect(find.byType(LyricsReview), findsNothing);
+    expect(backend.written, 0);
+    expect(events, isNot(contains('complete')));
+  });
+
+  testWidgets('a lookup goes on while its sheet is closed', (tester) async {
+    final backend = _Backend(tester)..search = Completer();
+    await _openFindLyrics(tester, 'closed');
+    // Beside the sheet.
+    await tester.tapAt(const Offset(200, 20));
     await tester.pumpAndSettle();
     expect(openSurfaces(), 0);
+    backend.search!.complete();
+    await turnPage(tester);
+    expect(find.byType(LyricsReview), findsOneWidget);
+    expect(backend.written, 0);
+    await tester.tap(find.text('Save lyrics (2)').hitTestable());
+    await turnPage(tester);
+    expect(backend.lyrics, [
+      '[00:01.00]Words of Song 1',
+      '[00:01.00]Words of Song 2',
+    ]);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the question of a conversion leads back to its options', (

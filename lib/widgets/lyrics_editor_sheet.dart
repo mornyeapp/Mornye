@@ -15,7 +15,6 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/lyrics_draft.dart';
-import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
@@ -30,7 +29,7 @@ import 'package:mornye/widgets/discard_changes_dialog.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/lyrics_editor_frame.dart';
-import 'package:mornye/widgets/playback_seek_slider.dart';
+import 'package:mornye/widgets/sheet_playback_time.dart';
 import 'package:mornye/widgets/sheet_pages.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
@@ -441,42 +440,15 @@ class _LyricsEditorSheetState extends ConsumerState<LyricsEditorSheet> {
     final playing = active && ref.watch(playbackPlayingProvider);
     final duration = widget.item.duration ?? Duration.zero;
     final desktop = _desktop(context);
-    final timeStyle =
-        (desktop ? theme.textTheme.bodyMedium : theme.textTheme.labelMedium)
-            ?.copyWith(
-              fontSize: desktop ? 11 : null,
-              color: scheme.onSurfaceVariant,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            );
+    final timeStyle = SheetPlaybackTime.timeStyle(context);
     final selectedTimed = _lines[_selected].time != null;
-    final timeline = Consumer(
-      builder: (context, ref, _) {
-        final position = active
-            ? ref.watch(playbackPositionProvider)
-            : Duration.zero;
-        return Directionality(
-          textDirection: TextDirection.ltr,
-          child: Row(
-            children: [
-              Text(formatClock(position.inSeconds), style: timeStyle),
-              Expanded(
-                child: _seekInk(
-                  context,
-                  PlaybackSeekSlider(
-                    key: ValueKey(widget.item.id),
-                    position: position,
-                    duration: active ? duration : Duration.zero,
-                    onSeek: (position) async {
-                      if (_editingCurrentTrack) await controller.seek(position);
-                    },
-                    playing: playing,
-                  ),
-                ),
-              ),
-              Text(formatClock(duration.inSeconds), style: timeStyle),
-            ],
-          ),
-        );
+    final timeline = SheetPlaybackTime(
+      songId: widget.item.id,
+      duration: duration,
+      active: active,
+      playing: playing,
+      onSeek: (position) async {
+        if (_editingCurrentTrack) await controller.seek(position);
       },
     );
 
@@ -660,19 +632,6 @@ class _LyricsEditorSheetState extends ConsumerState<LyricsEditorSheet> {
 
   static bool _desktop(BuildContext context) =>
       context.isMornye && isDesktopPlatform;
-
-  /// Mornye's seek bar is white for the player: here it takes the sheet's ink.
-  Widget _seekInk(BuildContext context, Widget slider) {
-    if (!context.isMornye) return slider;
-    final ink = Theme.of(context).colorScheme.onSurface;
-    return SliderTheme(
-      data: SliderTheme.of(context).copyWith(
-        activeTrackColor: ink,
-        inactiveTrackColor: ink.withValues(alpha: 0.12),
-      ),
-      child: slider,
-    );
-  }
 
   Widget _textAction(
     BuildContext context, {

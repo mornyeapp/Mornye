@@ -244,10 +244,8 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
     _songMayHaveLyrics,
   ]);
 
-  void _lyricsChanged() => _songMayHaveLyrics.value =
-      _metadata.loading ||
-      _metadata.searchingOnline ||
-      !_metadata.lyrics.isEmpty;
+  void _lyricsChanged() =>
+      _songMayHaveLyrics.value = _metadata.loading || !_metadata.lyrics.isEmpty;
 
   /// The panel a Material page rests on while none is chosen, if its window
   /// holds both panes.

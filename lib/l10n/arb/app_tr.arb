@@ -5552,6 +5552,20 @@
     "description": "Button in the edit metadata lyrics section that searches every lyrics provider"
   },
   "lyricsPickerTitle": "Şarkı sözlerini seç",
+  "lyricsPickerSave": "Sözleri kaydet",
+  "lyricsPickerUse": "Bu sözleri kullan",
+  "lyricsPickerUntimed": "Zamanlama yok, bu yüzden şarkıyı takip etmez.",
+  "lyricsPickerPlayToCheck": "Zamanlamayı kontrol etmek için şarkıyı çal.",
+  "lyricsReviewTitle": "Sözleri kontrol et",
+  "lyricsReviewHint": "Henüz hiçbir şey kaydedilmedi. Sözlerini okumak veya başkasını seçmek için bir şarkıya dokun.",
+  "lyricsReviewSave": "Sözleri kaydet ({count})",
+  "lyricsPickerReplaceMessage": "Kendi düzenlemelerin dahil, şarkıyla kaydedilmiş sözlerin yerine geçer.",
+  "findLyricsProgress": "Şarkı sözleri aranıyor...",
+  "findLyricsNotFound": "{count, plural, other{{count} şarkı için söz bulunamadı.}}",
+  "findLyricsSkipped": "{count, plural, other{{count} şarkının zaten sözleri var, atlanıyor.}}",
+  "findLyricsAdded": "{count, plural, =0{Hiç söz eklenmedi.} other{{count} şarkıya söz eklendi.}}",
+  "findLyricsAllHave": "Seçilen tüm şarkıların zaten sözleri var.",
+  "nowPlayingLyricsSearchFailed": "Şarkı sözü servislerine ulaşılamıyor. Bağlantını kontrol edip tekrar dene.",
   "@lyricsPickerTitle": {
     "description": "Title of the sheet listing each lyrics provider's result"
   },
@@ -7477,10 +7491,6 @@
   "nowPlayingSearchLyricsOnline": "Çevrimiçi ara",
   "@nowPlayingSearchLyricsOnline": {
     "description": "Button in the player's empty lyrics state that looks up lyrics from the enabled lyrics providers"
-  },
-  "nowPlayingNoLyricsOnline": "Çevrimiçi şarkı sözü bulunamadı",
-  "@nowPlayingNoLyricsOnline": {
-    "description": "Empty state after an online lyrics search for the playing track found nothing"
   },
   "nowPlayingTranslateLyrics": "Şarkı sözlerini çevir",
   "@nowPlayingTranslateLyrics": {

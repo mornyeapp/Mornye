@@ -4894,15 +4894,6 @@
   "@selectionFindLyrics": {
     "description": "Action for selected songs, and the title of its dialogs: look up lyrics online for the songs that have none"
   },
-  "findLyricsConfirm": "Cari lirik di internet untuk {count} lagu?",
-  "@findLyricsConfirm": {
-    "description": "Confirmation before looking up lyrics for the selected songs without lyrics",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "findLyricsSkipped": "{count} lagu sudah punya lirik dan dilewati.",
   "@findLyricsSkipped": {
     "description": "Line in the confirmation and the result of Find lyrics: songs left alone because they have lyrics",
@@ -6217,6 +6208,13 @@
     "description": "Button in the edit metadata lyrics section that searches every lyrics provider"
   },
   "lyricsPickerTitle": "Pilih lirik",
+  "lyricsPickerSave": "Simpan lirik",
+  "lyricsPickerUse": "Pakai lirik ini",
+  "lyricsPickerUntimed": "Tanpa waktu, jadi tidak mengikuti lagunya.",
+  "lyricsPickerPlayToCheck": "Putar lagunya untuk memeriksa waktunya.",
+  "lyricsReviewTitle": "Periksa liriknya",
+  "lyricsReviewHint": "Belum ada yang disimpan. Ketuk lagu untuk membaca liriknya atau memilih yang lain.",
+  "lyricsReviewSave": "Simpan lirik ({count})",
   "@lyricsPickerTitle": {
     "description": "Title of the sheet listing each lyrics provider's result"
   },
@@ -6224,9 +6222,7 @@
   "@lyricsPickerNeedsTitle": {
     "description": "Snackbar when searching lyrics without a title or artist"
   },
-  "lyricsPickerReplaceTitle": "Ganti liriknya?",
   "lyricsPickerReplaceMessage": "Lirik yang tersimpan di lagu ini akan diganti, termasuk hasil suntinganmu.",
-  "lyricsPickerReplace": "Ganti",
   "lyricsPickerNoProviders": "Tidak ada penyedia lirik yang aktif. Aktifkan penyedia di Setelan > Lirik.",
   "@lyricsPickerNoProviders": {
     "description": "Shown in the lyrics picker when no provider is enabled"
@@ -9302,10 +9298,6 @@
   "nowPlayingSearchLyricsOnline": "Cari online",
   "@nowPlayingSearchLyricsOnline": {
     "description": "Button in the player's empty lyrics state that looks up lyrics from the enabled lyrics providers"
-  },
-  "nowPlayingNoLyricsOnline": "Lirik tidak ditemukan online",
-  "@nowPlayingNoLyricsOnline": {
-    "description": "Empty state after an online lyrics search for the playing track found nothing"
   },
   "nowPlayingLibraryEmpty": "Koleksi Anda kosong",
   "@nowPlayingLibraryEmpty": {

@@ -127,6 +127,41 @@ fn reviewed_fields_preserve_other_tags_and_audio_without_artwork() {
 }
 
 #[test]
+fn chosen_lyrics_are_written_as_they_are_without_a_search() {
+    let (_root, backend) = fixture();
+    let path = backend.environment().data_directory().join("song.mp3");
+    for (chosen, status) in [
+        ("[00:01.00]Chosen words", "updated"),
+        ("[instrumental:true]", "instrumental"),
+    ] {
+        std::fs::write(&path, b"\xff\xfb\x90\x64DATA").unwrap();
+        backend
+            .edit_file_metadata(
+                path.to_str().unwrap(),
+                &json!({"title":"Original","lyrics":"Old lyrics"}).to_string(),
+                &|| Ok(()),
+            )
+            .unwrap();
+        let request = json!({
+            "file_path":path, "track_name":"Song", "artist_name":"Artist",
+            "search_online":false, "embed_lyrics":true, "lyrics_mode":"embed",
+            "update_fields":["lyrics"], "chosen_lyrics":chosen
+        });
+        let response: Value = serde_json::from_str(
+            &backend
+                .reenrich_file(&request.to_string(), &|| Ok(()))
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(response["lyrics_status"], status);
+        let mut file = std::fs::File::open(&path).unwrap();
+        let tags = mornye_core::tags::read_audio_tags(&mut file, "mp3", &|| Ok(())).unwrap();
+        assert_eq!(tags.lyrics, chosen);
+        assert_eq!(tags.title, "Original");
+    }
+}
+
+#[test]
 fn malformed_m4a_is_not_replaced_or_sent_for_remuxing() {
     let (_root, backend) = fixture();
     let path = backend.environment().data_directory().join("broken.m4a");

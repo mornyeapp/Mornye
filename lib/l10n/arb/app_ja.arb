@@ -3947,7 +3947,7 @@
   "@trackSaveLyrics": {
     "description": "Menu action - save lyrics as .lrc file"
   },
-  "trackSaveLyricsProgress": "Saving lyrics...",
+  "trackSaveLyricsProgress": "歌詞を保存中...",
   "@trackSaveLyricsProgress": {
     "description": "Snackbar while saving lyrics to file"
   },
@@ -5249,7 +5249,23 @@
   "@editMetadataLyricsSearch": {
     "description": "Button in the edit metadata lyrics section that searches every lyrics provider"
   },
-  "lyricsPickerTitle": "Choose lyrics",
+  "lyricsPickerTitle": "歌詞を選択",
+  "lyricsPickerSave": "歌詞を保存",
+  "lyricsPickerUse": "この歌詞を使う",
+  "lyricsPickerUntimed": "時間情報がないため、曲に合わせて進みません。",
+  "lyricsPickerPlayToCheck": "曲を再生してタイミングを確認してください。",
+  "lyricsReviewTitle": "歌詞を確認",
+  "lyricsReviewHint": "まだ何も保存されていません。曲をタップすると歌詞を読んだり、別の歌詞を選んだりできます。",
+  "lyricsReviewSave": "歌詞を保存（{count}）",
+  "lyricsPickerReplaceMessage": "曲に保存されている歌詞を、自分で編集した内容も含めて置き換えます。",
+  "findLyricsProgress": "歌詞を探しています...",
+  "findLyricsNotFound": "{count, plural, other{{count}曲の歌詞が見つかりませんでした。}}",
+  "findLyricsSkipped": "{count, plural, other{{count}曲にはすでに歌詞があるためスキップします。}}",
+  "findLyricsAdded": "{count, plural, =0{歌詞は追加されませんでした。} other{{count}曲に歌詞を追加しました。}}",
+  "findLyricsAllHave": "選択した曲にはすべて歌詞があります。",
+  "nowPlayingLyricsSearchFailed": "歌詞サービスに接続できません。接続を確認してもう一度お試しください。",
+  "lyricsEditSaved": "歌詞を保存しました",
+  "lyricsEditSaveFailed": "歌詞を保存できませんでした",
   "@lyricsPickerTitle": {
     "description": "Title of the sheet listing each lyrics provider's result"
   },
@@ -5257,31 +5273,31 @@
   "@lyricsPickerNeedsTitle": {
     "description": "Snackbar when searching lyrics without a title or artist"
   },
-  "lyricsPickerNoProviders": "No lyrics providers are enabled. Turn some on in Settings > Lyrics.",
+  "lyricsPickerNoProviders": "有効な歌詞プロバイダーがありません。設定 > 歌詞 で有効にしてください。",
   "@lyricsPickerNoProviders": {
     "description": "Shown in the lyrics picker when no provider is enabled"
   },
-  "lyricsPickerWordSynced": "Word-synced",
+  "lyricsPickerWordSynced": "単語ごとに同期",
   "@lyricsPickerWordSynced": {
     "description": "Lyrics result timed word by word"
   },
-  "lyricsPickerSynced": "Synced",
+  "lyricsPickerSynced": "同期",
   "@lyricsPickerSynced": {
     "description": "Lyrics result timed line by line"
   },
-  "lyricsPickerPlain": "Plain text",
+  "lyricsPickerPlain": "テキストのみ",
   "@lyricsPickerPlain": {
     "description": "Lyrics result without timing"
   },
-  "lyricsPickerInstrumental": "Instrumental",
+  "lyricsPickerInstrumental": "インストゥルメンタル",
   "@lyricsPickerInstrumental": {
     "description": "Lyrics result that marks the track as instrumental"
   },
-  "lyricsPickerNotFound": "No lyrics found",
+  "lyricsPickerNotFound": "歌詞が見つかりません",
   "@lyricsPickerNotFound": {
     "description": "A lyrics provider returned nothing for this track"
   },
-  "lyricsPickerLineCount": "{count, plural, =1{1 line} other{{count} lines}}",
+  "lyricsPickerLineCount": "{count, plural, other{{count}行}}",
   "@lyricsPickerLineCount": {
     "description": "Number of lyric lines in a provider's result",
     "placeholders": {
@@ -7175,10 +7191,6 @@
   "nowPlayingSearchLyricsOnline": "Search online",
   "@nowPlayingSearchLyricsOnline": {
     "description": "Button in the player's empty lyrics state that looks up lyrics from the enabled lyrics providers"
-  },
-  "nowPlayingNoLyricsOnline": "No lyrics found online",
-  "@nowPlayingNoLyricsOnline": {
-    "description": "Empty state after an online lyrics search for the playing track found nothing"
   },
   "nowPlayingTranslateLyrics": "Translate Lyrics",
   "@nowPlayingTranslateLyrics": {
@@ -9192,7 +9204,7 @@
   "audioInfoNotSupported": "Not supported",
   "audioInfoSpatial": "Spatial audio",
   "audioInfoHeadTracking": "Head tracking",
-  "audioInfoUnavailable": "Unavailable",
+  "audioInfoUnavailable": "利用できません",
   "audioInfoFixedVolume": "Controlled by the device",
   "audioInfoCopy": "Copy report",
   "audioInfoCopied": "Audio info copied",

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/unified_library_item.dart';
+import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/track_metadata_edit_sheet.dart';
 import 'package:mornye/services/batch_metadata_re_enrich.dart';
 import 'package:mornye/services/batch_work.dart';
@@ -23,6 +24,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/audio_conversion_utils.dart';
 import 'package:mornye/utils/conversion_size.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/re_enrich_result.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -38,6 +40,8 @@ import 'package:mornye/widgets/desktop/network_desktop_list.dart'
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/link/link_permission_texts.dart';
 import 'package:mornye/widgets/link/link_rows_skeleton.dart';
+import 'package:mornye/widgets/lyrics_finder/find_lyrics_batch.dart';
+import 'package:mornye/widgets/lyrics_finder/lyrics_finder.dart';
 import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/widgets/re_enrich_field_dialog.dart';
 import 'package:mornye/widgets/re_enrich_review_sheet.dart';
@@ -182,7 +186,6 @@ Future<void> runLinkLibraryAction(
     SheetFlow flow, {
     List<String>? approved,
     Map<String, dynamic> options = const {},
-    int skippedLyrics = 0,
   }) async {
     // A pairing change while a sheet was open must not redirect the operation.
     if (!context.mounted || container.read(clientProvider) != client) return;
@@ -214,7 +217,6 @@ Future<void> runLinkLibraryAction(
           _finishedMessage(context, finished, name, options)
         else
           l10n.linkFileJobFinished(reEnrichTaskTitle(l10n, task), name),
-        if (skippedLyrics > 0) l10n.findLyricsSkipped(skippedLyrics),
       ].join('\n'),
       action: finished.failed > 0 && finished.total > 1
           ? SnackBarAction(
@@ -311,19 +313,12 @@ Future<void> runLinkLibraryAction(
   /// Shows what the computer found and writes what is approved. False leads
   /// back to the step before.
   Future<bool> review(SheetFlow flow, LinkLibraryJob preview) async {
-    final finding = task == ReEnrichTask.findLyrics;
     final previews = <BatchReEnrichPreview>[];
     final approved = <String>[];
     for (final result in preview.results) {
       final changes = result['changes'];
       final at = songIds.indexOf(result['songId'] as String);
       if (at < 0 || changes is! List || changes.isEmpty) continue;
-      if (finding &&
-          changes.any(
-            (raw) => (raw as Map)['oldValue'] == reEnrichHasLyricsValue,
-          )) {
-        continue;
-      }
       final item = items[at].localItem;
       if (item == null) continue;
       approved.add(songIds[at]);
@@ -346,8 +341,6 @@ Future<void> runLinkLibraryAction(
     if (previews.isEmpty) {
       final message = preview.failed > 0
           ? _resultError(context, preview.results.first['error'])
-          : finding
-          ? l10n.findLyricsAllHave
           : l10n.trackReEnrichNoChanges;
       if (!flow.hasPages) {
         notify(message);
@@ -359,66 +352,160 @@ Future<void> runLinkLibraryAction(
       return read != null;
     }
     // The other device runs the job, so its songs keep their automatic
-    // results here. A lyrics lookup was agreed to before.
-    if (!finding) {
-      final agreed = await flow
-          .step<List<BatchReEnrichPreview>>(
-            (_) => ReEnrichReviewPage(previews: previews),
-            otherwise: () =>
-                showReEnrichReviewSheet(context, previews: previews),
-          )
-          .ask();
-      if (agreed == null) return false;
-    }
-    await run(
-      flow,
-      approved: approved,
-      options: {'previewJobId': preview.id},
-      skippedLyrics: finding
-          ? preview.total - preview.failed - previews.length
-          : 0,
-    );
+    // results here.
+    final agreed = await flow
+        .step<List<BatchReEnrichPreview>>(
+          (_) => ReEnrichReviewPage(previews: previews),
+          otherwise: () => showReEnrichReviewSheet(context, previews: previews),
+        )
+        .ask();
+    if (agreed == null) return false;
+    await run(flow, approved: approved, options: {'previewJobId': preview.id});
     return true;
   }
 
+  /// Sends the computer the lyrics that were agreed to, song by song, and
+  /// says how it ended.
+  Future<void> saveLyrics(
+    SheetFlow flow,
+    LyricsBatchAnswer answer,
+    Map<LyricsBatchSong, String> ids,
+  ) async {
+    final summary = ReEnrichLyricsSummary();
+    var failed = 0;
+    if (answer.agreed.isNotEmpty) {
+      var accepted = false;
+      await BatchProgressDialog.run(
+        context: context,
+        flow: flow,
+        title: l10n.trackSaveLyricsProgress,
+        total: answer.agreed.length,
+        icon: Icons.lyrics_outlined,
+        action: (work) async {
+          for (final (index, song) in answer.agreed.indexed) {
+            // A pairing change must not redirect the save.
+            if (work.cancelled || container.read(clientProvider) != client) {
+              break;
+            }
+            work.update(
+              current: index + 1,
+              detail: '${song.song.title} - ${song.song.artist}',
+              cover: song.item.coverPath,
+            );
+            var saved = false;
+            try {
+              final job = await controller.start(
+                LinkLibraryAction.editMetadata,
+                [ids[song]!],
+                {
+                  'metadata': {'lyrics': song.found!.text},
+                },
+              );
+              if (!accepted) onAccepted?.call();
+              accepted = true;
+              final done = await _awaitJob(container, client, job.id);
+              saved = done != null && done.failed == 0;
+            } on Object catch (_) {}
+            saved ? summary.add(const {'lyrics_status': 'updated'}) : failed++;
+          }
+          work.failed = !accepted;
+          return work.summary = l10n.selectionFindLyrics;
+        },
+      );
+      if (!context.mounted) return;
+    }
+    flow.close();
+    notify(
+      summary.findMessage(
+        l10n,
+        missing: answer.missing,
+        skipped: answer.kept,
+        failed: failed,
+      ),
+    );
+  }
+
+  /// Asks the computer which songs have no lyrics, looks for them here, and
+  /// sends only the ones the person agreed to.
+  Future<void> findLyrics(SheetFlow flow) async {
+    final preview = await find(flow, LinkLibraryAction.reEnrichPreview, {
+      'mode': ReEnrichBatchMode.selectedFields.name,
+      'fields': const [ReEnrichFields.lyrics],
+      'manualValues': const <String, String>{},
+      'keepLyrics': true,
+    });
+    if (preview == null ||
+        preview.status == LinkLibraryJobStatus.cancelled ||
+        !context.mounted) {
+      return;
+    }
+    final ids = <LyricsBatchSong, String>{};
+    for (final result in preview.results) {
+      final changes = result['changes'];
+      final at = songIds.indexOf(result['songId'] as String);
+      if (at < 0 || changes is! List || changes.isEmpty) continue;
+      if (changes.any(
+        (raw) => (raw as Map)['oldValue'] == reEnrichHasLyricsValue,
+      )) {
+        continue;
+      }
+      final item = items[at].localItem;
+      if (item == null) continue;
+      final song = LyricsFinderSong(
+        title: item.trackName,
+        artist: item.artistName,
+        durationMs: (item.duration ?? 0) * 1000,
+        row: (id: item.id, path: item.filePath),
+      );
+      ids[LyricsBatchSong(item, song)] = songIds[at];
+    }
+    if (ids.isEmpty) {
+      flow.close();
+      return notify(
+        preview.failed > 0
+            ? _resultError(context, preview.results.first['error'])
+            : l10n.findLyricsAllHave,
+      );
+    }
+    await container
+        .read(settingsProvider.notifier)
+        .syncLyricsSettingsToBackend();
+    if (!context.mounted) return;
+    final kept = preview.total - preview.failed - ids.length;
+    Future<void> look(SheetFlow flow) => findLyricsForSongs(
+      context,
+      flow,
+      [...ids.keys],
+      save: (flow, answer) => saveLyrics(flow, (
+        agreed: answer.agreed,
+        missing: answer.missing,
+        kept: kept,
+      ), ids),
+    );
+    // The sheet was closed while the computer looked: the result opens one.
+    if (flow.isOpen) return look(flow);
+    return SheetFlow.run(context, look, dialogSize: AppDialogSize.wide);
+  }
+
   Future<void> reEnrich(SheetFlow flow) async {
-    final finding = task == ReEnrichTask.findLyrics;
     final editing = task == ReEnrichTask.editDetails
         ? [for (final item in items) ?item.localItem]
         : null;
-    final Future<ReEnrichFieldSelection?> Function() ask;
-    if (finding) {
-      final question = flow.question(
-        title: title,
-        message: l10n.findLyricsConfirm(items.length),
-        confirmLabel: l10n.selectionFindLyrics,
-      );
-      ask = () async => await question.ask() ?? false
-          ? const ReEnrichFieldSelection(
-              mode: ReEnrichBatchMode.selectedFields,
-              fields: [ReEnrichFields.lyrics],
-            )
-          : null;
-    } else {
-      ask = flow
-          .step<ReEnrichFieldSelection>(
-            reEnrichFieldPage(selectedCount: items.length, editing: editing),
-            otherwise: () => showReEnrichFieldDialog(
-              context,
-              selectedCount: items.length,
-              editing: editing,
-            ),
-          )
-          .ask;
-    }
+    final fields = flow.step<ReEnrichFieldSelection>(
+      reEnrichFieldPage(selectedCount: items.length, editing: editing),
+      otherwise: () => showReEnrichFieldDialog(
+        context,
+        selectedCount: items.length,
+        editing: editing,
+      ),
+    );
     while (true) {
-      final selection = await ask();
+      final selection = await fields.ask();
       if (selection == null || !context.mounted) return;
       final preview = await find(flow, LinkLibraryAction.reEnrichPreview, {
         'mode': selection.mode.name,
         'fields': selection.fields,
         'manualValues': selection.manualValues,
-        if (finding) 'keepLyrics': true,
       }, manual: selection.usesManualValues);
       if (!context.mounted) return;
       if (preview != null && preview.status != LinkLibraryJobStatus.cancelled) {
@@ -506,11 +593,14 @@ Future<void> runLinkLibraryAction(
       context,
       switch (action) {
         LinkLibraryAction.convert => convert,
-        LinkLibraryAction.reEnrich => reEnrich,
+        LinkLibraryAction.reEnrich =>
+          task == ReEnrichTask.findLyrics ? findLyrics : reEnrich,
         LinkLibraryAction.editMetadata => edit,
         _ => confirm,
       },
-      dialogSize: action == LinkLibraryAction.editMetadata
+      dialogSize:
+          action == LinkLibraryAction.editMetadata ||
+              task == ReEnrichTask.findLyrics
           ? AppDialogSize.wide
           : AppDialogSize.medium,
     );

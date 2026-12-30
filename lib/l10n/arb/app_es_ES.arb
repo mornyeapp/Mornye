@@ -5570,6 +5570,20 @@
     "description": "Button in the edit metadata lyrics section that searches every lyrics provider"
   },
   "lyricsPickerTitle": "Elegir letras",
+  "lyricsPickerSave": "Guardar letra",
+  "lyricsPickerUse": "Usar esta letra",
+  "lyricsPickerUntimed": "Sin tiempos, así que no seguirá la canción.",
+  "lyricsPickerPlayToCheck": "Reproduce la canción para comprobar la sincronización.",
+  "lyricsReviewTitle": "Revisa las letras",
+  "lyricsReviewHint": "Aún no se ha guardado nada. Toca una canción para leer su letra o elegir otra.",
+  "lyricsReviewSave": "Guardar letras ({count})",
+  "lyricsPickerReplaceMessage": "Reemplaza la letra guardada con la canción, incluidos tus cambios.",
+  "findLyricsProgress": "Buscando letras...",
+  "findLyricsNotFound": "{count, plural, =1{No se encontró letra para 1 canción.} other{No se encontró letra para {count} canciones.}}",
+  "findLyricsSkipped": "{count, plural, =1{1 canción ya tiene letra y se omite.} other{{count} canciones ya tienen letra y se omiten.}}",
+  "findLyricsAdded": "{count, plural, =0{No se añadió ninguna letra.} =1{Letra añadida a 1 canción.} other{Letras añadidas a {count} canciones.}}",
+  "findLyricsAllHave": "Todas las canciones seleccionadas ya tienen letra.",
+  "nowPlayingLyricsSearchFailed": "No se puede conectar con los servicios de letras. Comprueba tu conexión e inténtalo de nuevo.",
   "@lyricsPickerTitle": {
     "description": "Title of the sheet listing each lyrics provider's result"
   },
@@ -7516,10 +7530,6 @@
   "nowPlayingSearchLyricsOnline": "Buscar en línea",
   "@nowPlayingSearchLyricsOnline": {
     "description": "Button in the player's empty lyrics state that looks up lyrics from the enabled lyrics providers"
-  },
-  "nowPlayingNoLyricsOnline": "No se encontraron letras en línea",
-  "@nowPlayingNoLyricsOnline": {
-    "description": "Empty state after an online lyrics search for the playing track found nothing"
   },
   "nowPlayingTranslateLyrics": "Translate Lyrics",
   "@nowPlayingTranslateLyrics": {

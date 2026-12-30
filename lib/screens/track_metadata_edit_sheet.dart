@@ -40,7 +40,7 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/settings_form.dart' show SettingsFormPushButton;
 import 'package:mornye/widgets/settings_group.dart'
     show SettingsGroup, materialPhoneLayout, materialRefreshedLayout;
-import 'package:mornye/widgets/lyrics_provider_picker.dart';
+import 'package:mornye/widgets/lyrics_finder/lyrics_finder.dart';
 import 'package:mornye/widgets/metadata_editor_fields.dart';
 import 'package:mornye/widgets/metadata_text_field.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
@@ -380,15 +380,20 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
       listen: false,
     ).read(settingsProvider.notifier).syncLyricsSettingsToBackend();
     if (!mounted) return;
-    final lyrics = await showLyricsProviderPicker(
+    final path = widget.filePath;
+    final found = await showLyricsFinder(
       context,
-      title: title,
-      artist: artist,
-      spotifyId: widget.sourceTrackId ?? '',
-      durationMs: widget.durationMs,
+      LyricsFinderSong(
+        title: title,
+        artist: artist,
+        spotifyId: widget.sourceTrackId ?? '',
+        durationMs: widget.durationMs,
+        row: (id: path, path: path),
+      ),
+      saves: false,
     );
-    if (!mounted || lyrics == null) return;
-    _form['lyrics']!.text = lyrics;
+    if (!mounted || found == null) return;
+    _form['lyrics']!.text = found.text;
   }
 
   bool _hasValue(String? value) => value != null && value.trim().isNotEmpty;

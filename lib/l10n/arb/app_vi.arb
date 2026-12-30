@@ -5561,6 +5561,20 @@
     "description": "Button in the edit metadata lyrics section that searches every lyrics provider"
   },
   "lyricsPickerTitle": "Chọn lời bài hát",
+  "lyricsPickerSave": "Lưu lời bài hát",
+  "lyricsPickerUse": "Dùng lời này",
+  "lyricsPickerUntimed": "Không có mốc thời gian nên lời sẽ không chạy theo bài hát.",
+  "lyricsPickerPlayToCheck": "Phát bài hát để kiểm tra thời gian.",
+  "lyricsReviewTitle": "Kiểm tra lời bài hát",
+  "lyricsReviewHint": "Chưa có gì được lưu. Chạm vào một bài hát để đọc lời hoặc chọn lời khác.",
+  "lyricsReviewSave": "Lưu lời bài hát ({count})",
+  "lyricsPickerReplaceMessage": "Thay lời đã lưu cùng bài hát, kể cả phần bạn đã chỉnh sửa.",
+  "findLyricsProgress": "Đang tìm lời bài hát...",
+  "findLyricsNotFound": "{count, plural, other{Không tìm thấy lời cho {count} bài hát.}}",
+  "findLyricsSkipped": "{count, plural, other{{count} bài hát đã có lời và được bỏ qua.}}",
+  "findLyricsAdded": "{count, plural, =0{Không có lời nào được thêm.} other{Đã thêm lời cho {count} bài hát.}}",
+  "findLyricsAllHave": "Tất cả bài hát đã chọn đều có lời.",
+  "nowPlayingLyricsSearchFailed": "Không thể kết nối đến dịch vụ lời bài hát. Kiểm tra kết nối rồi thử lại.",
   "@lyricsPickerTitle": {
     "description": "Title of the sheet listing each lyrics provider's result"
   },
@@ -7486,10 +7500,6 @@
   "nowPlayingSearchLyricsOnline": "Tìm kiếm trực tuyến",
   "@nowPlayingSearchLyricsOnline": {
     "description": "Button in the player's empty lyrics state that looks up lyrics from the enabled lyrics providers"
-  },
-  "nowPlayingNoLyricsOnline": "Không tìm thấy lời bài hát trực tuyến",
-  "@nowPlayingNoLyricsOnline": {
-    "description": "Empty state after an online lyrics search for the playing track found nothing"
   },
   "nowPlayingTranslateLyrics": "Dịch lời bài hát",
   "@nowPlayingTranslateLyrics": {

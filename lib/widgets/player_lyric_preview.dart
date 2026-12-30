@@ -269,7 +269,7 @@ class _LyricPreviewLineState extends ConsumerState<_LyricPreviewLine> {
         final metadata = widget.metadata;
         if (visible) ref.read(wordTimingProvider.notifier).seen(metadata);
         final track = metadata.item?.id;
-        final pending = metadata.loading || metadata.searchingOnline;
+        final pending = metadata.loading;
         ParsedLyrics? lyrics;
         if (!metadata.loading && metadata.lyrics.synced) {
           lyrics = metadata.lyrics;
