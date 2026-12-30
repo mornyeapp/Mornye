@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+// ignore: depend_on_referenced_packages
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/services/autoplay_history.dart';
@@ -70,6 +72,34 @@ void main() {
     final snapshot = restored.snapshot();
     expect(snapshot[AutoplayHistory.songKey(_song(1))], 2);
     expect(snapshot[AutoplayHistory.songKey(_song(2))], 1);
+  });
+
+  test('songs skipped in a row are saved once, a while later', () {
+    fakeAsync((async) {
+      final writes = <String>[];
+      final history = AutoplayHistory(
+        read: () async => null,
+        write: (value) async => writes.add(value),
+      );
+      for (var i = 0; i < 5; i++) {
+        history
+          ..remember(_song(i))
+          ..flushLater();
+        async.elapse(const Duration(seconds: 2));
+      }
+      expect(writes, isEmpty);
+      async.elapse(const Duration(seconds: 20));
+      expect(jsonDecode(writes.single) as Map, hasLength(5));
+
+      // A flush in between leaves nothing for later.
+      history
+        ..remember(_song(9))
+        ..flushLater();
+      unawaited(history.flush());
+      async.flushMicrotasks();
+      expect(writes, hasLength(2));
+      expect(async.pendingTimers, isEmpty);
+    });
   });
 
   test('a play during a write is included before flushing finishes', () async {

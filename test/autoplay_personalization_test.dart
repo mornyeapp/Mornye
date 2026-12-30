@@ -375,16 +375,17 @@ void main() {
               ? model.preference(song, previous: _jazz, at: at)
               : model.preference(song, previous: _jazz, at: at, output: output),
     ];
-    // Scores of this training before the output existed.
+    // Scores of this training without an output, with taste fading by whole
+    // days. Only a change to the model itself may move them.
     const before = [
-      0.4958447599265778,
-      0.5018290290611104,
-      0.49776866822696214,
-      0.5026565958565331,
-      0.526142532090059,
-      0.506230663649623,
-      0.4901051039480653,
-      0.4907212011822417,
+      0.498143358095037,
+      0.5024626690985725,
+      0.5000588409263083,
+      0.5037657521112346,
+      0.5202185828508282,
+      0.501436160333353,
+      0.4883719848368419,
+      0.4905008861028595,
     ];
     final legacy = trained();
     final unknown = trained(output: AutoplayOutput.unknown);
@@ -499,6 +500,22 @@ void main() {
       );
     },
   );
+
+  test('old taste fades for someone who listens every day', () {
+    double after(Duration step) {
+      final model = AutoplayPreferenceModel();
+      for (var i = 0; i < 50; i++) {
+        model.learn(_jazz, at: _at, reward: 1);
+      }
+      for (var at = step; at <= const Duration(days: 60); at += step) {
+        model.learn(_rock, at: _at.add(at), reward: 0.5, weight: 0.01);
+      }
+      return model.preference(_jazz, at: _at.add(const Duration(days: 60)));
+    }
+
+    final daily = after(const Duration(hours: 20));
+    expect(daily, closeTo(after(const Duration(days: 2)), 0.05));
+  });
 
   test(
     'snapshot is bounded, stable, contains no metadata, rejects bad input',

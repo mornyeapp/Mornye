@@ -271,6 +271,7 @@ class AutoplayPreferenceModel {
     final features = _features(track, previous, at, output);
     if (features.isEmpty) return;
     final last = _updatedAt;
+    var faded = last;
     if (last != null) {
       final days = at.difference(last).inDays;
       if (days > 0) {
@@ -281,6 +282,7 @@ class AutoplayPreferenceModel {
         }
         _arms.updateAll((_, arm) => (arm.$1 * decay, arm.$2 * decay));
         _arms.removeWhere((_, arm) => arm.$1 + arm.$2 < 0.05);
+        faded = last.add(Duration(days: days));
       }
     }
     final target = reward.clamp(0.0, 1.0);
@@ -300,7 +302,8 @@ class AutoplayPreferenceModel {
               .clamp(-8.0, 8.0);
     }
     _observations = min(1000000, _observations + 1);
-    if (last == null || at.isAfter(last)) _updatedAt = at;
+    // Part of a day is kept, or listening every day would never fade.
+    _updatedAt = faded ?? at;
   }
 
   String encode() {

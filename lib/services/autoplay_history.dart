@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -31,6 +32,7 @@ class AutoplayHistory {
   final Future<void> Function(Map<String, String>) _write;
   final Map<String, String> _entries = {};
   Future<void>? _loading, _saving;
+  Timer? _later;
   int _revision = 0, _savedRevision = 0;
 
   static String _hash(String value) =>
@@ -153,8 +155,15 @@ class AutoplayHistory {
     await flush();
   }
 
-  Future<void> flush() =>
-      _saving ??= _flush().whenComplete(() => _saving = null);
+  /// Saves in a while, once for songs skipped in a row.
+  void flushLater() =>
+      _later ??= Timer(const Duration(seconds: 20), () => unawaited(flush()));
+
+  Future<void> flush() {
+    _later?.cancel();
+    _later = null;
+    return _saving ??= _flush().whenComplete(() => _saving = null);
+  }
 
   Future<void> _flush() async {
     await load();

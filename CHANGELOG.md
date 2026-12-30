@@ -104,6 +104,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Downloads that finish together**: A download that fails at the last step no longer leaves a song in your folder that the Library then lists as finished, and album ReplayGain waits for a song that is just starting.
 - **Podcast downloads and the queue after an update on iPhone**: Updating the app no longer makes it forget downloaded episodes or the songs of the last queue.
 - **Podcasts that came back**: A show you stop following while it refreshes now stays away.
+- **Autoplay follows your changing taste**: What you liked long ago now counts less with time, also when you listen every day.
 
 ## [5.6.1] - 2026-12-28
 

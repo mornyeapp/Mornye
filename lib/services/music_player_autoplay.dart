@@ -561,7 +561,7 @@ class _MusicAutoplay {
   // Queue resets and shuffle must not erase which songs were just offered.
   void remember(PlayableMedia item) {
     history.remember(item);
-    unawaited(history.flush());
+    history.flushLater();
   }
 
   void updateMode() {

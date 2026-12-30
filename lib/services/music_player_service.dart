@@ -908,6 +908,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       unawaited(_runtime.personalization.flush());
       unawaited(_runtime.taste.flush());
       unawaited(_runtime.ranker.flush());
+      unawaited(_autoplay.history.flush());
     }
     if (state == AppLifecycleState.resumed ||
         state == AppLifecycleState.inactive ||
@@ -4663,6 +4664,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     unawaited(_runtime.personalization.flush());
     unawaited(_runtime.taste.flush());
     unawaited(_runtime.ranker.flush());
+    unawaited(_autoplay.history.flush());
     final generation = ++_playRequestGeneration;
     if (_switchingGeneration != 0) {
       _log.i('Song load cancelled by a pause: ${mediaItem.value?.title}');
@@ -4897,6 +4899,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     unawaited(_runtime.personalization.flush());
     unawaited(_runtime.taste.flush());
     unawaited(_runtime.ranker.flush());
+    unawaited(_autoplay.history.flush());
     _playbackAutomation.cancelPendingActions();
     _autoplay.reset();
     _prefetch.stop();
