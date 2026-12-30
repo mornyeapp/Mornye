@@ -176,6 +176,8 @@ class LockPlayerViewState extends State<LockPlayerView>
   ));
 
   int get _now => widget.clock().millisecondsSinceEpoch;
+  bool _visible = true;
+  bool get _active => _visible && widget.awake && !widget.still;
 
   @override
   void initState() {
@@ -216,14 +218,16 @@ class LockPlayerViewState extends State<LockPlayerView>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _visible = TickerMode.valuesOf(context).enabled;
     _readMedia();
     _setTime();
+    _drive();
   }
 
   void _readMedia() {
     final media = MediaQuery.of(context);
     _scene
-      ..reduced = media.disableAnimations
+      ..reduced = media.disableAnimations || media.reduceMotion
       ..pixelRatio = media.devicePixelRatio;
   }
 
@@ -253,10 +257,12 @@ class LockPlayerViewState extends State<LockPlayerView>
     if (old.style != widget.style) _wantsLyrics = null;
     if (old.awake != widget.awake) {
       _endTouch();
+      _leaving?.cancel();
       if (widget.awake) {
         _setTime();
         _scene.wake();
       } else {
+        _minute?.cancel();
         _wantsLyrics = null;
         _scene.sleep();
       }
@@ -287,6 +293,7 @@ class LockPlayerViewState extends State<LockPlayerView>
 
   /// Brings the page back after an unlock that was given up.
   void settle() {
+    _leaving?.cancel();
     _scene.rise.target = 0;
     _scene.fall.target = 0;
     _drive();
@@ -306,7 +313,7 @@ class LockPlayerViewState extends State<LockPlayerView>
       widget.date?.call(now) ?? '',
     );
     _minute?.cancel();
-    if (widget.still) return;
+    if (!_active) return;
     _minute = Timer(
       Duration(milliseconds: 60020 - now.second * 1000 - now.millisecond),
       () {
@@ -316,14 +323,13 @@ class LockPlayerViewState extends State<LockPlayerView>
     );
   }
 
-  bool get _flows =>
-      _state.playing && widget.awake && !widget.still && !_scene.reduced;
+  bool get _flows => _state.playing && _active && !_scene.reduced;
 
   /// Runs at the display's pace while something moves, slower for the wave,
   /// and four times a second when only the song goes on.
   void _drive() {
     if (!mounted) return;
-    final moves = !widget.still && _scene.moves;
+    final moves = _active && _scene.moves;
     if (moves && !_ticker.isActive) {
       _last = null;
       _slow.stop();
@@ -340,11 +346,7 @@ class LockPlayerViewState extends State<LockPlayerView>
     } else {
       _slow.stop();
     }
-    if (_state.playing &&
-        widget.awake &&
-        !widget.still &&
-        !_ticker.isActive &&
-        !_slow.isActive) {
+    if (_state.playing && _active && !_ticker.isActive && !_slow.isActive) {
       _progress ??= Timer.periodic(
         const Duration(milliseconds: 250),
         (_) => _scene.step(0, _seconds),
@@ -507,7 +509,7 @@ class LockPlayerViewState extends State<LockPlayerView>
   Offset _unit(Offset point) => point / (_scene.layout?.scale ?? 1);
 
   void _down(PointerDownEvent event) {
-    if (_pointer != null || _scene.layout == null) return;
+    if (!_active || _pointer != null || _scene.layout == null) return;
     if (_scene.rise.target != 0 || _scene.fall.target != 0) return;
     _pointer = event.pointer;
     final point = _unit(event.localPosition);
@@ -617,7 +619,7 @@ class LockPlayerViewState extends State<LockPlayerView>
       ..press(null)
       ..scrubTo(null);
     if (released) return;
-    if (touch.axis == Axis.horizontal) _scene.release(0);
+    if (touch.axis == Axis.horizontal) _scene.cancelDrag();
     _scene.rise.target = 0;
     _scene.fall.target = 0;
   }

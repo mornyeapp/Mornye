@@ -530,6 +530,18 @@ class LockPlayerScene {
     return goes ? way : 0;
   }
 
+  /// A system cancellation never commits a skip, even past the threshold.
+  void cancelDrag() {
+    _slide
+      ..target = _place.toDouble()
+      ..speed = 0;
+    if (reduced || holdsStill) {
+      _slide.jump(_slide.target);
+      _colours = null;
+      markAll();
+    }
+  }
+
   /// Shows the song [way] of this one at once; the player follows.
   bool skip(int way) {
     final stop = _stops[_place + way];

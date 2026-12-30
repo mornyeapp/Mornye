@@ -40,6 +40,9 @@ class _Page {
   LockPlayerStyle style = LockPlayerStyle.clock;
   LockPlayerLyrics lyrics = _lyrics;
   bool swipeSkips = true;
+  bool awake = true;
+  bool mornye = false;
+  int clocks = 0;
   late StateSetter _set;
 
   Future<void> pump(WidgetTester tester, {Size size = const Size(400, 860)}) {
@@ -56,8 +59,13 @@ class _Page {
               state: state,
               style: style,
               lyrics: lyrics,
+              awake: awake,
+              mornye: mornye,
               swipeSkips: swipeSkips,
-              clock: () => _now,
+              clock: () {
+                clocks++;
+                return _now;
+              },
               onCommand: (command, [value = 0]) =>
                   asked.add('${command.name} $value'),
               onUnlock: () => asked.add('unlock'),
@@ -272,6 +280,44 @@ void main() {
     await _wait(tester);
     expect(page.asked, ['unlock', 'aside']);
   });
+
+  for (final mornye in [false, true]) {
+    final style = mornye ? 'Cupertino' : 'Material';
+    testWidgets('a cancelled swipe leaves the next song in place in $style', (
+      tester,
+    ) async {
+      final page = _Page()..mornye = mornye;
+      await page.pump(tester);
+      await _wait(tester);
+      final drag = await tester.startGesture(const Offset(300, 420));
+      await drag.moveBy(const Offset(-205, 0));
+      await tester.pump();
+      await drag.cancel();
+      await _wait(tester);
+      expect(page.asked, isEmpty);
+      await tester.tapAt(tester.getCenter(find.bySemanticsLabel('Next')));
+      await _wait(tester);
+      expect(page.asked, ['skip 1']);
+      expect(find.bySemanticsLabel('Song c, Artist'), findsOneWidget);
+    });
+
+    testWidgets('the clock sleeps through new songs in $style', (tester) async {
+      final page = _Page()..mornye = mornye;
+      await page.pump(tester);
+      await _wait(tester);
+      await page.change(tester, () => page.awake = false);
+      page._set(() => page.state = _playing('c', before: 'b'));
+      await tester.pump();
+      page.clocks = 0;
+      await _wait(tester);
+      await tester.pump(const Duration(minutes: 1));
+      expect(page.clocks, 0);
+      await page.change(tester, () => page.awake = true);
+      await _wait(tester);
+      expect(find.bySemanticsLabel('Song c, Artist'), findsOneWidget);
+      expect(page.clocks, greaterThan(0));
+    });
+  }
 
   testWidgets('a swipe goes to the next song and stays there', (tester) async {
     final page = _Page();

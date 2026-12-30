@@ -178,6 +178,66 @@ void main() {
     }
   });
 
+  testWidgets('a sideways pull follows the first move and can be caught', (
+    tester,
+  ) async {
+    await pump(tester);
+    double shift() =>
+        tester.widget<LookSwipe>(find.byType(LookSwipe)).offset.value;
+    final start = tester.getCenter(find.byType(LookClockView));
+    final finger = await tester.startGesture(start);
+    await finger.moveBy(const Offset(-46, 0));
+    await tester.pump();
+    expect(shift(), closeTo(-23.66, .15));
+    await finger.moveBy(const Offset(-136, 0));
+    await finger.cancel();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 32));
+    final caught = shift();
+    expect(caught, lessThan(-45));
+    final again = await tester.startGesture(start);
+    await tester.pump(const Duration(milliseconds: 72));
+    expect(shift(), closeTo(caught, .01));
+    await again.moveBy(const Offset(32, 0));
+    await tester.pump();
+    expect(shift(), greaterThan(caught));
+    expect(shift(), lessThan(caught + 19));
+    await again.cancel();
+    await settle(tester);
+    expect(shift(), 0);
+    expect(commands(), isEmpty);
+    await close(tester);
+  });
+
+  testWidgets('a pull up follows the first move and can be caught', (
+    tester,
+  ) async {
+    await pump(tester);
+    double y() => tester.getCenter(find.byType(LookPlayer)).dy;
+    final rest = y();
+    const start = Offset(206, 600);
+    final finger = await tester.startGesture(start);
+    await finger.moveBy(const Offset(0, -56));
+    await tester.pump();
+    expect(y() - rest, closeTo(-56 * .9 * 1.02, .5));
+    await finger.moveBy(const Offset(0, -90));
+    await finger.cancel();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 32));
+    final caught = y();
+    final again = await tester.startGesture(start);
+    await tester.pump(const Duration(milliseconds: 72));
+    expect(y(), closeTo(caught, .01));
+    await again.moveBy(const Offset(0, 42));
+    await tester.pump();
+    expect(y() - caught, closeTo(42 * .9 * 1.02, 3));
+    await again.cancel();
+    await settle(tester);
+    expect(y(), closeTo(rest, .01));
+    expect(asked, isEmpty);
+    await close(tester);
+  });
+
   testWidgets('a swipe goes to the next song at once', (tester) async {
     await pump(tester, state: _state(later: ['Fourth']));
     await tester.fling(find.byType(LookClockView), const Offset(-220, 0), 1200);
@@ -195,6 +255,22 @@ void main() {
     });
     expect(playback(tester).title, 'Third');
     expect(playback(tester).next, isEmpty);
+    await close(tester);
+  });
+
+  testWidgets('cancelling past the threshold never unlocks or steps aside', (
+    tester,
+  ) async {
+    await pump(tester);
+    for (final dy in [-292.0, 292.0]) {
+      final finger = await tester.startGesture(const Offset(206, 500));
+      await finger.moveBy(Offset(0, dy));
+      await tester.pump();
+      await finger.cancel();
+      await settle(tester);
+      expect(asked, isEmpty);
+      expect(tester.getTopLeft(find.byType(LookPlayer)).dy, closeTo(0, .01));
+    }
     await close(tester);
   });
 

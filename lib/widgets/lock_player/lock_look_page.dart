@@ -154,6 +154,8 @@ class LockLookPageState extends State<LockLookPage>
   Timer? _leaving;
   Timer? _beat;
   double _way = 0;
+  double _caught = 0;
+  Axis? _drag;
 
   int get _now => DateTime.now().millisecondsSinceEpoch;
   bool get _reduced => MaterialMotionScope.reduced(context);
@@ -173,6 +175,15 @@ class LockLookPageState extends State<LockLookPage>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_reduced) return;
+    if (_wake.isAnimating) _wake.value = widget.awake ? 1 : 0;
+    if (_swipe.isAnimating) _swipe.value = 0;
+    if (_shift.isAnimating) _shift.value = _leaves ? _shift.value.sign : 0;
+  }
+
+  @override
   void didUpdateWidget(LockLookPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.calm != widget.calm) {
@@ -187,9 +198,15 @@ class LockLookPageState extends State<LockLookPage>
       _lines = lockLookLines(widget.lyrics);
     }
     if (oldWidget.look != widget.look) _wantsLyrics = null;
+    if (oldWidget.swipeSkips && !widget.swipeSkips) {
+      if (_drag == Axis.horizontal) _drag = null;
+      _glide(_swipe, 0, 0);
+    }
     if (oldWidget.awake != widget.awake) {
       _leaving?.cancel();
       _leaves = false;
+      _drag = null;
+      _way = _caught = 0;
       _shift.value = 0;
       _swipe.value = 0;
       if (!widget.awake) {
@@ -349,12 +366,14 @@ class LockLookPageState extends State<LockLookPage>
 
   /// Brings the page back after an unlock that was given up.
   void settle() {
+    _leaving?.cancel();
     _leaves = false;
     _glide(_shift, 0, 0);
   }
 
   void _glide(AnimationController at, double to, double speed) {
-    if (_reduced) {
+    if (!at.isAnimating && at.value == to && speed == 0) return;
+    if (_reduced || !widget.awake) {
       at.value = to;
     } else {
       unawaited(
@@ -373,14 +392,16 @@ class LockLookPageState extends State<LockLookPage>
   }
 
   void _pushed(DragUpdateDetails details, double height) {
-    if (_leaves) return;
+    if (_drag != Axis.vertical) return;
     _way += details.primaryDelta!;
-    final can = _way < 0 ? widget.onUnlock : widget.onAside;
-    _shift.value = can == null ? 0 : _way / height * .9;
+    final shift = _caught + _way / height * .9;
+    final can = shift < 0 ? widget.onUnlock : widget.onAside;
+    _shift.value = can == null ? 0 : shift;
   }
 
   void _let(DragEndDetails details) {
-    if (_leaves) return;
+    if (_drag != Axis.vertical) return;
+    _drag = null;
     final at = _shift.value;
     final up = at < 0;
     final along = (details.primaryVelocity ?? 0) / 900 * (up ? -1 : 1);
@@ -401,17 +422,21 @@ class LockLookPageState extends State<LockLookPage>
   }
 
   void _pulled(DragUpdateDetails details) {
+    if (_drag != Axis.horizontal) return;
     _way += details.primaryDelta!;
     // It follows less the further it goes.
-    _swipe.value = _way.sign * 110 * (1 - math.exp(-_way.abs() / 190));
+    final way = _caught + _way;
+    _swipe.value = way.sign * 110 * (1 - math.exp(-way.abs() / 190));
   }
 
   void _released(DragEndDetails details, Size page) {
+    if (_drag != Axis.horizontal) return;
+    _drag = null;
     final reach = page.width * (page.width > page.height ? .5 : .9);
     final speed = details.primaryVelocity ?? 0;
     final goes =
         _way.abs() > reach * .3 || speed.abs() > 420 && speed.sign == _way.sign;
-    if (goes) _skip(_way < 0 ? 1 : -1);
+    if (goes && _way.sign == _swipe.value.sign) _skip(_way < 0 ? 1 : -1);
     _glide(_swipe, 0, 0);
   }
 
@@ -481,7 +506,30 @@ class LockLookPageState extends State<LockLookPage>
   Widget _touched(Size size, Widget page) {
     if (widget.leftAlone) return page;
     final media = MediaQuery.of(context);
-    void start(DragStartDetails _) => _way = 0;
+    // Stop a returning page on contact. Carry its visible position into the
+    // drag, but only count the new movement towards another skip.
+    void catchPage(DragDownDetails _) {
+      if (_leaves || !widget.awake) return;
+      _shift.stop();
+      _swipe.stop();
+    }
+
+    void start(DragStartDetails _) {
+      if (_leaves || !widget.awake) return;
+      _drag = Axis.vertical;
+      _way = 0;
+      _caught = _shift.value;
+    }
+
+    void startSwipe(DragStartDetails _) {
+      if (_leaves || !widget.awake) return;
+      _drag = Axis.horizontal;
+      _way = 0;
+      // Invert the resistance in _pulled before adding a finger's movement.
+      final at = _swipe.value;
+      _caught =
+          -at.sign * 190 * math.log(math.max(.000001, 1 - at.abs() / 110));
+    }
 
     return MediaQuery(
       data: media.copyWith(
@@ -492,25 +540,37 @@ class LockLookPageState extends State<LockLookPage>
           CustomSemanticsAction(label: context.l10n.lockPlayerUnlock):
               ?widget.onUnlock,
         },
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          excludeFromSemantics: true,
-          onVerticalDragStart: start,
-          onVerticalDragUpdate: (details) => _pushed(details, size.height),
-          onVerticalDragEnd: _let,
-          onVerticalDragCancel: () {
-            if (!_leaves) _glide(_shift, 0, 0);
+        child: Listener(
+          // A drag that has already won can deliver End even on cancel.
+          // Drop it before that callback can unlock or change songs.
+          onPointerCancel: (_) {
+            if (_leaves) return;
+            _drag = null;
+            _glide(_swipe, 0, 0);
+            _glide(_shift, 0, 0);
           },
-          onHorizontalDragStart: widget.swipeSkips ? start : null,
-          onHorizontalDragUpdate: widget.swipeSkips ? _pulled : null,
-          onHorizontalDragEnd: widget.swipeSkips
-              ? (details) => _released(details, size)
-              : null,
-          onHorizontalDragCancel: widget.swipeSkips
-              ? () => _glide(_swipe, 0, 0)
-              : null,
-          onLongPress: widget.onCustomize == null ? null : _held,
-          child: MediaQuery(data: media, child: page),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            dragStartBehavior: DragStartBehavior.down,
+            onVerticalDragDown: catchPage,
+            onVerticalDragStart: start,
+            onVerticalDragUpdate: (details) => _pushed(details, size.height),
+            onVerticalDragEnd: _let,
+            onVerticalDragCancel: () {
+              if (!_leaves) _glide(_shift, 0, 0);
+            },
+            onHorizontalDragStart: widget.swipeSkips ? startSwipe : null,
+            onHorizontalDragUpdate: widget.swipeSkips ? _pulled : null,
+            onHorizontalDragEnd: widget.swipeSkips
+                ? (details) => _released(details, size)
+                : null,
+            onHorizontalDragCancel: widget.swipeSkips
+                ? () => _glide(_swipe, 0, 0)
+                : null,
+            onLongPress: widget.onCustomize == null ? null : _held,
+            child: MediaQuery(data: media, child: page),
+          ),
         ),
       ),
     );
