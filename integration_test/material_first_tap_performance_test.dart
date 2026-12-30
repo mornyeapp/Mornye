@@ -162,6 +162,13 @@ void main() {
   // Run the card round trips separately so they cannot warm the main probe.
   const pictures = bool.fromEnvironment('MORNYE_MOTION_PICTURES');
   const generalFirst = bool.fromEnvironment('MORNYE_MOTION_GENERAL_FIRST');
+  // A different first route helps separate the first layout and shader
+  // work from the cost of decoding the album cover.
+  const first = String.fromEnvironment(
+    'MORNYE_MOTION_FIRST_TARGET',
+    defaultValue: 'Album',
+  );
+  const targets = ['Album', 'Settings', 'Menu'];
   // Vary only the idle time on the landing page to separate engine
   // startup work from the cost of opening the first card.
   const initialWaitMs = int.fromEnvironment(
@@ -224,6 +231,9 @@ void main() {
       ) async {
         final closing = finger == null;
         final trackBounds = !pictures && target != 'Appearance';
+        // The route's first offstage build can precede the first position
+        // sample. Keep the last vsync before release to find it in frames.
+        final previous = binding.currentSystemFrameTimeStamp;
         final clock = Stopwatch()..start();
         final positions = <List<num>>[];
         final bounds = <List<num>>[];
@@ -293,6 +303,7 @@ void main() {
         results.add({
           'target': target,
           'visit': visit,
+          'previous_vsync_us': previous.inMicroseconds,
           'first_motion_us': first,
           'half_motion_us': half,
           'positions': positions,
@@ -340,7 +351,8 @@ void main() {
             }
           }
         } else {
-          for (final target in ['Album', 'Settings', 'Menu']) {
+          expect(targets, contains(first));
+          for (final target in [first, ...targets.where((t) => t != first)]) {
             for (var visit = 1; visit <= 3; visit++) {
               await tap(find.text(target), target, visit);
               expect(observer.navigator!.canPop(), isFalse);
