@@ -262,6 +262,24 @@ void main() {
     await expectLater(deck.resume(), throwsStateError);
   });
 
+  test('an episode link without a format is cast as MP3', () async {
+    var extras = <String, dynamic>{'kind': 'episode'};
+    final episodes = CastPlaybackDeck(
+      output: output,
+      metadata: () => MediaItem(id: 'one', title: 'Episode', extras: extras),
+    );
+    addTearDown(episodes.dispose);
+    await episodes.setFileSource('https://example.com/play/one?key=1.x');
+    expect(load['mime'], 'audio/mpeg');
+    await episodes.setFileSource('https://example.com/play/one.m4a');
+    expect(load['mime'], 'audio/mp4');
+    extras = const {};
+    await expectLater(
+      episodes.setFileSource('https://example.com/play/one'),
+      throwsUnsupportedError,
+    );
+  });
+
   test('closing the deck closes the media server it started', () async {
     await deck.setFileSource('/song.flac');
     await deck.dispose();

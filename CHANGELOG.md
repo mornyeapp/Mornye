@@ -105,6 +105,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Podcast downloads and the queue after an update on iPhone**: Updating the app no longer makes it forget downloaded episodes or the songs of the last queue.
 - **Podcasts that came back**: A show you stop following while it refreshes now stays away.
 - **Autoplay follows your changing taste**: What you liked long ago now counts less with time, also when you listen every day.
+- **Casting podcasts**: Episodes whose link does not name a file type can now be cast.
 
 ## [5.6.1] - 2026-12-28
 
