@@ -58,12 +58,28 @@ Map<String, Object> summarizeFrameSpacing(
     last = now;
   }
   gaps.sort();
+  // Android can switch cadence while Flutter still reports the maximum
+  // refresh rate. Keep the timestamps for matching compositor traces.
+  // A slow stretch must stay visible even when it fills an entire run.
+  final middle = gaps.length ~/ 2;
+  final median = gaps.isEmpty
+      ? 0.0
+      : (gaps[middle] + gaps[(gaps.length - 1) ~/ 2]) / 2000;
+  int over(num rate) => gaps.where((us) => us > 1500000 / rate).length;
   return {
     'refresh_hz': hz,
     'intervals': gaps.length,
-    'over_1_5_periods': gaps.where((us) => us > 1500000 / hz).length,
+    'over_1_5_periods': over(hz),
+    'over_1_5_by_hz': {
+      for (final rate in [60, 90, 120]) '$rate': over(rate),
+    },
+    'median_ms': median,
     'p95_ms': gaps.isEmpty ? 0.0 : gaps[(gaps.length * .95).ceil() - 1] / 1000,
     'max_ms': gaps.isEmpty ? 0.0 : gaps.last / 1000,
+    'vsync_us': [
+      for (final frame in frames)
+        frame.timestampInMicroseconds(ui.FramePhase.vsyncStart),
+    ],
   };
 }
 

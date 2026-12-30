@@ -48,6 +48,23 @@ void main() {
     expect(at60['total_over_budget_frames'], 2);
   });
 
+  test('reports a 60 Hz cadence separately from a 120 Hz display', () {
+    final frames = [
+      for (final at in [10, 16676, 33343, 50010, 83343])
+        _frame(900, 800, at: at),
+    ];
+    final spacing = summarizeFrameSpacing(frames, refreshHz: 120);
+    expect(spacing['refresh_hz'], 120);
+    expect(spacing['median_ms'], 16.667);
+    expect(spacing['over_1_5_periods'], 4);
+    expect(spacing['over_1_5_by_hz'], {'60': 1, '90': 3, '120': 4});
+    expect(spacing['vsync_us'], [10, 16676, 33343, 50010, 83343]);
+    expect(
+      summarizeFrameSpacing([frames.first], refreshHz: 120)['median_ms'],
+      0,
+    );
+  });
+
   test('idle reports and invalid refresh rates stay finite', () {
     for (final hz in [0.0, -1.0, double.nan, double.infinity]) {
       final summary = summarizeFrameBudget([], refreshHz: hz);
