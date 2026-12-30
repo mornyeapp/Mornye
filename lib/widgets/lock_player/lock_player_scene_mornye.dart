@@ -173,12 +173,13 @@ class _MornyeScene extends LockPlayerScene {
   }
 
   @override
-  void setState(LockPlayerState state, {double? seconds}) {
+  bool setState(LockPlayerState state, {double? seconds}) {
     final first = _state.song == null;
-    super.setState(state, seconds: seconds);
+    if (!super.setState(state, seconds: seconds)) return false;
     _love.target = state.loved ? 1 : 0;
     if (first || reduced || holdsStill) _love.jump(_love.target);
     _wantGlass();
+    return true;
   }
 
   @override

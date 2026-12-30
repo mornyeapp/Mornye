@@ -294,6 +294,55 @@ void main() {
 
   for (final mornye in [false, true]) {
     final style = mornye ? 'Cupertino' : 'Material';
+    testWidgets('a paused seek in $style repaints only the changing layers', (
+      tester,
+    ) async {
+      final page = _Page()
+        ..mornye = mornye
+        ..style = LockPlayerStyle.lyrics
+        ..state = _playing(
+          'b',
+        ).changed(at: _now.millisecondsSinceEpoch, playing: false);
+      await page.pump(tester);
+      await _wait(tester, 4500);
+      final view = tester.state<LockPlayerViewState>(
+        find.byType(LockPlayerView),
+      );
+      final scene = view.debugScene;
+      final layers = [...scene.under, ...scene.over];
+      final marks = <LockLayer>[];
+      for (final (layer, _) in layers) {
+        layer.addListener(() => marks.add(layer));
+      }
+      final painting = find.descendant(
+        of: find.byType(LockPlayerView),
+        matching: find.byType(CustomPaint),
+      );
+      List<CustomPainter> painters() => [
+        for (final paint in tester.widgetList<CustomPaint>(painting))
+          if (paint.painter case final painter?) painter,
+      ];
+      final before = painters();
+      page._set(
+        () => page.state = page.state.changed(
+          at: _now.millisecondsSinceEpoch,
+          position: const Duration(seconds: 50),
+        ),
+      );
+      await tester.pump();
+      expect(marks, unorderedEquals([scene.line, scene.lyrics]));
+      final after = painters();
+      expect(after, hasLength(layers.length));
+      for (final (i, painter) in after.indexed) {
+        expect(painter, same(before[i]));
+        expect(painter.shouldRepaint(before[i]), isFalse);
+      }
+      marks.clear();
+      page._set(() => page.state = _playing('c', before: 'b'));
+      await tester.pump();
+      expect(marks, containsAll([scene.cover, scene.words, scene.buttons]));
+    });
+
     testWidgets('the initial lyrics in $style start at the current line', (
       tester,
     ) async {
@@ -311,6 +360,33 @@ void main() {
       );
       expect(view.debugScene.debugLyricOffsets[1], 0);
     });
+
+    testWidgets(
+      'lyrics arriving behind a paused cover in $style only affect its button',
+      (tester) async {
+        final page = _Page()
+          ..mornye = mornye
+          ..style = LockPlayerStyle.cover
+          ..lyrics = LockPlayerLyrics.none
+          ..state = _playing(
+            'b',
+          ).changed(at: _now.millisecondsSinceEpoch, playing: false);
+        await page.pump(tester);
+        await _wait(tester, 4500);
+        final scene = tester
+            .state<LockPlayerViewState>(find.byType(LockPlayerView))
+            .debugScene;
+        final marks = <LockLayer>[];
+        for (final (layer, _) in [...scene.under, ...scene.over]) {
+          layer.addListener(() => marks.add(layer));
+        }
+        page._set(() => page.lyrics = _lyrics);
+        await tester.pump();
+        expect(marks, [scene.buttons]);
+        expect(scene.debugLyricOffsets, isEmpty);
+        expect(find.bySemanticsLabel('Lyrics'), findsOneWidget);
+      },
+    );
 
     testWidgets('an external paused seek moves the lyrics in $style', (
       tester,

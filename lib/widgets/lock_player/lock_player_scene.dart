@@ -363,16 +363,34 @@ class LockPlayerScene {
 
   /// Takes what plays. A song that is not the one shown slides in from the
   /// side it is on. Set the clock before the first layout and on external
-  /// seeks. A paused player may not get another frame.
-  void setState(LockPlayerState state, {double? seconds}) {
+  /// seeks. A paused player may not get another frame. Returns whether
+  /// the covers need checking.
+  bool setState(LockPlayerState state, {double? seconds}) {
     final first = _stops.isEmpty;
+    final before = _state;
+    final moved = seconds != null && seconds != _seconds;
     _state = state;
     if (seconds != null) {
       _seconds = seconds;
       if (_shownLyrics > 0) _followLyrics();
     }
     final song = state.song;
-    if (song == null) return;
+    if (song == null) return false;
+    if (!first &&
+        before.index == state.index &&
+        before.song == song &&
+        before.previous == state.previous &&
+        before.next == state.next &&
+        before.playing == state.playing &&
+        before.loved == state.loved &&
+        before.canLove == state.canLove) {
+      if (moved) {
+        line.mark();
+        if ((_now?.edge ?? 0) > 0) edge.mark();
+        if (_shownLyrics > 0) lyrics.mark();
+      }
+      return false;
+    }
     final tint = _stops[_place]?.tint ?? lockTintWithoutCover;
     if (first) {
       _stops[_place] = _Stop(song, tint);
@@ -390,6 +408,7 @@ class LockPlayerScene {
     if (first || reduced || holdsStill) _run.jump(_run.target);
     _colours = null;
     markAll();
+    return true;
   }
 
   // A quick second tap can put the outgoing page two places behind. Keep
@@ -464,15 +483,17 @@ class LockPlayerScene {
     markAll();
   }
 
-  void setLyrics(LockPlayerLyrics lyrics, {required bool on}) {
+  void setLyrics(LockPlayerLyrics lyrics, {required bool on, double? seconds}) {
     _clearRows();
+    if (seconds != null) _seconds = seconds;
     _lines = [];
     for (final line in lyrics.lines) {
       if (line.text.isNotEmpty) _lines.add(_SungLine(_lines.length, line));
     }
     _lyricsOn = on;
     _layLines();
-    markAll();
+    buttons.mark();
+    if (_shownLyrics > 0) this.lyrics.mark();
   }
 
   set lyricsOn(bool on) {

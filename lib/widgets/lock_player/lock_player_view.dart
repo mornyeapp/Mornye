@@ -150,6 +150,11 @@ class LockPlayerViewState extends State<LockPlayerView>
   @visibleForTesting
   LockPlayerScene get debugScene => _scene;
 
+  // The painters listen to the scene directly. A position report should
+  // not replace them or reconnect their listeners.
+  late List<Widget> _belowFilm;
+  late List<Widget> _aboveFilm;
+
   late final Ticker _ticker;
   late final DecorativeFrameTicker _slow;
   Duration? _last;
@@ -204,6 +209,8 @@ class LockPlayerViewState extends State<LockPlayerView>
 
   LockPlayerScene _newScene() {
     final scene = widget.mornye ? LockPlayerScene.mornye() : LockPlayerScene();
+    _belowFilm = scene.under.map(_layer).toList();
+    _aboveFilm = scene.over.map(_layer).toList();
     return scene
       ..holdsStill = widget.still
       ..calm = widget.calm
@@ -253,18 +260,27 @@ class LockPlayerViewState extends State<LockPlayerView>
       ..calm = widget.calm
       ..hint = widget.onUnlock == null ? '' : widget.labels.swipeUp
       ..setLight(widget.light);
+    if (old.calm != widget.calm || old.still != widget.still) {
+      _scene.markAll();
+    } else if ((old.onUnlock == null) != (widget.onUnlock == null) ||
+        old.labels.swipeUp != widget.labels.swipeUp) {
+      _scene.buttons.mark();
+    }
+    var covers = old.light != widget.light || old.still != widget.still;
     if (old.state != widget.state) {
       final ahead = _ahead;
       if (ahead == null || widget.state.song?.id == ahead) {
         _ahead = null;
         _state = widget.state;
-        _scene.setState(_state, seconds: _seconds);
+        covers = _scene.setState(_state, seconds: _seconds) || covers;
       }
     }
     if (old.lyrics != widget.lyrics) {
-      _scene
-        ..step(0, _seconds)
-        ..setLyrics(widget.lyrics, on: _shown == LockPlayerStyle.lyrics);
+      _scene.setLyrics(
+        widget.lyrics,
+        on: _shown == LockPlayerStyle.lyrics,
+        seconds: _seconds,
+      );
     }
     if (old.style != widget.style) _wantsLyrics = null;
     if (old.awake != widget.awake) {
@@ -281,7 +297,7 @@ class LockPlayerViewState extends State<LockPlayerView>
     }
     if (old.date != widget.date) _setTime();
     _setStyle();
-    unawaited(_readCovers());
+    if (covers) unawaited(_readCovers());
     _drive();
   }
 
@@ -714,7 +730,7 @@ class LockPlayerViewState extends State<LockPlayerView>
 
   void _change(LockPlayerState state) {
     setState(() => _state = state);
-    _scene.setState(state, seconds: _seconds);
+    if (_scene.setState(state, seconds: _seconds)) unawaited(_readCovers());
   }
 
   // ---- widgets
@@ -740,7 +756,7 @@ class LockPlayerViewState extends State<LockPlayerView>
       if (layout == null) return const SizedBox.expand();
       Widget page = Stack(
         children: [
-          ..._scene.under.map(_layer),
+          ..._belowFilm,
           if (widget.film case final film? when layout.edge == 1)
             _filmPlace(
               layout,
@@ -754,7 +770,7 @@ class LockPlayerViewState extends State<LockPlayerView>
                 child: film,
               ),
             ),
-          ..._scene.over.map(_layer),
+          ..._aboveFilm,
         ],
       );
       if (widget.still) {
@@ -944,5 +960,5 @@ class _Layer extends CustomPainter {
   void paint(Canvas canvas, Size size) => draw(canvas, size);
 
   @override
-  bool shouldRepaint(_Layer oldDelegate) => true;
+  bool shouldRepaint(_Layer oldDelegate) => draw != oldDelegate.draw;
 }
