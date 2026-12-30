@@ -85,3 +85,68 @@ fn editing_an_aiff_keeps_the_frames_the_app_does_not_know() {
         );
     }
 }
+
+#[test]
+fn a_wav_without_a_title_keeps_its_volume_and_genre() {
+    let chunk = |kind: &[u8; 4], body: &[u8]| {
+        [kind.as_slice(), &(body.len() as u32).to_le_bytes(), body].concat()
+    };
+    let wav = |extra: &[u8]| {
+        let mut format = Vec::new();
+        for value in [1_u16, 2] {
+            format.extend(value.to_le_bytes());
+        }
+        for value in [44_100_u32, 176_400] {
+            format.extend(value.to_le_bytes());
+        }
+        for value in [4_u16, 16] {
+            format.extend(value.to_le_bytes());
+        }
+        let body = [
+            b"WAVE".to_vec(),
+            chunk(b"fmt ", &format),
+            extra.to_vec(),
+            chunk(b"data", &[0; 16]),
+        ]
+        .concat();
+        chunk(b"RIFF", &body)
+    };
+    let edit = |source: &[u8], field: &str, value: &str| {
+        let mut output = Vec::new();
+        rewrite_audio_tags(
+            &mut Cursor::new(source),
+            &mut output,
+            "wav",
+            &BTreeMap::from([(field.to_owned(), value.to_owned())]),
+            None,
+            &|| Ok(()),
+        )
+        .unwrap();
+        output
+    };
+    let read = |source: &[u8]| {
+        read_audio_tags(&mut Cursor::new(source.to_vec()), "wav", &|| Ok(())).unwrap()
+    };
+    let bare = wav(&[]);
+    assert!(read_audio_tags(&mut Cursor::new(&bare), "wav", &|| Ok(())).is_err());
+    let measured = edit(&bare, "replaygain_track_gain", "-6.20 dB");
+    assert_eq!(read(&measured).replay_gain_track_gain, "-6.20 dB");
+    let genre = edit(&measured, "genre", "Jazz");
+    assert_eq!(read(&genre).replay_gain_track_gain, "-6.20 dB");
+    assert_eq!(read(&genre).genre, "Jazz");
+
+    // A tag with the volume alone does not hide a title in the older chunk.
+    let info = chunk(
+        b"LIST",
+        &[b"INFO".to_vec(), chunk(b"INAM", b"Song")].concat(),
+    );
+    let start = measured
+        .windows(4)
+        .position(|part| part.eq_ignore_ascii_case(b"id3 "))
+        .unwrap();
+    let size = u32::from_le_bytes(measured[start + 4..start + 8].try_into().unwrap()) as usize;
+    let tag = &measured[start..start + 8 + size + (size & 1)];
+    let both = read(&wav(&[info.as_slice(), tag].concat()));
+    assert_eq!(both.title, "Song");
+    assert_eq!(both.replay_gain_track_gain, "-6.20 dB");
+}

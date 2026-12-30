@@ -619,41 +619,51 @@ fn riff_metadata(
     info: &BTreeMap<String, String>,
     aiff: bool,
 ) -> Result<AudioMetadata, String> {
-    if let Ok(metadata) = id3::embedded(tag)
-        && has_tags(&metadata)
-    {
-        return Ok(metadata);
+    let tagged = id3::embedded(tag).unwrap_or_default();
+    if has_tags(&tagged) {
+        return Ok(tagged);
     }
-    let get = |key| info.get(key).cloned().unwrap_or_default();
-    let metadata = if aiff {
-        AudioMetadata {
-            title: get("NAME"),
-            artist: get("AUTH"),
-            comment: get("ANNO"),
-            copyright: get("(c) "),
-            ..AudioMetadata::default()
-        }
-    } else {
-        let date = get("ICRD");
-        AudioMetadata {
-            title: get("INAM"),
-            artist: get("IART"),
-            album: get("IPRD"),
-            genre: id3::genre(&get("IGNR")),
-            year: if date.len() >= 4 {
-                utf8(&date.as_bytes()[..4])
-            } else {
-                String::new()
-            },
-            date,
-            comment: get("ICMT"),
-            copyright: get("ICOP"),
-            composer: get("IMUS"),
-            track_number: get("ITRK").trim().parse::<isize>().unwrap_or(0) as i64,
-            ..AudioMetadata::default()
+    // A tag may hold only the volume or a genre: the older chunks fill it up.
+    let get = |known: &str, key: &str| {
+        if known.is_empty() {
+            info.get(key).cloned().unwrap_or_default()
+        } else {
+            known.into()
         }
     };
-    if has_tags(&metadata) {
+    let metadata = if aiff {
+        AudioMetadata {
+            title: get("", "NAME"),
+            artist: get("", "AUTH"),
+            comment: get(&tagged.comment, "ANNO"),
+            copyright: get(&tagged.copyright, "(c) "),
+            ..tagged
+        }
+    } else {
+        let date = get(&tagged.date, "ICRD");
+        AudioMetadata {
+            title: get("", "INAM"),
+            artist: get("", "IART"),
+            album: get("", "IPRD"),
+            genre: id3::genre(&get(&tagged.genre, "IGNR")),
+            year: if tagged.year.is_empty() && date.len() >= 4 {
+                utf8(&date.as_bytes()[..4])
+            } else {
+                tagged.year.clone()
+            },
+            date,
+            comment: get(&tagged.comment, "ICMT"),
+            copyright: get(&tagged.copyright, "ICOP"),
+            composer: get(&tagged.composer, "IMUS"),
+            track_number: if tagged.track_number == 0 {
+                get("", "ITRK").trim().parse::<isize>().unwrap_or(0) as i64
+            } else {
+                tagged.track_number
+            },
+            ..tagged
+        }
+    };
+    if metadata != AudioMetadata::default() {
         Ok(metadata)
     } else {
         Err(if aiff {

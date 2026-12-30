@@ -125,6 +125,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Extensions**: Cancelling one download no longer fails the others that wait for the same sign-in, and a lost connection is no longer shown as a refused extension.
 - **Finding songs**: A moment without a connection is no longer remembered for up to half an hour as "not found".
 - **Album artist**: A song that is also on a compilation no longer gets "Various Artists" as the artist of its own album.
+- **WAV and AIFF**: Songs without a title keep their volume level and genre when they are edited.
 
 ## [5.6.1] - 2026-12-28
 
