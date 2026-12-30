@@ -161,6 +161,7 @@ void main() {
   final binding = PerformanceTestBinding.ensureInitialized();
   // Run the card round trips separately so they cannot warm the main probe.
   const pictures = bool.fromEnvironment('MORNYE_MOTION_PICTURES');
+  const roundTrips = bool.fromEnvironment('MORNYE_MOTION_ROUND_TRIPS');
   const generalFirst = bool.fromEnvironment('MORNYE_MOTION_GENERAL_FIRST');
   // A different first route helps separate the first layout and shader
   // work from the cost of decoding the album cover.
@@ -230,7 +231,7 @@ void main() {
         TestGesture? finger,
       ) async {
         final closing = finger == null;
-        final trackBounds = !pictures && target != 'Appearance';
+        final trackBounds = !pictures && !target.startsWith('Appearance');
         // The route's first offstage build can precede the first position
         // sample. Keep the last vsync before release to find it in frames.
         final previous = binding.currentSystemFrameTimeStamp;
@@ -324,7 +325,8 @@ void main() {
         final finger = await tester.startGesture(tester.getCenter(control));
         await probe.wait(const Duration(milliseconds: 65));
         await measure(target, visit, finger);
-        final closed = observer.route!.completed;
+        final pushed = observer.route!;
+        final closed = pushed.completed;
         if (target == 'Settings') {
           final tile = find.byWidgetPredicate(
             (widget) =>
@@ -332,8 +334,11 @@ void main() {
                 widget.place == SettingsPlace.appearance,
           );
           await tap(tile, 'Appearance', visit);
+          // The nested push replaced the observer's route. Sample the
+          // original Settings page when its own return starts.
+          observer.route = pushed;
         }
-        if (pictures) {
+        if (pictures || roundTrips) {
           await measure('$target back', visit, null);
         } else {
           observer.navigator!.pop();
@@ -378,6 +383,8 @@ void main() {
           'initial_wait_ms': initialWaitMs,
           'scope': pictures
               ? 'Settings cards from finger up or pop to route progress after paint.'
+              : roundTrips
+              ? 'Push and pop progress after paint, including the return from Settings.'
               : 'Pointer release to route progress after layout and paint. No display latency.',
           'position_columns': ['elapsed_us', 'vsync_us', 'route_progress'],
           'display_rate_columns': ['sample', 'reported_hz'],
