@@ -101,6 +101,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Songs opened from other apps no longer pile up**: On Android, Mornye keeps a copy of each song you open from another app; copies older than two weeks that no queue, playlist or *Loved* needs are now deleted.
 - **A title that stayed dim**: In the Cupertino style, tapping the title in the player no longer leaves it dimmed when there is no album or artist to open, as with radio.
 - **Songs cut short on a full SD card**: Writing tags or a download into a folder you chose now checks the free space first and writes again after an error, so the song is not left incomplete.
+- **Downloads that finish together**: A download that fails at the last step no longer leaves a song in your folder that the Library then lists as finished, and album ReplayGain waits for a song that is just starting.
 
 ## [5.6.1] - 2026-12-28
 

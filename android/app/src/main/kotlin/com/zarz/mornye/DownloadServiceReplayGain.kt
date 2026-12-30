@@ -5,7 +5,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-internal fun DownloadService.writeNativeAlbumReplayGainIfComplete(): Boolean {
+internal fun DownloadService.writeNativeAlbumReplayGainIfComplete(): Boolean =
+    synchronized(nativeReplayGainWrittenSongs) { writeCompleteNativeAlbumReplayGain() }
+
+private fun DownloadService.writeCompleteNativeAlbumReplayGain(): Boolean {
     val entries = synchronized(nativeReplayGainEntries) {
         nativeReplayGainEntries.map { JSONObject(it.toString()) }
     }
@@ -41,8 +44,23 @@ internal fun DownloadService.buildEligibleNativeAlbumReplayGain(
 
 internal fun DownloadService.writeNativeAlbumReplayGainEntries(eligible: JSONArray): Boolean {
     if (eligible.length() <= 1) return true
+    val entries = List(eligible.length()) { eligible.getJSONObject(it) }
+    val keys = entries.map { it.optString("album_key", "") }
+    val unwritten = NativeReplayGainPolicy.unwrittenEntryIndexes(
+        eligible = keys.indices.toList(),
+        entryAlbumKeys = keys,
+        writtenSongs = nativeReplayGainWrittenSongs,
+    )
+    if (unwritten.isEmpty()) return true
     try {
-        val result = JSONObject(NativeDownloadFinalizer.writeAlbumReplayGain(this, eligible.toString()))
+        val result = JSONObject(
+            NativeDownloadFinalizer.writeAlbumReplayGain(this, JSONArray(unwritten.map { entries[it] }).toString()),
+        )
+        val complete = result.optJSONArray("complete_albums") ?: JSONArray()
+        for (index in 0 until complete.length()) {
+            val key = complete.getString(index)
+            nativeReplayGainWrittenSongs[key] = keys.count { it == key }
+        }
         return result.optBoolean("success", false)
     } catch (e: Exception) {
         android.util.Log.w("DownloadService", "Native album ReplayGain failed: ${e.message}")
@@ -183,7 +201,10 @@ internal fun DownloadService.clearNativeReplayGainJournal() {
     }
 }
 
-internal fun DownloadService.flushNativeAlbumReplayGainJournalIfComplete() {
+internal fun DownloadService.flushNativeAlbumReplayGainJournalIfComplete() =
+    synchronized(nativeReplayGainWrittenSongs) { flushNativeAlbumReplayGainJournal() }
+
+private fun DownloadService.flushNativeAlbumReplayGainJournal() {
     val root = synchronized(DownloadService.NATIVE_REPLAYGAIN_JOURNAL_FILE_LOCK) {
         cachedReplayGainJournal ?: try {
             val file = File(filesDir, DownloadService.NATIVE_REPLAYGAIN_JOURNAL_FILE)

@@ -8,10 +8,11 @@ internal object NativeReplayGainPolicy {
         "failed",
         "skipped",
         "queued",
+        "preparing",
         "downloading",
         "finalizing",
     )
-    private val pendingStatuses = setOf("queued", "downloading", "finalizing")
+    private val pendingStatuses = setOf("queued", "preparing", "downloading", "finalizing")
 
     fun eligibleEntryIndexes(
         entryAlbumKeys: List<String>,
@@ -46,6 +47,19 @@ internal object NativeReplayGainPolicy {
             }
         }
         return eligible
+    }
+
+    /** [eligible] without the albums whose gain is in as many songs already. */
+    fun unwrittenEntryIndexes(
+        eligible: List<Int>,
+        entryAlbumKeys: List<String>,
+        writtenSongs: Map<String, Int>,
+    ): List<Int> {
+        val songs = eligible.groupingBy { entryAlbumKeys[it] }.eachCount()
+        return eligible.filter {
+            val key = entryAlbumKeys[it]
+            writtenSongs[key] != songs[key]
+        }
     }
 
     fun hasPendingWork(statuses: Map<String, String>): Boolean =

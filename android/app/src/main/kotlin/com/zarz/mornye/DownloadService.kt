@@ -454,6 +454,9 @@ class DownloadService : Service() {
     internal val nativeWorkerTerminalStatuses = mutableMapOf<String, String>()
     internal val nativeReplayGainEntries = mutableListOf<JSONObject>()
     internal val nativeReplayGainRequestAlbumKeys = mutableMapOf<String, String>()
+
+    /** Songs per album that have its gain in this run. Also the lock for writing it. */
+    internal val nativeReplayGainWrittenSongs = mutableMapOf<String, Int>()
     internal val nativeWorkerProgressLock = Any()
     internal val nativeWorkerProgressItems = mutableMapOf<String, NativeBackendProgress>()
     internal var nativeWorkerProgressSeq = 0L
@@ -484,6 +487,8 @@ class DownloadService : Service() {
     // themselves busy while they run an item; a paused queue with no busy
     // worker drops the wake lock and every waiter suspends on the signal.
     @Volatile private var nativeWorkerRunActive = false
+    // The run's last state is on disk; ending the service must not write it again.
+    @Volatile private var nativeWorkerRunSaved = false
     private val nativeWorkerBusyCount = AtomicInteger(0)
     internal val verificationDraining: Boolean
         get() = nativeWorkerVerificationPaused && nativeWorkerBusyCount.get() > 0
@@ -868,6 +873,7 @@ class DownloadService : Service() {
         nativeWorkerVerificationPaused = false
         nativeWorkerCancelRequested = false
         nativeWorkerRunActive = true
+        nativeWorkerRunSaved = false
         ownsQueue = true
         nativeWorkerSignal.notifyChanged()
         unregisterNativeWorkerNetworkCallback()
@@ -886,6 +892,9 @@ class DownloadService : Service() {
             .coerceAtLeast(requests.size)
         synchronized(nativeReplayGainEntries) {
             nativeReplayGainEntries.clear()
+        }
+        synchronized(nativeReplayGainWrittenSongs) {
+            nativeReplayGainWrittenSongs.clear()
         }
         synchronized(nativeReplayGainRequestAlbumKeys) {
             nativeReplayGainRequestAlbumKeys.clear()
@@ -1633,6 +1642,7 @@ class DownloadService : Service() {
                         settingsJson = settingsJson,
                         includeItems = true,
                     )
+                    nativeWorkerRunSaved = true
                     stopForegroundService(cancelNativeWorker = false)
                     if (shouldNotifyCompletion) {
                         DownloadNotices.showDone(this, ended.first, ended.second)
@@ -1941,7 +1951,7 @@ class DownloadService : Service() {
         nativeWorkerRequestChannel?.close()
         NativeDownloadFinalizer.cancelActiveWork()
         nativeWorkerJob?.cancel(CancellationException("Download service destroyed"))
-        if (hasNativeWorkerState()) {
+        if (hasNativeWorkerState() && !nativeWorkerRunSaved) {
             writeNativeWorkerSnapshot(
                 isRunning = false,
                 isPaused = false,

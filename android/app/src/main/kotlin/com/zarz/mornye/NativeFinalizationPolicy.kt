@@ -1,5 +1,6 @@
 package com.zarz.mornye
 
+import java.io.File
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -14,6 +15,21 @@ internal object NativeFinalizationPolicy {
     fun durationMismatch(expectedSeconds: Long, actualSeconds: Int): Boolean =
         expectedSeconds > 0 && actualSeconds > 0 &&
             kotlin.math.abs(expectedSeconds - actualSeconds) > 10
+
+    /**
+     * Whether a song that was not finished may be deleted from a folder. Left under its final
+     * name it would pass for the finished one on the next try.
+     */
+    fun ownsPublishedFile(
+        path: String,
+        published: String,
+        redirected: Boolean,
+        mayReplaceAnother: Boolean,
+    ): Boolean = when {
+        mayReplaceAnother || published.startsWith("content://") || path.startsWith("content://") -> false
+        path == published -> true
+        else -> !redirected && File(path).parent == File(published).parent
+    }
 
     fun durationMilliseconds(requestMilliseconds: Long, trackSeconds: Long): Long {
         if (requestMilliseconds > 0) return requestMilliseconds

@@ -36,6 +36,32 @@ class NativeReplayGainPolicyTest {
     }
 
     @Test
+    fun anAlbumWaitsForASongThatIsStarting() {
+        val statuses = mapOf("one" to "completed", "two" to "completed", "three" to "preparing")
+        assertTrue(
+            NativeReplayGainPolicy.eligibleEntryIndexes(
+                entryAlbumKeys = listOf("album:a", "album:a"),
+                statuses = statuses,
+                requestAlbumKeys = statuses.keys.associateWith { "album:a" },
+            ).isEmpty(),
+        )
+        assertTrue(NativeReplayGainPolicy.hasPendingWork(statuses))
+    }
+
+    @Test
+    fun anAlbumIsWrittenAgainOnlyWithMoreSongs() {
+        val keys = listOf("album:a", "album:a", "album:b", "album:b", "album:b")
+        assertEquals(
+            listOf(2, 3, 4),
+            NativeReplayGainPolicy.unwrittenEntryIndexes(
+                eligible = keys.indices.toList(),
+                entryAlbumKeys = keys,
+                writtenSongs = mapOf("album:a" to 2, "album:b" to 2),
+            ),
+        )
+    }
+
+    @Test
     fun singleTrackAndBlankAlbumKeysAreNeverWrittenAsAlbumGain() {
         val eligible = NativeReplayGainPolicy.eligibleEntryIndexes(
             entryAlbumKeys = listOf("album:single", "", ""),

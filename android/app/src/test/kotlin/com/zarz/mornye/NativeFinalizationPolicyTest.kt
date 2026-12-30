@@ -8,6 +8,24 @@ import org.junit.Test
 
 class NativeFinalizationPolicyTest {
     @Test
+    fun onlyTheSongJustPublishedIsDeletedFromAFolder() {
+        fun owns(path: String, redirected: Boolean = false, mayReplaceAnother: Boolean = false) =
+            NativeFinalizationPolicy.ownsPublishedFile(
+                path = path,
+                published = "/storage/emulated/0/Music/Song.m4a",
+                redirected = redirected,
+                mayReplaceAnother = mayReplaceAnother,
+            )
+        assertTrue(owns("/storage/emulated/0/Music/Song.m4a"))
+        assertTrue(owns("/storage/emulated/0/Music/Song.flac"))
+        assertTrue(owns("/storage/emulated/0/Music/Song.m4a", redirected = true))
+        assertFalse(owns("/storage/emulated/0/Music/Hook.flac", redirected = true))
+        assertFalse(owns("/storage/emulated/0/Other/Song.flac"))
+        assertFalse(owns("/storage/emulated/0/Music/Song.m4a", mayReplaceAnother = true))
+        assertFalse(owns("content://example/Song.m4a"))
+    }
+
+    @Test
     fun downloadTagSelectionClearsOnlyExcludedTagsAndAliases() {
         val fields = listOf(
             "title" to "Song", "comment" to "Provider", "genre" to "Rock",
