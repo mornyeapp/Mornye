@@ -59,6 +59,9 @@ internal class CoversPlan(val width: Float, val height: Float, next: Int, artist
     /** The cover fills the widget or its width, behind everything else. */
     val filled: Boolean = form == Form.CELL || form == Form.HALF || form == Form.SQUARE || form == Form.TALL
 
+    /** Only a tall widget leaves some card visible below a full-width cover. */
+    val coversCard: Boolean get() = filled && form != Form.TALL
+
     /** Small covers of the next songs around the running one. */
     val pieces: Int = when (form) {
         Form.WIDE -> if (width >= 330) min(next, 2) else 0

@@ -184,8 +184,7 @@ internal object CoversWidget {
             OutsideCovers.stored(context, it.cover) ?: OutsideCovers.get(context, it.cover, loaded)
         }
         // Where the cover fills the widget, there is no card to see through.
-        val whole = plan.filled && plan.form != CoversPlan.Form.TALL
-        DrawnWidget.background(views, tones.card, tones.on, if (whole) 0 else style.transparency)
+        DrawnWidget.background(views, tones.card, tones.on, if (plan.coversCard) 0 else style.transparency)
 
         val now = CoverArt(cover, seed)
         val behind = if (plan.filled) {
