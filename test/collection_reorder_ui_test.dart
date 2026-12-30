@@ -63,8 +63,37 @@ class _Collections extends LibraryCollectionsNotifier {
     ],
   );
 
+  int _reads = 0;
+
   @override
-  Future<void> ensurePlaylistLoaded(String id) async {}
+  Future<void> ensurePlaylistLoaded(String id) async => _reads++;
+
+  /// What a sync leaves: the playlists without their songs.
+  void _forgetSongs() => state = state.copyWith(
+    playlists: [
+      UserPlaylistCollection(
+        id: 'mix',
+        name: 'My mix',
+        createdAt: DateTime(2026),
+        updatedAt: DateTime(2026),
+        tracks: const [],
+        tracksLoaded: false,
+        trackKeys: {'b', 'c'},
+      ),
+    ],
+  );
+
+  void _readSongs(List<CollectionTrackEntry> tracks) => state = state.copyWith(
+    playlists: [
+      state
+          .playlistById('mix')!
+          .withHydratedTracks(
+            tracks: tracks,
+            trackKeys: {for (final entry in tracks) entry.key},
+            membershipUnchanged: true,
+          ),
+    ],
+  );
 
   @override
   Future<bool> reorderPlaylistTracks(String id, List<String> keys) async {
@@ -169,6 +198,29 @@ void main() {
     expect(find.byType(CollectionReorderSliver), findsOneWidget);
     return collections;
   }
+
+  testWidgets('a sync keeps the songs of an open playlist on show', (
+    tester,
+  ) async {
+    final collections = await open(
+      tester,
+      mode: LibraryTracksFolderMode.playlist,
+      editOrder: false,
+    );
+    expect(find.text('Song a'), findsOneWidget);
+    final reads = collections._reads;
+
+    collections._forgetSongs();
+    await tester.pumpAndSettle();
+    expect(collections._reads, reads + 1);
+    expect(find.text('Song a'), findsOneWidget);
+    expect(find.text('Song b'), findsOneWidget);
+
+    collections._readSongs(_entries.sublist(1));
+    await tester.pumpAndSettle();
+    expect(find.text('Song a'), findsNothing);
+    expect(find.text('Song b'), findsOneWidget);
+  });
 
   Future<void> moveFirstToLast(
     WidgetTester tester, {

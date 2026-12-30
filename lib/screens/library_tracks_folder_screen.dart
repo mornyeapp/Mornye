@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
@@ -128,6 +129,9 @@ class _LibraryTracksFolderScreenState
         SelectionModeMixin<LibraryTracksFolderScreen>,
         CollapsingHeaderScrollMixin<LibraryTracksFolderScreen> {
   UserPlaylistCollection? playlist;
+
+  /// The playlist as it was last read with its songs.
+  UserPlaylistCollection? _readPlaylist;
   late final _folderData = LibraryTracksFolderData(ref);
   final _backdrop = CollectionBackdrop();
 
@@ -301,6 +305,7 @@ class _LibraryTracksFolderScreenState
   @override
   void dispose() {
     TrackArtworkFolder.instance.removeListener(_artworkFolderChanged);
+    _marked.clear();
     _find.dispose();
     super.dispose();
   }
@@ -471,6 +476,23 @@ class _LibraryTracksFolderScreenState
                   (state) => state.playlistById(playlistId),
                 ),
               );
+        // Mornye Link reads every collection again, without the songs of the
+        // playlists. The page keeps the ones it shows until they are back.
+        if (playlist?.tracksLoaded ?? true) {
+          _readPlaylist = playlist;
+        } else if (_readPlaylist case final read?) {
+          playlist = read;
+        }
+        if (playlistId != null) {
+          ref.listen(
+            libraryCollectionsProvider.select(
+              (state) => state.playlistById(playlistId)?.tracksLoaded,
+            ),
+            (before, loaded) {
+              if (before == true && loaded == false) _loadPlaylist();
+            },
+          );
+        }
         entries = playlist?.tracks ?? const <CollectionTrackEntry>[];
         break;
     }
@@ -580,6 +602,7 @@ class _LibraryTracksFolderScreenState
           .watch(localLibraryCoversProvider(_folderData.coverRequest))
           .maybeWhen(data: (covers) => covers, orElse: () => null);
     }
+    if (!showsSelectionBar) _marked.clear();
     final scaffold = CollectionScaffold(
       scrollController: scrollController,
       isSelectionMode: showsSelectionBar,
@@ -898,6 +921,24 @@ class _LibraryTracksFolderScreenState
     }
   }
 
+  late final _marked = MarkedSongs(
+    find: (tracks, isCancelled) =>
+        findMarkedSongFiles(ref, tracks, isCancelled),
+    onFound: () {
+      if (mounted) setState(() {});
+    },
+  );
+
+  /// Runs [action] with the files of [tracks], the marked songs, once all of
+  /// them are found.
+  Future<void> _withFiles(
+    List<Track> tracks,
+    FutureOr<void> Function(List<PlayableMedia> files) action,
+  ) async {
+    if (!await _marked.settle(tracks) || !mounted) return;
+    await action(_marked.mediaOf(tracks));
+  }
+
   CollectionTrackFilesRequest get _selectedTrackFiles =>
       CollectionTrackFilesRequest(_folderData.selectedTracks(selectedIds));
 
@@ -1190,15 +1231,15 @@ class _LibraryTracksFolderScreenState
   ) {
     final selectedCount = selectedIds.length;
     final isWishlist = widget.mode == LibraryTracksFolderMode.wishlist;
-    final request = _selectedTrackFiles;
-    final files = selectedCount == 0
-        ? const <PlayableMedia>[]
-        : ref.watch(collectionTrackFilesProvider(request)).value ??
-              const <PlayableMedia>[];
-    final flacEligible = selectedCount == 0
-        ? const <LocalLibraryItem>[]
-        : ref.watch(collectionTrackFlacCandidatesProvider(request)).value ??
-              const <LocalLibraryItem>[];
+    final tracks = _folderData.selectedTracks(selectedIds).toList();
+    ref.listen(localLibraryIndexRevisionProvider, (_, _) {
+      _marked
+        ..refresh()
+        ..want(tracks);
+    });
+    _marked.want(tracks);
+    final files = _marked.mediaOf(tracks);
+    final flacEligible = _marked.flacOf(tracks);
     final showPlayer = ref.watch(playerUiEnabledProvider);
     final paths = _localPaths(files);
     final localCount = paths.length;
@@ -1219,14 +1260,19 @@ class _LibraryTracksFolderScreenState
                     '${context.l10n.queueFlacAction} (${flacEligible.length})',
                 onPressed: _trackActionInProgress
                     ? null
-                    : () => _queueSelectedAsFlac(flacEligible),
+                    : () => _withFiles(
+                        tracks,
+                        (_) => _queueSelectedAsFlac(_marked.flacOf(tracks)),
+                      ),
                 colorScheme: colorScheme,
               ),
             SelectionActionButton(
               id: SelectionActionId.play,
               icon: Icons.play_arrow,
               label: context.l10n.tooltipPlay,
-              onPressed: canPlay ? () => _playSelectedFiles(files) : null,
+              onPressed: canPlay
+                  ? () => _withFiles(tracks, _playSelectedFiles)
+                  : null,
               colorScheme: colorScheme,
             ),
             if (showPlayer)
@@ -1240,7 +1286,10 @@ class _LibraryTracksFolderScreenState
                       ? context.l10n.trackPlayNext
                       : context.l10n.trackAddToQueue,
                   onPressed: canPlay
-                      ? () => _playSelectedFiles(files, playNext: next)
+                      ? () => _withFiles(
+                          tracks,
+                          (files) => _playSelectedFiles(files, playNext: next),
+                        )
                       : null,
                   colorScheme: colorScheme,
                 ),
@@ -1250,7 +1299,7 @@ class _LibraryTracksFolderScreenState
                 icon: Icons.download,
                 label: '${context.l10n.settingsDownload} ($selectedCount)',
                 onPressed: selectedCount > 0
-                    ? () => _downloadSelected(request.tracks)
+                    ? () => _downloadSelected(tracks)
                     : null,
                 colorScheme: colorScheme,
               ),
@@ -1259,7 +1308,7 @@ class _LibraryTracksFolderScreenState
               icon: Icons.playlist_add,
               label: '${context.l10n.collectionAddToPlaylist} ($selectedCount)',
               onPressed: selectedCount > 0
-                  ? () => _addSelectedToPlaylist(request.tracks)
+                  ? () => _addSelectedToPlaylist(tracks)
                   : null,
               colorScheme: colorScheme,
             ),
@@ -1267,7 +1316,7 @@ class _LibraryTracksFolderScreenState
               loveSelectionButton(
                 context,
                 ref,
-                selectedCount == 0 ? const [] : request.tracks,
+                tracks,
                 onDone: exitSelectionMode,
               ),
             if (deviceTransferSupported && localCount > 0)
@@ -1276,7 +1325,10 @@ class _LibraryTracksFolderScreenState
                 icon: Icons.usb_rounded,
                 label: context.l10n.deviceTransfer,
                 onPressed: canPlay
-                    ? () => _transferSelected(files, selectedCount)
+                    ? () => _withFiles(
+                        tracks,
+                        (files) => _transferSelected(files, selectedCount),
+                      )
                     : null,
                 colorScheme: colorScheme,
               ),
@@ -1301,7 +1353,10 @@ class _LibraryTracksFolderScreenState
                 destructive: true,
                 onPressed: _trackActionInProgress
                     ? null
-                    : () => _deleteSelectedFiles(paths),
+                    : () => _withFiles(
+                        tracks,
+                        (files) => _deleteSelectedFiles(_localPaths(files)),
+                      ),
               ),
           ],
         ),
@@ -1311,7 +1366,10 @@ class _LibraryTracksFolderScreenState
             count: _trackActionInProgress ? 0 : localCount,
             colorScheme: colorScheme,
             label: deleteLabel,
-            onPressed: () => _deleteSelectedFiles(paths),
+            onPressed: () => _withFiles(
+              tracks,
+              (files) => _deleteSelectedFiles(_localPaths(files)),
+            ),
           ),
         ],
       ],

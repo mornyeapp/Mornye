@@ -69,6 +69,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **A much smaller Library database**: In a test with 5,400 songs it went from 175 MB to 21 MB. The first start after the update tidies it once, which takes about a second.
 - **Leftover download parts removed**: Parts of downloads that were cut off when the app closed no longer stay on your storage.
 - **Mornye Link uses less battery**: While your computer is off or you are away from home, the phone looks for it only now and then, and it sends its song list at most once a minute while downloads finish.
+- **Loved, Wishlist and playlists**: marking many songs is quicker, and the buttons of the selection bar no longer come and go with each mark.
 
 ### Fixed
 
@@ -107,6 +108,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Podcasts that came back**: A show you stop following while it refreshes now stays away.
 - **Autoplay follows your changing taste**: What you liked long ago now counts less with time, also when you listen every day.
 - **Casting podcasts**: Episodes whose link does not name a file type can now be cast.
+- **Playlists**: an open playlist keeps its songs on show while Mornye Link syncs, instead of going back to its placeholder.
 
 ## [5.6.1] - 2026-12-28
 
