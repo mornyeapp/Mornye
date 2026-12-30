@@ -23,6 +23,18 @@ import 'package:mornye/widgets/settings_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/empty_lyrics_sidecar.dart';
+import 'support/fixed_settings.dart';
+
+class _DelayedSettings extends FixedSettingsNotifier {
+  final _ready = Completer<void>();
+  int _syncs = 0;
+
+  @override
+  Future<void> syncLyricsSettingsToBackend({AppSettings? settings}) {
+    _syncs++;
+    return _ready.future;
+  }
+}
 
 class _Events extends SourceMetadataEvents {
   @override
@@ -459,6 +471,8 @@ void main() {
     String source = '/music/song.flac',
     String lyrics = '[00:01.00]Wrong words',
     Object? failure,
+    _DelayedSettings? settings,
+    VoidCallback? onLoad,
   }) async {
     SharedPreferences.setMockInitialValues({});
     final saved = <(String, String)>[];
@@ -490,6 +504,7 @@ void main() {
         overrides: [
           extensionProvider.overrideWith(_NoExtensions.new),
           initialSettingsProvider.overrideWithValue(const AppSettings()),
+          if (settings != null) settingsProvider.overrideWith(() => settings),
         ],
         child: MaterialApp(
           theme: mornye ? MornyeTheme.build(Brightness.dark) : ThemeData(),
@@ -503,7 +518,10 @@ void main() {
                     onPressed: () => choosePlayerLyrics(
                       context,
                       metadata,
-                      loadProviders: () async => ['lrclib', 'genius'],
+                      loadProviders: () async {
+                        onLoad?.call();
+                        return ['lrclib', 'genius'];
+                      },
                       fetch: (provider) async => _timed('From $provider'),
                     ),
                     child: const Text('open'),
@@ -564,6 +582,58 @@ void main() {
       expect(canChoosePlayerLyrics(metadata), isFalse);
     });
   }
+
+  testWidgets('the finder opens while lyrics settings are still syncing', (
+    tester,
+  ) async {
+    final settings = _DelayedSettings();
+    var reads = 0;
+    final (_, saved) = await player(
+      tester,
+      mornye: false,
+      settings: settings,
+      onLoad: () => reads++,
+    );
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    expect(find.byType(LyricsFinder), findsOneWidget);
+    expect(reads, 0);
+    await _frames(tester);
+    expect(_canTake(tester), isFalse);
+    expect(reads, 0);
+    settings._ready.complete();
+    await tester.pumpAndSettle();
+    expect(settings._syncs, 1);
+    expect(reads, 1);
+    expect(_canTake(tester), isTrue);
+    await tester.tap(_take);
+    await tester.pumpAndSettle();
+    expect(saved, [('/music/song.flac', '[00:01.00]From lrclib')]);
+  });
+
+  testWidgets('closing during lyrics settings sync skips the lookup', (
+    tester,
+  ) async {
+    final settings = _DelayedSettings();
+    var reads = 0;
+    final (_, saved) = await player(
+      tester,
+      mornye: true,
+      settings: settings,
+      onLoad: () => reads++,
+    );
+    await tester.tap(find.text('open'));
+    await _frames(tester);
+    expect(find.byType(LyricsFinder), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pump();
+    settings._ready.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(LyricsFinder), findsNothing);
+    expect(settings._syncs, 1);
+    expect(reads, 0);
+    expect(saved, isEmpty);
+  });
 
   testWidgets('a cancelled search writes nothing', (tester) async {
     final (metadata, saved) = await player(tester, mornye: false, lyrics: '');

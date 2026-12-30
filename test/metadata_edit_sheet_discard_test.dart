@@ -101,10 +101,12 @@ void main() {
         const Offset(0, -400),
       );
       await tester.pumpAndSettle();
+      final l10n = tester.element(button).l10n;
       await tester.tap(button);
       await tester.pumpAndSettle();
       expect(requests, [containsPair('artist_name', 'Main, Guest')]);
-      expect(find.text('Unavailable'), findsOneWidget);
+      expect(find.text(l10n.nowPlayingLyricsSearchFailed), findsOneWidget);
+      expect(find.text(l10n.dialogRetry), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );

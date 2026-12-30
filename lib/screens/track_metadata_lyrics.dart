@@ -763,8 +763,6 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
     if (_isEmbedding) return;
     final sourcePath = cleanFilePath;
     final path = rawFilePath;
-    await ref.read(settingsProvider.notifier).syncLyricsSettingsToBackend();
-    if (!mounted || sourcePath != cleanFilePath) return;
     final found = await showLyricsFinder(
       context,
       LyricsFinderSong(
@@ -778,6 +776,7 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
             : null,
       ),
       replaces: _lyricsEmbedded && (_lyrics?.isNotEmpty ?? false),
+      syncSettings: true,
     );
     if (found == null || !mounted || sourcePath != cleanFilePath) return;
     final instrumental = isInstrumentalLyricsMarker(found.text);

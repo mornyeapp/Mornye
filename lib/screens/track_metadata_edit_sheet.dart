@@ -374,12 +374,6 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
       _showSheetSnackBar(context.l10n.lyricsPickerNeedsTitle);
       return;
     }
-    // The backend's provider list follows the lyrics settings.
-    await ProviderScope.containerOf(
-      context,
-      listen: false,
-    ).read(settingsProvider.notifier).syncLyricsSettingsToBackend();
-    if (!mounted) return;
     final path = widget.filePath;
     final found = await showLyricsFinder(
       context,
@@ -391,6 +385,7 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
         row: (id: path, path: path),
       ),
       saves: false,
+      syncSettings: true,
     );
     if (!mounted || found == null) return;
     _form['lyrics']!.text = found.text;

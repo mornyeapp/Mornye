@@ -88,10 +88,6 @@ Future<void> choosePlayerLyrics(
   if (edit == null) return;
   final saves = canSavePlayerLyrics(metadata);
   final l10n = context.l10n;
-  final settings = ProviderScope.containerOf(
-    context,
-    listen: false,
-  ).read(settingsProvider.notifier);
   final replaces = saves && !metadata.lyrics.isEmpty;
   // Only SMB and WebDAV network songs can be rewritten in place.
   if (edit.source.startsWith('network://') &&
@@ -101,8 +97,6 @@ Future<void> choosePlayerLyrics(
     }
     return;
   }
-  // The backend's provider list follows the lyrics settings.
-  await settings.syncLyricsSettingsToBackend();
   if (!context.mounted) return;
   final found = await showLyricsFinder(
     context,
@@ -114,6 +108,7 @@ Future<void> choosePlayerLyrics(
     ),
     replaces: replaces,
     saves: saves,
+    syncSettings: true,
     loadProviders: loadProviders,
     fetch: fetch,
   );
@@ -142,17 +137,33 @@ Future<FoundLyrics?> showLyricsFinder(
   LyricsFinderSong song, {
   bool saves = true,
   bool replaces = false,
+  bool syncSettings = false,
   String? prefer,
   LyricsProviderLoader? loadProviders,
   LyricsProviderFetcher? fetch,
 }) {
+  // Open on the tap. Only the provider list needs the settings. Batch
+  // actions already synced them before looking up the first song.
+  final ready = syncSettings
+      ? ProviderScope.containerOf(
+          context,
+          listen: false,
+        ).read(settingsProvider.notifier).syncLyricsSettingsToBackend()
+      : null;
+  var closed = false;
+  Future<List<String>> load() async {
+    if (ready != null) await ready;
+    if (closed) return const [];
+    return (loadProviders ?? PlatformBridge.getEnabledLyricsProviders)();
+  }
+
   Widget page(BuildContext _) => lyricsFinderPage(
     context,
     song,
     saves: saves,
     replaces: replaces,
     prefer: prefer,
-    loadProviders: loadProviders,
+    loadProviders: load,
     fetch: fetch,
   );
   return SheetFlow.choose<FoundLyrics>(
@@ -165,7 +176,7 @@ Future<FoundLyrics?> showLyricsFinder(
       dialogSize: AppDialogSize.wide,
       builder: page,
     ),
-  );
+  ).whenComplete(() => closed = true);
 }
 
 /// The sheet of [showLyricsFinder], as a page of a [SheetFlow].
