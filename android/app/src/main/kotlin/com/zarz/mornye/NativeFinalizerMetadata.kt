@@ -103,11 +103,9 @@ internal fun NativeDownloadFinalizer.writeReplayGainFields(context: Context, pat
         ?: throw IllegalStateException("failed to copy SAF file for ReplayGain write")
     try {
         writeLocalReplayGainFields(context, tempPath, fields)
-        val uri = Uri.parse(path)
-        context.contentResolver.openOutputStream(uri, "wt")?.use { output ->
-            File(tempPath).inputStream().use { input -> input.copyTo(output) }
-            SafDownloadHandler.syncOutputStream(output)
-        } ?: throw IllegalStateException("failed to write ReplayGain back to SAF")
+        check(context.writeUriFromPath(Uri.parse(path), tempPath)) {
+            "failed to write ReplayGain back to SAF"
+        }
     } finally {
         File(tempPath).delete()
     }

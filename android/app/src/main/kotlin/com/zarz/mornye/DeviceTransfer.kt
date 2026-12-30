@@ -15,7 +15,7 @@ import java.util.UUID
 internal suspend fun Context.handleSafFreeBytes(call: MethodCall, result: MethodChannel.Result) {
     val tree = Uri.parse(call.argument<String>("tree_uri").orEmpty())
     val available = withContext(Dispatchers.IO) {
-        safVolumeDirectory(tree)?.usableSpace?.takeIf { it > 0 }
+        safFreeBytes(tree)
     }
     result.success(available)
 }

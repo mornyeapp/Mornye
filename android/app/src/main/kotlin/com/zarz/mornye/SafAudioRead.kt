@@ -23,6 +23,13 @@ internal fun Context.safVolumeDirectory(tree: Uri): File? {
     }?.directory
 }
 
+/** Null where the system does not tell. */
+internal fun Context.safFreeBytes(tree: Uri): Long? = try {
+    safVolumeDirectory(tree)?.usableSpace?.takeIf { it > 0 }
+} catch (_: Exception) {
+    null
+}
+
 /** ExternalStorageProvider uses volume:relative/path IDs. Never resolve a
  * provider-supplied display name or a MediaStore ID from an error message. */
 internal fun safTreeAudioFile(volume: File, treeId: String, documentId: String): File? {
