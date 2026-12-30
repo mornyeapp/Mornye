@@ -6,16 +6,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/look_clock.dart';
 import 'package:mornye/models/player_look.dart';
 import 'package:mornye/models/player_look_ready.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/look_colors.dart';
 import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/look_curve.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_look/look_art.dart';
+import 'package:mornye/widgets/player_look/look_clock.dart';
+import 'package:mornye/widgets/player_look/look_clock_painters.dart';
 import 'package:mornye/widgets/player_look/look_curve_painter.dart';
 import 'package:mornye/widgets/player_look/look_playback.dart';
 import 'package:mornye/widgets/player_look/look_timeline.dart';
@@ -131,6 +135,135 @@ class _Player {
 }
 
 void main() {
+  Widget clockFace({LookFill fill = LookFill.song}) => SizedBox(
+    width: 300,
+    height: 82,
+    child: LookClockView(
+      clock: LookClock(fill: fill),
+      size: const Size(300, 82),
+      dye: const LookDye(200, .12),
+      cover: (_) => const SizedBox.shrink(),
+    ),
+  );
+
+  List<LookDigitsPainter> clocks(WidgetTester tester) => tester
+      .widgetList<CustomPaint>(find.byType(CustomPaint))
+      .map((paint) => paint.painter)
+      .whereType<LookDigitsPainter>()
+      .toList();
+
+  testWidgets('only the live clock follows a moving song and its wave', (
+    tester,
+  ) async {
+    final player = _Player();
+    final clock = clockFace();
+    player.view.value = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        LookStill(child: clock),
+        clock,
+        TickerMode(enabled: false, child: clock),
+      ],
+    );
+    await player.open(tester, playing: true);
+    final drag = player.preview.begin(const Duration(seconds: 6));
+    await tester.pump(const Duration(seconds: 1));
+    final faces = clocks(tester);
+    expect(faces, hasLength(3));
+    final counts = [0, 0, 0];
+    for (var i = 0; i < faces.length; i++) {
+      void mark() => counts[i]++;
+      faces[i].addListener(mark);
+      addTearDown(() => faces[i].removeListener(mark));
+    }
+    final angle = faces.first.phase!.value;
+    for (var i = 0; i < 12; i++) {
+      player.preview.update(drag, Duration(seconds: 7 + i));
+      await tester.pump(const Duration(milliseconds: 34));
+    }
+    expect(faces[1].place!.value, closeTo(.1, .0001));
+    expect(counts[1], greaterThanOrEqualTo(23));
+    expect(counts, [0, counts[1], 0]);
+    expect(faces.first.phase!.value, angle);
+    player.preview.end(drag);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a song clock rejoins the wave from where it rested', (
+    tester,
+  ) async {
+    final player = _Player();
+    final clock = clockFace();
+    Widget pair(bool still) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        LookStill(still: still, child: clock),
+        clock,
+      ],
+    );
+    player.view.value = pair(false);
+    await player.open(tester, playing: true);
+    await tester.pump(const Duration(milliseconds: 120));
+    final before = clocks(tester).first.phase!.value;
+    player.view.value = pair(true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 285));
+    final drag = player.preview.begin(const Duration(seconds: 45));
+    player.view.value = pair(false);
+    await tester.pump();
+    final face = clocks(tester).first;
+    expect(face.phase!.value, closeTo(before, .000001));
+    expect(face.place!.value, closeTo(.25, .000001));
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(face.phase!.value, isNot(closeTo(before, .000001)));
+    player.preview.end(drag);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a rolling clock settles when its card becomes a picture', (
+    tester,
+  ) async {
+    final player = _Player();
+    final clock = clockFace(fill: LookFill.color);
+    final read = LookNow.read;
+    var now = DateTime(2025, 3, 1, 18, 59, 59, 900);
+    LookNow.read = () => now;
+    addTearDown(() => LookNow.read = read);
+    player.view.value = LookStill(still: false, child: clock);
+    await player.open(tester);
+    now = DateTime(2025, 3, 1, 19);
+    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pump(const Duration(milliseconds: 90));
+    final face = clocks(tester).single;
+    expect(face.change.value, inExclusiveRange(0, 1));
+    player.view.value = LookStill(child: clock);
+    await tester.pump();
+    expect(face.change.value, 1);
+    expect(face.digits.last.now, '0');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('the wave rises without rebuilding the clock digits', (
+    tester,
+  ) async {
+    final player = _Player();
+    player.view.value = clockFace(fill: LookFill.plain);
+    await player.open(tester, playing: true);
+    player.view.value = clockFace();
+    await tester.pump();
+    final face = clocks(tester).single;
+    var last = face.swell.value;
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(microseconds: 8333));
+      expect(clocks(tester).single, same(face));
+      expect(face.swell.value, greaterThan(last));
+      last = face.swell.value;
+    }
+    await tester.pump(const Duration(milliseconds: 330));
+    expect(face.swell.value, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('only the selected timeline listens to the moving wave', (
     tester,
   ) async {

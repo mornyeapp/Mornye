@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/look_clock.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/look_colors.dart';
 import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/player_look/look_clock_painters.dart';
@@ -128,15 +129,16 @@ class _Digits extends ConsumerStatefulWidget {
 class _DigitsState extends ConsumerState<_Digits>
     with TickerProviderStateMixin {
   late final _change = AnimationController(
-    vsync: this,
+    vsync: SteadyStartTicks(this, smoothGaps: true),
     duration: const Duration(milliseconds: 750),
     value: 1,
   );
   late final _swell = AnimationController(vsync: this);
   final _glyphs = LookGlyphs();
   late var _digits = [for (final digit in widget.digits) LookDigit(digit)];
+  var _wave = LookPhase(PlayingPhase.wave);
   bool _waving = false;
-  bool _shown = false;
+  bool? _raised;
 
   LookClock get _clock => widget.view.clock;
 
@@ -171,34 +173,38 @@ class _DigitsState extends ConsumerState<_Digits>
 
   /// The wave in digits the song fills, as the timeline has it.
   void _follow() {
+    final live = LookStill.moves(context);
+    final still = !live || _still;
+    if (still && _change.isAnimating) _change.value = 1;
     final fills = _clock.face.fills && _clock.fill == LookFill.song;
+    final raised = fills && LookPlayback.of(context).playing;
     final moves =
-        fills &&
-        LookPlayback.of(context).playing &&
-        LookStill.moves(context) &&
+        raised &&
+        live &&
         MaterialMotionScope.allows(
           context,
           MaterialMotionTier.mid,
           MotionArea.player,
         ) &&
         !ref.read(calmAnimationsProvider(MotionArea.player));
+    _wave = _wave.moving(moves);
     if (moves != _waving) {
       _waving = moves;
       moves
           ? PlayingPhase.retain(turn: false)
           : PlayingPhase.release(turn: false);
     }
-    final swell = fills && LookPlayback.of(context).playing ? 1.0 : 0.0;
-    if (!_shown || _still) {
-      _shown = true;
-      _swell.value = swell;
-    } else {
+    final swell = raised ? 1.0 : 0.0;
+    if (_raised == null || still || !fills) {
+      if (_swell.isAnimating || _swell.value != swell) _swell.value = swell;
+    } else if (raised != _raised) {
       _swell.animateTo(
         swell,
         duration: const Duration(milliseconds: 420),
         curve: Curves.easeOutCubic,
       );
     }
+    _raised = raised;
   }
 
   @override
@@ -213,6 +219,9 @@ class _DigitsState extends ConsumerState<_Digits>
   CustomPainter _painter(BuildContext context, {bool masked = false}) {
     final view = widget.view;
     final scheme = Theme.of(context).colorScheme;
+    final place = _clock.fill == LookFill.song && _clock.face.fills
+        ? LookPlayback.of(context).place
+        : null;
     return switch (_clock.face) {
       LookFace.flip => LookFlipPainter(
         card: _clock.card,
@@ -236,9 +245,11 @@ class _DigitsState extends ConsumerState<_Digits>
         ink: scheme.onSurface,
         quiet: Color.lerp(scheme.surface, scheme.primary, .3)!,
         align: view.align,
-        place: LookPlayback.of(context).place,
-        phase: PlayingPhase.wave,
-        wave: _swell.value,
+        place: place == null || LookStill.moves(context)
+            ? place
+            : AlwaysStoppedAnimation(place.value),
+        phase: _wave,
+        swell: _swell,
         masked: masked,
       ),
     };
@@ -248,37 +259,30 @@ class _DigitsState extends ConsumerState<_Digits>
   Widget build(BuildContext context) {
     final size = widget.view.size;
     final covered = _clock.face.fills && _clock.fill == LookFill.cover;
-    return AnimatedBuilder(
-      animation: _swell,
-      builder: (context, _) => covered
-          ? Stack(
-              fit: StackFit.expand,
-              children: [
-                if (_clock.face == LookFace.dots)
-                  CustomPaint(
-                    painter: _OffDots(
-                      _painter(context, masked: true) as LookDigitsPainter,
-                    ),
-                  ),
-                _Through(
-                  painter: _painter(context, masked: true),
-                  change: _change,
-                  size: size,
-                  scale: widget.view.scale,
-                  child: widget.view.cover(
-                    size.longestSide + _Through.beyond(size) * 2,
-                  ),
-                ),
-              ],
-            )
-          : CustomPaint(size: size, painter: _painter(context)),
+    if (!covered) return CustomPaint(size: size, painter: _painter(context));
+    final digits = _painter(context, masked: true) as LookDigitsPainter;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (_clock.face == LookFace.dots)
+          CustomPaint(painter: _OffDots(digits)),
+        _Through(
+          painter: digits,
+          change: _change,
+          size: size,
+          scale: widget.view.scale,
+          child: widget.view.cover(
+            size.longestSide + _Through.beyond(size) * 2,
+          ),
+        ),
+      ],
     );
   }
 }
 
 /// The dots that are off, under digits that show the cover.
 class _OffDots extends CustomPainter {
-  _OffDots(this.digits);
+  _OffDots(this.digits) : super(repaint: digits.change);
 
   final LookDigitsPainter digits;
 
@@ -286,7 +290,8 @@ class _OffDots extends CustomPainter {
   void paint(Canvas canvas, Size size) => digits.paintOff(canvas, size);
 
   @override
-  bool shouldRepaint(_OffDots old) => digits.shouldRepaint(old.digits);
+  bool shouldRepaint(_OffDots old) =>
+      old.digits.ink != digits.ink || digits.shouldRepaint(old.digits);
 }
 
 /// A cover seen through the shape that [painter] draws. Its dark parts get

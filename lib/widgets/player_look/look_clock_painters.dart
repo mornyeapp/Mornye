@@ -143,12 +143,12 @@ class LookDigitsPainter extends CustomPainter {
     this.align = 0,
     this.place,
     this.phase,
-    this.wave = 0,
+    this.swell = const AlwaysStoppedAnimation(0.0),
     this.masked = false,
   }) : super(
          repaint: Listenable.merge([
            change,
-           if (clock.fill == LookFill.song) ...[place, if (wave > 0) phase],
+           if (clock.fill == LookFill.song) ...[place, phase, swell],
          ]),
        );
 
@@ -168,7 +168,7 @@ class LookDigitsPainter extends CustomPainter {
   /// How far the song is, and its wave, which is 1 while it plays.
   final ValueListenable<double>? place;
   final ValueListenable<double>? phase;
-  final double wave;
+  final Animation<double> swell;
 
   /// Only their shape, for what fills them.
   final bool masked;
@@ -205,7 +205,7 @@ class LookDigitsPainter extends CustomPainter {
   Path _heard(Size size) {
     final Size(width: w, height: h) = size;
     final part = (place?.value ?? .4).clamp(0.0, 1.0);
-    final swing = wave * math.min(7.0, math.min(w, h) * .03);
+    final swing = swell.value * math.min(7.0, math.min(w, h) * .03);
     final turn = (phase?.value ?? 0) * 2 * math.pi;
     double sway(double along) =>
         swing == 0 ? 0 : math.sin(along / 54 * 2 * math.pi + turn) * swing;
@@ -417,16 +417,23 @@ class LookDigitsPainter extends CustomPainter {
   ];
 
   @override
-  bool shouldRepaint(LookDigitsPainter old) =>
-      old.clock != clock ||
-      !listEquals(old.digits, digits) ||
-      old.strong != strong ||
-      old.ink != ink ||
-      old.quiet != quiet ||
-      old.align != align ||
-      old.wave != wave ||
-      old.place != place ||
-      old.masked != masked;
+  bool shouldRepaint(LookDigitsPainter old) {
+    if (old.clock != clock ||
+        !listEquals(old.digits, digits) ||
+        old.align != align ||
+        old.masked != masked) {
+      return true;
+    }
+    // The cover mask is white. Changing the colors behind it does not
+    // change its shape, even when the cover itself is fading.
+    if (masked) return false;
+    return old.strong != strong ||
+        old.ink != ink ||
+        old.quiet != quiet ||
+        old.phase != phase ||
+        old.swell != swell ||
+        old.place != place;
+  }
 }
 
 /// The digit [text] as one line [thick] thick, stretched to fill [at].
