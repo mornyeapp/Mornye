@@ -251,6 +251,43 @@ void main() {
     expect(tester.getTopLeft(find.byType(Scaffold)).dx, 0);
   });
 
+  testWidgets(
+    'a phone page keeps its stride when a fast display reports 60 Hz',
+    (tester) async {
+      tester.view.display.refreshRate = 60;
+      addTearDown(tester.view.display.resetRefreshRate);
+      await _pumpApp(
+        tester,
+        material.copyWith(platform: TargetPlatform.android),
+        size: const Size(390, 844),
+      );
+
+      Future<double> stride(int ticks) async {
+        _push('page');
+        await tester.pump();
+        // During Settings entry, the first few frames arrive at 120 Hz.
+        // A long raster frame can then land at the steepest part of the curve.
+        const tick = Duration(microseconds: 8333);
+        for (var i = 0; i < 5; i++) {
+          await tester.pump(tick);
+        }
+        final card = find.byType(Scaffold).last;
+        final from = tester.getTopLeft(card);
+        await tester.pump(tick * ticks);
+        final to = tester.getTopLeft(card);
+        await tester.pumpAndSettle();
+        _navigatorKey.currentState!.pop();
+        await tester.pumpAndSettle();
+        return (to - from).distance;
+      }
+
+      final regular = await stride(1);
+      final delayed = await stride(3);
+      expect(regular, greaterThan(0));
+      expect(delayed, closeTo(regular, .01));
+    },
+  );
+
   testWidgets('a Material phone push hides the page below before the new '
       'one is solid', (tester) async {
     await _pumpApp(

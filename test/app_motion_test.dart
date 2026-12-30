@@ -322,6 +322,167 @@ void main() {
       });
     }
 
+    for (final hz in [90, 120, 144]) {
+      testWidgets('a $hz Hz hold can be faster than the reported 60 Hz', (
+        tester,
+      ) async {
+        tester.view.display.refreshRate = 60;
+        addTearDown(tester.view.display.resetRefreshRate);
+        final tick = SteadyStartTicks.frameForRate(hz.toDouble());
+        var held = true;
+        final clock = AnimationController(
+          vsync: SteadyStartTicks(tester, held: () => held, smoothGaps: true),
+          duration: const Duration(seconds: 1),
+        )..forward();
+        await tester.pump();
+        await tester.pump(tick);
+        held = false;
+        // The cover arrived after one good sample and a cold frame.
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(clock.value, near(1 / hz));
+        await tester.pump(tick);
+        await tester.pump(const Duration(microseconds: 33333));
+        expect(clock.value, near(3 / hz));
+        clock.dispose();
+      });
+
+      testWidgets('regular $hz Hz frames reveal a stale 60 Hz rate', (
+        tester,
+      ) async {
+        tester.view.display.refreshRate = 60;
+        addTearDown(tester.view.display.resetRefreshRate);
+        final tick = SteadyStartTicks.frameForRate(hz.toDouble());
+        final clock = AnimationController(
+          vsync: SteadyStartTicks(tester, smoothGaps: true),
+          duration: const Duration(seconds: 1),
+        )..forward();
+        await tester.pump();
+        for (var i = 0; i < 16; i++) {
+          await tester.pump(tick);
+        }
+        final at = clock.value;
+        await tester.pump(tick * 2);
+        expect((clock.value - at) * hz, closeTo(1.5, .001));
+        for (var i = 0; i < 3; i++) {
+          await tester.pump(tick);
+        }
+        expect(clock.value - at, near(5 / hz));
+        // A new run gets its own cadence.
+        clock.forward(from: 0);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(clock.value, near(frame));
+        clock.dispose();
+      });
+    }
+
+    testWidgets('fast ticks give way to a slower sustained rate', (
+      tester,
+    ) async {
+      tester.view.display.refreshRate = 60;
+      addTearDown(tester.view.display.resetRefreshRate);
+      for (final hz in [60, 30]) {
+        final clock = AnimationController(
+          vsync: SteadyStartTicks(tester, smoothGaps: true),
+          duration: const Duration(seconds: 1),
+        )..forward();
+        await tester.pump();
+        const fast = Duration(microseconds: 8333);
+        final slow = SteadyStartTicks.frameForRate(hz.toDouble());
+        for (var i = 0; i < 12; i++) {
+          await tester.pump(fast);
+        }
+        final speeds = <double>[];
+        for (var i = 0; i < 12; i++) {
+          final before = clock.value;
+          await tester.pump(slow);
+          speeds.add((clock.value - before) * hz);
+        }
+        final after = clock.value;
+        await tester.pump(fast);
+        await tester.pump(fast);
+        final back = clock.value;
+        await tester.pump(fast * 2);
+        final dropped = clock.value;
+        clock.dispose();
+        expect(after, near((fast * 12 + slow * 12).inMicroseconds / 1e6));
+        if (hz == 60) {
+          expect(speeds.skip(1), everyElement(inInclusiveRange(.99, 1.09)));
+        }
+        expect(back - after, near(.016666));
+        expect(dropped - back, near(.0125));
+      }
+    });
+
+    testWidgets('two long uneven stalls retire an inferred fast rate', (
+      tester,
+    ) async {
+      tester.view.display.refreshRate = 60;
+      addTearDown(tester.view.display.resetRefreshRate);
+      final clock = AnimationController(
+        vsync: SteadyStartTicks(tester, smoothGaps: true),
+        duration: const Duration(seconds: 1),
+      )..forward();
+      await tester.pump();
+      // A busy Settings push. After two uneven stalls the next 60 Hz
+      // tick needs to recover time, not add to the wait for a fast tick.
+      const tick = Duration(microseconds: 8333);
+      for (final frames in [1, 1, 3, 1, 1, 8, 5]) {
+        await tester.pump(tick * frames);
+      }
+      final stalled = clock.value;
+      await tester.pump(tick * 2);
+      final back = clock.value;
+      await tester.pump(tick * 8);
+      final after = clock.value;
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(tick * 2);
+      }
+      final recovered = clock.value;
+      clock.dispose();
+      expect(back - stalled, inInclusiveRange(.016, .0223));
+      expect(after - back, inInclusiveRange(.008, .034));
+      // Only the two cold frames in the opening lose time permanently.
+      expect(recovered, near(45 * tick.inMicroseconds / 1e6));
+    });
+
+    testWidgets('the display can publish a lower rate during a fast run', (
+      tester,
+    ) async {
+      tester.view.display.refreshRate = 60;
+      addTearDown(tester.view.display.resetRefreshRate);
+      final clock = AnimationController(
+        vsync: SteadyStartTicks(tester, smoothGaps: true),
+        duration: const Duration(seconds: 1),
+      )..forward();
+      await tester.pump();
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(microseconds: 8333));
+      }
+      final before = clock.value;
+      tester.view.display.refreshRate = 30;
+      await tester.pump(const Duration(microseconds: 33333));
+      final after = clock.value;
+      clock.dispose();
+      expect(after - before, near(.033333));
+    });
+
+    testWidgets('one short tick does not change the reported 60 Hz rate', (
+      tester,
+    ) async {
+      tester.view.display.refreshRate = 60;
+      addTearDown(tester.view.display.resetRefreshRate);
+      final clock = AnimationController(
+        vsync: SteadyStartTicks(tester, smoothGaps: true),
+        duration: const Duration(seconds: 1),
+      )..forward();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(clock.value, near(.001 + frame));
+      clock.dispose();
+    });
+
     testWidgets('a second cold frame cannot skip the visible opening', (
       tester,
     ) async {

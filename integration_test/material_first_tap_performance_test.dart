@@ -236,6 +236,7 @@ void main() {
         final previous = binding.currentSystemFrameTimeStamp;
         final clock = Stopwatch()..start();
         final positions = <List<num>>[];
+        final rates = <List<num>>[];
         final bounds = <List<num>>[];
         final settled = Completer<void>();
         void sample(Duration _) {
@@ -244,6 +245,12 @@ void main() {
           final animation = route is SteadyStartRoute
               ? route.entranceAnimation
               : route?.animation;
+          // The rate published after a visit can be the idle rate. Keep
+          // changes alongside the actual vsync intervals during motion.
+          final rate = tester.view.display.refreshRate;
+          if (rates.isEmpty || rates.last.last != rate) {
+            rates.add([positions.length, rate]);
+          }
           positions.add([
             clock.elapsedMicroseconds,
             binding.currentSystemFrameTimeStamp.inMicroseconds,
@@ -307,6 +314,7 @@ void main() {
           'first_motion_us': first,
           'half_motion_us': half,
           'positions': positions,
+          'display_rates': rates,
           'bounds': bounds,
         });
       }
@@ -372,6 +380,7 @@ void main() {
               ? 'Settings cards from finger up or pop to route progress after paint.'
               : 'Pointer release to route progress after layout and paint. No display latency.',
           'position_columns': ['elapsed_us', 'vsync_us', 'route_progress'],
+          'display_rate_columns': ['sample', 'reported_hz'],
           'bounds_columns': [
             'sample',
             'left_dp',

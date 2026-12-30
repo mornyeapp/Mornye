@@ -124,6 +124,45 @@ double curveTimeFor(Curve curve, double value) {
   return (low + high) / 2;
 }
 
+/// A display can still report its idle rate while delivering faster frames.
+/// Infer a shorter period only from matching ticks of this run. A held
+/// opening can have just one sample before its first visible frame.
+class _FasterFrames {
+  int _previous = 0;
+  Duration? _reported;
+  Duration? _observed;
+
+  void reset() {
+    _reported = null;
+    _observed = null;
+    _previous = 0;
+  }
+
+  Duration interval(Duration reported, Duration step, Duration? held) {
+    if (reported != _reported) {
+      reset();
+      _reported = reported;
+    }
+    final sample = held ?? step;
+    final micros = sample.inMicroseconds;
+    final period = reported.inMicroseconds;
+    final matches = (micros - _previous).abs() <= 500;
+    // Ignore small jitter and tiny partial frames around a restart.
+    if (micros >= period ~/ 4 &&
+        micros * 5 < period * 4 &&
+        (held != null || matches)) {
+      _observed = sample;
+    } else if (_observed case final observed?) {
+      // Leave half-rate ticks to the gradual catch-up below. Two long
+      // stalls, even if uneven, mean we cannot count on fast ticks now.
+      final late = observed.inMicroseconds * SteadyStartTicks._late;
+      if (micros > late && _previous > late) _observed = null;
+    }
+    _previous = step.inMicroseconds;
+    return _observed ?? reported;
+  }
+}
+
 /// Ticks that leave out the time a transition's first frames took.
 ///
 /// A new page's first frames are its heaviest, and a ticker counts the time
@@ -215,6 +254,7 @@ class SteadyStartTicks implements TickerProvider {
     var slower = false;
     var shortest = _pause;
     var pending = Duration.zero;
+    final faster = smoothGaps ? _FasterFrames() : null;
     return vsync.createTicker((elapsed) {
       if (!(enabled?.call() ?? true)) {
         startedAt = null;
@@ -239,6 +279,7 @@ class SteadyStartTicks implements TickerProvider {
         slower = false;
         shortest = _pause;
         pending = Duration.zero;
+        faster?.reset();
       }
       final previous = last;
       last = elapsed;
@@ -254,6 +295,7 @@ class SteadyStartTicks implements TickerProvider {
       }
       final catchUp = catchUpAfter;
       if (catchUp != null && step >= catchUp) {
+        faster?.reset();
         leftOut = pending = Duration.zero;
         lastRegular = Duration.zero;
         slowerInterval = Duration.zero;
@@ -279,6 +321,11 @@ class SteadyStartTicks implements TickerProvider {
               dispatcher.displays.firstOrNull;
           var frame = frameForRate(display?.refreshRate);
           if (smoothGaps) {
+            frame = faster!.interval(
+              frame,
+              step,
+              frames == 0 && previous > Duration.zero ? shortest : null,
+            );
             stepLimit = frame * 1.5;
             // The reported rate can stay high after a panel slows down.
             // Smooth one missed tick, then follow matching slower ticks.
@@ -333,6 +380,7 @@ class SteadyStartTicks implements TickerProvider {
           // Catch up by at most a third of each regular interval. A long
           // pause or a new run clears the delay.
           if (step >= _pause) {
+            faster?.reset();
             pending = Duration.zero;
             lastRegular = Duration.zero;
             shortest = _pause;
