@@ -1,6 +1,7 @@
 package com.zarz.mornye
 
 import android.app.KeyguardManager
+import android.content.Context
 import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import android.os.Build
@@ -20,7 +21,20 @@ class LockPlayerActivity : FlutterActivity() {
     internal var ready = false
         private set
 
-    override fun getDartEntrypointFunctionName() = "lockScreenMain"
+    internal var painted = false
+        private set
+
+    override fun getDartEntrypointFunctionName() = LOCK_PLAYER_ENTRY
+
+    override fun provideFlutterEngine(context: Context): FlutterEngine? =
+        if (isFinishing) null else LockPlayer.takeStandby()
+
+    override fun shouldDestroyEngineWithHost() = true
+
+    override fun onFlutterUiDisplayed() {
+        super.onFlutterUiDisplayed()
+        painted = true
+    }
 
     override fun getInitialRoute() = "/"
 
@@ -32,7 +46,7 @@ class LockPlayerActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // After an update Android brings the page back with no app to tell it what plays. It
         // would stay empty, and keep the next one from opening.
-        if (!LockPlayer.wanted()) {
+        if (!LockPlayer.canOpen()) {
             finish()
             return super.onCreate(savedInstanceState)
         }
@@ -56,6 +70,7 @@ class LockPlayerActivity : FlutterActivity() {
 
     // Without super, which would give this engine every plugin of the app.
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        if (isFinishing) return
         flutterEngine.plugins.add(VideoPlayerPlugin())
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.zarz.mornye/lock_page").also {
             it.setMethodCallHandler { call, result ->
@@ -75,6 +90,7 @@ class LockPlayerActivity : FlutterActivity() {
                 result.success(null)
             }
         }
+        flutterEngine.dartExecutor.binaryMessenger.disableBufferingIncomingMessages()
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {

@@ -30,6 +30,15 @@ class LockPlayerTest {
     }
 
     @Test
+    fun `a pending start only survives a fast wake while the keyguard still shows`() {
+        assertTrue(mayOpenLockPlayer(wanted = true, lit = false, locked = false))
+        assertTrue(mayOpenLockPlayer(wanted = true, lit = true, locked = true))
+        assertFalse(mayOpenLockPlayer(wanted = true, lit = true, locked = false))
+        assertFalse(mayOpenLockPlayer(wanted = false, lit = true, locked = true))
+        assertFalse(mayOpenLockPlayer(wanted = false, lit = false, locked = false))
+    }
+
+    @Test
     fun `makers with a permission of their own are known in any spelling`() {
         assertTrue(hasOwnLockScreenPermission("Xiaomi"))
         assertTrue(hasOwnLockScreenPermission("OPPO"))

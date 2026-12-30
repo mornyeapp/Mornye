@@ -24,6 +24,10 @@ internal fun wantsLockPlayer(look: Map<*, *>?, state: Map<*, *>?): Boolean =
         state?.get("song") != null &&
         (state["playing"] == true || look["whilePaused"] == true)
 
+/** A late activity must not cover the unlocked phone. */
+internal fun mayOpenLockPlayer(wanted: Boolean, lit: Boolean, locked: Boolean) =
+    wanted && (!lit || locked)
+
 /** Makers with a "Show on lock screen" permission of their own, which apps cannot read. */
 internal fun hasOwnLockScreenPermission(manufacturer: String): Boolean =
     manufacturer.lowercase(Locale.ROOT) in
@@ -40,6 +44,16 @@ internal object LockPlayer : FlutterEngine.EngineLifecycleListener {
     private var context: Context? = null
     private var receiver: BroadcastReceiver? = null
     private var page: LockPlayerActivity? = null
+    private var opening = false
+    private val main = Handler(Looper.getMainLooper())
+    private val checkPage = Runnable {
+        opening = false
+        page?.takeUnless { it.painted }?.leave()
+    }
+    private val standby = LockPlayerStandby {
+        val app = context
+        app != null && page == null && !opening && wanted() && isLit() && !isLocked() && isAllowed(app)
+    }
 
     /** The app's own window. */
     var window: WeakReference<Activity>? = null
@@ -93,27 +107,57 @@ internal object LockPlayer : FlutterEngine.EngineLifecycleListener {
     /** The app is gone, and with it the player. */
     private fun forget() {
         shown.clear()
+        opening = false
+        main.removeCallbacks(checkPage)
+        releaseStandby()
         page?.leave()
         listen(false)
     }
 
-    private fun take(what: String, value: Any?) {
+    internal fun take(what: String, value: Any?) {
         shown[what] = value
         page?.show(mapOf(what to value))
         if (what == "look") listen((value as? Map<*, *>)?.get("enabled") == true)
+        if (what != "look" && what != "state") return
         // Music can start or stop from a headset while the screen is off.
-        if ((what == "look" || what == "state") && !isLit()) review()
+        if (!isLit()) {
+            review()
+        } else {
+            if (receiver == null || (shown["state"] as? Map<*, *>)?.get("song") == null) {
+                opening = false
+                page?.leave()
+            }
+            prepare()
+        }
     }
 
     internal fun wanted() =
         wantsLockPlayer(shown["look"] as? Map<*, *>, shown["state"] as? Map<*, *>)
 
+    private fun prepare() {
+        // An idle player can remain paused indefinitely. Keep no spare
+        // engine then, even if the page is allowed to show paused songs.
+        if (!wanted() || (shown["state"] as? Map<*, *>)?.get("playing") != true) {
+            releaseStandby()
+        } else if (page == null && !opening) {
+            context?.let(standby::prepare)
+        }
+    }
+
+    fun takeStandby() = standby.take()
+
+    fun releaseStandby() = standby.release()
+
+    fun canOpen() = mayOpenLockPlayer(wanted(), isLit(), isLocked())
+
     /** With the screen off: brings the page, or takes it away. */
     private fun review() {
         val app = context ?: return
         if (!wanted()) {
+            opening = false
+            releaseStandby()
             page?.leave()
-        } else if (page == null && isAllowed(app)) {
+        } else if (page == null && !opening && isAllowed(app)) {
             // Nobody sees it start, and it is there when the screen turns on.
             val intent = Intent(app, LockPlayerActivity::class.java).addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -121,34 +165,43 @@ internal object LockPlayer : FlutterEngine.EngineLifecycleListener {
                     Intent.FLAG_ACTIVITY_NO_USER_ACTION
             )
             try {
+                opening = true
                 app.startActivity(intent)
             } catch (error: RuntimeException) {
+                opening = false
                 Log.w("Mornye", "Could not open the lock screen player", error)
             }
         }
     }
 
     private fun screenOn() {
-        val page = page ?: return
         // Without a lock, or before it locks, there is nothing to stand in for.
-        if (!isLocked()) return page.leave()
-        page.show(mapOf("awake" to true))
+        if (!isLocked()) return unlocked()
+        page?.show(mapOf("awake" to true))
         // A page that cannot start must not cover the phone's lock screen.
-        if (!page.ready) {
-            Handler(Looper.getMainLooper()).postDelayed({
-                if (this.page === page && !page.ready) page.leave()
-            }, 2500)
-        }
+        main.removeCallbacks(checkPage)
+        if (opening || page?.painted == false) main.postDelayed(checkPage, 2500)
+    }
+
+    private fun unlocked() {
+        opening = false
+        main.removeCallbacks(checkPage)
+        page?.leave()
+        prepare()
     }
 
     /** The page has started, in [activity]. */
     fun opened(activity: LockPlayerActivity) {
+        opening = false
         if (page !== activity) page?.leave()
         page = activity
+        if (isLit()) screenOn()
     }
 
     fun closed(activity: LockPlayerActivity) {
-        if (page === activity) page = null
+        if (page !== activity) return
+        page = null
+        main.removeCallbacks(checkPage)
     }
 
     /** Everything the page needs for its first picture. */
@@ -195,11 +248,12 @@ internal object LockPlayer : FlutterEngine.EngineLifecycleListener {
             override fun onReceive(context: Context, intent: Intent) {
                 when (intent.action) {
                     Intent.ACTION_SCREEN_OFF -> {
+                        main.removeCallbacks(checkPage)
                         page?.show(mapOf("awake" to false))
                         review()
                     }
                     Intent.ACTION_SCREEN_ON -> screenOn()
-                    Intent.ACTION_USER_PRESENT -> page?.leave()
+                    Intent.ACTION_USER_PRESENT -> unlocked()
                 }
             }
         }

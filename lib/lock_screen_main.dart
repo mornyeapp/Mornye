@@ -1,6 +1,5 @@
-/// The page over Android's lock screen. It runs in an engine of its own that
-/// starts and ends with the page, so it reads no settings and no files of the
-/// app: everything it shows comes from the app's engine, through the activity.
+/// The page over Android's lock screen. Its engine can start before the
+/// activity attaches. The app's engine supplies the first picture and updates.
 library;
 
 import 'dart:async';
@@ -54,6 +53,7 @@ class _LockScreenAppState extends State<LockScreenApp>
   LockPlayerLyrics _lyrics = LockPlayerLyrics.none;
   String? _film;
   bool _awake = false;
+  bool _waitingForPicture = true;
 
   /// The lock screen people put together, and the letters it is written in.
   PlayerLook? _own;
@@ -63,6 +63,9 @@ class _LockScreenAppState extends State<LockScreenApp>
   @override
   void initState() {
     super.initState();
+    // Android reveals this surface on its first frame. Wait for both parts
+    // of the initial snapshot so neither black nor a default look flashes.
+    WidgetsBinding.instance.deferFirstFrame();
     WidgetsBinding.instance.addObserver(this);
     widget.channel.setMethodCallHandler(_called);
     unawaited(_ask('ready'));
@@ -70,9 +73,16 @@ class _LockScreenAppState extends State<LockScreenApp>
 
   @override
   void dispose() {
+    _releaseFirstFrame();
     WidgetsBinding.instance.removeObserver(this);
     widget.channel.setMethodCallHandler(null);
     super.dispose();
+  }
+
+  void _releaseFirstFrame() {
+    if (!_waitingForPicture) return;
+    _waitingForPicture = false;
+    WidgetsBinding.instance.allowFirstFrame();
   }
 
   // The phone's theme and language can change under the page.
@@ -101,6 +111,7 @@ class _LockScreenAppState extends State<LockScreenApp>
             _take(key, value);
           }
         });
+        if (_look.isNotEmpty && _state.song != null) _releaseFirstFrame();
     }
     return null;
   }
@@ -204,7 +215,7 @@ class _LockScreenAppState extends State<LockScreenApp>
     final calm = _look['calm'] == true;
     return ColoredBox(
       color: const Color(0xff000000),
-      child: _state.song == null
+      child: _waitingForPicture || _state.song == null
           ? const SizedBox.expand()
           : Directionality(
               textDirection: TextDirection.ltr,

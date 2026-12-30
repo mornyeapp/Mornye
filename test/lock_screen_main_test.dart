@@ -45,11 +45,15 @@ void main() {
   testWidgets('asks for its picture, then follows what it is told', (
     tester,
   ) async {
+    tester.binding.resetFirstFrameSent();
     await pump(tester);
     expect(asked.single.method, 'ready');
-    // Black, and no page of an empty player.
+    expect(tester.binding.sendFramesToEngine, isFalse);
     expect(find.byType(LockPlayerView), findsNothing);
 
+    // A wake can arrive before the app sends its first snapshot.
+    await tell(tester, 'show', {'awake': true});
+    expect(tester.binding.sendFramesToEngine, isFalse);
     await tell(tester, 'show', {
       'look': {
         ...const LockPlayerLook(
@@ -64,6 +68,7 @@ void main() {
       'state': _song('Paper Moons').toMap(),
       'awake': true,
     });
+    expect(tester.binding.sendFramesToEngine, isTrue);
     final page = tester.widget<LockPlayerView>(find.byType(LockPlayerView));
     expect(page.style, LockPlayerStyle.cover);
     expect(page.light, isTrue);
@@ -82,6 +87,17 @@ void main() {
       LockPlayerStyle.cover,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an unlock before the first picture releases the wait', (
+    tester,
+  ) async {
+    tester.binding.resetFirstFrameSent();
+    await pump(tester);
+    await tell(tester, 'show', {'state': _song('Paper Moons').toMap()});
+    expect(tester.binding.sendFramesToEngine, isFalse);
+    await tester.pumpWidget(const SizedBox());
+    expect(tester.binding.sendFramesToEngine, isTrue);
   });
 
   testWidgets('its buttons reach the player, and Back steps aside', (

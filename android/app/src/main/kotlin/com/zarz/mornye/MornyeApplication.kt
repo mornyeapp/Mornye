@@ -8,6 +8,11 @@ class MornyeApplication : Application() {
     private var orientation = 0
     private var night = 0
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level != android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) LockPlayer.releaseStandby()
+    }
+
     /** Widgets are drawn for one way of holding the screen, and by day or night. */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
