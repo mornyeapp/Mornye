@@ -242,12 +242,16 @@ class SteadyStartTicks implements TickerProvider {
       }
       final previous = last;
       last = elapsed;
+      final step = elapsed - previous;
       if (frames == 0 && elapsed < holdLimit && (held?.call() ?? false)) {
-        // Not begun: none of the time so far counts.
+        // None of the wait counts, but it shows the display's cadence.
+        // A missed tick just as the cover arrives is then a cold gap too.
+        if (smoothGaps && step > Duration.zero && step < shortest) {
+          shortest = step;
+        }
         leftOut = elapsed;
         return;
       }
-      final step = elapsed - previous;
       final catchUp = catchUpAfter;
       if (catchUp != null && step >= catchUp) {
         leftOut = pending = Duration.zero;
@@ -298,9 +302,18 @@ class SteadyStartTicks implements TickerProvider {
             openingEnd = previous + _opening - frame * 0.5;
           }
           late = step > frame * _late;
+          // A held route has yet to draw any motion. When its first free
+          // tick is missing, start one frame into the spring. Advancing even
+          // one and a half here more than doubles its first spatial step.
+          final missedStart =
+              smoothGaps &&
+              frames == 0 &&
+              previous > Duration.zero &&
+              shortest <= stepLimit &&
+              step > stepLimit;
           // A backgrounded sheet can have its first long gap before the
           // third tick. Let it finish instead of replaying the close.
-          if (late && !(resumed && step >= _pause)) {
+          if ((late || missedStart) && !(resumed && step >= _pause)) {
             // A cold image can stall twice. The first pause may have used up
             // the wall-clock window with only a few frames drawn. Protect the
             // remaining opening on a display that has shown a regular tick,

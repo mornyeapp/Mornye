@@ -675,6 +675,43 @@ void main() {
       controller.dispose();
     });
 
+    for (final hz in [60, 120]) {
+      testWidgets('a held opening remembers its cadence at $hz Hz', (
+        tester,
+      ) async {
+        tester.view.display.refreshRate = hz.toDouble();
+        addTearDown(tester.view.display.resetRefreshRate);
+        final frame = SteadyStartTicks.frameForRate(hz.toDouble());
+        var held = true;
+        final clock = AnimationController(
+          vsync: SteadyStartTicks(tester, held: () => held, smoothGaps: true),
+          duration: const Duration(seconds: 1),
+        )..forward();
+        await tester.pump();
+        await tester.pump(frame);
+        expect(clock.value, 0);
+        held = false;
+        // The cover became ready during a missed tick. The first step of
+        // the spring should still be visible.
+        await tester.pump(frame * 2);
+        final micros = frame.inMicroseconds;
+        expect(clock.value, near(micros / 1e6));
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(frame);
+        }
+        expect(clock.value, near(5 * micros / 1e6));
+        // A slow display throughout the hold is not a missed tick.
+        held = true;
+        clock.forward(from: 0);
+        await tester.pump();
+        await tester.pump(frame * 2);
+        held = false;
+        await tester.pump(frame * 2);
+        expect(clock.value, near(2 * micros / 1e6));
+        clock.dispose();
+      });
+    }
+
     testWidgets('a hold ends at its limit', (tester) async {
       final controller = heldRun(tester, () => true)..forward();
       await tester.pump();
