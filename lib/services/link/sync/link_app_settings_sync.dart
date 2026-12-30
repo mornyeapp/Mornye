@@ -66,6 +66,8 @@ class LinkAppSettingsAccess implements LinkSoundSettingsAccess {
           notifier.setSkipForwardSeconds(value.toInt());
         case LinkAppSettingKeys.resumeRewind when value is bool:
           notifier.setResumeRewind(value);
+        case LinkAppSettingKeys.queuePlaysFirst when value is bool:
+          notifier.setQueuePlaysFirst(value);
         case LinkAppSettingKeys.queueNoDuplicates when value is bool:
           notifier.setQueueNoDuplicates(value);
         case LinkAppSettingKeys.autoplay when value is bool:

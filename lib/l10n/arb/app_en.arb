@@ -720,6 +720,11 @@
   "@sectionPlaybackQueue": {
     "description": "Playback settings section for how the play queue behaves"
   },
+  "queuePlaysFirst": "Queued songs play first",
+  "@queuePlaysFirst": {
+    "description": "Playback setting: Add to queue puts songs right after the current one, in the order they are added, before the rest of the list"
+  },
+  "queuePlaysFirstDescription": "Songs added to the queue play right after the current song, in the order you add them. Then the list goes on.",
   "queueNoDuplicates": "No duplicates in queue",
   "@queueNoDuplicates": {
     "description": "Playback setting: adding a song already coming up in the queue moves it instead of adding a second copy"
@@ -13174,6 +13179,10 @@
   "songAnalysisOnlyWhileChargingHint": "Analyze the Library only while charging",
   "@songAnalysisOnlyWhileChargingHint": {
     "description": "One-line subtitle of the Analyze only while charging switch on a phone"
+  },
+  "queuePlaysFirstHint": "Right after the current song, in the order you add them",
+  "@queuePlaysFirstHint": {
+    "description": "One-line subtitle of the Queued songs play first switch on a phone"
   },
   "queueNoDuplicatesHint": "A song added again moves instead of playing twice",
   "@queueNoDuplicatesHint": {

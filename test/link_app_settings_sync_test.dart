@@ -322,6 +322,7 @@ void main() {
       item(LinkAppSettingKeys.lyricsRomanize, false),
       item(LinkAppSettingKeys.skipForwardSeconds, 60),
       item(LinkAppSettingKeys.autoplayRandomness, 0.25),
+      item(LinkAppSettingKeys.queuePlaysFirst, true),
       item(LinkAppSettingKeys.queueNoDuplicates, true),
     ]);
     final settings = container.read(settingsProvider);
@@ -330,6 +331,7 @@ void main() {
     expect(settings.lyricsRomanize, isFalse);
     expect(settings.skipForwardSeconds, 60);
     expect(settings.autoplayRandomness, 0.25);
+    expect(settings.queuePlaysFirst, isTrue);
     expect(settings.queueNoDuplicates, isTrue);
 
     // A language this build lacks stays as it is here.

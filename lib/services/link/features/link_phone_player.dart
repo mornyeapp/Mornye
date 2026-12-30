@@ -70,8 +70,13 @@ abstract interface class LinkPhonePlayer {
   Future<void> jump(int index);
 
   /// Adds [items] as the phone's own Play next ([playNext]) and Add to
-  /// queue do, without touching what plays.
-  Future<void> enqueue(List<PlayableMedia> items, {required bool playNext});
+  /// queue do, without touching what plays. [atEnd]: the rest of a list that
+  /// came in parts, always behind it.
+  Future<void> enqueue(
+    List<PlayableMedia> items, {
+    required bool playNext,
+    bool atEnd = false,
+  });
 
   /// Puts [items] before every entry of the queue, in this order, without
   /// touching what plays.
@@ -220,8 +225,13 @@ class LinkMusicPhonePlayer implements LinkPhonePlayer {
   Future<void> jump(int index) => _controller.jumpTo(index);
 
   @override
-  Future<void> enqueue(List<PlayableMedia> items, {required bool playNext}) =>
-      _controller.enqueueMedia(items, playNext: playNext);
+  Future<void> enqueue(
+    List<PlayableMedia> items, {
+    required bool playNext,
+    bool atEnd = false,
+  }) async => atEnd
+      ? _runtime.handler?.enqueueAll(items, atEnd: true)
+      : _controller.enqueueMedia(items, playNext: playNext);
 
   @override
   Future<void> prepend(List<PlayableMedia> items) async =>

@@ -1457,6 +1457,8 @@ void main() {
         LinkQueueControl.partOf: none,
       });
       expect(titles(), ['Song C', 'Song D', 'Song C']);
+      // The rest of the played list, then the rest of an addition.
+      expect(player.enqueuedAtEnd, [true, false]);
     });
   });
 }

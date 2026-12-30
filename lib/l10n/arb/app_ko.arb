@@ -7984,6 +7984,9 @@
   "@unknownTitle": {
     "description": "Fallback track title when metadata is missing"
   },
+  "queuePlaysFirst": "대기열에 추가한 곡 먼저 재생",
+  "queuePlaysFirstDescription": "재생 대기열에 추가한 곡은 현재 곡 바로 다음에 추가한 순서대로 재생됩니다. 그다음 목록이 이어집니다.",
+  "queuePlaysFirstHint": "현재 곡 바로 다음에, 추가한 순서대로 재생",
   "trackPlayNext": "다음 곡 재생",
   "@trackPlayNext": {
     "description": "Menu action to play a track as the next queue item"

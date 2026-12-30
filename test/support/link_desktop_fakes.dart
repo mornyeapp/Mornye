@@ -394,13 +394,18 @@ class FakeLinkPlayer implements LinkPlayerPort {
   /// Every batch [append] added, in order.
   final appended = <List<PlayableMedia>>[];
 
+  /// Whether each [append] asked for the end of the list, in order.
+  final appendedAtEnd = <bool>[];
+
   @override
   Future<void> append(
     List<PlayableMedia> items, {
     bool playNext = false,
+    bool atEnd = false,
   }) async {
     calls.add(playNext ? 'playNext' : 'append');
     appended.add(items);
+    appendedAtEnd.add(atEnd);
   }
 }
 

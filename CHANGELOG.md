@@ -28,6 +28,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Stereo Dolby on a USB DAC**: With *USB DAC* as the output on Android 14 or later, stereo AC-4 and E-AC-3 songs now reach the DAC without the system's resampling, if your phone can decode them.
 - **Date added and date modified**: The Library can now sort songs and albums by either date, and songs you add from now on keep the day they came in after a rescan or a change to their tags.
 - **Love several songs at once**: Pick songs in the Library, an album or a playlist and choose *Add to Loved* in the bar or the right-click menu.
+- **Queued songs play first**: Turn it on under *Queue* in the playback settings, and *Add to queue* plays songs right after the current one, in the order you add them, before the rest of the list.
 - **Loved in the sidebar**: On computers, and on tablets in the Cupertino style, *Loved* now has a row of its own beside your playlists.
 - **Take a song out of your statistics**: Right-click or hold a song in *Listening statistics* and choose *Remove from statistics* to delete its time in the days shown.
 - **Pause when the computer sleeps**: Turn it on under *Automatic playback* in the settings, and a song no longer plays on when your computer wakes up.

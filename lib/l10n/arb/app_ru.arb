@@ -8125,6 +8125,9 @@
   "@unknownTitle": {
     "description": "Fallback track title when metadata is missing"
   },
+  "queuePlaysFirst": "Сначала песни из очереди",
+  "queuePlaysFirstDescription": "Песни, добавленные в очередь, играют сразу после текущей, в порядке добавления. Затем список продолжается.",
+  "queuePlaysFirstHint": "Сразу после текущей песни, в порядке добавления",
   "trackPlayNext": "Играть далее",
   "@trackPlayNext": {
     "description": "Menu action to play a track as the next queue item"

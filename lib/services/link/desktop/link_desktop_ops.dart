@@ -467,7 +467,7 @@ class LinkDesktopOps {
       throw _invalid('Another queue plays on the computer now');
     }
     final media = [...(await _resolveQueue(queue)).nonNulls];
-    if (media.isNotEmpty) await _player.append(media);
+    if (media.isNotEmpty) await _player.append(media, atEnd: true);
     return {'resolved': media.length};
   }
 

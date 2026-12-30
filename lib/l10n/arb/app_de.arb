@@ -7906,6 +7906,9 @@
   "@unknownTitle": {
     "description": "Fallback track title when metadata is missing"
   },
+  "queuePlaysFirst": "Warteschlange zuerst spielen",
+  "queuePlaysFirstDescription": "Songs aus der Warteschlange laufen direkt nach dem aktuellen Song, in der Reihenfolge, in der sie hinzugefügt wurden. Danach geht die Liste weiter.",
+  "queuePlaysFirstHint": "Direkt nach dem aktuellen Song, in der Reihenfolge des Hinzufügens",
   "trackPlayNext": "Als Nächstes spielen",
   "@trackPlayNext": {
     "description": "Menu action to play a track as the next queue item"

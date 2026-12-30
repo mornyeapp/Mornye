@@ -331,15 +331,20 @@ class FakePhonePlayer implements LinkPhonePlayer {
     update(_with(volume: value));
   }
 
+  /// Whether each [enqueue] asked for the end of the list, in order.
+  final enqueuedAtEnd = <bool>[];
+
   /// As the app's player: after the current entry when [playNext], else at
   /// the end; an empty queue starts with them.
   @override
   Future<void> enqueue(
     List<PlayableMedia> items, {
     required bool playNext,
+    bool atEnd = false,
   }) async {
     await holdEnqueue?.future;
     calls.add('enqueue${playNext ? ' next' : ''} ${items.length}');
+    enqueuedAtEnd.add(atEnd);
     final added = [for (final item in items) linkMediaItem(item)];
     if (snapshot.current == null) {
       update(_with(queue: added, index: 0, playing: true, positionMs: 0));

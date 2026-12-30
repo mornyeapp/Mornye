@@ -710,6 +710,7 @@ void main() {
         'Sent later',
         'Title b',
       ]);
+      expect(player.appendedAtEnd, [true]);
     });
 
     test('append refuses a queue that no longer plays', () async {

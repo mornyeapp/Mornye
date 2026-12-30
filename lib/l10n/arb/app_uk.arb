@@ -8191,6 +8191,9 @@
   "@unknownTitle": {
     "description": "Fallback track title when metadata is missing"
   },
+  "queuePlaysFirst": "Спочатку пісні з черги",
+  "queuePlaysFirstDescription": "Пісні, додані до черги, грають одразу після поточної, у порядку додавання. Потім список продовжується.",
+  "queuePlaysFirstHint": "Одразу після поточної пісні, у порядку додавання",
   "trackPlayNext": "Відтворити далі",
   "@trackPlayNext": {
     "description": "Menu action to play a track as the next queue item"

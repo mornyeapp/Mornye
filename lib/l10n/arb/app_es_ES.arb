@@ -8201,6 +8201,9 @@
   "@unknownTitle": {
     "description": "Fallback track title when metadata is missing"
   },
+  "queuePlaysFirst": "La cola suena primero",
+  "queuePlaysFirstDescription": "Las canciones añadidas a la cola suenan justo después de la actual, en el orden en que se añaden. Después sigue la lista.",
+  "queuePlaysFirstHint": "Justo después de la canción actual, en el orden en que se añaden",
   "trackPlayNext": "Reproducir siguiente",
   "@trackPlayNext": {
     "description": "Menu action to play a track as the next queue item"

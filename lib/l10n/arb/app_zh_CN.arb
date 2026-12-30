@@ -11526,6 +11526,9 @@
   "@sectionPlaybackQueue": {
     "description": "Playback settings section for how the play queue behaves"
   },
+  "queuePlaysFirst": "优先播放队列中的歌曲",
+  "queuePlaysFirstDescription": "添加到队列的歌曲会紧接当前歌曲播放，按添加顺序排列，之后继续播放列表。",
+  "queuePlaysFirstHint": "紧接当前歌曲播放，按添加顺序排列",
   "queueNoDuplicates": "队列中不重复",
   "@queueNoDuplicates": {
     "description": "Playback setting: adding a song already coming up in the queue moves it instead of adding a second copy"

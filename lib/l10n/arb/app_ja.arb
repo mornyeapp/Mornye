@@ -7860,6 +7860,9 @@
   "@unknownTitle": {
     "description": "Fallback track title when metadata is missing"
   },
+  "queuePlaysFirst": "追加した曲を先に再生",
+  "queuePlaysFirstDescription": "再生キューに追加した曲は、今の曲のすぐ後に、追加した順で再生されます。その後、リストの続きに戻ります。",
+  "queuePlaysFirstHint": "今の曲のすぐ後に、追加した順で再生",
   "trackPlayNext": "次に再生",
   "@trackPlayNext": {
     "description": "Menu action to play a track as the next queue item"

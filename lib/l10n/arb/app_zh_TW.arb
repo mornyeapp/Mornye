@@ -8155,6 +8155,9 @@
   "@unknownTitle": {
     "description": "Fallback track title when metadata is missing"
   },
+  "queuePlaysFirst": "優先播放佇列中的歌曲",
+  "queuePlaysFirstDescription": "加入播放佇列的歌曲會緊接在目前歌曲之後播放，依加入順序排列，之後繼續播放清單。",
+  "queuePlaysFirstHint": "緊接在目前歌曲之後播放，依加入順序排列",
   "trackPlayNext": "下一首播放",
   "@trackPlayNext": {
     "description": "Menu action to play a track as the next queue item"

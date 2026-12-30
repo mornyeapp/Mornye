@@ -7927,6 +7927,9 @@
   "@unknownTitle": {
     "description": "Fallback track title when metadata is missing"
   },
+  "queuePlaysFirst": "A fila toca primeiro",
+  "queuePlaysFirstDescription": "As músicas adicionadas à fila tocam logo a seguir à atual, pela ordem em que são adicionadas. Depois, a lista continua.",
+  "queuePlaysFirstHint": "Logo a seguir à música atual, pela ordem em que são adicionadas",
   "trackPlayNext": "Play next",
   "@trackPlayNext": {
     "description": "Menu action to play a track as the next queue item"

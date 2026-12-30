@@ -786,7 +786,12 @@ class LinkPhoneSession {
     } else if (args[LinkQueueControl.atStart] == true) {
       await player.prepend(items);
     } else {
-      await player.enqueue(items, playNext: args['next'] == true);
+      await player.enqueue(
+        items,
+        playNext: args['next'] == true,
+        // The rest of the list a `play_queue` started.
+        atEnd: _queues[partOf]?.play ?? false,
+      );
     }
     return LinkCommandResult(ok: true, added: items.length, missing: missing);
   }

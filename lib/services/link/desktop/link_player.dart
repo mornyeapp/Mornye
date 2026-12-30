@@ -232,8 +232,13 @@ abstract interface class LinkPlayerPort {
   });
 
   /// Adds [items] in this order after the queued songs, or right after the
-  /// current one when [playNext].
-  Future<void> append(List<PlayableMedia> items, {bool playNext = false});
+  /// current one when [playNext]. [atEnd]: the rest of a list that came in
+  /// parts, always behind it.
+  Future<void> append(
+    List<PlayableMedia> items, {
+    bool playNext = false,
+    bool atEnd = false,
+  });
 }
 
 class RuntimeLinkPlayerPort implements LinkPlayerPort {
@@ -419,8 +424,12 @@ class RuntimeLinkPlayerPort implements LinkPlayerPort {
   Future<void> append(
     List<PlayableMedia> items, {
     bool playNext = false,
-  }) async =>
-      (await _runtime.initialize()).enqueueAll(items, playNext: playNext);
+    bool atEnd = false,
+  }) async => (await _runtime.initialize()).enqueueAll(
+    items,
+    playNext: playNext,
+    atEnd: atEnd,
+  );
 }
 
 /// The desktop player the link host reads and drives. Tests override it.

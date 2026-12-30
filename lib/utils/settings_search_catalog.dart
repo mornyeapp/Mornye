@@ -692,6 +692,19 @@ class SettingsSearchCatalog {
              keywords: const ['sound', 'tempo', 'bpm', 'key', 'recommendation'],
            ),
            SettingsSearchEntry(
+             icon: Icons.queue_music,
+             title: l10n.queuePlaysFirst,
+             subtitle: l10n.queuePlaysFirstDescription,
+             keywords: const [
+               'queue',
+               'add to queue',
+               'play next',
+               'order',
+               'priority',
+               'after',
+             ],
+           ),
+           SettingsSearchEntry(
              icon: Icons.playlist_remove,
              title: l10n.queueNoDuplicates,
              subtitle: l10n.queueNoDuplicatesDescription,

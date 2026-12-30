@@ -207,6 +207,7 @@ void main() {
             l10n.autoplayRandomness,
             l10n.autoplayPersonalization,
             l10n.autoplayResetLearning,
+            l10n.queuePlaysFirst,
             l10n.queueNoDuplicates,
             l10n.queueLock,
             l10n.songAnalysis,

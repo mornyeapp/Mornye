@@ -8158,6 +8158,9 @@
   "@unknownTitle": {
     "description": "Fallback track title when metadata is missing"
   },
+  "queuePlaysFirst": "Prima i brani in coda",
+  "queuePlaysFirstDescription": "I brani aggiunti alla coda partono subito dopo quello attuale, nell'ordine in cui vengono aggiunti. Poi la lista continua.",
+  "queuePlaysFirstHint": "Subito dopo il brano attuale, nell'ordine in cui vengono aggiunti",
   "trackPlayNext": "Riproduci dopo",
   "@trackPlayNext": {
     "description": "Menu action to play a track as the next queue item"

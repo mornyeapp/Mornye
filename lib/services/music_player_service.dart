@@ -2457,21 +2457,33 @@ class MusicPlayerHandler extends BaseAudioHandler
   }
 
   /// Shuffles the queue so that [first] (the current song by default) opens
-  /// it. Autoplay additions keep their order after the chosen songs.
+  /// it. Autoplay additions keep their order after the chosen songs, and
+  /// songs queued ahead of the list theirs after the current one.
   void _shuffleQueue([int? first]) {
     _originalQueueOrder ??= List.of(_queueItems);
     final start = first ?? _index;
+    final rest = first == null && start >= 0 && _settings.queuePlaysFirst
+        ? _queuedAheadEnd
+        : start + 1;
+    bool waits(int i) => i > start && i < rest;
     final manual = [
       for (var i = 0; i < _media.length; i++)
-        if (i == start || !_media[i].autoplay) i,
+        if (i == start || !_media[i].autoplay && !waits(i)) i,
     ];
+    // A queued song shuffled among the others is one of the list again.
+    for (final i in manual) {
+      if (i != start) _media[i] = _media[i].markQueuedAhead(false);
+    }
     final order = buildShuffledQueueOrder(
       mediaCount: manual.length,
       currentIndex: manual.indexOf(start),
       random: _random,
     );
     _applyQueueOrder([
-      ...order.map((index) => _queueItems[manual[index]]),
+      if (start >= 0) _queueItems[start],
+      for (var i = start + 1; i < rest; i++) _queueItems[i],
+      for (final index in order)
+        if (manual[index] != start) _queueItems[manual[index]],
       for (var i = 0; i < _media.length; i++)
         if (i != start && _media[i].autoplay) _queueItems[i],
     ]);
@@ -2506,9 +2518,15 @@ class MusicPlayerHandler extends BaseAudioHandler
     return 0;
   }
 
-  void _rememberEnqueued(List<MediaItem> items, {required bool playNext}) {
+  /// Puts new [items] in the order before shuffling too: behind [after], or
+  /// behind every chosen song.
+  void _rememberEnqueued(List<MediaItem> items, {MediaItem? after}) {
     final original = _originalQueueOrder;
     if (original == null) return;
+    if (after != null) {
+      final at = original.indexWhere((item) => identical(item, after));
+      if (at >= 0) return original.insertAll(at + 1, items);
+    }
     final current = _queueItems[_index];
     final at = original.indexWhere((item) => identical(item, current));
     final firstAutoplay = original.indexWhere(
@@ -2516,11 +2534,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       max(0, at + 1),
     );
     original.insertAll(
-      playNext && at >= 0
-          ? at + 1
-          : firstAutoplay >= 0
-          ? firstAutoplay
-          : original.length,
+      firstAutoplay >= 0 ? firstAutoplay : original.length,
       items,
     );
   }
@@ -3074,34 +3088,27 @@ class MusicPlayerHandler extends BaseAudioHandler
     startPosition: position,
   );
 
-  Future<void> enqueue(PlayableMedia item, {bool playNext = false}) async {
-    if (_pendingQueue != null && !await _ensureQueue()) return;
-    if (_media.isEmpty || _index < 0) {
-      await setQueueAndPlay([item]);
-      return;
-    }
-    _withoutQueuedDuplicates([item]);
-    final insertAt = playNext
-        ? (_index + 1).clamp(0, _media.length)
-        : _autoplay.manualInsertIndex;
-    _media.insert(insertAt, item);
-    final queueItem = _toMediaItem(item);
-    _queueItems.insert(insertAt, queueItem);
-    _rememberEnqueued([queueItem], playNext: playNext);
-    _markSessionQueueChanged();
+  Future<void> enqueue(PlayableMedia item, {bool playNext = false}) =>
+      enqueueAll([item], playNext: playNext);
 
-    for (var i = 0; i < _playHistory.length; i++) {
-      if (_playHistory[i] >= insertAt) _playHistory[i]++;
+  /// The index behind the songs queued ahead of the list, which follow the
+  /// current one.
+  int get _queuedAheadEnd {
+    var at = _index + 1;
+    while (at < _media.length && _media[at].queuedAhead) {
+      at++;
     }
-
-    queue.add(List<MediaItem>.unmodifiable(_queueItems));
-    _broadcastState();
-    unawaited(_persistSession(position: playbackState.value.position));
+    return at;
   }
 
+  /// Adds [items] in their order: right after the current song when
+  /// [playNext], else behind the list, or with `queuePlaysFirst` behind the
+  /// songs queued before them. [atEnd] always means behind the list, as for
+  /// the rest of a list another device sends in parts.
   Future<void> enqueueAll(
     List<PlayableMedia> items, {
     bool playNext = false,
+    bool atEnd = false,
   }) async {
     if (items.isEmpty) return;
     if (_pendingQueue != null && !await _ensureQueue()) return;
@@ -3119,17 +3126,22 @@ class MusicPlayerHandler extends BaseAudioHandler
     }
     final added = _withoutQueuedDuplicates(items);
     if (added.isNotEmpty) {
+      final ahead = _settings.queuePlaysFirst && !atEnd;
       final at = playNext
           ? (_index + 1).clamp(0, _media.length)
+          : ahead
+          ? _queuedAheadEnd
           : _autoplay.manualInsertIndex;
-      final queued = [for (final item in added) _toMediaItem(item)];
-      _media.insertAll(at, added);
+      final media = [for (final item in added) item.markQueuedAhead(ahead)];
+      final queued = [for (final item in media) _toMediaItem(item)];
+      final before = playNext || ahead ? _queueItems[at - 1] : null;
+      _media.insertAll(at, media);
       _queueItems.insertAll(at, queued);
-      final delta = added.length;
+      final delta = media.length;
       for (var i = 0; i < _playHistory.length; i++) {
         if (_playHistory[i] >= at) _playHistory[i] += delta;
       }
-      _rememberEnqueued(queued, playNext: playNext);
+      _rememberEnqueued(queued, after: before);
     }
     _markSessionQueueChanged();
     queue.add(List<MediaItem>.unmodifiable(_queueItems));
@@ -3203,11 +3215,28 @@ class MusicPlayerHandler extends BaseAudioHandler
       }
     }
 
+    _markMoved(newIndex);
     _playHistory.clear();
 
     queue.add(List<MediaItem>.unmodifiable(_queueItems));
     _broadcastState();
     unawaited(_persistSession(position: playbackState.value.position));
+  }
+
+  /// Counts the entry dropped at [at] among the songs queued ahead of the
+  /// list when it stands with them or right after the current song.
+  void _markMoved(int at) {
+    final media = _media[at];
+    final first = _index + 1;
+    final joins =
+        _settings.queuePlaysFirst &&
+        !media.autoplay &&
+        at >= first &&
+        _media.getRange(first, at).every((item) => item.queuedAhead) &&
+        (at == first ||
+            media.queuedAhead ||
+            at + 1 < _media.length && _media[at + 1].queuedAhead);
+    _media[at] = media.markQueuedAhead(joins);
   }
 
   /// Removes one queued occurrence, including when the same song is queued

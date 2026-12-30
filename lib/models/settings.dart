@@ -430,6 +430,10 @@ class AppSettings {
   /// Dolby song that is playing.
   final String windowsDolbyLoudness;
 
+  /// Add to queue puts songs right after the current one, in the order they
+  /// are added, before the rest of the list. Off, they go behind the list.
+  final bool queuePlaysFirst;
+
   /// Adding a song already coming up in the queue moves that entry instead
   /// of queueing a second copy. The current and played entries stay.
   final bool queueNoDuplicates;
@@ -918,6 +922,7 @@ class AppSettings {
     this.spatialAudio = true,
     this.windowsDolbyEngine = true,
     this.windowsDolbyLoudness = 'match',
+    this.queuePlaysFirst = false,
     this.queueNoDuplicates = false,
     this.queueLocked = false,
     this.exclusiveOutput = false,
@@ -1191,6 +1196,7 @@ class AppSettings {
     bool? spatialAudio,
     bool? windowsDolbyEngine,
     String? windowsDolbyLoudness,
+    bool? queuePlaysFirst,
     bool? queueNoDuplicates,
     bool? queueLocked,
     bool? exclusiveOutput,
@@ -1438,6 +1444,7 @@ class AppSettings {
       spatialAudio: spatialAudio ?? this.spatialAudio,
       windowsDolbyEngine: windowsDolbyEngine ?? this.windowsDolbyEngine,
       windowsDolbyLoudness: windowsDolbyLoudness ?? this.windowsDolbyLoudness,
+      queuePlaysFirst: queuePlaysFirst ?? this.queuePlaysFirst,
       queueNoDuplicates: queueNoDuplicates ?? this.queueNoDuplicates,
       queueLocked: queueLocked ?? this.queueLocked,
       exclusiveOutput: exclusiveOutput ?? this.exclusiveOutput,

@@ -8001,6 +8001,9 @@
   "@unknownTitle": {
     "description": "Fallback track title when metadata is missing"
   },
+  "queuePlaysFirst": "Lire d’abord la file d’attente",
+  "queuePlaysFirstDescription": "Les titres ajoutés à la file d’attente passent juste après le titre en cours, dans l’ordre d’ajout. La liste reprend ensuite.",
+  "queuePlaysFirstHint": "Juste après le titre en cours, dans l’ordre d’ajout",
   "trackPlayNext": "Suivant",
   "@trackPlayNext": {
     "description": "Menu action to play a track as the next queue item"

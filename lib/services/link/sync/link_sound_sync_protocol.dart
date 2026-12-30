@@ -125,6 +125,7 @@ abstract final class LinkAppSettingKeys {
   static const skipBackSeconds = 'skipBackSeconds';
   static const skipForwardSeconds = 'skipForwardSeconds';
   static const resumeRewind = 'resumeRewind';
+  static const queuePlaysFirst = 'queuePlaysFirst';
   static const queueNoDuplicates = 'queueNoDuplicates';
   static const autoplay = 'autoplay';
   static const autoplayPersonalization = 'autoplayPersonalization';
@@ -143,6 +144,7 @@ abstract final class LinkAppSettingKeys {
     playerShowTranslation,
     playerShowPronunciation,
     resumeRewind,
+    queuePlaysFirst,
     queueNoDuplicates,
     autoplay,
     autoplayPersonalization,
@@ -172,6 +174,7 @@ Map<String, Object> linkAppSettingValues(AppSettings settings) => {
   LinkAppSettingKeys.skipBackSeconds: settings.skipBackSeconds,
   LinkAppSettingKeys.skipForwardSeconds: settings.skipForwardSeconds,
   LinkAppSettingKeys.resumeRewind: settings.resumeRewind,
+  LinkAppSettingKeys.queuePlaysFirst: settings.queuePlaysFirst,
   LinkAppSettingKeys.queueNoDuplicates: settings.queueNoDuplicates,
   LinkAppSettingKeys.autoplay: settings.autoplay,
   LinkAppSettingKeys.autoplayPersonalization: settings.autoplayPersonalization,

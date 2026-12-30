@@ -128,6 +128,7 @@ PlaybackSettingsSection playbackSectionFor(
         l10n.suggestionOutcomesTitle: upNext,
         l10n.songAnalysis: upNext,
         l10n.sectionPlaybackQueue: upNext,
+        l10n.queuePlaysFirst: upNext,
         l10n.queueNoDuplicates: upNext,
         l10n.queueLock: upNext,
         l10n.playerLookDesign: playerScreen,
@@ -544,7 +545,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
       SliverToBoxAdapter(child: _autoplayGroup()),
       ...settingsSectionSlivers(
         title: context.l10n.sectionPlaybackQueue,
-        children: [_noDuplicatesRow(), _lockQueueRow()],
+        children: [_playsFirstRow(), _noDuplicatesRow(), _lockQueueRow()],
       ),
       ...settingsSectionSlivers(
         title: context.l10n.settingsSpokenSection,
@@ -821,7 +822,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     ...settingsSectionSlivers(
       title: context.l10n.sectionPlaybackQueue,
       connected: true,
-      children: [_noDuplicatesRow(), _lockQueueRow()],
+      children: [_playsFirstRow(), _noDuplicatesRow(), _lockQueueRow()],
     ),
     // Last: rarely changed, and clearing it cannot be undone.
     _heading(context.l10n.songAnalysis),
@@ -1270,6 +1271,18 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
         : null,
     onTap: analysis.completed > 0 ? _confirmClearAnalysis : null,
     showDivider: false,
+  );
+
+  Widget _playsFirstRow() => SettingsSwitchItem(
+    icon: Icons.queue_music,
+    title: context.l10n.queuePlaysFirst,
+    subtitle: _phone
+        ? context.l10n.queuePlaysFirstHint
+        : context.l10n.queuePlaysFirstDescription,
+    value: settings.queuePlaysFirst,
+    enabled: settings.playerMode == 'internal',
+    onChanged: (value) =>
+        ref.read(settingsProvider.notifier).setQueuePlaysFirst(value),
   );
 
   Widget _noDuplicatesRow() => SettingsSwitchItem(

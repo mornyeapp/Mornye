@@ -8162,6 +8162,9 @@
   "@unknownTitle": {
     "description": "Fallback track title when metadata is missing"
   },
+  "queuePlaysFirst": "Önce kuyruktaki şarkılar",
+  "queuePlaysFirstDescription": "Kuyruğa eklenen şarkılar, eklendikleri sırayla çalan şarkının hemen ardından çalar. Sonra liste devam eder.",
+  "queuePlaysFirstHint": "Çalan şarkının hemen ardından, eklenme sırasıyla",
   "trackPlayNext": "Sırada çal",
   "@trackPlayNext": {
     "description": "Menu action to play a track as the next queue item"

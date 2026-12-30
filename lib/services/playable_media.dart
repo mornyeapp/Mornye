@@ -37,6 +37,10 @@ class PlayableMedia {
   final bool explicit;
   final String? genre;
   final bool autoplay;
+
+  /// Queued to play before the rest of the list, with `queuePlaysFirst`:
+  /// the next song added goes behind it.
+  final bool queuedAhead;
   final Map<String, dynamic> displayMetadata;
 
   /// A song unless it is a station, an episode or an audiobook file.
@@ -65,6 +69,7 @@ class PlayableMedia {
     this.explicit = false,
     this.genre,
     this.autoplay = false,
+    this.queuedAhead = false,
     this.displayMetadata = const {},
     this.kind = MediaKind.song,
     this.collectionId,
@@ -72,7 +77,13 @@ class PlayableMedia {
 
   /// This song as one the listener queued: an Autoplay addition loses its
   /// [autoplay] mark, so Autoplay never replaces or reorders the copy.
-  PlayableMedia get chosenByListener => !autoplay
+  PlayableMedia get chosenByListener => _marked(false, queuedAhead);
+
+  /// This song with its [queuedAhead] mark set to [ahead].
+  PlayableMedia markQueuedAhead(bool ahead) => _marked(autoplay, ahead);
+
+  PlayableMedia _marked(bool autoplay, bool queuedAhead) =>
+      autoplay == this.autoplay && queuedAhead == this.queuedAhead
       ? this
       : PlayableMedia(
           id: id,
@@ -93,6 +104,8 @@ class PlayableMedia {
           format: format,
           explicit: explicit,
           genre: genre,
+          autoplay: autoplay,
+          queuedAhead: queuedAhead,
           displayMetadata: displayMetadata,
           kind: kind,
           collectionId: collectionId,
@@ -131,6 +144,7 @@ class PlayableMedia {
     if (explicit) 'explicit': true,
     if (genre != null) 'genre': genre,
     if (autoplay) 'autoplay': true,
+    if (queuedAhead) 'queuedAhead': true,
     if (displayMetadata.isNotEmpty) 'displayMetadata': displayMetadata,
     if (!kind.isSong) 'kind': kind.name,
     if (collectionId != null) 'collectionId': collectionId,
@@ -181,6 +195,7 @@ class PlayableMedia {
       explicit: parseExplicitFlag(json['explicit']) == true,
       genre: json['genre'] as String?,
       autoplay: json['autoplay'] == true,
+      queuedAhead: json['queuedAhead'] == true,
       displayMetadata: playbackDisplayMetadata(json['displayMetadata']),
       kind: MediaKind.parse(json['kind']),
       collectionId: json['collectionId'] as String?,

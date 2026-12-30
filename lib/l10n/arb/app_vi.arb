@@ -8171,6 +8171,9 @@
   "@unknownTitle": {
     "description": "Fallback track title when metadata is missing"
   },
+  "queuePlaysFirst": "Phát bài trong hàng chờ trước",
+  "queuePlaysFirstDescription": "Bài hát thêm vào hàng chờ sẽ phát ngay sau bài hiện tại, theo thứ tự đã thêm. Sau đó danh sách phát tiếp.",
+  "queuePlaysFirstHint": "Ngay sau bài hiện tại, theo thứ tự đã thêm",
   "trackPlayNext": "Phát kế tiếp",
   "@trackPlayNext": {
     "description": "Menu action to play a track as the next queue item"
