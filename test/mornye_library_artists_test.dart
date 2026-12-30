@@ -24,6 +24,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/mornye_artist_page_parts.dart';
 import 'package:mornye/widgets/mornye_letter_index.dart';
+import 'package:mornye/widgets/mornye_section_list.dart';
 import 'package:mornye/widgets/mornye_tablet_scope.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -184,6 +185,21 @@ const _phone = Size(411, 923);
 const _tablet = Size(1067, 667);
 const _computer = Size(1300, 850);
 
+class _CountingScaler extends TextScaler {
+  const _CountingScaler(this.onScale);
+
+  final VoidCallback onScale;
+
+  @override
+  double get textScaleFactor => 1.3;
+
+  @override
+  double scale(double fontSize) {
+    onScale();
+    return fontSize * 1.3;
+  }
+}
+
 class _CountedArtist extends LibraryBrowseEntry {
   _CountedArtist(String title)
     : super(
@@ -317,6 +333,27 @@ Future<void> _choose(WidgetTester tester, Finder button, String label) async {
 
 void main() {
   setUp(DesktopDoubleClick.reset);
+
+  test('All Artists and the gap after favorites keep their own heights', () {
+    const layout = MornyeSectionLayout(
+      starts: [1, 4],
+      rows: 6,
+      row: 48,
+      header: 34,
+      lastHeader: 12,
+    );
+    const heights = [48, 34, 48, 48, 48, 12, 48, 48];
+    var offset = 0.0;
+    for (final (index, height) in heights.indexed) {
+      expect(layout.offsetOf(index), offset);
+      expect(layout.indexAt(offset), index);
+      offset += height;
+      expect(layout.indexAt(offset - .1), index);
+    }
+    expect(layout.extent, offset);
+    expect(layout.offsetOfLetter(0), 48);
+    expect(layout.offsetOfLetter(1), 226);
+  });
 
   testWidgets('a phone lists artists by letter under the favorites', (
     tester,
@@ -455,6 +492,41 @@ void main() {
       find.descendant(of: _list, matching: find.text('H')),
     );
     expect(heading.dy, lessThan(120));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a far letter skips measuring intervening artist rows', (
+    tester,
+  ) async {
+    var scales = 0;
+    final scaler = _CountingScaler(() => scales++);
+    await _pump(
+      tester,
+      _tablet,
+      artists: [
+        for (var i = 0; i < 2500; i++) _CountedArtist('Music $i'),
+        for (var i = 0; i < 40; i++) _CountedArtist('Zinnia $i'),
+      ],
+      favorites: const ['Music 1', 'Zinnia 2'],
+      home: Builder(
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: scaler),
+          child: const Scaffold(body: MornyeLibraryArtistsScreen()),
+        ),
+      ),
+    );
+    final index = tester.widget<MornyeLetterIndex>(
+      find.byType(MornyeLetterIndex),
+    );
+    scales = 0;
+    index.onLetter('Z');
+    await tester.pump(const Duration(microseconds: 8333));
+    expect(scales, lessThan(1000));
+    expect(_row('Zinnia 0'), findsOneWidget);
+    expect(tester.getTopLeft(_row('Z')).dy, lessThan(120));
+    index.onLetter('M');
+    await tester.pump(const Duration(microseconds: 8333));
+    expect(_row('Music 0'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

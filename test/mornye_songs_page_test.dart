@@ -25,6 +25,7 @@ import 'package:mornye/widgets/mornye_bottom_bar.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_letter_index.dart';
 import 'package:mornye/widgets/mornye_pick_motion.dart';
+import 'package:mornye/widgets/mornye_section_list.dart';
 import 'package:mornye/widgets/mornye_selection_bar.dart';
 import 'package:mornye/widgets/mornye_song_list.dart';
 import 'package:mornye/widgets/mornye_tablet_shell.dart';
@@ -34,17 +35,31 @@ import 'support/library_playback_recorder.dart';
 import 'support/library_widget.dart';
 import 'support/pump_frames.dart';
 
-class _Settings extends SettingsNotifier {
-  _Settings(this.sort);
+class _SongSettings extends AppSettings {
+  const _SongSettings(String sort, this.onRead)
+    : super(
+        historySortMode: sort,
+        historyFilterMode: 'all',
+        listeningStatisticsEnabled: false,
+      );
 
-  final String sort;
+  final VoidCallback? onRead;
 
   @override
-  AppSettings build() => AppSettings(
-    historySortMode: sort,
-    historyFilterMode: 'all',
-    listeningStatisticsEnabled: false,
-  );
+  String get historySortMode {
+    onRead?.call();
+    return super.historySortMode;
+  }
+}
+
+class _Settings extends SettingsNotifier {
+  _Settings(this.sort, this.onRead);
+
+  final String sort;
+  final VoidCallback? onRead;
+
+  @override
+  AppSettings build() => _SongSettings(sort, onRead);
 
   @override
   void setHistorySortMode(String mode) =>
@@ -246,6 +261,7 @@ void main() {
     Size size = const Size(390, 844),
     int count = 40,
     String sort = 'a-z',
+    VoidCallback? onReadSort,
     Widget Function(Widget page)? shell,
   }) async {
     debugDesktopPlatformOverride = false;
@@ -257,7 +273,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          settingsProvider.overrideWith(() => _Settings(sort)),
+          settingsProvider.overrideWith(() => _Settings(sort, onReadSort)),
           downloadHistoryProvider.overrideWith(_History.new),
           ...librarySources(collections: _Collections.new),
           downloadQueueLookupProvider.overrideWithValue(
@@ -290,9 +306,9 @@ void main() {
       find.ancestor(of: find.text(title), matching: find.byType(MornyeSongRow));
 
   test('a letter leads straight to its songs', () {
-    const layout = MornyeSongLayout(
+    const layout = MornyeSectionLayout(
       starts: [0, 3, 7],
-      songs: 10,
+      rows: 10,
       row: 64,
       header: 34,
     );
@@ -306,16 +322,16 @@ void main() {
       final at = layout.at(index);
       if (at.letter case final letter?) {
         expect(layout.offsetOfLetter(letter), offset);
-        expect(at.song, layout.starts[letter]);
+        expect(at.row, layout.starts[letter]);
         offset += 34;
       } else {
-        expect(at.song, song++);
+        expect(at.row, song++);
         offset += 64;
       }
     }
     expect(layout.extent, offset);
-    const plain = MornyeSongLayout(starts: [], songs: 5, row: 64, header: 34);
-    expect(plain.at(3), (letter: null, song: 3));
+    const plain = MornyeSectionLayout(starts: [], rows: 5, row: 64, header: 34);
+    expect(plain.at(3), (letter: null, row: 3));
     expect(plain.indexAt(130), 2);
   });
 
@@ -359,6 +375,65 @@ void main() {
     expect(find.text('700 songs, 2333 minutes'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('returning to a loaded letter does not wait for another page', (
+    tester,
+  ) async {
+    await pumpSongs(tester, count: 700);
+    await tester.drag(find.byType(MornyeSongRow).at(2), const Offset(0, -700));
+    await pumpFrames(tester);
+    final index = tester.widget<MornyeLetterIndex>(
+      find.byType(MornyeLetterIndex),
+    );
+    final position = Scrollable.of(
+      tester.element(find.byType(MornyeSongRow).first),
+    ).position;
+    final before = position.pixels;
+    // X needs the next page. B is already in the first one.
+    index.onLetter('X');
+    index.onLetter('B');
+    expect(position.pixels, greaterThan(before));
+    final atB = position.pixels;
+    await settle(tester);
+    expect(position.pixels, atB);
+    final header = tester.getRect(find.widgetWithText(MornyeSongHeader, 'B'));
+    expect(header.top, closeTo(kToolbarHeight, 1));
+  });
+
+  testWidgets('a cancelled index request leaves the current rows in place', (
+    tester,
+  ) async {
+    await pumpSongs(tester, count: 700);
+    await tester.drag(find.byType(MornyeSongRow).at(2), const Offset(0, -700));
+    await pumpFrames(tester);
+    final position = Scrollable.of(
+      tester.element(find.byType(MornyeSongRow).first),
+    ).position;
+    final before = position.pixels;
+    final finger = await tester.startGesture(
+      tester.getCenter(find.text('X').last),
+    );
+    await finger.cancel();
+    await settle(tester);
+    expect(position.pixels, before);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'paging down the index reads the sort once per list, not per song',
+    (tester) async {
+      var reads = 0;
+      await pumpSongs(tester, count: 1400, onReadSort: () => reads++);
+      reads = 0;
+      final index = tester.widget<MornyeLetterIndex>(
+        find.byType(MornyeLetterIndex),
+      );
+      index.onLetter('X');
+      await settle(tester);
+      expect(find.widgetWithText(MornyeSongHeader, 'F'), findsOneWidget);
+      expect(reads, lessThan(400));
+    },
+  );
 
   testWidgets('a hold opens the menu and Select begins picking', (
     tester,

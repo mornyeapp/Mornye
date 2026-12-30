@@ -1,13 +1,15 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show PointerEvent, kPrimaryButton;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The letters down the edge of a list. A tap or a drag leads to one.
 class MornyeLetterIndex extends StatefulWidget {
-  const MornyeLetterIndex({super.key, required this.onLetter});
+  const MornyeLetterIndex({super.key, required this.onLetter, this.onCancel});
 
   final ValueChanged<String> onLetter;
+  final VoidCallback? onCancel;
 
   static const letters = [
     'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', //
@@ -25,15 +27,30 @@ class _MornyeLetterIndexState extends State<MornyeLetterIndex> {
   static const _all = MornyeLetterIndex.letters;
   static const double _line = 16;
   static const double _tightest = 11;
+  int? _pointer;
   String? _last;
 
-  void _at(double y, double height) {
-    final letter =
-        _all[(y / height * _all.length).floor().clamp(0, _all.length - 1)];
+  void _at(double y, double height, int step) {
+    if (!mounted) return;
+    // Map the center of each visible label to its own letter. The last
+    // half cell must also fit any remaining letters, including #.
+    final count = (_all.length / step).ceil();
+    final cell = y / height * count - .5;
+    final last = (count - 1) * step;
+    final index = cell <= count - 1
+        ? (cell * step).round()
+        : last + ((cell - count + 1) * 2 * (_all.length - last)).floor();
+    final letter = _all[index.clamp(0, _all.length - 1)];
     if (letter == _last) return;
     _last = letter;
     HapticFeedback.selectionClick();
     widget.onLetter(letter);
+  }
+
+  void _release(PointerEvent event) {
+    if (event.pointer != _pointer) return;
+    _pointer = null;
+    _last = null;
   }
 
   @override
@@ -57,16 +74,25 @@ class _MornyeLetterIndexState extends State<MornyeLetterIndex> {
       );
       return Center(
         child: ExcludeSemantics(
-          child: GestureDetector(
+          // A whole letter can be smaller than the drag threshold. Follow
+          // the first finger directly in this dedicated strip.
+          child: Listener(
             behavior: HitTestBehavior.opaque,
-            onTapDown: (details) => _at(details.localPosition.dy, height),
-            onTapUp: (_) => _last = null,
-            onVerticalDragStart: (details) =>
-                _at(details.localPosition.dy, height),
-            onVerticalDragUpdate: (details) =>
-                _at(details.localPosition.dy, height),
-            onVerticalDragEnd: (_) => _last = null,
-            onVerticalDragCancel: () => _last = null,
+            onPointerDown: (event) {
+              if (_pointer != null || event.buttons != kPrimaryButton) return;
+              _pointer = event.pointer;
+              _at(event.localPosition.dy, height, step);
+            },
+            onPointerMove: (event) {
+              if (event.pointer == _pointer) {
+                _at(event.localPosition.dy, height, step);
+              }
+            },
+            onPointerUp: _release,
+            onPointerCancel: (event) {
+              if (mounted && event.pointer == _pointer) widget.onCancel?.call();
+              _release(event);
+            },
             child: SizedBox(
               width: MornyeLetterIndex.width,
               height: height,

@@ -175,6 +175,7 @@ import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_pick_motion.dart';
 import 'package:mornye/widgets/mornye_letter_index.dart';
+import 'package:mornye/widgets/mornye_section_list.dart';
 import 'package:mornye/widgets/mornye_song_list.dart';
 import 'package:mornye/widgets/mornye_selection_bar.dart';
 import 'package:mornye/widgets/mornye_tablet_scope.dart';
@@ -496,7 +497,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
   // The list of a Mornye phone's Songs, and the letter a finger asked for.
   final _songListKey = GlobalKey();
   final _songIndexShown = ValueNotifier(false);
-  MornyeSongLayout? _songLayout;
+  MornyeSectionLayout? _songLayout;
   String? _songLetterWanted;
   bool _songLetterReading = false;
   List<UserPlaylistCollection>? _playlistIndexesSource;
@@ -986,6 +987,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
       );
 
   void _resetLibraryPaging() {
+    _songLetterWanted = null;
     _pageRefresh++;
     _pager.resetPaging();
   }

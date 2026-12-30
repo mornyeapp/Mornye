@@ -311,9 +311,9 @@ extension _QueueTabMornyeSongs on _QueueTabState {
     final items = songs.items;
     final columns = _mornyeSongColumns(context);
     final letters = _songLetters(context, items);
-    final layout = MornyeSongLayout(
+    final layout = MornyeSectionLayout(
       starts: [for (final letter in letters) letter.start],
-      songs: items.length,
+      rows: items.length,
       row: MornyeSongMetrics.rowExtent(context, columns: columns),
       header: MornyeSongMetrics.headerExtent(context),
     );
@@ -322,7 +322,7 @@ extension _QueueTabMornyeSongs on _QueueTabState {
       settingsProvider.select((s) => s.mornyeSongFormat),
     );
     final l10n = context.l10n;
-    final list = SliverMornyeSongs(
+    final list = SliverMornyeSections(
       key: _songListKey,
       layout: layout,
       delegate: SliverChildBuilderDelegate((context, index) {
@@ -333,8 +333,8 @@ extension _QueueTabMornyeSongs on _QueueTabState {
             key: ValueKey('letter-${letters[letter].start}'),
           );
         }
-        final item = items[at.song];
-        final next = at.song + 1 == items.length
+        final item = items[at.row];
+        final next = at.row + 1 == items.length
             ? null
             : layout.at(index + 1).letter;
         return KeyedSubtree(
@@ -345,7 +345,7 @@ extension _QueueTabMornyeSongs on _QueueTabState {
             items,
             columns: columns,
             format: format,
-            divider: next == null && at.song + 1 < items.length,
+            divider: next == null && at.row + 1 < items.length,
             open: openAction(item),
           ),
         );
@@ -595,7 +595,10 @@ extension _QueueTabMornyeSongs on _QueueTabState {
       children: [
         NotificationListener<ScrollUpdateNotification>(
           onNotification: (notification) {
-            if (notification.depth == 0) _syncSongIndex();
+            if (notification.depth == 0) {
+              if (notification.dragDetails != null) _songLetterWanted = null;
+              _syncSongIndex();
+            }
             return false;
           },
           child: content,
@@ -619,7 +622,10 @@ extension _QueueTabMornyeSongs on _QueueTabState {
                 ),
               );
             },
-            child: MornyeLetterIndex(onLetter: _goToLetter),
+            child: MornyeLetterIndex(
+              onLetter: _goToLetter,
+              onCancel: () => _songLetterWanted = null,
+            ),
           ),
         ),
       ],
@@ -653,22 +659,30 @@ extension _QueueTabMornyeSongs on _QueueTabState {
   /// Shows the songs under [letter], or under the next that has some. A
   /// letter past the songs read so far has them read first.
   Future<void> _goToLetter(String letter) async {
+    // A finger can come back to the loaded songs before a page requested
+    // further down the index has arrived.
+    if (_jumpToLetter(letter, last: !_openPage.hasMore)) {
+      _songLetterWanted = null;
+      return;
+    }
     _songLetterWanted = letter;
     if (_songLetterReading) return;
     _songLetterReading = true;
     try {
       while (mounted && _songLetterWanted != null) {
-        final wanted = _songLetterWanted!;
-        if (_jumpToLetter(wanted, last: !_openPage.hasMore)) {
-          if (_songLetterWanted == wanted) _songLetterWanted = null;
-          continue;
-        }
         final before = _openSongs.songs.length;
         await _loadNextPage('all', () => _pager.turnPage('all'));
+        if (!mounted || _songLetterWanted == null) return;
         await WidgetsBinding.instance.endOfFrame;
-        // Nothing more came: stand at the last songs there are.
-        if (mounted && _openSongs.songs.length == before) {
-          _jumpToLetter(wanted, last: true);
+        final wanted = _songLetterWanted;
+        if (!mounted || wanted == null) return;
+        if (_isSelectionMode || _sortMode != 'a-z') {
+          _songLetterWanted = null;
+          return;
+        }
+        // Even if the page was empty, use the latest request.
+        final last = !_openPage.hasMore || _openSongs.songs.length <= before;
+        if (_jumpToLetter(wanted, last: last)) {
           _songLetterWanted = null;
         }
       }

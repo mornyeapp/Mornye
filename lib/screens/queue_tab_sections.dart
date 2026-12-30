@@ -141,27 +141,32 @@ extension _QueueTabSections on _QueueTabState {
   };
 
   /// The date of [item] that the current order goes by.
-  DateTime _sortDate(UnifiedLibraryItem item) =>
-      _modifiedSorts.contains(_sortMode)
+  DateTime _sortDate(UnifiedLibraryItem item, [String? sort]) =>
+      _modifiedSorts.contains(sort ?? _sortMode)
       ? item.modifiedAt ?? item.addedAt
       : item.addedAt;
 
   /// Section label of [item] under the current sort, or null when the sort
   /// has no readable sections (genre and release dates are not loaded).
-  String? _trackSectionLabel(BuildContext context, UnifiedLibraryItem item) {
-    if (_alphabeticalSorts.contains(_sortMode)) {
+  String? _trackSectionLabel(
+    BuildContext context,
+    UnifiedLibraryItem item, [
+    String? sort,
+  ]) {
+    final mode = sort ?? _sortMode;
+    if (_alphabeticalSorts.contains(mode)) {
       return _sectionInitial(item.trackName);
     }
-    if (_artistSorts.contains(_sortMode)) {
+    if (_artistSorts.contains(mode)) {
       return _sectionInitial(item.artistName);
     }
-    if (_albumSorts.contains(_sortMode)) {
+    if (_albumSorts.contains(mode)) {
       return _sectionInitial(item.albumName);
     }
-    if (_dateSorts.contains(_sortMode)) {
-      return _arrivalLabel(context, _sortDate(item));
+    if (_dateSorts.contains(mode)) {
+      return _arrivalLabel(context, _sortDate(item, mode));
     }
-    if (_releaseSorts.contains(_sortMode)) {
+    if (_releaseSorts.contains(mode)) {
       return _releaseSectionLabel(context, item);
     }
     return null;
@@ -213,17 +218,32 @@ extension _QueueTabSections on _QueueTabState {
     final locale = Localizations.localeOf(context).toLanguageTag();
     // Today's songs are yesterday's after midnight.
     final day = DateUtils.dateOnly(DateTime.now());
-    if (identical(items, _sectionItems) &&
-        _sortMode == _sectionSort &&
-        locale == _sectionLocale &&
-        day == _sectionDay) {
-      return _cachedTrackSections;
+    final sort = _sortMode;
+    final previous = _sectionItems;
+    final sameOrder =
+        sort == _sectionSort && locale == _sectionLocale && day == _sectionDay;
+    if (sameOrder && identical(items, previous)) return _cachedTrackSections;
+    // The pager appends the next page to the existing item objects.
+    // Verify the entire prefix so a refresh or a tag edit starts over.
+    var offset = 0;
+    if (sameOrder && previous != null && previous.length <= items.length) {
+      while (offset < previous.length &&
+          identical(previous[offset], items[offset])) {
+        offset++;
+      }
+      if (offset != previous.length) offset = 0;
     }
     final sections = <_LibrarySection>[];
     String? label;
     var start = 0;
-    for (var i = 0; i < items.length; i++) {
-      final next = _trackSectionLabel(context, items[i]) ?? '';
+    if (offset > 0) {
+      sections.addAll(_cachedTrackSections);
+      final tail = sections.removeLast();
+      start = tail.start;
+      label = tail.label;
+    }
+    for (var i = offset; i < items.length; i++) {
+      final next = _trackSectionLabel(context, items[i], sort) ?? '';
       if (i == 0) {
         label = next;
       } else if (next != label) {
@@ -236,7 +256,7 @@ extension _QueueTabSections on _QueueTabState {
       sections.add(_LibrarySection(label!, start, items.length));
     }
     _sectionItems = items;
-    _sectionSort = _sortMode;
+    _sectionSort = sort;
     _sectionLocale = locale;
     _sectionDay = day;
     return _cachedTrackSections = sections;

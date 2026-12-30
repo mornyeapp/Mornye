@@ -44,6 +44,7 @@ import 'package:mornye/widgets/library_artist_picture.dart';
 import 'package:mornye/widgets/library_source_note.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 import 'package:mornye/widgets/mornye_letter_index.dart';
+import 'package:mornye/widgets/mornye_section_list.dart';
 import 'package:mornye/widgets/mornye_tablet_scope.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/widgets/track_card.dart' show RowChevron;
@@ -112,6 +113,7 @@ class _MornyeLibraryArtistsScreenState
   late ArtistLetterIndex<LibraryBrowseEntry> _letters;
   List<({String key, LibraryBrowseEntry entry})> _ranked = const [];
   List<_ListRow> _rows = const [];
+  List<int> _starts = const [];
   List<LibraryBrowseEntry> _favorites = const [];
   int _found = 0;
 
@@ -240,36 +242,45 @@ class _MornyeLibraryArtistsScreenState
         sections?.fold<int>(0, (n, section) => n + section.$2.length) ??
         matches.length;
     _favorites = query.isEmpty ? _letters.favorites(favorites) : const [];
-    List<_ListRow> rowsOf(
-      List<LibraryBrowseEntry> section, {
-      bool favorite = false,
-    }) => [
-      for (final (index, entry) in section.indexed)
-        _ListRow.artist(
-          entry,
-          favorite: favorite,
-          last: index == section.length - 1,
-        ),
-    ];
-    _rows = [
-      if (isDesktopPlatform && query.isEmpty && entries.isNotEmpty)
-        const _ListRow.everyone(),
-      // A phone has them on a shelf of larger pictures.
-      if (_form != _Form.pushed && _favorites.isNotEmpty) ...[
-        const _ListRow.heading(null),
-        ...rowsOf(_favorites, favorite: true),
-      ],
-      if (sections != null)
-        for (final (letter, section) in sections) ...[
-          _ListRow.heading(letter),
-          ...rowsOf(section),
-        ]
-      else ...[
-        if (_form != _Form.pushed && _favorites.isNotEmpty)
-          const _ListRow.heading(''),
-        ...rowsOf(matches),
-      ],
-    ];
+    final rows = <_ListRow>[];
+    final starts = <int>[];
+    void heading(String? label) {
+      starts.add(rows.length - starts.length);
+      rows.add(_ListRow.heading(label));
+    }
+
+    void addArtists(List<LibraryBrowseEntry> section, {bool favorite = false}) {
+      for (final (index, entry) in section.indexed) {
+        rows.add(
+          _ListRow.artist(
+            entry,
+            favorite: favorite,
+            last: index == section.length - 1,
+          ),
+        );
+      }
+    }
+
+    if (isDesktopPlatform && query.isEmpty && entries.isNotEmpty) {
+      rows.add(const _ListRow.everyone());
+    }
+    // A phone has its favorites on a shelf of larger pictures.
+    final grouped = _form != _Form.pushed && _favorites.isNotEmpty;
+    if (grouped) {
+      heading(null);
+      addArtists(_favorites, favorite: true);
+    }
+    if (sections != null) {
+      for (final (letter, section) in sections) {
+        heading(letter);
+        addArtists(section);
+      }
+    } else {
+      if (grouped) heading('');
+      addArtists(matches);
+    }
+    _rows = rows;
+    _starts = starts;
   }
 
   /// The chosen row while the list still has it, else the first: All Artists
@@ -354,18 +365,15 @@ class _MornyeLibraryArtistsScreenState
   );
 
   /// Scrolls to [letter], or to the next one that has artists.
-  void _toLetter(String letter) {
+  void _toLetter(String letter, MornyeSectionLayout layout) {
     const all = MornyeLetterIndex.letters;
     final wanted = all.indexOf(letter);
-    final measures = _ListMeasures.of(context, _form);
-    var offset = 0.0;
     double? found;
-    for (final row in _rows) {
-      if (row.kind == _RowKind.heading && row.label?.isNotEmpty == true) {
-        found = offset;
-        if (all.indexOf(row.label!) >= wanted) break;
-      }
-      offset += measures.extentOf(row);
+    for (final (index, start) in layout.starts.indexed) {
+      final label = _rows[start + index].label;
+      if (label == null || label.isEmpty) continue;
+      found = layout.offsetOfLetter(index);
+      if (all.indexOf(label) >= wanted) break;
     }
     final sliver = _rowsKey.currentContext?.findRenderObject();
     if (found == null || sliver is! RenderSliver || !_scroll.hasClients) {
@@ -743,6 +751,13 @@ class _MornyeLibraryArtistsScreenState
     final byName = ref.watch(
       settingsProvider.select((s) => s.libraryArtistSort == 'a-z'),
     );
+    final layout = MornyeSectionLayout(
+      starts: _starts,
+      rows: _rows.length - _starts.length,
+      row: measures.rowExtent,
+      header: measures.headingExtent,
+      lastHeader: byName ? null : measures.headingTop,
+    );
     final foot = !isDesktopPlatform && !searching && _found > 0;
     final sort = Builder(
       builder: (button) => IconButton(
@@ -827,18 +842,18 @@ class _MornyeLibraryArtistsScreenState
               key: const ValueKey('artist-rows'),
               loading: false,
               form: byName,
-              sliver: SliverVariedExtentList.builder(
+              sliver: SliverMornyeSections(
                 key: _rowsKey,
-                itemCount: _rows.length,
-                itemExtentBuilder: (index, _) => index < _rows.length
-                    ? measures.extentOf(_rows[index])
-                    : null,
-                itemBuilder: (context, index) => _buildRow(
-                  context,
-                  _rows[index],
-                  measures,
-                  inset: inset,
-                  shown: shown,
+                layout: layout,
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) => _buildRow(
+                    context,
+                    _rows[index],
+                    measures,
+                    inset: inset,
+                    shown: shown,
+                  ),
+                  childCount: layout.count,
                 ),
               ),
             ),
@@ -879,13 +894,17 @@ class _MornyeLibraryArtistsScreenState
                   ignoring: !visible,
                   child: AnimatedOpacity(
                     opacity: visible ? 1 : 0,
-                    duration: MornyeMotion.effects.duration,
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : MornyeMotion.effects.duration,
                     curve: Curves.easeOut,
                     child: child,
                   ),
                 );
               },
-              child: MornyeLetterIndex(onLetter: _toLetter),
+              child: MornyeLetterIndex(
+                onLetter: (letter) => _toLetter(letter, layout),
+              ),
             ),
           ),
       ],
@@ -1335,18 +1354,15 @@ class _ListMeasures {
   final double headingBottom;
   final TextScaler scaler;
 
-  double extentOf(_ListRow row) {
-    if (row.kind != _RowKind.heading) {
-      return math.max(
-        this.row,
-        (scaler.scale(titleSize) * 1.25 + scaler.scale(detailSize) * 1.3 + 14)
-            .ceilToDouble(),
-      );
-    }
-    if (row.label?.isEmpty ?? false) return headingTop;
-    return (headingTop + headingBottom + scaler.scale(headingSize) * 1.25)
-        .ceilToDouble();
-  }
+  double get rowExtent => math.max(
+    row,
+    (scaler.scale(titleSize) * 1.25 + scaler.scale(detailSize) * 1.3 + 14)
+        .ceilToDouble(),
+  );
+
+  double get headingExtent =>
+      (headingTop + headingBottom + scaler.scale(headingSize) * 1.25)
+          .ceilToDouble();
 }
 
 /// The round pictures on screen. A page grows out of one, which stays empty
