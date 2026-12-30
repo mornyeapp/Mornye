@@ -27,6 +27,8 @@ import 'package:mornye/widgets/player_look/look_preview.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/painted_objects.dart';
+
 const _song = MediaItem(
   id: 'song',
   title: 'A song',
@@ -206,6 +208,125 @@ void main() {
   });
 
   for (final kind in LookKind.values) {
+    Finder preview(int index) => find.byWidgetPredicate(
+      (widget) =>
+          widget is LookPreview && widget.look.id == kind.ready[index].id,
+    );
+
+    testWidgets(
+      'the first move and a reversal keep the ${kind.name} card under the finger',
+      (tester) async {
+        await open(tester, still: false, kind: kind);
+        await settle(tester);
+        final first = preview(0);
+        final centre = tester.getCenter(first);
+        final finger = await tester.startGesture(centre);
+        for (final x in [-44, -58, -61, -37, -3, 12, 48, 33, 26, 0, -35]) {
+          await finger.moveTo(centre + Offset(x.toDouble(), 0));
+          await tester.pump(const Duration(microseconds: 8333));
+          // The first card only stretches by one quarter beyond its edge.
+          final moved = x > 0 ? x * .25 : x.toDouble();
+          expect(tester.getCenter(first).dx - centre.dx, closeTo(moved, .1));
+        }
+        await finger.cancel();
+        await settle(tester);
+        expect(tester.getCenter(first).dx, closeTo(centre.dx, .1));
+      },
+    );
+
+    testWidgets(
+      'the ${kind.name} card stops on contact, before deciding on a swipe',
+      (tester) async {
+        await open(tester, still: false, kind: kind);
+        await settle(tester);
+        final first = preview(0);
+        final centre = tester.getCenter(first);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 54));
+        final caught = tester.getCenter(first);
+        expect(caught.dx, lessThan(centre.dx - 1));
+        final finger = await tester.startGesture(centre);
+        await tester.pump(const Duration(milliseconds: 64));
+        expect(tester.getCenter(first), caught);
+        await finger.moveBy(const Offset(-30, 0));
+        await tester.pump(const Duration(microseconds: 8333));
+        expect(tester.getCenter(first).dx, closeTo(caught.dx - 30, .1));
+        await finger.cancel();
+        await settle(tester);
+        expect(tester.getCenter(first).dx, closeTo(centre.dx, .1));
+      },
+    );
+
+    testWidgets('cancelling a fast ${kind.name} flick discards its velocity', (
+      tester,
+    ) async {
+      await open(tester, still: false, kind: kind);
+      await settle(tester);
+      final first = preview(0);
+      final centre = tester.getCenter(first);
+      final finger = await tester.startGesture(centre);
+      for (var i = 1; i <= 5; i++) {
+        await finger.moveBy(
+          const Offset(-14, 0),
+          timeStamp: Duration(milliseconds: 7 * i),
+        );
+        await tester.pump(const Duration(milliseconds: 7));
+      }
+      await finger.cancel(timeStamp: const Duration(milliseconds: 40));
+      await settle(tester);
+      expect(tester.getCenter(first).dx, closeTo(centre.dx, .1));
+    });
+
+    testWidgets(
+      'changing the width of a ${kind.name} card keeps its picture painted',
+      (tester) async {
+        await open(tester, still: false, kind: kind);
+        await settle(tester);
+        final first = preview(0);
+        final centre = tester.getCenter(first);
+        final scene = tester.renderObject(
+          find.descendant(of: first, matching: find.byType(LookThemed)).first,
+        );
+        final finger = await tester.startGesture(centre);
+        await finger.moveBy(const Offset(-28, 0));
+        await tester.pump();
+        final start = tester.getSize(first);
+        final painted = await paintedObjects(() async {
+          for (var i = 0; i < 10; i++) {
+            await finger.moveBy(const Offset(-3, 0));
+            await tester.pump(const Duration(microseconds: 8333));
+          }
+        });
+        expect(tester.getSize(first).width, lessThan(start.width - 10));
+        expect(painted.where((object) => object == scene).length, 0);
+        await finger.cancel();
+        await settle(tester);
+      },
+    );
+
+    testWidgets(
+      'iOS Reduce Motion settles ${kind.name} previews even mid-spring',
+      (tester) async {
+        final dispatcher = tester.platformDispatcher;
+        addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+        await open(tester, still: false, kind: kind);
+        await settle(tester);
+        final centre = tester.getCenter(preview(0));
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 24));
+        dispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(reduceMotion: true);
+        await tester.pump();
+        expect(tester.getCenter(preview(1)).dx, closeTo(centre.dx, .1));
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+        await tester.pump();
+        expect(tester.getCenter(preview(0)).dx, closeTo(centre.dx, .1));
+        await settle(tester);
+      },
+    );
+
     testWidgets('a cancelled ${kind.name} swipe recentres the closest card', (
       tester,
     ) async {
@@ -290,6 +411,57 @@ void main() {
     await settle(tester);
     expect(looks().chosen, 'record');
   });
+
+  testWidgets('a side card tap still chooses it after stopping the spring', (
+    tester,
+  ) async {
+    final looks = await open(tester, still: false);
+    await settle(tester);
+    final next = find.byWidgetPredicate(
+      (widget) => widget is LookPreview && widget.look.id == looks().all[1].id,
+    );
+    await tester.tapAt(tester.getCenter(next));
+    await settle(tester);
+    expect(find.text('Turntable'), findsOneWidget);
+    expect(tester.getCenter(next).dx, closeTo(206, 0.1));
+    expect(looks().chosen, PlayerLook.classicId);
+    final route = ModalRoute.of(tester.element(next))!;
+    await tester.tapAt(tester.getCenter(next));
+    await tester.pump();
+    expect(looks().chosen, 'turntable');
+    expect(route.isCurrent, isFalse);
+    expect(route.animation!.status, AnimationStatus.reverse);
+    await tester.pump(route.reverseTransitionDuration);
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(find.byType(PlayerLooksPage), findsNothing);
+  });
+
+  testWidgets(
+    'Reduce Motion finishes leaving the editor and allows another visit',
+    (tester) async {
+      final dispatcher = tester.platformDispatcher;
+      addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+      await open(tester, still: false);
+      await settle(tester);
+      await tester.tap(find.text('Customize'));
+      await settle(tester);
+      expect(find.byType(LookEditLayer), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 46));
+      dispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(reduceMotion: true);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(LookEditLayer), findsNothing);
+      expect(find.text('Customize').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('Customize'));
+      await tester.pump();
+      expect(find.byType(LookEditLayer), findsOneWidget);
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('a dark picture turns the light page around it dark', (
     tester,

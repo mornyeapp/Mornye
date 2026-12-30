@@ -51,40 +51,44 @@ class LookPreview extends StatelessWidget {
     final overlay = this.overlay;
     return FittedBox(
       fit: BoxFit.cover,
-      child: SizedBox.fromSize(
-        size: sizeOf(form),
-        child: LookThemed(
-          look: look,
-          app: app,
-          builder: (context, cover) => switch (look.layout) {
-            LookLayout.queue => LookQueue(
-              look: look,
-              form: form,
-              cover: cover,
-              header: header,
-              insets: insets,
-              touches: false,
-              overlay: overlay,
-            ),
-            LookLayout.panel => _PanelScene(
-              look: look,
-              form: form,
-              app: app,
-              cover: cover,
-              overlay: overlay,
-            ),
-            _ => LookPlayer(
-              look: look,
-              form: form,
-              cover: cover,
-              header: look.isLock ? null : header,
-              insets: insets,
-              touches: false,
-              editing: true,
-              held: held,
-              overlay: overlay,
-            ),
-          },
+      // The card changes width with every move. Keep the boundary on its
+      // fixed page so the same drawing can slide under the changing clip.
+      child: RepaintBoundary(
+        child: SizedBox.fromSize(
+          size: sizeOf(form),
+          child: LookThemed(
+            look: look,
+            app: app,
+            builder: (context, cover) => switch (look.layout) {
+              LookLayout.queue => LookQueue(
+                look: look,
+                form: form,
+                cover: cover,
+                header: header,
+                insets: insets,
+                touches: false,
+                overlay: overlay,
+              ),
+              LookLayout.panel => _PanelScene(
+                look: look,
+                form: form,
+                app: app,
+                cover: cover,
+                overlay: overlay,
+              ),
+              _ => LookPlayer(
+                look: look,
+                form: form,
+                cover: cover,
+                header: look.isLock ? null : header,
+                insets: insets,
+                touches: false,
+                editing: true,
+                held: held,
+                overlay: overlay,
+              ),
+            },
+          ),
         ),
       ),
     );
@@ -108,9 +112,7 @@ class LookThumbnail extends StatelessWidget {
   Widget build(BuildContext context) => IgnorePointer(
     child: ExcludeSemantics(
       child: ExcludeFocus(
-        child: RepaintBoundary(
-          child: LookPreview(look: look, form: form, app: app),
-        ),
+        child: LookPreview(look: look, form: form, app: app),
       ),
     ),
   );

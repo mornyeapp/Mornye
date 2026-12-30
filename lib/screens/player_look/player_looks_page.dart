@@ -24,6 +24,7 @@ import 'package:mornye/screens/player_look/look_share.dart';
 import 'package:mornye/services/look_pictures.dart';
 import 'package:mornye/services/player_look_file.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -54,13 +55,15 @@ Future<void> openPlayerLooks(
   VoidCallback? onGone,
 }) {
   final route = PlayerLooksRoute(
-    motion: AppMotion.spatialSlow(
-      context,
-      const AppMotionSpec(
-        Duration(milliseconds: 460),
-        Curves.easeInOutCubicEmphasized,
-      ),
-    ),
+    motion: MaterialMotionScope.reduced(context)
+        ? const AppMotionSpec(Duration.zero, Curves.linear)
+        : AppMotion.spatialSlow(
+            context,
+            const AppMotionSpec(
+              Duration(milliseconds: 460),
+              Curves.easeInOutCubicEmphasized,
+            ),
+          ),
     kind: kind,
     fromPlayer: fromPlayer,
     customize: customize,
@@ -322,6 +325,7 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
   PlayerLookEditor? _editor;
   bool _editing = false;
   bool _arranging = false;
+  bool _still = false;
   late LookSection _section = _first;
   LookPictureUse _use = LookPictureUse.background;
   LookForm? _form;
@@ -349,6 +353,17 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _still = MaterialMotionScope.reduced(context);
+    if (_still) {
+      if (_place.isAnimating) _arrive();
+      if (_arrange.isAnimating) _arrange.value = _arranging ? 1 : 0;
+      if (_edit.isAnimating) {
+        _edit.value = _editing ? 1 : 0;
+        if (!_editing) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => _finishLeaving());
+        }
+      }
+    }
     final form = lookFormFor(
       MediaQuery.sizeOf(context),
       computer: isDesktopPlatform,
@@ -412,7 +427,7 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
     double ratio = .92,
     VoidCallback? then,
   }) {
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (_still || controller.value == to && velocity == 0) {
       controller.value = to;
       then?.call();
       return;
@@ -448,6 +463,7 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
   int _goal = 0;
 
   void _go(int to, {double velocity = 0}) {
+    _dragFrom = null;
     _goal = to.clamp(0, _looks.length - 1);
     _spring(_place, _goal.toDouble(), velocity: velocity);
   }
@@ -459,14 +475,40 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
   );
 
   void _arrive() {
+    _dragFrom = null;
     if (_place.isAnimating) _place.value = _goal.toDouble();
   }
 
-  double _dragFrom = 0;
+  int? _dragFrom;
+  double _unresisted = 0;
+
+  void _catchCards() {
+    // Hold an incoming card right on contact, even while the recognizer
+    // still has to decide whether this will be a tap or a swipe.
+    _place.stop();
+    final at = _place.value;
+    _dragFrom = at.round();
+    final edge = at.clamp(0.0, _looks.length - 1.0);
+    _unresisted = edge + (at - edge) * 4;
+  }
+
+  void _dragCards(DragUpdateDetails details, _Room room) {
+    if (_dragFrom == null) return;
+    // Keep the full distance so reversing across an end retraces the
+    // same quarter-speed stretch, regardless of pointer sample spacing.
+    _unresisted -= details.primaryDelta! / room.step;
+    final edge = _unresisted.clamp(0.0, _looks.length - 1.0);
+    _place.value = edge + (_unresisted - edge) * .25;
+  }
+
+  void _cancelSwipe() {
+    if (_dragFrom != null) _go(_place.value.round());
+  }
 
   void _dragEnd(DragEndDetails details, _Room room) {
+    final from = _dragFrom;
+    if (from == null) return;
     final speed = -(details.primaryVelocity ?? 0) / room.step;
-    final from = _dragFrom.round();
     final to = (_place.value + speed * .16).round();
     _go(to.clamp(from - 1, from + 1), velocity: speed);
   }
@@ -617,22 +659,18 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
       ..endRun()
       ..select(null);
     setState(() => _editing = false);
-    _spring(
-      _edit,
-      0,
-      stiffness: 170,
-      ratio: .94,
-      then: () {
-        if (!mounted || _editing) return;
-        final editor = _editor;
-        setState(() => _editor = null);
-        editor?.dispose();
-        if (_next case final next?) {
-          _next = null;
-          _show(next);
-        }
-      },
-    );
+    _spring(_edit, 0, stiffness: 170, ratio: .94, then: _finishLeaving);
+  }
+
+  void _finishLeaving() {
+    if (!mounted || _editing) return;
+    final editor = _editor;
+    setState(() => _editor = null);
+    editor?.dispose();
+    if (_next case final next?) {
+      _next = null;
+      _show(next);
+    }
   }
 
   /// On a phone the player grows while its parts are moved.
@@ -961,31 +999,29 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
           child: ExcludeFocus(
             child: ExcludeSemantics(
               excluding: !editing,
-              child: RepaintBoundary(
-                child: ListenableBuilder(
-                  listenable: editor ?? _never,
-                  builder: (context, _) => editor == null
-                      ? _preview(look, room.form, app)
-                      : LookPreview(
-                          look: editor.look,
-                          form: room.form,
-                          app: app,
-                          held: editor.held,
-                          overlay: !editing
-                              ? null
-                              : (context, frame) => LookEditLayer(
-                                  editor: editor,
-                                  frame: frame,
-                                  scale: scale,
-                                  radius: room.editRadius,
-                                  shown:
-                                      editor.selected ??
-                                      (_arranging ? null : _section.slot),
-                                  onPick: _picked,
-                                  onFixed: _fixed,
-                                ),
-                        ),
-                ),
+              child: ListenableBuilder(
+                listenable: editor ?? _never,
+                builder: (context, _) => editor == null
+                    ? _preview(look, room.form, app)
+                    : LookPreview(
+                        look: editor.look,
+                        form: room.form,
+                        app: app,
+                        held: editor.held,
+                        overlay: !editing
+                            ? null
+                            : (context, frame) => LookEditLayer(
+                                editor: editor,
+                                frame: frame,
+                                scale: scale,
+                                radius: room.editRadius,
+                                shown:
+                                    editor.selected ??
+                                    (_arranging ? null : _section.slot),
+                                onPick: _picked,
+                                onFixed: _fixed,
+                              ),
+                      ),
               ),
             ),
           ),
@@ -1022,7 +1058,7 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
     return AnimatedBuilder(
       animation: _moves,
       builder: (context, _) {
-        final p = widget.entrance.value;
+        final p = _still ? 1.0 : widget.entrance.value;
         final open = p.clamp(0.0, 1.0);
         final e = _edit.value;
         final e1 = e.clamp(0.0, 1.0);
@@ -1273,27 +1309,21 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
       onIncrease: () => _go(at + 1),
       onDecrease: () => _go(at - 1),
       child: Listener(
+        // A cancelled drag can still deliver an end with fling velocity.
+        onPointerCancel: (_) => _cancelSwipe(),
         onPointerSignal: (event) {
           if (event is PointerScrollEvent) _scrolled(event);
         },
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
+          dragStartBehavior: DragStartBehavior.down,
           onTapUp: (details) => _tapped(
             details.localPosition.translate(0, room.barTop + _Room.bar),
             room,
           ),
-          onHorizontalDragStart: (_) {
-            _place.stop();
-            _dragFrom = _place.value;
-          },
-          onHorizontalDragUpdate: (details) {
-            final to = _place.value - details.primaryDelta! / room.step;
-            // Past the last one the cards give only a little.
-            final end = looks.length - 1.0;
-            _place.value = to < 0 || to > end
-                ? _place.value - details.primaryDelta! / room.step * .25
-                : to;
-          },
+          onHorizontalDragDown: (_) => _catchCards(),
+          onHorizontalDragUpdate: (details) => _dragCards(details, room),
+          onHorizontalDragCancel: _cancelSwipe,
           onHorizontalDragEnd: (details) => _dragEnd(details, room),
         ),
       ),

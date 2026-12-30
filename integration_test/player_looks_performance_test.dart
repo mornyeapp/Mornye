@@ -66,32 +66,47 @@ void main() {
         await _move(tester, binding, probe, kind);
         return;
       }
-      Rect card(int index) => tester.getRect(
+      RenderBox card(int index) => tester.renderObject<RenderBox>(
         find.byWidgetPredicate(
           (widget) =>
               widget is LookPreview && widget.look.id == kind.ready[index].id,
         ),
       );
-      final center = card(0).center;
-      final step = card(1).center.dx - center.dx;
+      Offset middle(RenderBox box) =>
+          box.localToGlobal(box.size.center(Offset.zero));
+      final center = middle(card(0));
+      final step = middle(card(1)).dx - center.dx;
       expect(step, greaterThan(0));
+      final samples = <List<double>>[];
       var index = 0;
       await probe.measure(
         'swipe',
         () async {
           final sign = index == 0 ? 1.0 : -1.0;
           final start = center + Offset(sign * step / 2, 0);
+          final moving = card(index);
+          final offsets = <double>[];
           final finger = await tester.startGesture(start);
-          for (var i = 1; i <= 60; i++) {
-            await finger.moveTo(start - Offset(sign * step * i / 60, 0));
-            await probe.wait(const Duration(milliseconds: 12));
+          // Cross the slop in one move. Sample the card after layout and
+          // reverse direction midway, before finishing the swipe.
+          for (var i = 0; i <= 60; i++) {
+            final n = i <= 24
+                ? i
+                : i <= 33
+                ? 48 - i
+                : i - 18;
+            final dx = 44 + (step - 44) * n / 42;
+            await finger.moveTo(start - Offset(sign * dx, 0));
+            await binding.endOfFrame.timeout(const Duration(seconds: 5));
+            offsets.add((center.dx - middle(moving).dx) * sign);
           }
           await finger.up();
+          samples.add(offsets);
           index = 1 - index;
         },
         afterRun: () async {
           await probe.wait(const Duration(milliseconds: 850));
-          expect(card(index).center.dx, closeTo(center.dx, 1));
+          expect(middle(card(index)).dx, closeTo(center.dx, 1));
         },
         continuous: true,
       );
@@ -105,12 +120,12 @@ void main() {
           // Done selects the look and closes the whole page.
           await tester.tap(find.byTooltip('Close').hitTestable());
           await probe.wait(const Duration(milliseconds: 1050));
-          expect(card(index).center.dx, closeTo(center.dx, 1));
+          expect(middle(card(index)).dx, closeTo(center.dx, 1));
         },
         continuous: true,
       );
       await tester.pumpWidget(const SizedBox.shrink());
-      await probe.finish();
+      await probe.finish(metadata: {'step': step, 'dx_with_warmup': samples});
     });
   }
 
