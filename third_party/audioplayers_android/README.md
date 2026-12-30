@@ -44,6 +44,11 @@ A `setPitch` method shifts a player's pitch by semitones and lets it follow
 the playback rate or stay put, on Android 6+. It applies to the current and
 every later source.
 
+`OpenSongs` lets the app rewrite the file of a song that is being played. The
+players that read it through a descriptor go on with a copy: a second
+MediaPlayer opens it, seeks a little ahead, runs for a moment without sound and
+takes over at that place (`Handover`).
+
 While a player plays on Android 9+, an effect with no processing in use stays
 enabled on its session, so the platform mixes its audio instead of sending it
 to a compressed offload output. System features that read the mixed output,

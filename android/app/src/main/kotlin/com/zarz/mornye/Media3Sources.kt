@@ -28,6 +28,7 @@ import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ExtractorsFactory
+import java.io.File
 import java.io.FileDescriptor
 import java.io.IOException
 
@@ -41,7 +42,9 @@ import java.io.IOException
  */
 internal class DescriptorSource private constructor(
     private val descriptor: ParcelFileDescriptor,
+    private val document: String?,
 ) : DataSource.Factory {
+    private val bytes = SongBytes(descriptor.fileDescriptor)
     private val lock = Any()
     private var readers = 0
     private var retired = false
@@ -64,13 +67,40 @@ internal class DescriptorSource private constructor(
     private fun closeDescriptor() {
         if (closed) return
         closed = true
+        synchronized(playing) { playing.remove(this) }
+        bytes.close()
         runCatching { descriptor.close() }
     }
 
-    private inner class Reader(private val delegate: DataSource) : DataSource {
+    private fun keepBytes(folder: File) {
+        synchronized(lock) {
+            if (closed) return
+            readers++
+        }
+        try {
+            bytes.keep(folder)
+        } finally {
+            readerClosed()
+        }
+    }
+
+    private fun readerClosed() {
+        synchronized(lock) {
+            readers--
+            if (retired && readers == 0) closeDescriptor()
+        }
+    }
+
+    private inner class Reader(private var delegate: DataSource) : DataSource {
+        private val listeners = mutableListOf<TransferListener>()
         private var counted = false
+        private var onCopy = false
+        private var spec: DataSpec? = null
+        private var position = 0L
+        private var remaining = C.LENGTH_UNSET.toLong()
 
         override fun addTransferListener(transferListener: TransferListener) {
+            listeners += transferListener
             delegate.addTransferListener(transferListener)
         }
 
@@ -80,11 +110,38 @@ internal class DescriptorSource private constructor(
                 readers++
                 counted = true
             }
-            return delegate.open(dataSpec)
+            return bytes.reading { copy ->
+                if (copy != null && !onCopy) delegate = copyReader(copy)
+                remaining = delegate.open(dataSpec)
+                position = dataSpec.position
+                spec = dataSpec
+                remaining
+            }
         }
 
-        override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
-            delegate.read(buffer, offset, length)
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int = bytes.reading { copy ->
+            if (copy != null && !onCopy && remaining != 0L) moveTo(copy)
+            val count = delegate.read(buffer, offset, length)
+            if (count > 0) {
+                position += count
+                if (remaining != C.LENGTH_UNSET.toLong()) remaining -= count
+            }
+            count
+        }
+
+        /** Goes on at the same place: the copy holds the same bytes. */
+        private fun moveTo(copy: FileDescriptor) {
+            val rest = requireNotNull(spec).buildUpon().setPosition(position).setLength(remaining).build()
+            val document = delegate
+            delegate = copyReader(copy)
+            document.close()
+            delegate.open(rest)
+        }
+
+        private fun copyReader(copy: FileDescriptor): DataSource {
+            onCopy = true
+            return PositionedDataSource(copy).also { listeners.forEach(it::addTransferListener) }
+        }
 
         override fun getUri(): Uri? = delegate.uri
 
@@ -96,18 +153,27 @@ internal class DescriptorSource private constructor(
             } finally {
                 if (counted) {
                     counted = false
-                    synchronized(lock) {
-                        readers--
-                        if (retired && readers == 0) closeDescriptor()
-                    }
+                    readerClosed()
                 }
             }
         }
     }
 
     companion object {
+        private val playing = mutableSetOf<DescriptorSource>()
+
         /** Throws when [fd] is not an open descriptor of this process. */
-        fun duplicate(fd: Int): DescriptorSource = DescriptorSource(ParcelFileDescriptor.fromFd(fd))
+        fun duplicate(fd: Int): DescriptorSource {
+            val source = DescriptorSource(ParcelFileDescriptor.fromFd(fd), SafPlaybackLeases.documentOf(fd))
+            if (source.document != null) synchronized(playing) { playing += source }
+            return source
+        }
+
+        /** The sources that read the document with this [key] go on with a copy in [folder]. */
+        fun beforeWrite(key: String, folder: File) {
+            val sources = synchronized(playing) { playing.filter { it.document == key } }
+            sources.forEach { it.keepBytes(folder) }
+        }
     }
 }
 

@@ -1,5 +1,6 @@
 package com.zarz.mornye
 
+import android.net.Uri
 import java.net.URLDecoder
 import java.util.Base64
 import java.util.Locale
@@ -29,6 +30,10 @@ internal fun safDocumentMatchKey(
     )
     return "saf-document:$encodedAuthority:${segments.last()}"
 }
+
+/** The same document has one key, granted directly or through a folder. */
+internal fun safDocumentKey(uri: Uri): String =
+    safDocumentMatchKey(uri.scheme, uri.authority, uri.pathSegments) ?: uri.toString()
 
 /**
  * The [keys] of [path] an index has to hold, like Dart's `buildStoredPathKeys`.

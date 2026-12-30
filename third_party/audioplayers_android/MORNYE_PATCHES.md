@@ -141,6 +141,15 @@ native player. A late error, prepared, seek or completion callback from a
 cancelled network source cannot change the replacement source's shared
 `WrappedPlayer` state or report its error as a failure of the new song.
 
+### Rewriting the file of a playing song
+
+Saving tags empties a SAF document and fills it again, and the media service
+reads it through its own descriptor, so a playing song jumped or stopped. The
+app names the file behind each `/proc/self/fd/<n>` source (`OpenSongs.keyOf`)
+and calls `OpenSongs.continueWith` with a read-only copy before it writes.
+`WrappedPlayer.continueWith` then moves to a second `MediaPlayerWrapper`
+(`Handover`) and links gapless neighbours again. Normal playback is unchanged.
+
 ### Build
 
 `android/build.gradle`: Kotlin 1.7.10 to 2.5.0, coroutines 1.6.4 to 1.11.0,
@@ -156,6 +165,8 @@ Compared against the pub.dev 5.3.0 package in the local pub cache:
 - `android/build.gradle`
 - `android/src/main/kotlin/xyz/luan/audioplayers/AudioContextAndroid.kt`
 - `android/src/main/kotlin/xyz/luan/audioplayers/AudioplayersPlugin.kt`
+- `android/src/main/kotlin/xyz/luan/audioplayers/OpenSongs.kt` (new)
+- `android/src/main/kotlin/xyz/luan/audioplayers/player/Handover.kt` (new)
 - `android/src/main/kotlin/xyz/luan/audioplayers/player/MediaPlayerWrapper.kt`
 - `android/src/main/kotlin/xyz/luan/audioplayers/player/MixedOutput.kt` (new)
 - `android/src/main/kotlin/xyz/luan/audioplayers/player/PlaybackEqualizer.kt` (new)
@@ -174,6 +185,6 @@ Compared against the pub.dev 5.3.0 package in the local pub cache:
    return value, or starting after `setPlaybackParams`.
 4. Keep the Gradle values in step with the app's `android/app/build.gradle.kts`.
 5. Test playback from a remote SAF provider, the equalizer, a playback error
-   in the middle of a queue, rate changes back to 1.0, and a pitch shift
-   applied while paused and while playing.
+   in the middle of a queue, rate changes back to 1.0, a pitch shift applied
+   while paused and while playing, and saving tags of the playing song.
 6. Run `flutter pub get` and update this file.

@@ -4,6 +4,8 @@ import android.content.Context
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import xyz.luan.audioplayers.AudioContextAndroid
 import xyz.luan.audioplayers.AudioplayersPlugin
 import xyz.luan.audioplayers.EventHandler
@@ -12,6 +14,8 @@ import xyz.luan.audioplayers.PlayerMode.LOW_LATENCY
 import xyz.luan.audioplayers.PlayerMode.MEDIA_PLAYER
 import xyz.luan.audioplayers.ReleaseMode
 import xyz.luan.audioplayers.source.Source
+import xyz.luan.audioplayers.source.UrlSource
+import java.io.FileDescriptor
 import kotlin.math.min
 import kotlin.math.pow
 
@@ -96,6 +100,52 @@ class WrappedPlayer internal constructor(
         next = player
     }
 
+    fun isBefore(player: WrappedPlayer): Boolean = next === player
+
+    /** Tells MediaPlayer about [next] again, after a [continueWith] on either side. */
+    fun linkNext() {
+        val following = next?.takeIf { it.prepared }?.player as? MediaPlayerWrapper ?: return
+        if (released || !prepared) return
+        // Without the link the app starts the next song itself, with a short gap.
+        runCatching { (player as? MediaPlayerWrapper)?.setNext(following) }
+    }
+
+    /** The song this player reads, see [xyz.luan.audioplayers.OpenSongs]. */
+    val songKey: String?
+        get() = (source as? UrlSource)?.songKey
+
+    /**
+     * Goes on with [copy], which holds the same song, so the file can be rewritten. [done] is
+     * called in every case, also when this player keeps reading the file.
+     */
+    fun continueWith(copy: FileDescriptor, done: () -> Unit) {
+        val current = player as? MediaPlayerWrapper
+        if (released || !prepared || current == null || current.isLiveStream()) return done()
+        val song = source
+        val following = MediaPlayerWrapper(this).apply { setVolume(0f, 0f) }
+        val handler = Handler(Looper.myLooper() ?: Looper.getMainLooper())
+        val handover = Handover(
+            current,
+            following,
+            wanted = {
+                !released && prepared && source === song && (player === current || player === following)
+            },
+            later = { delay, action -> handler.postDelayed(action, delay) },
+            take = { sounding ->
+                player = following
+                following.setVolumeAndBalance(volume, balance)
+                following.setLooping(isLooping)
+                current.handEqualizerTo(following)
+                if (sounding) following.start()
+            },
+            end = { taken ->
+                if (taken) current.release() else following.release()
+                done()
+            },
+        )
+        following.open(copy, handover)
+    }
+
     /** MediaPlayer started this player as the previous one completed. */
     private fun continueAfterPrevious() {
         if (released || !prepared || playing) return
@@ -103,6 +153,7 @@ class WrappedPlayer internal constructor(
         requestFocusAndStart()
     }
 
+    @Volatile
     var source: Source? = null
         set(value) {
             if (field != value) {

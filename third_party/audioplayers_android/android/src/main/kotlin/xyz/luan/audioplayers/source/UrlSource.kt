@@ -2,6 +2,7 @@ package xyz.luan.audioplayers.source
 
 import android.media.MediaPlayer
 import android.os.ParcelFileDescriptor
+import xyz.luan.audioplayers.OpenSongs
 import xyz.luan.audioplayers.player.SoundPoolPlayer
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -13,10 +14,14 @@ data class UrlSource(
     val url: String,
     val isLocal: Boolean,
 ) : Source {
+    private val descriptor = if (isLocal && url.startsWith("/proc/self/fd/")) {
+        url.removePrefix("/proc/self/fd/").toIntOrNull()?.takeIf { it >= 0 }
+    } else null
+
+    /** Asked at once: the number may belong to another file later. */
+    val songKey: String? = descriptor?.let { OpenSongs.keyOf(it) }
+
     override fun setForMediaPlayer(mediaPlayer: MediaPlayer) {
-        val descriptor = if (isLocal && url.startsWith("/proc/self/fd/")) {
-            url.removePrefix("/proc/self/fd/").toIntOrNull()?.takeIf { it >= 0 }
-        } else null
         if (descriptor != null) {
             // AppFuse proxies (e.g. network SAF providers) reject a second
             // open. dup() preserves the already granted, seekable descriptor.

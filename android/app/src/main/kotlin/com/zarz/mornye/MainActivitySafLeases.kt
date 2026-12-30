@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import java.util.LinkedHashMap
 import java.util.UUID
+import xyz.luan.audioplayers.OpenSongs
 
 /**
  * Short-lived descriptor leases for zero-copy SAF playback. The returned proc
@@ -17,8 +18,14 @@ import java.util.UUID
  * channel that replaces it closes them, and playback outlives the Activity.
  */
 internal object SafPlaybackLeases {
+    private class Lease(val descriptor: ParcelFileDescriptor, val document: String)
+
     private val lock = Any()
-    private val leases = LinkedHashMap<String, ParcelFileDescriptor>()
+    private val leases = LinkedHashMap<String, Lease>()
+
+    init {
+        OpenSongs.keyOf = ::documentOf
+    }
 
     fun open(context: Context, uriStr: String): Map<String, String>? {
         if (!uriStr.startsWith("content://")) return null
@@ -39,10 +46,10 @@ internal object SafPlaybackLeases {
                 val oldest = leases.entries.firstOrNull() ?: break
                 leases.remove(oldest.key)
                 try {
-                    oldest.value.close()
+                    oldest.value.descriptor.close()
                 } catch (_: Exception) {}
             }
-            leases[token] = descriptor
+            leases[token] = Lease(descriptor, safDocumentKey(Uri.parse(uriStr)))
         }
         return mapOf(
             "token" to token,
@@ -51,13 +58,18 @@ internal object SafPlaybackLeases {
         )
     }
 
+    /** The [safDocumentKey] of the document leased as descriptor [fd]. */
+    fun documentOf(fd: Int): String? = synchronized(lock) {
+        leases.values.firstOrNull { it.descriptor.fd == fd }?.document
+    }
+
     fun close(token: String) {
         if (token.isBlank()) return
-        val descriptor = synchronized(lock) {
+        val lease = synchronized(lock) {
             leases.remove(token)
         } ?: return
         try {
-            descriptor.close()
+            lease.descriptor.close()
         } catch (_: Exception) {}
     }
 }

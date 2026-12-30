@@ -357,7 +357,8 @@ internal fun Context.extractCoverFromUri(coreBackend: CoreBackend, uri: Uri, out
 
 /**
  * Fills the document with the file at [srcPath]. Opening it empties it, so a full volume is
- * refused before, and a broken copy is tried once more while the source is still there.
+ * refused before, a song played from it gets a copy to go on with, and a broken copy is tried
+ * once more while the source is still there.
  */
 internal fun Context.writeUriFromPath(uri: Uri, srcPath: String): Boolean {
     val source = File(srcPath)
@@ -365,6 +366,11 @@ internal fun Context.writeUriFromPath(uri: Uri, srcPath: String): Boolean {
     val growth = source.length() - (safDocumentSize(uri) ?: 0L)
     val free = safFreeBytes(uri)
     if (free != null && growth > free) throw IOException("No space left on device")
+    try {
+        keepPlaying(uri)
+    } catch (error: Exception) {
+        android.util.Log.w("Mornye", "The playing song may stop: ${error.message}")
+    }
     return try {
         fillDocument(uri, source)
     } catch (_: IOException) {

@@ -78,6 +78,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Very large covers stay sharp in FLAC**: Covers up to 16.7 MB, the most a FLAC file can hold, are now saved untouched, and a larger one is saved in the best quality that fits instead of shrinking to a few MB.
 - **USB DAC, direct plays again**: On some phones since 5.6.0, *USB DAC, direct* paused every song after a second and said that the USB audio route changed. Mornye now finds by itself how much sound your phone and DAC take ahead of time, and picks the song up again if the DAC stops taking it.
 - **The song plays on while its lyrics are saved**: On Android, saving lyrics found for the song that is playing could stop it. They now show at once and go into the file when the song ends.
+- **Edit the song that is playing**: On Android, saving its details, cover or volume level could make it jump or stop. It now plays on.
 - **USB DAC on phones without the mode for it**: If Android on your phone has no bit-perfect mode for your DAC, *USB DAC* now says so and names the output that works without it.
 - **Listening time while the computer sleeps**: Hours of sleep or hibernation with a song open no longer count as listening.
 - **Artists on Android 13 and older**: The albums of an artist in the Library open again when *Artist grouping* also counts the artists of single songs.

@@ -17,6 +17,7 @@ import xyz.luan.audioplayers.player.SoundPoolManager
 import xyz.luan.audioplayers.player.WrappedPlayer
 import xyz.luan.audioplayers.source.BytesSource
 import xyz.luan.audioplayers.source.UrlSource
+import java.io.FileDescriptor
 import java.io.FileNotFoundException
 import java.util.concurrent.ConcurrentHashMap
 
@@ -43,6 +44,7 @@ class AudioplayersPlugin : FlutterPlugin {
         players = ConcurrentHashMap()
         playbackThread = HandlerThread("mornye-audioplayers").apply { start() }
         playbackHandler = Handler(requireNotNull(playbackThread).looper)
+        OpenSongs.plugins += this
         soundPoolManager = SoundPoolManager(this)
         methods = MethodChannel(binding.binaryMessenger, "xyz.luan/audioplayers")
         methods.setMethodCallHandler { call, response -> enqueue(call, response, ::methodHandler) }
@@ -53,6 +55,7 @@ class AudioplayersPlugin : FlutterPlugin {
 
     override fun onDetachedFromEngine(binding: FlutterPluginBinding) {
         generation++
+        OpenSongs.plugins -= this
         methods.setMethodCallHandler(null)
         globalMethods.setMethodCallHandler(null)
         val retiringPlayers = players
@@ -76,6 +79,25 @@ class AudioplayersPlugin : FlutterPlugin {
         playbackHandler = null
         playbackThread = null
         globalEvents.dispose()
+    }
+
+    fun reads(songKey: String): Boolean = players.values.any { it.songKey == songKey }
+
+    /** The players of [songKey] go on with [copy]; [done] runs once none reads the file. */
+    fun continueWith(songKey: String, copy: FileDescriptor, done: () -> Unit) {
+        val accepted = playbackHandler?.post {
+            val all = players.values.toList()
+            val readers = all.filter { it.songKey == songKey }
+            var left = readers.size
+            if (left == 0) done()
+            readers.forEach { reader ->
+                reader.continueWith(copy) {
+                    all.filter { it === reader || it.isBefore(reader) }.forEach { it.linkNext() }
+                    if (--left == 0) done()
+                }
+            }
+        } == true
+        if (!accepted) done()
     }
 
     private fun enqueue(call: MethodCall, response: MethodChannel.Result, handler: FlutterHandler) {

@@ -5,16 +5,21 @@ import android.media.MediaPlayer
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import androidx.annotation.RequiresApi
 import xyz.luan.audioplayers.AudioContextAndroid
 import xyz.luan.audioplayers.source.Source
+import java.io.File
+import java.io.FileDescriptor
 
 class MediaPlayerWrapper(
     private val wrappedPlayer: WrappedPlayer,
     private val mediaPlayer: MediaPlayer = MediaPlayer(),
-) : PlayerWrapper {
+) : PlayerWrapper, Handover.Side {
     private var released = false
+    private var handover: Handover? = null
+    private var equalizerConfiguration: Map<String, Any?>? = null
     private var started = false
     private var equalizer: RoutedEqualizer? = null
     private val volume = EqualizerVolume(mediaPlayer::setVolume)
@@ -30,6 +35,7 @@ class MediaPlayerWrapper(
             check(configuration["enabled"] != true) { "Equalizer requires Android 9 or later" }
             return
         }
+        equalizerConfiguration = configuration
         try {
             volume.configure(EqualizerSettings.parse(configuration)) { settings ->
                 if (settings == null) {
@@ -50,6 +56,30 @@ class MediaPlayerWrapper(
         }
     }
 
+    fun handEqualizerTo(following: MediaPlayerWrapper) {
+        val configuration = equalizerConfiguration ?: return
+        runCatching { following.setEqualizer(configuration) }
+            .onFailure { wrappedPlayer.handleLog("Equalizer unavailable: ${it.message}") }
+    }
+
+    /** Prepares [copy] for [handover], which gets the callbacks until it has ended. */
+    fun open(copy: FileDescriptor, handover: Handover) {
+        this.handover = handover
+        try {
+            // Opened again: players that share a descriptor would also share its reading place.
+            ParcelFileDescriptor.dup(copy).use { shared ->
+                ParcelFileDescriptor.open(
+                    File("/proc/self/fd/${shared.fd}"),
+                    ParcelFileDescriptor.MODE_READ_ONLY,
+                ).use { mediaPlayer.setDataSource(it.fileDescriptor) }
+            }
+            mediaPlayer.prepareAsync()
+        } catch (error: Exception) {
+            wrappedPlayer.handleLog("The copy of a song could not be opened: ${error.message}")
+            handover.fail()
+        }
+    }
+
     private fun clearEffect() {
         if (Build.VERSION.SDK_INT >= 28) equalizer?.suspendOutput()
         equalizer = null
@@ -67,16 +97,20 @@ class MediaPlayerWrapper(
 
     private fun configureMediaPlayer() {
         mediaPlayer.apply {
-            setOnPreparedListener { if (!released) wrappedPlayer.onPrepared() }
+            setOnPreparedListener {
+                if (!released && handover?.opened() != true) wrappedPlayer.onPrepared()
+            }
             setOnCompletionListener {
                 if (!released) {
                     suspendOutput()
                     wrappedPlayer.onCompletion()
                 }
             }
-            setOnSeekCompleteListener { if (!released) wrappedPlayer.onSeekComplete() }
+            setOnSeekCompleteListener {
+                if (!released && handover?.arrived() != true) wrappedPlayer.onSeekComplete()
+            }
             setOnErrorListener { _, what, extra ->
-                if (released) true else {
+                if (released || handover?.fail() == true) true else {
                     suspendOutput()
                     wrappedPlayer.onError(what, extra)
                 }
@@ -99,6 +133,8 @@ class MediaPlayerWrapper(
     override fun getCurrentPosition(): Int {
         return mediaPlayer.currentPosition
     }
+
+    override fun isSounding(): Boolean = mediaPlayer.isPlaying
 
     override fun setVolume(leftVolume: Float, rightVolume: Float) {
         volume.set(leftVolume, rightVolume)
@@ -177,6 +213,8 @@ class MediaPlayerWrapper(
 
     override fun reset() {
         started = false
+        handover = null
+        equalizerConfiguration = null
         clearEffect()
         volume.reset()
         mixedOutput.hold(false)
