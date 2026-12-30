@@ -640,7 +640,10 @@ class _Scene {
         );
         const LookSleevePainter().paint(canvas, box.size);
       case LookArt.tape:
-        _tape(size, over: false);
+        if (look.finish(LookArt.tape) == LookFinish.tapeClear) {
+          _tape(size, LookTapeLayer.backing);
+        }
+        _tape(size, LookTapeLayer.shell);
         const strip = LookTapePainter.strip;
         final u = side / 100;
         final box = Rect.fromLTWH(
@@ -657,7 +660,7 @@ class _Scene {
             () => _picture(box.width),
           ),
         );
-        _tape(size, over: true);
+        _tape(size, LookTapeLayer.window);
       case LookArt.words:
         _words(size);
       case LookArt.cover:
@@ -680,7 +683,7 @@ class _Scene {
     }
   }
 
-  void _tape(Size size, {required bool over}) {
+  void _tape(Size size, LookTapeLayer layer) {
     final song = kit.songAt(SmallApp.song);
     // It leaves the canvas in its own measure.
     kit.placed(
@@ -695,7 +698,7 @@ class _Scene {
         artist: song?.artist ?? '',
         length: _length,
         fontFamily: _dress.fontFamily,
-        over: over,
+        layer: layer,
       ).paint(kit.canvas, size),
     );
   }

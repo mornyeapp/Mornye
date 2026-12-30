@@ -414,8 +414,11 @@ class LookSleevePainter extends CustomPainter {
   bool shouldRepaint(LookSleevePainter old) => false;
 }
 
-/// A compact cassette in its real measure, 100 by 63.7: its shell and label
-/// ([over] false), then the window, the reels and the foot over the cover.
+/// Only a clear cassette shows the tape behind the label as well as
+/// through the window. The label, foot and screws never move.
+enum LookTapeLayer { backing, shell, window }
+
+/// A compact cassette in its real measure, 100 by 63.7.
 class LookTapePainter extends CustomPainter {
   LookTapePainter({
     required this.finish,
@@ -426,9 +429,14 @@ class LookTapePainter extends CustomPainter {
     required this.artist,
     required this.length,
     required this.fontFamily,
-    required this.over,
+    required this.layer,
   }) : super(
-         repaint: Listenable.merge([LookTextures.ready, place, if (over) turn]),
+         repaint: switch (layer) {
+           LookTapeLayer.backing => place,
+           LookTapeLayer.shell =>
+             finish == LookFinish.tapeClear ? null : LookTextures.ready,
+           LookTapeLayer.window => Listenable.merge([place, turn]),
+         },
        );
 
   final LookFinish finish;
@@ -441,7 +449,7 @@ class LookTapePainter extends CustomPainter {
   final String artist;
   final String length;
   final String? fontFamily;
-  final bool over;
+  final LookTapeLayer layer;
 
   static const tall = 63.7;
 
@@ -471,28 +479,37 @@ class LookTapePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final big = size.width > 170;
     canvas.scale(size.width / 100);
-    over ? _front(canvas, big) : _shell(canvas, big);
+    switch (layer) {
+      case LookTapeLayer.backing:
+        _backing(canvas);
+      case LookTapeLayer.shell:
+        _shell(canvas, big);
+        _details(canvas, big);
+      case LookTapeLayer.window:
+        _front(canvas, big);
+    }
+  }
+
+  void _backing(Canvas canvas) {
+    canvas
+      ..drawPath(
+        lookRound(.6, 2.6, 98.8, tall - 1.2, 2.4),
+        _stroke(_dark(.28), 1.6)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
+      )
+      ..drawPath(lookRound(0, 0, 100, tall, 2.6), _fill(dye(.85, .03, .2)));
+    for (final (i, x) in _reels.indexed) {
+      canvas.drawCircle(
+        Offset(x, 29.1),
+        _pack(i, 595, 121),
+        _fill(const Color(0xB0241A15)),
+      );
+    }
   }
 
   void _shell(Canvas canvas, bool big) {
-    final clear = finish == LookFinish.tapeClear;
-    final shape = lookRound(0, 0, 100, tall, 2.6);
-    if (clear) {
-      canvas
-        ..drawPath(
-          lookRound(.6, 2.6, 98.8, tall - 1.2, 2.4),
-          _stroke(_dark(.28), 1.6)
-            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
-        )
-        ..drawPath(shape, _fill(dye(.85, .03, .2)));
-      for (final (i, x) in _reels.indexed) {
-        canvas.drawCircle(
-          Offset(x, 29.1),
-          _pack(i, 595, 121),
-          _fill(const Color(0xB0241A15)),
-        );
-      }
-    } else {
+    if (finish != LookFinish.tapeClear) {
+      final shape = lookRound(0, 0, 100, tall, 2.6);
       lookShadow(canvas, shape, blur: 5, drop: 1.6, alpha: .34);
       canvas.drawPath(shape, _fill(_tone(.31, .035)));
       if (big) lookGrain(canvas, shape);
@@ -590,18 +607,20 @@ class LookTapePainter extends CustomPainter {
     }
     canvas.restore();
     const hub = Color(0xFFECEAE4);
+    final tooth = lookRound(-.75, -5.5, 1.5, 2.3, .35);
+    final plastic = _fill(hub);
     for (final (i, x) in _reels.indexed) {
       canvas
         ..save()
         ..translate(x, middle)
-        ..drawCircle(Offset.zero, 7.6, _fill(hub))
+        ..drawCircle(Offset.zero, 7.6, plastic)
         ..drawCircle(Offset.zero, 7.4, _stroke(_dark(.2), .3))
         ..drawCircle(Offset.zero, 5.2, _fill(_tone(.2, .02)))
         ..rotate(-turn.value + i * .3);
-      for (var tooth = 0; tooth < 6; tooth++) {
+      for (var j = 0; j < 6; j++) {
         canvas
           ..rotate(math.pi / 3)
-          ..drawPath(lookRound(-.75, -5.5, 1.5, 2.3, .35), _fill(hub));
+          ..drawPath(tooth, plastic);
       }
       canvas.restore();
     }
@@ -619,6 +638,9 @@ class LookTapePainter extends CustomPainter {
         _fill(_light(.06)),
       )
       ..restore();
+  }
+
+  void _details(Canvas canvas, bool big) {
     final foot = Path()
       ..addPolygon(const [
         Offset(21.5, tall - .5),
@@ -672,7 +694,7 @@ class LookTapePainter extends CustomPainter {
       old.artist != artist ||
       old.length != length ||
       old.fontFamily != fontFamily ||
-      old.over != over;
+      old.layer != layer;
 }
 
 /// Photo paper around a cover.

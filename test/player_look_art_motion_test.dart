@@ -41,7 +41,11 @@ class _Songs {
     const AppMotionSpec(Duration(milliseconds: 650), Curves.easeInOut),
   ).duration;
 
-  Future<void> show(LookArt art, {bool playing = false}) async {
+  Future<void> show(
+    LookArt art, {
+    bool playing = false,
+    LookFinish? finish,
+  }) async {
     addTearDown(() async {
       await _songs.close();
       _index.dispose();
@@ -86,7 +90,9 @@ class _Songs {
                         width: 260,
                         height: 260 * art.tall,
                         child: LookArtView(
-                          look: readyPlayerLooks.first,
+                          look: finish == null
+                              ? readyPlayerLooks.first
+                              : readyPlayerLooks.first.withFinish(finish),
                           art: art,
                           cover: theme.colorScheme,
                         ),
@@ -247,6 +253,51 @@ void main() {
       expect(songs.picture(13), findsOneWidget);
       expect(find.byType(PlayerArtwork), findsOneWidget);
       expect(find.text('Song 13'), findsOneWidget);
+    });
+  }
+
+  for (final finish in LookFinish.of(LookArt.tape)) {
+    testWidgets('${finish.name} winds without redrawing the label', (
+      tester,
+    ) async {
+      final songs = _Songs(tester);
+      await songs.show(LookArt.tape, finish: finish);
+      final paints = tester
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((paint) => paint.painter)
+          .whereType<LookTapePainter>()
+          .toList();
+      final label = paints.singleWhere((p) => p.layer == LookTapeLayer.shell);
+      final reels = paints.singleWhere((p) => p.layer == LookTapeLayer.window);
+      final packs = paints.where((p) => p.layer == LookTapeLayer.backing);
+      expect(packs.length, finish == LookFinish.tapeClear ? 1 : 0);
+      var labels = 0;
+      var turns = 0;
+      void countLabel() => labels++;
+      void countTurn() => turns++;
+      label.addListener(countLabel);
+      reels.addListener(countTurn);
+      final playback = LookPlayback.of(
+        tester.element(find.byType(LookArtView)),
+      );
+      final session = playback.seekPreview.begin(Duration.zero);
+      try {
+        labels = turns = 0;
+        for (var i = 1; i <= 12; i++) {
+          playback.seekPreview.update(session, Duration(seconds: i));
+          await tester.pump(const Duration(microseconds: 8333));
+        }
+        expect(turns, 12);
+        expect(labels, 0);
+        final at = turns;
+        LookSpin.turnBy(.2);
+        expect(turns, at + 1);
+        expect(labels, 0);
+      } finally {
+        label.removeListener(countLabel);
+        reels.removeListener(countTurn);
+        playback.seekPreview.end(session);
+      }
     });
   }
 

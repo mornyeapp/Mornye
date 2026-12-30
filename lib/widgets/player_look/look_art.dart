@@ -358,10 +358,11 @@ class _LookArtViewState extends ConsumerState<LookArtView>
   Widget _tape(_Face face, double side) {
     final playback = LookPlayback.of(context);
     final u = side / 100;
-    CustomPaint paint({required bool over}) => CustomPaint(
+    final finish = widget.look.finish(LookArt.tape);
+    CustomPaint paint(LookTapeLayer layer) => CustomPaint(
       size: Size(side, side * LookArt.tape.tall),
       painter: LookTapePainter(
-        finish: widget.look.finish(LookArt.tape),
+        finish: finish,
         dye: face.dye,
         place: playback.place,
         turn: _turn,
@@ -369,7 +370,7 @@ class _LookArtViewState extends ConsumerState<LookArtView>
         artist: face.artist,
         length: face.length,
         fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
-        over: over,
+        layer: layer,
       ),
     );
     const strip = LookTapePainter.strip;
@@ -379,7 +380,9 @@ class _LookArtViewState extends ConsumerState<LookArtView>
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          RepaintBoundary(child: paint(over: false)),
+          if (finish == LookFinish.tapeClear)
+            RepaintBoundary(child: paint(LookTapeLayer.backing)),
+          RepaintBoundary(child: paint(LookTapeLayer.shell)),
           Positioned(
             left: strip.left * u,
             top: strip.top * u,
@@ -392,7 +395,7 @@ class _LookArtViewState extends ConsumerState<LookArtView>
               child: _picture(face, strip.width * u),
             ),
           ),
-          RepaintBoundary(child: paint(over: true)),
+          RepaintBoundary(child: paint(LookTapeLayer.window)),
         ],
       ),
     );
