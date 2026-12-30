@@ -163,7 +163,11 @@ Future<void> _host(
 }
 
 /// A real settings row: its value pill above a percent slider.
-Widget _percentRow({double saved = 0.3}) => ListView(
+Widget _percentRow({
+  double saved = 0.3,
+  bool enabled = true,
+  ValueChanged<double>? save,
+}) => ListView(
   children: [
     const SizedBox(height: 200),
     SettingsPercentSlider(
@@ -176,7 +180,8 @@ Widget _percentRow({double saved = 0.3}) => ListView(
       max: 1,
       divisions: 100,
       saved: saved,
-      onCommitted: (_) {},
+      enabled: enabled,
+      onCommitted: save ?? (_) {},
     ),
     const SizedBox(height: 1200),
   ],
@@ -246,6 +251,195 @@ void main() {
       expect(track, restTrack);
       expect(pill, restPill);
     });
+
+    testWidgets('a quick tap saves the touched value once before a frame', (
+      tester,
+    ) async {
+      final saved = <double>[];
+      await _host(tester, _percentRow(save: saved.add));
+      await tester.tapAt(_trackAt(tester, slider(), 0.8));
+      await tester.pumpAndSettle();
+      expect(saved, [closeTo(0.8, 0.04)]);
+    });
+
+    testWidgets('a quick lift saves the last drag sample once', (tester) async {
+      final saved = <double>[];
+      await _host(tester, _percentRow(save: saved.add));
+      final finger = await tester.startGesture(_trackAt(tester, slider(), 0.3));
+      await _moveBy(tester, finger, const Offset(40, 0));
+      await _moveBy(tester, finger, const Offset(32, 0));
+      await finger.moveTo(_trackAt(tester, slider(), 0.8));
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(saved, [closeTo(0.8, 0.04)]);
+    });
+
+    testWidgets('a hold taken over by dragging stays one change', (
+      tester,
+    ) async {
+      final saved = <double>[];
+      await _host(tester, _percentRow(save: saved.add));
+      final finger = await tester.startGesture(
+        _trackAt(tester, slider(), 0.55),
+      );
+      await _frames(tester, 12);
+      final held = SliderHoldScope.of(tester.element(slider()))!;
+      expect(held.value, isTrue);
+      await finger.moveBy(const Offset(32, 0));
+      await tester.pump();
+      expect(held.value, isTrue);
+      await _moveBy(tester, finger, const Offset(18, 0));
+      expect(saved, isEmpty);
+      await finger.moveTo(_trackAt(tester, slider(), 0.8));
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(saved, [closeTo(0.8, 0.04)]);
+    });
+
+    testWidgets('replacing a held slider leaves its header at rest', (
+      tester,
+    ) async {
+      final version = ValueNotifier(1);
+      addTearDown(version.dispose);
+      await _host(
+        tester,
+        Center(
+          child: SliderHoldScope(
+            child: Column(
+              children: [
+                const SliderValueHeader(title: 'Gain', value: '30%'),
+                ValueListenableBuilder(
+                  valueListenable: version,
+                  builder: (_, key, _) => AppSlider(
+                    key: ValueKey(key),
+                    value: 0.3,
+                    onChanged: (_) {},
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      final track = find.byType(AppSlider);
+      final held = SliderHoldScope.of(tester.element(track))!;
+      final finger = await tester.startGesture(_trackAt(tester, track, 0.3));
+      await _frames(tester, 14);
+      expect(held.value, isTrue);
+      version.value++;
+      await tester.pumpAndSettle();
+      expect(held.value, isFalse);
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a drag does not rebuild the percentage row hints', (
+      tester,
+    ) async {
+      await _host(tester, _percentRow());
+      final label = tester.widget<Text>(find.text('How much.'));
+      final low = tester.widget<Text>(find.text('Less'));
+      final high = tester.widget<Text>(find.text('More'));
+      final format = tester
+          .widget<AppSlider>(slider())
+          .semanticFormatterCallback!;
+      final finger = await tester.startGesture(_trackAt(tester, slider(), 0.3));
+      await _moveBy(tester, finger, const Offset(120, 0));
+      expect(tester.widget<AppSlider>(slider()).value, greaterThan(0.5));
+      expect(tester.widget<Text>(find.text('How much.')), same(label));
+      expect(tester.widget<Text>(find.text('Less')), same(low));
+      expect(tester.widget<Text>(find.text('More')), same(high));
+      expect(
+        tester.widget<AppSlider>(slider()).semanticFormatterCallback,
+        format,
+      );
+      await finger.up();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a key release saves its latest sample without a rebuild', (
+      tester,
+    ) async {
+      final saved = <double>[];
+      await _host(tester, _percentRow(save: saved.add));
+      await tester.tapAt(_trackAt(tester, slider(), 0.4));
+      await tester.pumpAndSettle();
+      saved.clear();
+      await tester.sendKeyEvent(LogicalKeyboardKey.end);
+      await tester.pumpAndSettle();
+      expect(saved, [1.0]);
+    });
+
+    testWidgets('changing motion during a press does not leave a stuck hold', (
+      tester,
+    ) async {
+      final reduced = ValueNotifier(false);
+      addTearDown(reduced.dispose);
+      final saved = <double>[];
+      await _host(
+        tester,
+        ValueListenableBuilder(
+          valueListenable: reduced,
+          builder: (context, still, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: still),
+            child: child!,
+          ),
+          child: _percentRow(save: saved.add),
+        ),
+      );
+      final held = SliderHoldScope.of(tester.element(slider()))!;
+      final finger = await tester.startGesture(_trackAt(tester, slider(), 0.6));
+      await _frames(tester, 14);
+      expect(held.value, isTrue);
+      reduced.value = true;
+      await tester.pump();
+      expect(saved, isEmpty);
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(held.value, isFalse);
+      expect(saved, [closeTo(0.6, 0.04)]);
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final wait in [false, true]) {
+      testWidgets(
+        'disabling a slider clears its hold and draft, waited $wait',
+        (tester) async {
+          final enabled = ValueNotifier(true);
+          addTearDown(enabled.dispose);
+          final saved = <double>[];
+          await _host(
+            tester,
+            ValueListenableBuilder(
+              valueListenable: enabled,
+              builder: (_, on, _) => _percentRow(enabled: on, save: saved.add),
+            ),
+          );
+          final held = SliderHoldScope.of(tester.element(slider()))!;
+          final finger = await tester.startGesture(
+            _trackAt(tester, slider(), 0.7),
+          );
+          if (wait) {
+            await _frames(tester, 20);
+            expect(held.value, isTrue);
+            expect(tester.widget<AppSlider>(slider()).value, greaterThan(0.5));
+          }
+          enabled.value = false;
+          await tester.pump();
+          await _frames(tester, 24);
+          expect(held.value, isFalse);
+          expect(tester.widget<AppSlider>(slider()).value, 0.3);
+          await finger.up();
+          enabled.value = true;
+          await tester.pumpAndSettle();
+          expect(held.value, isFalse);
+          expect(tester.widget<AppSlider>(slider()).value, 0.3);
+          expect(saved, isEmpty);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
 
     testWidgets('a scroll that takes the finger lets the track go', (
       tester,

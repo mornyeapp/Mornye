@@ -16,9 +16,9 @@ class SliderHoldScope extends StatefulWidget {
   static ValueListenable<bool>? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_SliderHoldInherited>()?.held;
 
-  /// The notifier a slider writes, without depending on it.
-  static ValueNotifier<bool>? writerOf(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<_SliderHoldInherited>()?.held;
+  /// Writes for the current row only, even when a release comes after layout.
+  static ValueChanged<bool>? writerOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_SliderHoldInherited>()?.write;
 
   @override
   State<SliderHoldScope> createState() => _SliderHoldScopeState();
@@ -26,6 +26,10 @@ class SliderHoldScope extends StatefulWidget {
 
 class _SliderHoldScopeState extends State<SliderHoldScope> {
   final _held = ValueNotifier(false);
+
+  void _write(bool value) {
+    if (mounted) _held.value = value;
+  }
 
   @override
   void dispose() {
@@ -35,13 +39,18 @@ class _SliderHoldScopeState extends State<SliderHoldScope> {
 
   @override
   Widget build(BuildContext context) =>
-      _SliderHoldInherited(held: _held, child: widget.child);
+      _SliderHoldInherited(held: _held, write: _write, child: widget.child);
 }
 
 class _SliderHoldInherited extends InheritedWidget {
-  const _SliderHoldInherited({required this.held, required super.child});
+  const _SliderHoldInherited({
+    required this.held,
+    required this.write,
+    required super.child,
+  });
 
   final ValueNotifier<bool> held;
+  final ValueChanged<bool> write;
 
   @override
   bool updateShouldNotify(_SliderHoldInherited oldWidget) =>

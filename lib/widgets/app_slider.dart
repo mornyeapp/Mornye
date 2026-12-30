@@ -92,18 +92,70 @@ class _AppSliderState extends State<AppSlider>
   late final _hold = AnimationController.unbounded(vsync: this);
   int? _pointer;
   Offset _down = Offset.zero;
-  bool _dragged = false;
+  Axis? _dragAxis;
   bool _held = false;
   double? _last;
   Timer? _pressTimer;
   bool _live = false;
-  ValueNotifier<bool>? _scope;
+  bool _expressive = false;
+  bool _active = true;
+  bool _endOnRelease = false;
+  ValueChanged<bool>? _scope;
+
+  bool get _interactive => _active && _live && widget.onChanged != null;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _live = materialRefreshedLayout(context);
-    if (!_live) _setHeld(false);
+    final live = materialRefreshedLayout(context);
+    final expressive = materialExpressiveEnabled(context);
+    if (_live && (!live || expressive != _expressive)) {
+      // Reduced motion replaces the recognizers, but a finger still on
+      // the same enabled slider owns the sample until it lifts.
+      _interrupt(finishOnRelease: live);
+    }
+    _live = live;
+    _expressive = expressive;
+  }
+
+  @override
+  void didUpdateWidget(AppSlider oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.onChanged != null && widget.onChanged == null) _interrupt();
+  }
+
+  @override
+  void deactivate() {
+    _active = false;
+    _interrupt();
+    super.deactivate();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _active = true;
+    _hold.value = 0;
+  }
+
+  void _interrupt({bool finishOnRelease = false}) {
+    _pressTimer?.cancel();
+    _endOnRelease = finishOnRelease && _pointer != null;
+    if (!_endOnRelease) {
+      _pointer = null;
+      _last = null;
+    }
+    if (_active && (_hold.isAnimating || _hold.value != 0)) {
+      _hold.value = 0;
+    }
+    if (!_held) return;
+    _held = false;
+    final scope = _scope;
+    // The value label can outlive a replaced slider. It cannot rebuild
+    // during its sibling's update or while the tree is being disposed.
+    if (scope != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => scope(false));
+    }
   }
 
   @override
@@ -116,26 +168,31 @@ class _AppSliderState extends State<AppSlider>
   void _setHeld(bool held) {
     if (held == _held) return;
     _held = held;
-    _scope?.value = held;
+    _scope?.call(held);
     springHold(_hold, held, still: MediaQuery.disableAnimationsOf(context));
   }
 
   void _pointerDown(PointerDownEvent event) {
-    if (_pointer != null || !_live || widget.onChanged == null) return;
+    if (_pointer != null || !_interactive) return;
     _pointer = event.pointer;
     _down = event.position;
-    _dragged = false;
+    _dragAxis = null;
     _last = null;
+    _endOnRelease = false;
     // A finger resting on the track holds it once the slider takes the
     // press, as it does after the press timeout.
     _pressTimer = Timer(kPressTimeout, () {
-      if (_pointer != null && !_dragged) _setHeld(true);
+      if (_pointer != null && _dragAxis == null) _setHeld(true);
     });
   }
 
   void _pointerMove(PointerMoveEvent event) {
-    if (event.pointer != _pointer || _dragged) return;
-    _dragged = (event.position - _down).distance > kTouchSlop;
+    if (event.pointer != _pointer || _dragAxis != null) return;
+    final delta = event.position - _down;
+    if (delta.distanceSquared <= kTouchSlop * kTouchSlop) return;
+    _dragAxis = delta.dx.abs() > delta.dy.abs()
+        ? Axis.horizontal
+        : Axis.vertical;
   }
 
   void _pointerUp(PointerEvent event) {
@@ -143,22 +200,49 @@ class _AppSliderState extends State<AppSlider>
     _pointer = null;
     _pressTimer?.cancel();
     _setHeld(false);
+    if (_endOnRelease) _commitSample();
   }
 
   void _changed(double value) {
+    if (!_interactive) return;
     if (_pointer != null) {
       _setHeld(true);
-      if (_dragged) _tickAtDetent(value);
-      _last = value;
+      if (_dragAxis != null) _tickAtDetent(value);
     }
+    _last = value;
     widget.onChanged!(value);
   }
 
   void _changeEnded(double value) {
+    if (!_interactive || _expressive) return;
     // A scroll that takes the finger ends the slider's press early.
     _pressTimer?.cancel();
     _setHeld(false);
     widget.onChangeEnd?.call(value);
+  }
+
+  // The expressive slider ends both the losing recognizer and the winning
+  // one. Its end value is the last build's input, which can lag the finger.
+  void _expressiveEnded(double _) {
+    if (!_interactive || !_expressive) return;
+    _pressTimer?.cancel();
+    if (_pointer != null) {
+      // When a drag wins over a long press, keep the track thick through
+      // the handoff. A scroll across the track still releases it at once.
+      final axis = widget.vertical ? Axis.vertical : Axis.horizontal;
+      if (_dragAxis != axis) _setHeld(false);
+      _endOnRelease = true;
+    } else {
+      _setHeld(false);
+      _commitSample();
+    }
+  }
+
+  void _commitSample() {
+    _endOnRelease = false;
+    final value = _last;
+    _last = null;
+    if (value != null) widget.onChangeEnd?.call(value);
   }
 
   /// One tick as a drag reaches the detent or jumps across it.
@@ -228,7 +312,6 @@ class _AppSliderState extends State<AppSlider>
     final enabled = onChanged != null;
     final live = _live && enabled;
     final changed = live ? _changed : onChanged;
-    final ended = live ? _changeEnded : onChangeEnd;
     Widget listened(Widget slider) => !live
         ? slider
         : Listener(
@@ -238,7 +321,7 @@ class _AppSliderState extends State<AppSlider>
             onPointerCancel: _pointerUp,
             child: slider,
           );
-    if (!materialExpressiveEnabled(context)) {
+    if (!_expressive) {
       // Reduced motion keeps the standard slider; its value label still
       // shows the hold, without motion.
       final slider = Slider(
@@ -250,12 +333,13 @@ class _AppSliderState extends State<AppSlider>
         semanticFormatterCallback: semanticFormatterCallback,
         onChangeStart: live ? (_) => _setHeld(true) : null,
         onChanged: changed,
-        onChangeEnd: ended,
+        onChangeEnd: live ? _changeEnded : onChangeEnd,
       );
       return listened(
         vertical ? RotatedBox(quarterTurns: 3, child: slider) : slider,
       );
     }
+    final ended = live ? _expressiveEnded : onChangeEnd;
     final trackThickness = widget.trackThickness;
     final thumbLength = widget.thumbLength;
     Widget expressive({double? thickness, double? corner}) =>
