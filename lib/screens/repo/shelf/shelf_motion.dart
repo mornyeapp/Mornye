@@ -75,6 +75,7 @@ class ShelfMotion extends ChangeNotifier {
   /// Sets how the picture may move and what it is written with.
   void dress(BuildContext context) {
     final theme = Theme.of(context);
+    final wasStill = _still, drifted = _drifts;
     _still = !MaterialMotionScope.allows(
       context,
       MaterialMotionTier.mid,
@@ -91,6 +92,7 @@ class ShelfMotion extends ChangeNotifier {
       drifts: _drifts,
       scheme: theme.colorScheme,
     );
+    if (wasStill != _still || drifted != _drifts) _changed();
   }
 
   void take(List<ShelfItem> items) {
@@ -244,52 +246,37 @@ class ShelfMotion extends ChangeNotifier {
   }
 }
 
-/// Keeps the picture moving while [child] shows it, and lets a finger or a
-/// pointer on the page wake it.
-class ShelfViewer extends ConsumerStatefulWidget {
+/// A touch anywhere on the page can wake its picture. Only a visible
+/// [ShelfCanvas] keeps the clock running.
+class ShelfViewer extends ConsumerWidget {
   const ShelfViewer({super.key, this.enabled = true, required this.child});
 
   final bool enabled;
   final Widget child;
 
   @override
-  ConsumerState<ShelfViewer> createState() => _ShelfViewerState();
-}
-
-class _ShelfViewerState extends ConsumerState<ShelfViewer> {
-  late final ShelfMotion _motion = ref.read(shelfMotionProvider);
-
-  @override
-  void dispose() {
-    _motion.view(this, false);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    // Watched, so that it lives as long as a page that shows it.
-    ref.watch(shelfMotionProvider);
-    _motion.dress(context);
-    final visible = widget.enabled && TickerMode.valuesOf(context).enabled;
-    _motion.view(this, visible);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final motion = ref.watch(shelfMotionProvider)..dress(context);
+    final visible = enabled && TickerMode.valuesOf(context).enabled;
     return Listener(
       behavior: HitTestBehavior.translucent,
-      onPointerDown: visible ? (_) => _motion.wake() : null,
-      onPointerSignal: visible ? (_) => _motion.wake() : null,
-      child: widget.child,
+      onPointerDown: visible ? (_) => motion.wake() : null,
+      onPointerSignal: visible ? (_) => motion.wake() : null,
+      child: child,
     );
   }
 }
 
 /// The picture itself. Its corners, and how much of it stays free of cards,
 /// come from where it stands.
-class ShelfCanvas extends ConsumerWidget {
+class ShelfCanvas extends ConsumerStatefulWidget {
   const ShelfCanvas({
     super.key,
     required this.corners,
     this.head = 0,
     this.foot = 0,
     this.aside = 0,
+    this.visible = true,
     this.onTap,
   });
 
@@ -300,19 +287,46 @@ class ShelfCanvas extends ConsumerWidget {
   /// The room of a button at its top left corner.
   final double aside;
 
+  /// The canvas keeps its bounds under a folded bar for the return trip.
+  final bool visible;
+
   /// Called with the extension whose icon was tapped.
   final ValueChanged<String>? onTap;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ShelfCanvas> createState() => _ShelfCanvasState();
+}
+
+class _ShelfCanvasState extends ConsumerState<ShelfCanvas> {
+  ShelfMotion? _motion;
+
+  @override
+  void dispose() {
+    _motion?.view(this, false);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final motion = ref.watch(shelfMotionProvider);
+    if (_motion != motion) {
+      _motion?.view(this, false);
+      _motion = motion;
+    }
+    motion.view(this, widget.visible && TickerMode.valuesOf(context).enabled);
     final canvas = RepaintBoundary(
       child: CustomPaint(
-        painter: _ShelfPainter(motion, corners, head, foot, aside),
+        painter: _ShelfPainter(
+          motion,
+          widget.corners,
+          widget.head,
+          widget.foot,
+          widget.aside,
+        ),
         size: Size.infinite,
       ),
     );
-    final onTap = this.onTap;
+    final onTap = widget.onTap;
     if (onTap == null) return ExcludeSemantics(child: canvas);
     // The rows say the same to a screen reader.
     return ExcludeSemantics(

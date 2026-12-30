@@ -676,6 +676,7 @@ class _UprightHead extends StatelessWidget {
                 final left = constraints.maxHeight - min;
                 final room = math.max(0.0, constraints.maxHeight - foot - gap);
                 final covers = 1 - (left / 24).clamp(0.0, 1.0);
+                final showing = _pictureUnderSearch(asks);
                 return Stack(
                   clipBehavior: Clip.none,
                   children: [
@@ -694,9 +695,12 @@ class _UprightHead extends StatelessWidget {
                       right: margin,
                       top: 0,
                       height: room,
-                      child: Opacity(
-                        opacity: _pictureUnderSearch(asks),
-                        child: card,
+                      child: TickerMode(
+                        enabled: showing > 0,
+                        child: TransitionTapGuard(
+                          ignoring: page._searching || showing == 0,
+                          child: Opacity(opacity: showing, child: card),
+                        ),
                       ),
                     ),
                     if (asks > 0)

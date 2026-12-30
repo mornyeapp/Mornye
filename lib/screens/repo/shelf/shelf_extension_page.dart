@@ -680,6 +680,7 @@ class _Head extends ConsumerWidget {
         children: [
           ShelfCanvas(
             corners: corners,
+            visible: shows > 0,
             head: head,
             foot: foot * line,
             aside: aside,
