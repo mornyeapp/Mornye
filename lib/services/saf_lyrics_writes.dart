@@ -40,6 +40,13 @@ class SafLyricsWrites {
   String? pendingLyrics(String source) =>
       source.startsWith('content://') ? _pending[_key(source)]?.lyrics : null;
 
+  /// Whether a decoder reads [source], or lyrics for it still wait.
+  bool isRead(String source) {
+    if (!source.startsWith('content://')) return false;
+    final key = _key(source);
+    return _readers.containsValue(key) || _pending.containsKey(key);
+  }
+
   Future<void> hold(Object owner, String source) async {
     final key = _key(source);
     var writing = _writing[key];

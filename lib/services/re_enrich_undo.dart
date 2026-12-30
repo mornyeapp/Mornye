@@ -6,6 +6,7 @@ import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/lyrics_sidecar.dart';
 import 'package:mornye/services/metadata_persistence_service.dart';
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/services/player_lyrics_persistence.dart';
 import 'package:mornye/services/re_enrich_undo_store.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/logger.dart';
@@ -140,6 +141,7 @@ class ReEnrichUndo {
     Future<bool> Function(String audioPath, String outputPath)? extractCover,
     this.sidecars = const LyricsSidecarStore(extension: 'lrc'),
     Future<MetadataSaveResult> Function(MetadataSaveRequest request)? save,
+    this.savePlaying = savePlayingLyrics,
     DateTime Function()? clock,
   }) : store = store ?? ReEnrichUndoStore.instance,
        _readTags = readTags ?? PlatformBridge.readFileMetadata,
@@ -155,6 +157,9 @@ class ReEnrichUndo {
   final Future<bool> Function(String audioPath, String outputPath)
   _extractCover;
   final Future<MetadataSaveResult> Function(MetadataSaveRequest request) _save;
+
+  /// Takes the lyrics of a song that plays, see [savePlayingLyrics].
+  final Future<bool> Function(String source, String lyrics) savePlaying;
   final DateTime Function() _clock;
 
   static Future<bool> _extractEmbeddedCover(String audio, String output) async {
@@ -217,7 +222,9 @@ class ReEnrichUndo {
       coverFile: coverFile,
       coverDirectory: coverDirectory,
       lyrics: lyricsChange && mode != 'external' && current != null
-          ? current['lyrics']?.toString() ?? ''
+          ? safPlayerLyrics.pendingLyrics(source) ??
+                current['lyrics']?.toString() ??
+                ''
           : null,
       lrc:
           lyricsChange &&
@@ -304,7 +311,12 @@ class ReEnrichUndo {
       return const ReEnrichUndoResult(ReEnrichUndoOutcome.missing);
     }
     final cover = await store.coverPath(state);
-    if (state.tags.isNotEmpty || cover != null) {
+    final onlyLyrics = cover == null && state.tags.length == 1
+        ? state.tags['lyrics']
+        : null;
+    if (onlyLyrics != null && await savePlaying(source, onlyLyrics)) {
+      // They go back into the file once the song has ended.
+    } else if (state.tags.isNotEmpty || cover != null) {
       final saved = await _save(
         MetadataSaveRequest(
           filePath: source,

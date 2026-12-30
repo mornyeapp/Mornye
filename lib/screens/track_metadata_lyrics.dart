@@ -546,6 +546,9 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
     String sourcePath, [
     _ReadFullTags? readTags,
   ]) async {
+    if (safPlayerLyrics.pendingLyrics(sourcePath) case final waiting?) {
+      return {'lyrics': waiting, 'source': ''};
+    }
     Future<Map<String, dynamic>> fullTags() =>
         readTags?.call() ?? readPlaybackFileMetadataWithRetry(sourcePath);
     if (sourcePath.startsWith('network://')) {
@@ -843,8 +846,9 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
 
     try {
       var workingPath = sourcePath;
+      final waits = isSafFile && await savePlayingLyrics(sourcePath, rawLyrics);
 
-      if (isSafFile) {
+      if (isSafFile && !waits) {
         safTempPath = await PlatformBridge.copyContentUriToTemp(sourcePath);
         if (safTempPath == null || safTempPath.isEmpty) {
           throw Exception('Failed to access SAF file');
@@ -861,7 +865,9 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
       bool success = false;
       String? error;
 
-      if (isFlac) {
+      if (waits) {
+        success = true;
+      } else if (isFlac) {
         final result = await PlatformBridge.embedLyricsToFile(
           workingPath,
           rawLyrics,
@@ -930,7 +936,7 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
         error = l10nUnsupportedFormat;
       }
 
-      if (success && isSafFile) {
+      if (success && isSafFile && !waits) {
         success = await PlatformBridge.writeTempToSaf(workingPath, sourcePath);
         if (success) {
           await SourceMetadataEvents.instance.publish(sourcePath);

@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
+import 'package:mornye/services/player_lyrics_persistence.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/lyrics_finder/lyrics_finder.dart';
 import 'package:mornye/widgets/song_details/song_words.dart';
@@ -226,6 +227,74 @@ void main() {
       );
     }
   }
+
+  testWidgets('lyrics for the song that plays wait until it ends', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1000, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const path = 'content://library/document/playing.flac';
+    const lyrics = '[00:01.00]Fresh online lyrics';
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return switch (call.method) {
+        'safStat' => jsonEncode({'exists': true, 'size': 100}),
+        'getLyricsLRCWithSource' => jsonEncode({'lyrics': '', 'source': ''}),
+        'getEnabledLyricsProviders' => jsonEncode(['lrclib']),
+        'getLyricsFromProvider' => jsonEncode({
+          'lyrics': lyrics,
+          'sync_type': 'LINE_SYNCED',
+        }),
+        'editFileMetadata' => jsonEncode({'success': true, 'method': 'native'}),
+        _ => '{}',
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final player = Object();
+    await safPlayerLyrics.hold(player, path);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: TrackMetadataScreen(
+            item: DownloadHistoryItem(
+              id: 'playing-song',
+              trackName: 'Title',
+              artistName: 'Artist',
+              albumName: 'Album',
+              filePath: path,
+              service: 'example-provider',
+              downloadedAt: DateTime(2026),
+              format: 'flac',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Look online'));
+    await tester.tap(find.text('Look online'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save lyrics'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(safPlayerLyrics.pendingLyrics(path), lyrics);
+    expect(find.text('Fresh online lyrics'), findsWidgets);
+    expect(calls, isNot(contains('safCopyToTemp')));
+    expect(calls, isNot(contains('editFileMetadata')));
+
+    safPlayerLyrics.release(player);
+    await tester.pump(const Duration(seconds: 1));
+    expect(calls, contains('editFileMetadata'));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
+  });
 
   for (final scenario in [
     'fallback',

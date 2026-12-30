@@ -56,6 +56,7 @@ import 'package:mornye/providers/player_motion_artwork_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/song_leftovers_provider.dart';
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/services/player_lyrics_persistence.dart';
 import 'package:mornye/services/playback_metadata.dart'
     show readPlaybackFileMetadataWithRetry;
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';

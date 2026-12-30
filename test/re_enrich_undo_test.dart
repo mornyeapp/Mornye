@@ -1,16 +1,22 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/controllers/local_track_batch_actions.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/services/batch_metadata_re_enrich.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/metadata_persistence_service.dart';
+import 'package:mornye/services/player_lyrics_persistence.dart';
 import 'package:mornye/services/re_enrich_undo.dart';
 import 'package:mornye/services/re_enrich_undo_store.dart';
+import 'package:mornye/services/song_lyrics_check.dart';
 import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late Directory root;
   late String songPath;
   late List<MetadataSaveRequest> saves;
@@ -208,6 +214,68 @@ void main() {
     await subject.restore(songPath, artistTagMode: 'joined');
     expect(await lrc.readAsString(), '[00:01.00]Old line');
     expect(saves.single.metadata, {'lyrics': '[00:01.00]Old line'});
+  });
+
+  test('lyrics of the song that plays wait, and so does their undo', () async {
+    const source = 'content://music/document/song.flac';
+    const words = '[00:01.00]New line';
+    SharedPreferences.setMockInitialValues({});
+    const channel = MethodChannel('com.zarz.mornye/backend');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final written = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'editFileMetadata') return null;
+      written.add((call.arguments as Map)['metadata_json'] as String);
+      return {'success': true, 'method': 'native'};
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final player = Object();
+    await safPlayerLyrics.hold(player, source);
+    addTearDown(() => safPlayerLyrics.release(player));
+    fileTags['lyrics'] = '';
+    final item = LocalLibraryItem.fromJson({
+      ...song().toJson(),
+      'filePath': source,
+    });
+    final subject = undo();
+    final runner = BatchReEnrichRunner(
+      beginPhase: () async => const AppSettings(),
+      undo: subject,
+      reEnrich: (_) async => throw StateError('the file is being played'),
+    );
+    final results = <Map<String, dynamic>>[];
+    final count = await runner.apply(
+      [
+        BatchReEnrichPreview(
+          item: item,
+          lyrics: words,
+          updateFields: const [ReEnrichFields.lyrics],
+          enrichedMetadata: const {},
+          changes: buildReEnrichMetadataChanges(item, const {}, const [
+            ReEnrichFields.lyrics,
+          ]),
+        ),
+      ],
+      shouldStop: () => false,
+      onProgress: (_, _) {},
+      onResult: results.add,
+    );
+    expect(count, 1);
+    expect(results.single['lyrics_status'], 'updated');
+    expect(safPlayerLyrics.pendingLyrics(source), words);
+    expect(await songHasLyrics(source, local: source), isTrue);
+
+    final result = await subject.restore(source, artistTagMode: 'joined');
+    expect(result.outcome, ReEnrichUndoOutcome.restored);
+    expect(safPlayerLyrics.pendingLyrics(source), isEmpty);
+    expect(saves, isEmpty);
+    expect(written, isEmpty);
+
+    safPlayerLyrics.release(player);
+    await pumpEventQueue();
+    expect(jsonDecode(written.single), containsPair('lyrics', ''));
+    expect(safPlayerLyrics.isRead(source), isFalse);
   });
 
   test('a first cover cannot be taken out again', () async {

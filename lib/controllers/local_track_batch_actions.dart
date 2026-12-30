@@ -25,6 +25,7 @@ import 'package:mornye/services/metadata_persistence_service.dart';
 import 'package:mornye/services/network_file_editor.dart';
 import 'package:mornye/services/local_track_redownload_service.dart';
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/services/player_lyrics_persistence.dart';
 import 'package:mornye/services/ffmpeg_reenrich.dart';
 import 'package:mornye/services/re_enrich_undo.dart';
 import 'package:mornye/services/song_lyrics_check.dart';
@@ -998,6 +999,9 @@ class BatchReEnrichRunner {
   final Future<MetadataSaveResult> Function(MetadataSaveRequest request)
   saveMetadata;
 
+  /// Takes the lyrics of a song that plays, see [savePlayingLyrics].
+  final Future<bool> Function(String source, String lyrics) savePlaying;
+
   /// Whether a song has lyrics, asked before a lyrics lookup writes to it.
   final Future<bool> Function(String source, {required String local}) hasLyrics;
 
@@ -1020,6 +1024,7 @@ class BatchReEnrichRunner {
     this.applyFfmpeg = applyFfmpegReEnrichResult,
     this.saveMotionArtwork,
     this.saveMetadata = MetadataPersistenceService.saveOnce,
+    this.savePlaying = savePlayingLyrics,
     this.hasLyrics = songHasLyrics,
     ReEnrichUndo? undo,
   }) : undo = undo ?? ReEnrichUndo.instance,
@@ -1232,6 +1237,24 @@ class BatchReEnrichRunner {
   ) async {
     if (preview.coverFile case final cover?) {
       return _writeWithCover(preview, settings, target, cover);
+    }
+    if (preview.lyrics case final lyrics?) {
+      final mode = settings.lyricsMode.trim().toLowerCase();
+      if (mode != 'external' && await savePlaying(target.filePath, lyrics)) {
+        final result = <String, dynamic>{
+          'method': 'player',
+          'lyrics': lyrics,
+          'lyrics_status': isInstrumentalLyricsMarker(lyrics)
+              ? 'instrumental'
+              : 'updated',
+          'write_external_lrc': mode == 'both',
+        };
+        await writeReEnrichSafSidecarLrc(
+          safUri: target.filePath,
+          reEnrichResult: result,
+        );
+        return (written: true, result: result);
+      }
     }
     final result = await reEnrich({
       ...buildBatchReEnrichRequest(
