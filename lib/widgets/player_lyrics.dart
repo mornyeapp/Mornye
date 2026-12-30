@@ -307,6 +307,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
   int _scrollRequest = 0;
   bool _scrollQueued = false;
   bool _snapToFocus = false;
+  bool _previewMoving = false;
 
   /// Hides the list until it first lands on the playing line. A view that
   /// opens on screen would otherwise paint the start of the lyrics, then an
@@ -353,6 +354,10 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
   // Rows are rebuilt only when their inputs change. A reveal tick moves row
   // extents and the rows being revealed, which listen to it themselves.
   bool _rowsDirty = true;
+  bool _emphasisChanged = false;
+  // A waiting lead depends only on its ink and distance from focus until
+  // a shared input changes. Keep no widget references off screen.
+  final _restingRows = <int, (bool, double)>{};
   int _rowsRevision = 0;
   Object? _rowInputs;
   List<double> _revealFrom = [];
@@ -432,7 +437,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
   }
 
   void _updateRowVisibility({bool immediate = false, bool sameFocus = false}) {
-    _rowsDirty = true;
+    _emphasisChanged = true;
     _preserveRevealAnchor = sameFocus;
     double visibility(int index) {
       final line = _lines[index];
@@ -744,6 +749,11 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
   void _queueAutoScroll({bool immediate = false}) {
     _scrollRequest++;
     _snapToFocus |= immediate;
+    // A fast scrub can replace several rows every frame. Keep the same
+    // live blur until the latest move settles instead of taking a raster
+    // snapshot of each line just as it leaves the viewport.
+    _previewMoving =
+        !_snapToFocus && _easedLineChanges && widget.seekPreview.value != null;
     if (_scrollQueued) return;
     _scrollQueued = true;
     Future<void> move(Duration _) async {
@@ -753,8 +763,13 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
       if (!mounted || !_visible) return;
       final request = _scrollRequest;
       await _maybeAutoScroll(_active, request, immediate: snap);
-      if (mounted && request == _scrollRequest && _awaitingFirstScroll) {
-        setState(() => _awaitingFirstScroll = false);
+      if (mounted &&
+          request == _scrollRequest &&
+          (_awaitingFirstScroll || _previewMoving)) {
+        setState(() {
+          _awaitingFirstScroll = false;
+          _previewMoving = false;
+        });
       }
     }
 
@@ -900,7 +915,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     }
     final focus = _focusFor(active, activeLines, position);
     if (focus != previousFocus) _pace = _paceOf(focus);
-    setState(() {
+    super.setState(() {
       _active = active;
       _activeLines = activeLines;
       _focus = focus;
@@ -1632,15 +1647,20 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
             motion,
             constraints.maxWidth,
             widget.seekPreview.value != null,
+            _previewMoving,
             _visible,
             _rowReveal.isAnimating,
             ambientDirection,
           );
           if (_rowsDirty || rowInputs != _rowInputs) {
+            _restingRows.clear();
             _rowsDirty = false;
             _rowInputs = rowInputs;
             _rowsRevision++;
+          } else if (_emphasisChanged) {
+            _rowsRevision++;
           }
+          _emphasisChanged = false;
           final creditsHeight = mornye && widget.credits != null
               ? widget.credits!.heightFor(context, contentWidth)
               : null;
@@ -1699,6 +1719,33 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
               }
               final isActive = _activeLines.contains(index);
               final isPast = index < active;
+              var sigma = 0.0;
+              if (blurLyrics && !isActive && leadIndex != _focus) {
+                final distance = _focus < 0
+                    ? 3
+                    : (_displayLayout.rowForLine[leadIndex] -
+                              _displayLayout.rowForLine[_focus])
+                          .abs();
+                sigma =
+                    blurStrength *
+                    (distance == 1
+                        ? 2.4
+                        : distance == 2
+                        ? 3.6
+                        : 4.8);
+              }
+              if (!line.isBackground && line.text.isNotEmpty) {
+                if (isActive) {
+                  _restingRows.remove(index);
+                } else {
+                  final emphasis = (!mornye && isPast, sigma);
+                  if (_restingRows[index] == emphasis) {
+                    final mounted = _lineKeys[index]?.currentWidget;
+                    if (mounted != null) return mounted;
+                  }
+                  _restingRows[index] = emphasis;
+                }
+              }
 
               final color = mornye
                   ? _mornyeLyricInk(widget.colorScheme)
@@ -1828,24 +1875,6 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                 );
               }
               if (mornye) {
-                final activeLead = active < 0 ? -1 : _focus;
-                final distance = activeLead < 0
-                    ? row + 1
-                    : (_displayLayout.rowForLine[leadIndex] -
-                              _displayLayout.rowForLine[activeLead])
-                          .abs();
-                // Nearby lines need visible defocus at the larger lyric size;
-                // progressively soften lines further from the current one.
-                final sigma = !blurLyrics || isActive || leadIndex == activeLead
-                    ? 0.0
-                    : blurStrength *
-                          (active < 0
-                              ? 4.8
-                              : distance == 1
-                              ? 2.4
-                              : distance == 2
-                              ? 3.6
-                              : 4.8);
                 final blurContentKey = (
                   index,
                   line.text,
@@ -1867,7 +1896,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                   child: content,
                   builder: (context, value, child) => LyricBlur(
                     sigma: value,
-                    settled: value == sigma,
+                    settled: value == sigma && !_previewMoving,
                     contentKey: blurContentKey,
                     child: child!,
                   ),

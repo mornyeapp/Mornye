@@ -7,11 +7,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
+import 'package:mornye/widgets/lyric_blur.dart';
 import 'package:mornye/widgets/lyric_scroll_motion.dart';
 import 'package:mornye/widgets/lyric_supplement_transition.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
@@ -28,6 +30,7 @@ _lyricLines(
   bool mornye = false,
   bool backing = false,
   int count = 40,
+  bool? liquid,
 }) async {
   tester.view.physicalSize = const Size(412, 892);
   tester.view.devicePixelRatio = 1;
@@ -39,7 +42,10 @@ _lyricLines(
   final theme = mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark();
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [playbackStateProvider.overrideWith((ref) => playback.stream)],
+      overrides: [
+        playbackStateProvider.overrideWith((ref) => playback.stream),
+        if (liquid != null) mornyeLiquidGlassProvider.overrideWithValue(liquid),
+      ],
       child: MaterialApp(
         theme: theme,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -283,8 +289,82 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('moving lyrics keep their blur and cache it again when still', (
+    tester,
+  ) async {
+    final panel = await _lyricLines(tester, mornye: true, liquid: true);
+    final layer = find.ancestor(
+      of: find.text('Line 15'),
+      matching: find.byType(LyricBlur),
+    );
+    LyricBlur blur() => tester.widget<LyricBlur>(layer);
+    final cache = find.ancestor(
+      of: find.text('Line 15'),
+      matching: find.byElementPredicate(
+        (element) =>
+            element is RenderObjectElement &&
+            element.renderObject is RenderLyricBlurSnapshot,
+      ),
+    );
+    bool cached() =>
+        tester.renderObject<RenderLyricBlurSnapshot>(cache).debugSnapshot !=
+        null;
+    expect(blur().sigma, 4.8);
+    expect(cached(), isTrue);
+    panel.preview.value = const Duration(seconds: 9);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(blur().sigma, 4.8);
+    expect(blur().settled, isFalse);
+    expect(cached(), isFalse);
+    panel.report(10);
+    panel.preview.value = const Duration(seconds: 10);
+    await tester.pump();
+    panel.preview.value = null;
+    await tester.pumpAndSettle();
+    expect(blur().settled, isTrue);
+    expect(cached(), isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   for (final mornye in [false, true]) {
     final style = mornye ? 'Cupertino' : 'Material';
+    testWidgets('$style reuses resting text across slider previews', (
+      tester,
+    ) async {
+      final panel = await _lyricLines(tester, mornye: mornye);
+      panel.preview.value = const Duration(seconds: 9);
+      await tester.pump();
+      final before = tester.getTopLeft(find.text('Line 15')).dy;
+      var builds = 0;
+      final prior = debugOnRebuildDirtyWidget;
+      debugOnRebuildDirtyWidget = (element, builtOnce) {
+        prior?.call(element, builtOnce);
+        if (element.widget case Text(data: 'Line 15')) builds++;
+      };
+      try {
+        for (final line in [10, 11, 12, 11, 10, 9, 8, 9, 10, 11]) {
+          panel.preview.value = Duration(seconds: line);
+          await tester.pump(const Duration(microseconds: 8333));
+        }
+      } finally {
+        debugOnRebuildDirtyWidget = prior;
+      }
+      expect(tester.getTopLeft(find.text('Line 15')).dy, lessThan(before));
+      expect(builds, 0);
+      panel.preview.value = const Duration(seconds: 15);
+      await tester.pumpAndSettle();
+      final label = find.text('Line 15');
+      final opacity = find
+          .ancestor(of: label, matching: find.byType(AnimatedOpacity))
+          .first;
+      expect(tester.widget<AnimatedOpacity>(opacity).opacity, 1);
+      panel.preview.value = const Duration(seconds: 14);
+      await tester.pumpAndSettle();
+      expect(tester.widget<AnimatedOpacity>(opacity).opacity, lessThan(1));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
     testWidgets('$style leaves a manual lyric drag alone when motion stops', (
       tester,
     ) async {
@@ -598,7 +678,7 @@ void main() {
         } finally {
           debugOnRebuildDirtyWidget = previous;
         }
-        expect(builds, 1);
+        expect(builds, 0);
         await tester.pump(const Duration(milliseconds: 200));
         final stagger = find.ancestor(
           of: find.text('Fixture phrase 12'),
