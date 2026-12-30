@@ -6498,6 +6498,23 @@
   "@queueRateLimitMessage": {
     "description": "Explanation shown on a failed queue item when the download service rate limits requests"
   },
+  "appearanceOwnColor": "Власний колір",
+  "appearanceBlackAndWhite": "Чорно-білий",
+  "appearancePalette": "Палітра",
+  "appearancePaletteCalm": "Спокійна",
+  "appearancePaletteVibrant": "Яскрава",
+  "appearancePaletteExpressive": "Смілива",
+  "appearancePaletteFaithful": "Точна",
+  "appearancePaletteCalmAbout": "М’які відтінки вашого кольору",
+  "appearancePaletteVibrantAbout": "Насичені відтінки вашого кольору",
+  "appearancePaletteExpressiveAbout": "Інші кольори, що пасують до вашого",
+  "appearancePaletteFaithfulAbout": "Якомога ближче до вашого кольору",
+  "appearancePaletteGray": "Чорно-біла тема однакова в усіх палітрах",
+  "appearanceColorCode": "Код кольору",
+  "appearanceColorCodeError": "Введіть у вигляді #1DB954 або 29, 185, 84",
+  "appearanceColorHue": "Відтінок",
+  "appearanceColorStrength": "Насиченість",
+  "appearanceColorLightness": "Яскравість",
   "appearanceSelectAccentColor": "Виберіть акцентний колір {hex}",
   "@appearanceSelectAccentColor": {
     "description": "Accessibility label for picking an accent color",

@@ -148,6 +148,31 @@ class SettingsSearchCatalog {
                subtitle: l10n.appearanceDynamicColorSubtitle,
                keywords: const ['material you', 'system color'],
              ),
+           if (mornye != true) ...[
+             SettingsSearchEntry(
+               icon: Icons.palette_outlined,
+               title: l10n.appearancePalette,
+               subtitle:
+                   '${l10n.appearancePaletteCalm}, '
+                   '${l10n.appearancePaletteVibrant}, '
+                   '${l10n.appearancePaletteExpressive}, '
+                   '${l10n.appearancePaletteFaithful}',
+               keywords: const ['scheme', 'color style'],
+             ),
+             SettingsSearchEntry(
+               icon: Icons.colorize,
+               title: l10n.appearanceOwnColor,
+               subtitle: l10n.appearanceColorCode,
+               keywords: const [
+                 'hex',
+                 'rgb',
+                 'custom color',
+                 'accent',
+                 'black and white',
+                 'monochrome',
+               ],
+             ),
+           ],
            SettingsSearchEntry(
              icon: Icons.color_lens_outlined,
              title: l10n.sectionColor,

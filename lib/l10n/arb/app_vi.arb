@@ -6478,6 +6478,23 @@
   "@queueRateLimitMessage": {
     "description": "Explanation shown on a failed queue item when the download service rate limits requests"
   },
+  "appearanceOwnColor": "Màu của riêng bạn",
+  "appearanceBlackAndWhite": "Đen trắng",
+  "appearancePalette": "Bảng màu",
+  "appearancePaletteCalm": "Dịu nhẹ",
+  "appearancePaletteVibrant": "Rực rỡ",
+  "appearancePaletteExpressive": "Cá tính",
+  "appearancePaletteFaithful": "Sát màu",
+  "appearancePaletteCalmAbout": "Sắc độ nhẹ của màu bạn chọn",
+  "appearancePaletteVibrantAbout": "Sắc độ đậm của màu bạn chọn",
+  "appearancePaletteExpressiveAbout": "Những màu khác hợp với màu bạn chọn",
+  "appearancePaletteFaithfulAbout": "Gần với màu bạn chọn nhất có thể",
+  "appearancePaletteGray": "Đen trắng trông giống nhau ở mọi bảng màu",
+  "appearanceColorCode": "Mã màu",
+  "appearanceColorCodeError": "Nhập theo dạng #1DB954 hoặc 29, 185, 84",
+  "appearanceColorHue": "Sắc màu",
+  "appearanceColorStrength": "Độ đậm",
+  "appearanceColorLightness": "Độ sáng",
   "appearanceSelectAccentColor": "Chọn màu nhấn {hex}",
   "@appearanceSelectAccentColor": {
     "description": "Accessibility label for picking an accent color",

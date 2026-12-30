@@ -454,6 +454,7 @@ final pictureFactsProvider = Provider.autoDispose<PictureFacts>((ref) {
     scanning: ref.watch(localLibraryProvider.select((s) => s.isScanning)),
     themeMode: theme.themeMode,
     seed: theme.seedColor,
+    palette: theme.accentPalette,
     wallpaper: theme.useDynamicColor
         ? ref.watch(initialDynamicColorsProvider)?.schemes
         : null,

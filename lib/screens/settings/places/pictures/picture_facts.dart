@@ -5,6 +5,7 @@ import 'package:mornye/models/outside_look.dart';
 import 'package:mornye/models/playback_output.dart';
 import 'package:mornye/models/player_look.dart' show PlayerLook;
 import 'package:mornye/models/settings.dart' show StartupTab;
+import 'package:mornye/models/theme_settings.dart' show AccentPalette;
 import 'package:mornye/providers/theme_provider.dart' show DynamicColorSchemes;
 import 'package:mornye/screens/settings/places/pictures/picture_words.dart';
 
@@ -142,6 +143,7 @@ class PictureFacts {
     this.scanning = false,
     this.themeMode = ThemeMode.system,
     this.seed = const Color(0xFF1DB954),
+    this.palette = AccentPalette.calm,
     this.wallpaper,
     this.pureBlack = false,
     this.softLight = false,
@@ -235,6 +237,7 @@ class PictureFacts {
   // Appearance.
   final ThemeMode themeMode;
   final Color seed;
+  final AccentPalette palette;
 
   /// The wallpaper's colours while the app follows them.
   final DynamicColorSchemes? wallpaper;
@@ -382,6 +385,7 @@ class PictureFacts {
         scanning: scanning,
         themeMode: themeMode,
         seed: seed,
+        palette: palette,
         wallpaper: wallpaper,
         pureBlack: pureBlack,
         softLight: softLight,
@@ -464,6 +468,7 @@ class PictureFacts {
     scanning,
     themeMode,
     seed,
+    palette,
     wallpaper,
     pureBlack,
     softLight,

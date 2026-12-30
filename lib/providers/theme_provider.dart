@@ -96,6 +96,8 @@ ThemeSettings loadBootstrapThemeSettings(SharedPreferences prefs) {
     themeMode: themeModeFromString(prefs.getString(kThemeModeKey)),
     useDynamicColor: prefs.getBool(kUseDynamicColorKey) ?? true,
     seedColorValue: prefs.getInt(kSeedColorKey) ?? kDefaultSeedColor,
+    customSeedColorValue: prefs.getInt(kCustomSeedColorKey) ?? 0,
+    accentPalette: accentPaletteFromString(prefs.getString(kAccentPaletteKey)),
     useAmoled: prefs.getBool(kUseAmoledKey) ?? false,
     softLightBackground: prefs.getBool(kSoftLightBackgroundKey) ?? false,
     style: themeStyleFromString(prefs.getString(kThemeStyleKey)),
@@ -180,6 +182,18 @@ class ThemeNotifier extends Notifier<ThemeSettings> {
       if (previous == null ||
           previous.seedColorValue != snapshot.seedColorValue) {
         writes.add(prefs.setInt(kSeedColorKey, snapshot.seedColorValue));
+      }
+      if (previous == null ||
+          previous.customSeedColorValue != snapshot.customSeedColorValue) {
+        writes.add(
+          prefs.setInt(kCustomSeedColorKey, snapshot.customSeedColorValue),
+        );
+      }
+      if (previous == null ||
+          previous.accentPalette != snapshot.accentPalette) {
+        writes.add(
+          prefs.setString(kAccentPaletteKey, snapshot.accentPalette.name),
+        );
       }
       if (previous == null || previous.useAmoled != snapshot.useAmoled) {
         writes.add(prefs.setBool(kUseAmoledKey, snapshot.useAmoled));
@@ -315,6 +329,21 @@ class ThemeNotifier extends Notifier<ThemeSettings> {
 
   Future<void> setSeedColor(Color color) async {
     _editState((current) => current.copyWith(seedColorValue: color.toARGB32()));
+    await _saveToStorage();
+  }
+
+  /// The person's own accent color. A drag passes [save] false until it ends.
+  Future<void> setCustomSeedColor(Color color, {bool save = true}) async {
+    final value = color.toARGB32();
+    _editState(
+      (current) =>
+          current.copyWith(seedColorValue: value, customSeedColorValue: value),
+    );
+    if (save) await _saveToStorage();
+  }
+
+  Future<void> setAccentPalette(AccentPalette palette) async {
+    _editState((current) => current.copyWith(accentPalette: palette));
     await _saveToStorage();
   }
 

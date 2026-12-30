@@ -68,6 +68,7 @@ class AppearancePictures {
     final key = (
       dark,
       facts.seed,
+      facts.palette,
       facts.wallpaper,
       facts.pureBlack,
       facts.softLight,
@@ -76,9 +77,10 @@ class AppearancePictures {
     if (known != null && known.key == key) return known.scheme;
     final wallpaper = facts.wallpaper;
     final base = switch (wallpaper) {
-      null => ColorScheme.fromSeed(
-        seedColor: facts.seed,
-        brightness: dark ? Brightness.dark : Brightness.light,
+      null => AppTheme.seedScheme(
+        facts.seed,
+        dark ? Brightness.dark : Brightness.light,
+        palette: facts.palette,
       ),
       _ => dark ? wallpaper.dark : wallpaper.light,
     };

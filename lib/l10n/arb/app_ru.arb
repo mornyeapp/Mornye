@@ -6432,6 +6432,23 @@
   "@queueRateLimitMessage": {
     "description": "Explanation shown on a failed queue item when the download service rate limits requests"
   },
+  "appearanceOwnColor": "Свой цвет",
+  "appearanceBlackAndWhite": "Чёрно-белый",
+  "appearancePalette": "Палитра",
+  "appearancePaletteCalm": "Спокойная",
+  "appearancePaletteVibrant": "Яркая",
+  "appearancePaletteExpressive": "Смелая",
+  "appearancePaletteFaithful": "Точная",
+  "appearancePaletteCalmAbout": "Мягкие оттенки вашего цвета",
+  "appearancePaletteVibrantAbout": "Насыщенные оттенки вашего цвета",
+  "appearancePaletteExpressiveAbout": "Другие цвета, которые подходят к вашему",
+  "appearancePaletteFaithfulAbout": "Как можно ближе к вашему цвету",
+  "appearancePaletteGray": "Чёрно-белая тема одинакова во всех палитрах",
+  "appearanceColorCode": "Код цвета",
+  "appearanceColorCodeError": "Введите в виде #1DB954 или 29, 185, 84",
+  "appearanceColorHue": "Оттенок",
+  "appearanceColorStrength": "Насыщенность",
+  "appearanceColorLightness": "Яркость",
   "appearanceSelectAccentColor": "Выберите цвет акцента {hex}",
   "@appearanceSelectAccentColor": {
     "description": "Accessibility label for picking an accent color",

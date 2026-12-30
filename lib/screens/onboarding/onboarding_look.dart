@@ -24,6 +24,7 @@ class OnboardingLook {
     required Brightness platform,
   }) : _wallpaper = wallpaper,
        _platform = platform,
+       _palette = theme.accentPalette,
        _mode = theme.themeMode {
     colors = [
       if (wallpaper != null) LookColor(null, wallpaper.light.primary),
@@ -48,6 +49,7 @@ class OnboardingLook {
   ];
 
   final DynamicColorSchemes? _wallpaper;
+  final AccentPalette _palette;
   late final List<LookColor> colors;
 
   /// The colour in use when none of [colors] is.
@@ -102,9 +104,10 @@ class OnboardingLook {
       return AppTheme.refreshedScheme(
         seed == null && wallpaper != null
             ? (brightness == Brightness.dark ? wallpaper.dark : wallpaper.light)
-            : ColorScheme.fromSeed(
-                seedColor: seed ?? _ownSeed,
-                brightness: brightness,
+            : AppTheme.seedScheme(
+                seed ?? _ownSeed,
+                brightness,
+                palette: _palette,
               ),
       );
     }();

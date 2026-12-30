@@ -6322,6 +6322,23 @@
   "@queueRateLimitMessage": {
     "description": "Explanation shown on a failed queue item when the download service rate limits requests"
   },
+  "appearanceOwnColor": "自选颜色",
+  "appearanceBlackAndWhite": "黑白",
+  "appearancePalette": "调色板",
+  "appearancePaletteCalm": "柔和",
+  "appearancePaletteVibrant": "鲜艳",
+  "appearancePaletteExpressive": "丰富",
+  "appearancePaletteFaithful": "还原",
+  "appearancePaletteCalmAbout": "所选颜色的柔和色调",
+  "appearancePaletteVibrantAbout": "所选颜色的鲜艳色调",
+  "appearancePaletteExpressiveAbout": "与所选颜色相配的其他颜色",
+  "appearancePaletteFaithfulAbout": "尽可能接近所选颜色",
+  "appearancePaletteGray": "黑白在每种调色板中都一样",
+  "appearanceColorCode": "颜色代码",
+  "appearanceColorCodeError": "请按 #1DB954 或 29, 185, 84 的格式输入",
+  "appearanceColorHue": "色相",
+  "appearanceColorStrength": "饱和度",
+  "appearanceColorLightness": "亮度",
   "appearanceSelectAccentColor": "选择强调色 {hex}",
   "@appearanceSelectAccentColor": {
     "description": "Accessibility label for picking an accent color",

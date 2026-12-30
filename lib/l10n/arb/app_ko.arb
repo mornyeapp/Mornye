@@ -6291,6 +6291,23 @@
   "@queueRateLimitMessage": {
     "description": "Explanation shown on a failed queue item when the download service rate limits requests"
   },
+  "appearanceOwnColor": "나만의 색상",
+  "appearanceBlackAndWhite": "흑백",
+  "appearancePalette": "팔레트",
+  "appearancePaletteCalm": "차분함",
+  "appearancePaletteVibrant": "선명함",
+  "appearancePaletteExpressive": "다채로움",
+  "appearancePaletteFaithful": "충실함",
+  "appearancePaletteCalmAbout": "내 색상의 부드러운 톤",
+  "appearancePaletteVibrantAbout": "내 색상의 선명한 톤",
+  "appearancePaletteExpressiveAbout": "내 색상과 어울리는 다른 색상",
+  "appearancePaletteFaithfulAbout": "내 색상에 최대한 가깝게",
+  "appearancePaletteGray": "흑백은 모든 팔레트에서 똑같이 보입니다",
+  "appearanceColorCode": "색상 코드",
+  "appearanceColorCodeError": "#1DB954 또는 29, 185, 84처럼 입력하세요",
+  "appearanceColorHue": "색조",
+  "appearanceColorStrength": "채도",
+  "appearanceColorLightness": "밝기",
   "appearanceSelectAccentColor": "강조 색상 {hex} 선택",
   "@appearanceSelectAccentColor": {
     "description": "Accessibility label for picking an accent color",

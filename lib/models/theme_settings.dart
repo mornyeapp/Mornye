@@ -5,6 +5,8 @@ import 'package:mornye/utils/desktop_platform.dart';
 const String kThemeModeKey = 'theme_mode';
 const String kUseDynamicColorKey = 'use_dynamic_color';
 const String kSeedColorKey = 'seed_color';
+const String kCustomSeedColorKey = 'custom_seed_color';
+const String kAccentPaletteKey = 'accent_palette';
 const String kUseAmoledKey = 'use_amoled';
 const String kSoftLightBackgroundKey = 'soft_light_background';
 const String kThemeStyleKey = 'theme_style';
@@ -44,6 +46,15 @@ double normalizeMornyeGlassClarity(num? value) =>
 
 enum AppThemeStyle { material, mornye }
 
+/// How the Material scheme grows out of the accent color.
+enum AccentPalette { calm, vibrant, expressive, faithful }
+
+AccentPalette accentPaletteFromString(String? value) =>
+    AccentPalette.values.firstWhere(
+      (palette) => palette.name == value,
+      orElse: () => AccentPalette.calm,
+    );
+
 enum MornyeAccent { red, orange, green, teal, blue, purple, pink }
 
 MornyeAccent mornyeAccentFromString(String? value) =>
@@ -69,6 +80,11 @@ class ThemeSettings {
   final ThemeMode themeMode;
   final bool useDynamicColor;
   final int seedColorValue;
+
+  /// The person's own accent color, kept while another one is in use; 0 when
+  /// there is none.
+  final int customSeedColorValue;
+  final AccentPalette accentPalette;
   final bool useAmoled;
   final bool softLightBackground;
   final AppThemeStyle style;
@@ -87,6 +103,8 @@ class ThemeSettings {
     this.themeMode = ThemeMode.system,
     this.useDynamicColor = true,
     this.seedColorValue = kDefaultSeedColor,
+    this.customSeedColorValue = 0,
+    this.accentPalette = AccentPalette.calm,
     this.useAmoled = false,
     this.softLightBackground = false,
     this.style = AppThemeStyle.material,
@@ -108,6 +126,8 @@ class ThemeSettings {
     ThemeMode? themeMode,
     bool? useDynamicColor,
     int? seedColorValue,
+    int? customSeedColorValue,
+    AccentPalette? accentPalette,
     bool? useAmoled,
     bool? softLightBackground,
     AppThemeStyle? style,
@@ -126,6 +146,8 @@ class ThemeSettings {
       themeMode: themeMode ?? this.themeMode,
       useDynamicColor: useDynamicColor ?? this.useDynamicColor,
       seedColorValue: seedColorValue ?? this.seedColorValue,
+      customSeedColorValue: customSeedColorValue ?? this.customSeedColorValue,
+      accentPalette: accentPalette ?? this.accentPalette,
       useAmoled: useAmoled ?? this.useAmoled,
       softLightBackground: softLightBackground ?? this.softLightBackground,
       style: style ?? this.style,
@@ -153,6 +175,8 @@ class ThemeSettings {
     kThemeModeKey: themeMode.name,
     kUseDynamicColorKey: useDynamicColor,
     kSeedColorKey: seedColorValue,
+    kCustomSeedColorKey: customSeedColorValue,
+    kAccentPaletteKey: accentPalette.name,
     kUseAmoledKey: useAmoled,
     kSoftLightBackgroundKey: softLightBackground,
     kThemeStyleKey: style.name,
@@ -173,6 +197,10 @@ class ThemeSettings {
       themeMode: themeModeFromString(json[kThemeModeKey] as String?),
       useDynamicColor: json[kUseDynamicColorKey] as bool? ?? true,
       seedColorValue: json[kSeedColorKey] as int? ?? kDefaultSeedColor,
+      customSeedColorValue: json[kCustomSeedColorKey] as int? ?? 0,
+      accentPalette: accentPaletteFromString(
+        json[kAccentPaletteKey] as String?,
+      ),
       useAmoled: json[kUseAmoledKey] as bool? ?? false,
       softLightBackground: json[kSoftLightBackgroundKey] as bool? ?? false,
       style: themeStyleFromString(json[kThemeStyleKey] as String?),
@@ -200,6 +228,8 @@ class ThemeSettings {
         other.themeMode == themeMode &&
         other.useDynamicColor == useDynamicColor &&
         other.seedColorValue == seedColorValue &&
+        other.customSeedColorValue == customSeedColorValue &&
+        other.accentPalette == accentPalette &&
         other.useAmoled == useAmoled &&
         other.softLightBackground == softLightBackground &&
         other.style == style &&
@@ -220,6 +250,8 @@ class ThemeSettings {
       themeMode.hashCode ^
       useDynamicColor.hashCode ^
       seedColorValue.hashCode ^
+      customSeedColorValue.hashCode ^
+      accentPalette.hashCode ^
       useAmoled.hashCode ^
       softLightBackground.hashCode ^
       style.hashCode ^

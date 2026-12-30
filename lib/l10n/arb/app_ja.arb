@@ -6167,6 +6167,23 @@
   "@queueRateLimitMessage": {
     "description": "Explanation shown on a failed queue item when the download service rate limits requests"
   },
+  "appearanceOwnColor": "自分の色",
+  "appearanceBlackAndWhite": "白黒",
+  "appearancePalette": "パレット",
+  "appearancePaletteCalm": "おだやか",
+  "appearancePaletteVibrant": "鮮やか",
+  "appearancePaletteExpressive": "個性的",
+  "appearancePaletteFaithful": "忠実",
+  "appearancePaletteCalmAbout": "選んだ色のやわらかな色合い",
+  "appearancePaletteVibrantAbout": "選んだ色の鮮やかな色合い",
+  "appearancePaletteExpressiveAbout": "選んだ色に合うほかの色",
+  "appearancePaletteFaithfulAbout": "選んだ色にできるだけ近い色",
+  "appearancePaletteGray": "白黒はどのパレットでも同じです",
+  "appearanceColorCode": "カラーコード",
+  "appearanceColorCodeError": "#1DB954 または 29, 185, 84 の形で入力してください",
+  "appearanceColorHue": "色相",
+  "appearanceColorStrength": "彩度",
+  "appearanceColorLightness": "明るさ",
   "appearanceSelectAccentColor": "アクセントカラー {hex} を選択",
   "@appearanceSelectAccentColor": {
     "description": "Accessibility label for picking an accent color",

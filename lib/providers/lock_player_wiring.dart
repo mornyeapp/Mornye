@@ -44,7 +44,13 @@ final shownLockStyleProvider = Provider.autoDispose<LockPlayerStyle?>(
       : ref.watch(settingsProvider.select((s) => s.lockPlayer.style)),
 );
 
-typedef _Theme = ({String mode, AppThemeStyle style, int color, String font});
+typedef _Theme = ({
+  String mode,
+  AppThemeStyle style,
+  int color,
+  AccentPalette palette,
+  String font,
+});
 
 final _themeProvider = Provider.autoDispose<_Theme>((ref) {
   final theme = ref.watch(themeProvider);
@@ -55,6 +61,8 @@ final _themeProvider = Provider.autoDispose<_Theme>((ref) {
     mode: theme.themeMode.name,
     style: theme.style,
     color: (wallpaper ?? theme.seedColor).toARGB32(),
+    // The palettes are for the person's own accent.
+    palette: wallpaper == null ? theme.accentPalette : AccentPalette.calm,
     font: LockPlayerService.fontOf(
       system: theme.useSystemFont,
       custom: theme.customFontId,
@@ -81,6 +89,7 @@ List<ProviderSubscription<Object?>> watchLockPlayer(
         theme.mode,
         theme.style,
         color: theme.color,
+        palette: theme.palette,
         font: theme.font,
       ),
       fireImmediately: true,

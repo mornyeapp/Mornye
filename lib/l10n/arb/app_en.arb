@@ -9880,6 +9880,74 @@
   "@queueRateLimitMessage": {
     "description": "Explanation shown on a failed queue item when the download service rate limits requests"
   },
+  "appearanceOwnColor": "Your own color",
+  "@appearanceOwnColor": {
+    "description": "Settings row and first swatch: the accent color the person picked themselves"
+  },
+  "appearanceBlackAndWhite": "Black and white",
+  "@appearanceBlackAndWhite": {
+    "description": "Accessibility label of the accent swatch that gives a theme without color"
+  },
+  "appearancePalette": "Palette",
+  "@appearancePalette": {
+    "description": "Settings row: how the theme's colors grow out of the accent color"
+  },
+  "appearancePaletteCalm": "Calm",
+  "@appearancePaletteCalm": {
+    "description": "Name of a palette, under a small tile; keep it to about ten letters"
+  },
+  "appearancePaletteVibrant": "Vibrant",
+  "@appearancePaletteVibrant": {
+    "description": "Name of a palette, under a small tile; keep it to about ten letters"
+  },
+  "appearancePaletteExpressive": "Expressive",
+  "@appearancePaletteExpressive": {
+    "description": "Name of a palette, under a small tile; keep it to about ten letters"
+  },
+  "appearancePaletteFaithful": "Faithful",
+  "@appearancePaletteFaithful": {
+    "description": "Name of the palette that stays close to the picked color, under a small tile; keep it to about ten letters"
+  },
+  "appearancePaletteCalmAbout": "Soft shades of your color",
+  "@appearancePaletteCalmAbout": {
+    "description": "What the Calm palette does with the accent color"
+  },
+  "appearancePaletteVibrantAbout": "Strong shades of your color",
+  "@appearancePaletteVibrantAbout": {
+    "description": "What the Vibrant palette does with the accent color"
+  },
+  "appearancePaletteExpressiveAbout": "Other colors that go with yours",
+  "@appearancePaletteExpressiveAbout": {
+    "description": "What the Expressive palette does with the accent color"
+  },
+  "appearancePaletteFaithfulAbout": "As close to your color as possible",
+  "@appearancePaletteFaithfulAbout": {
+    "description": "What the Faithful palette does with the accent color"
+  },
+  "appearancePaletteGray": "Black and white look the same in every palette",
+  "@appearancePaletteGray": {
+    "description": "Shown in place of the palette's description while the theme is black and white"
+  },
+  "appearanceColorCode": "Color code",
+  "@appearanceColorCode": {
+    "description": "Label of the field that takes a color as text, such as #1DB954"
+  },
+  "appearanceColorCodeError": "Write it as #1DB954 or 29, 185, 84",
+  "@appearanceColorCodeError": {
+    "description": "Shown when the text in the color code field is no color; keep both examples as they are"
+  },
+  "appearanceColorHue": "Hue",
+  "@appearanceColorHue": {
+    "description": "Accessibility label of the slider that goes through the colors of the rainbow"
+  },
+  "appearanceColorStrength": "Strength",
+  "@appearanceColorStrength": {
+    "description": "Accessibility label of the slider from a pale to a full color"
+  },
+  "appearanceColorLightness": "Lightness",
+  "@appearanceColorLightness": {
+    "description": "Accessibility label of the slider from a dark to a light color"
+  },
   "appearanceSelectAccentColor": "Select accent color {hex}",
   "@appearanceSelectAccentColor": {
     "description": "Accessibility label for picking an accent color",

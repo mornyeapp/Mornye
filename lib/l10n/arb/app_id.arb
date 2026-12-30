@@ -8089,6 +8089,23 @@
   "@queueRateLimitMessage": {
     "description": "Explanation shown on a failed queue item when the download service rate limits requests"
   },
+  "appearanceOwnColor": "Warnamu sendiri",
+  "appearanceBlackAndWhite": "Hitam putih",
+  "appearancePalette": "Palet",
+  "appearancePaletteCalm": "Lembut",
+  "appearancePaletteVibrant": "Cerah",
+  "appearancePaletteExpressive": "Ekspresif",
+  "appearancePaletteFaithful": "Persis",
+  "appearancePaletteCalmAbout": "Nuansa lembut dari warnamu",
+  "appearancePaletteVibrantAbout": "Nuansa cerah dari warnamu",
+  "appearancePaletteExpressiveAbout": "Warna lain yang cocok dengan warnamu",
+  "appearancePaletteFaithfulAbout": "Semirip mungkin dengan warnamu",
+  "appearancePaletteGray": "Hitam putih terlihat sama di semua palet",
+  "appearanceColorCode": "Kode warna",
+  "appearanceColorCodeError": "Tulis seperti #1DB954 atau 29, 185, 84",
+  "appearanceColorHue": "Rona",
+  "appearanceColorStrength": "Kepekatan",
+  "appearanceColorLightness": "Kecerahan",
   "appearanceSelectAccentColor": "Pilih warna aksen {hex}",
   "@appearanceSelectAccentColor": {
     "description": "Accessibility label for picking an accent color",

@@ -6234,6 +6234,23 @@
   "@queueRateLimitMessage": {
     "description": "Explanation shown on a failed queue item when the download service rate limits requests"
   },
+  "appearanceOwnColor": "A sua própria cor",
+  "appearanceBlackAndWhite": "Preto e branco",
+  "appearancePalette": "Paleta",
+  "appearancePaletteCalm": "Suave",
+  "appearancePaletteVibrant": "Viva",
+  "appearancePaletteExpressive": "Expressiva",
+  "appearancePaletteFaithful": "Fiel",
+  "appearancePaletteCalmAbout": "Tons suaves da sua cor",
+  "appearancePaletteVibrantAbout": "Tons vivos da sua cor",
+  "appearancePaletteExpressiveAbout": "Outras cores que combinam com a sua",
+  "appearancePaletteFaithfulAbout": "O mais próximo possível da sua cor",
+  "appearancePaletteGray": "O preto e branco é igual em todas as paletas",
+  "appearanceColorCode": "Código da cor",
+  "appearanceColorCodeError": "Escreva-o como #1DB954 ou 29, 185, 84",
+  "appearanceColorHue": "Matiz",
+  "appearanceColorStrength": "Intensidade",
+  "appearanceColorLightness": "Luminosidade",
   "appearanceSelectAccentColor": "Selecionar cor de destaque {hex}",
   "@appearanceSelectAccentColor": {
     "description": "Accessibility label for picking an accent color",

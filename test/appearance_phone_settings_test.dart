@@ -90,10 +90,7 @@ Finder _segment(String label) => find
     .first;
 
 const _advancedKey = ValueKey('settings-advanced');
-final _palette = find.byWidgetPredicate(
-  (widget) => '${widget.runtimeType}' == '_ColorPalettePicker',
-  skipOffstage: false,
-);
+final _palette = find.text('Palette', skipOffstage: false);
 
 Finder _row(String title) => find.text(title, skipOffstage: false);
 
@@ -102,7 +99,7 @@ final _l10n = lookupAppLocalizations(const Locale('en'));
 /// Every option of each part, as a Material phone in the dark shows it.
 const _themeRows = [
   'Material',
-  'Mornye',
+  'Cupertino',
   'AMOLED Dark',
   'Dynamic Color',
   'App Language',

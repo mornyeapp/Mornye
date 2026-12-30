@@ -6469,6 +6469,23 @@
   "@queueRateLimitMessage": {
     "description": "Explanation shown on a failed queue item when the download service rate limits requests"
   },
+  "appearanceOwnColor": "Kendi rengin",
+  "appearanceBlackAndWhite": "Siyah beyaz",
+  "appearancePalette": "Palet",
+  "appearancePaletteCalm": "Sakin",
+  "appearancePaletteVibrant": "Canlı",
+  "appearancePaletteExpressive": "İfadeli",
+  "appearancePaletteFaithful": "Sadık",
+  "appearancePaletteCalmAbout": "Renginin yumuşak tonları",
+  "appearancePaletteVibrantAbout": "Renginin canlı tonları",
+  "appearancePaletteExpressiveAbout": "Renginle uyumlu başka renkler",
+  "appearancePaletteFaithfulAbout": "Rengine olabildiğince yakın",
+  "appearancePaletteGray": "Siyah beyaz her palette aynı görünür",
+  "appearanceColorCode": "Renk kodu",
+  "appearanceColorCodeError": "#1DB954 veya 29, 185, 84 biçiminde yaz",
+  "appearanceColorHue": "Ton",
+  "appearanceColorStrength": "Yoğunluk",
+  "appearanceColorLightness": "Açıklık",
   "appearanceSelectAccentColor": "Vurgu rengini seç {hex}",
   "@appearanceSelectAccentColor": {
     "description": "Accessibility label for picking an accent color",

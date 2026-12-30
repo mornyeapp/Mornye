@@ -59,13 +59,24 @@ class LockPlayerService {
 
   /// The app's light or dark theme, its style, its color and the letters it
   /// is written in, read from its settings while the app itself is closed.
-  void setTheme(String mode, AppThemeStyle style, {int? color, String? font}) {
-    if (mode == _theme && style == _style && color == _color && font == _font) {
+  void setTheme(
+    String mode,
+    AppThemeStyle style, {
+    int? color,
+    AccentPalette? palette,
+    String? font,
+  }) {
+    if (mode == _theme &&
+        style == _style &&
+        color == _color &&
+        palette == _palette &&
+        font == _font) {
       return;
     }
     _theme = mode;
     _style = style;
     _color = color;
+    _palette = palette;
     _font = font;
     unawaited(refresh());
   }
@@ -73,6 +84,7 @@ class LockPlayerService {
   String? _theme;
   AppThemeStyle? _style;
   int? _color;
+  AccentPalette? _palette;
   String? _font;
 
   /// The lock screen in use, read as the theme is while the app is closed.
@@ -154,6 +166,10 @@ class LockPlayerService {
         'own': jsonEncode(own.toJson()),
         'files': await _files(),
         'color': _color ?? prefs.getInt(kSeedColorKey) ?? kDefaultSeedColor,
+        'palette':
+            (_palette ??
+                    accentPaletteFromString(prefs.getString(kAccentPaletteKey)))
+                .name,
         'font':
             _font ??
             fontOf(

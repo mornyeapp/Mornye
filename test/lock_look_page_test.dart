@@ -9,9 +9,12 @@ import 'package:mornye/models/lock_look_ready.dart';
 import 'package:mornye/models/lock_player_look.dart';
 import 'package:mornye/models/lock_player_state.dart';
 import 'package:mornye/models/player_look.dart';
+import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/services/look_pictures.dart';
+import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/lock_player/lock_look_page.dart';
+import 'package:mornye/widgets/lock_player/lock_player_stage.dart';
 import 'package:mornye/widgets/lock_player/lock_player_view.dart';
 import 'package:mornye/widgets/player_look/look_clock.dart';
 import 'package:mornye/widgets/player_look/look_controls.dart';
@@ -82,6 +85,7 @@ void main() {
     LockPlayerState? state,
     LockPlayerLyrics lyrics = _lyrics,
     bool swipeSkips = true,
+    String? palette,
   }) async {
     asked.clear();
     tester.view
@@ -101,6 +105,7 @@ void main() {
         'own': jsonEncode((look ?? _record).toJson()),
         'files': 'no such folder',
         'color': 0xff2266aa,
+        'palette': ?palette,
         'font': '',
         'customize': true,
         'calm': true,
@@ -152,6 +157,25 @@ void main() {
     // It does not wait for the player.
     expect(playback(tester).playing, isFalse);
     await close(tester);
+  });
+
+  testWidgets('its theme grows out of the color as the app does', (
+    tester,
+  ) async {
+    for (final palette in [null, ...AccentPalette.values]) {
+      await pump(tester, palette: palette?.name);
+      final stage = find.byType(LockPlayerStage);
+      final theme = tester.widget<LockPlayerStage>(stage).own!.$2;
+      expect(
+        theme.colorScheme.primary,
+        AppTheme.seedScheme(
+          const Color(0xff2266aa),
+          theme.brightness,
+          palette: palette ?? AccentPalette.calm,
+        ).primary,
+      );
+      await close(tester);
+    }
   });
 
   testWidgets('a swipe goes to the next song at once', (tester) async {

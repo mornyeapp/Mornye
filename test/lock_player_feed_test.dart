@@ -359,6 +359,7 @@ void main() {
         'own': [made.toJson()],
       }),
       'custom_font_id': 'mine',
+      kAccentPaletteKey: 'vibrant',
     });
     const channel = MethodChannel('test/lock_player');
     final messenger =
@@ -388,13 +389,23 @@ void main() {
     await pumpEventQueue();
     expect(own(), made);
     expect((look['files'], look['customize']), ('/files', true));
+    expect(look['palette'], 'vibrant');
 
     service
-      ..setTheme('dark', AppThemeStyle.material, color: 7, font: 'system')
+      ..setTheme(
+        'dark',
+        AppThemeStyle.material,
+        color: 7,
+        palette: AccentPalette.faithful,
+        font: 'system',
+      )
       ..setLook(readyLockLooks[5]);
     await pumpEventQueue();
     expect(own(), readyLockLooks[5]);
-    expect((look['color'], look['font']), (7, 'system'));
+    expect(
+      (look['color'], look['palette'], look['font']),
+      (7, 'faithful', 'system'),
+    );
 
     // The app's own three need nothing of it, and neither does its other
     // style.

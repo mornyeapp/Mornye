@@ -22,6 +22,7 @@ class DynamicColorWrapper extends ConsumerWidget {
     required ColorScheme? lightDynamic,
     required ColorScheme? darkDynamic,
     required Color seedColor,
+    required AccentPalette palette,
     required bool useAmoled,
     required bool softLightBackground,
     required bool useSystemFont,
@@ -36,7 +37,7 @@ class DynamicColorWrapper extends ConsumerWidget {
       useDynamicColor ? darkDynamic : null,
       useDynamicColor && lightDynamic != null && darkDynamic != null
           ? null
-          : seedColor,
+          : (seedColor, palette),
       useAmoled,
       softLightBackground,
       useSystemFont,
@@ -52,13 +53,15 @@ class DynamicColorWrapper extends ConsumerWidget {
       lightScheme = lightDynamic;
       darkScheme = darkDynamic;
     } else {
-      lightScheme = ColorScheme.fromSeed(
-        seedColor: seedColor,
-        brightness: Brightness.light,
+      lightScheme = AppTheme.seedScheme(
+        seedColor,
+        Brightness.light,
+        palette: palette,
       );
-      darkScheme = ColorScheme.fromSeed(
-        seedColor: seedColor,
-        brightness: Brightness.dark,
+      darkScheme = AppTheme.seedScheme(
+        seedColor,
+        Brightness.dark,
+        palette: palette,
       );
     }
 
@@ -102,6 +105,7 @@ class DynamicColorWrapper extends ConsumerWidget {
           themeMode: s.themeMode,
           useDynamicColor: s.useDynamicColor,
           seedColor: s.seedColor,
+          palette: s.accentPalette,
           useAmoled: s.useAmoled,
           softLightBackground: s.softLightBackground,
           mornyeAccent: s.mornyeAccent,
@@ -153,6 +157,7 @@ class DynamicColorWrapper extends ConsumerWidget {
           lightDynamic: lightDynamic,
           darkDynamic: darkDynamic,
           seedColor: themeSettings.seedColor,
+          palette: themeSettings.palette,
           useAmoled: themeSettings.useAmoled,
           softLightBackground: themeSettings.softLightBackground,
           useSystemFont: themeSettings.useSystemFont,

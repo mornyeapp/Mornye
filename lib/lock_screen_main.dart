@@ -15,6 +15,7 @@ import 'package:mornye/models/lock_look_ready.dart';
 import 'package:mornye/models/lock_player_look.dart';
 import 'package:mornye/models/lock_player_state.dart';
 import 'package:mornye/models/player_look.dart';
+import 'package:mornye/models/theme_settings.dart' show accentPaletteFromString;
 import 'package:mornye/services/custom_font_service.dart';
 import 'package:mornye/services/look_pictures.dart';
 import 'package:mornye/theme/app_theme.dart';
@@ -150,19 +151,23 @@ class _LockScreenAppState extends State<LockScreenApp>
   }
 
   ThemeData _themeOf({required bool light}) {
-    final color = _look['color'];
-    final key = (light, color, _font, _family);
+    final (color, palette) = (_look['color'], _look['palette']);
+    final key = (light, color, palette, _font, _family);
     if (_theme case (final known, final theme) when known == key) return theme;
-    final seed = color is int ? Color(color) : null;
+    final scheme = AppTheme.seedScheme(
+      color is int ? Color(color) : AppTheme.defaultSeedColor,
+      light ? Brightness.light : Brightness.dark,
+      palette: accentPaletteFromString(palette is String ? palette : null),
+    );
     final system = _font == 'system';
     final theme = light
         ? AppTheme.light(
-            seedColor: seed,
+            dynamicScheme: scheme,
             useSystemFont: system,
             fontFamily: _family,
           )
         : AppTheme.dark(
-            seedColor: seed,
+            dynamicScheme: scheme,
             useSystemFont: system,
             fontFamily: _family,
           );
