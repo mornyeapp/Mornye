@@ -6,7 +6,7 @@ import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/song_parts.dart';
 
 /// The audioplayers deck sends the levels of the mixer to the Darwin fork
-/// (`setVocals`) and reads back how far it is (`getVocals`).
+/// (`setSongParts`) and reads back how far it is (`getSongParts`).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final messenger =
@@ -54,11 +54,11 @@ void main() {
             );
           case 'getDuration':
             return 60000;
-          case 'setVocals':
+          case 'setSongParts':
             sent.add(args);
             if (refuses) throw PlatformException(code: 'DarwinAudioError');
             await answering?.future;
-          case 'getVocals':
+          case 'getSongParts':
             if (refuses) throw PlatformException(code: 'DarwinAudioError');
             return reading;
         }
@@ -70,10 +70,12 @@ void main() {
   tearDown(() {
     playbackSongLevels.value = SongLevels.whole;
     playbackSongLevelsArmed.value = false;
+    playbackSongPartsModel.value = null;
   });
 
   test('a song nobody mixes is left alone', () async {
     deckOf('parts-default');
+    playbackSongPartsModel.value = '/model';
     await settle();
     expect(sent, isEmpty);
   });
@@ -85,13 +87,30 @@ void main() {
     await settle();
     playbackSongLevels.value = SongLevels.musicOnly;
     await settle();
+    playbackSongPartsModel.value = '/model';
+    await settle();
+    playbackSongLevels.value = const SongLevels(drums: 0.5, bass: 0);
+    await settle();
     playbackSongLevelsArmed.value = false;
     await settle();
-    expect(sent, [
-      {'playerId': 'parts-levels', 'voice': 1.0, 'music': 1.0, 'armed': true},
-      {'playerId': 'parts-levels', 'voice': 0.0, 'music': 1.0, 'armed': true},
-      {'playerId': 'parts-levels', 'voice': 0.0, 'music': 1.0, 'armed': false},
-    ]);
+    expect(
+      [
+        for (final call in sent)
+          [
+            for (final name in ['vocals', 'drums', 'bass', 'other']) call[name],
+            call['armed'],
+            call['model'],
+          ],
+      ],
+      [
+        [1.0, 1.0, 1.0, 1.0, true, null],
+        [0.0, 1.0, 1.0, 1.0, true, null],
+        [0.0, 1.0, 1.0, 1.0, true, '/model'],
+        [1.0, 0.5, 0.0, 1.0, true, '/model'],
+        [1.0, 0.5, 0.0, 1.0, false, '/model'],
+      ],
+    );
+    expect(sent.first['playerId'], 'parts-levels');
   });
 
   test('a slider sends only its latest level once one is answered', () async {
@@ -103,7 +122,7 @@ void main() {
     }
     answering!.complete();
     await settle();
-    expect([for (final call in sent) call['voice']], [0.99, 0.4]);
+    expect([for (final call in sent) call['vocals']], [0.99, 0.4]);
   });
 
   test('a player that cannot take songs apart is not asked', () async {
@@ -117,10 +136,13 @@ void main() {
 
   test('what the player reports, and what it refuses', () async {
     final deck = deckOf('parts-reading');
-    reading = {'state': 'ready', 'voice': 0.2, 'music': 0.3};
+    reading = {'state': 'ready', 'vocals': 0.2, 'drums': 0.3, 'other': 0.1};
     final ready = await deck.readSongParts();
     expect(ready.state, SongPartsState.ready);
-    expect((ready.vocals, ready.music), (0.2, 0.3));
+    expect(
+      [for (final part in SongPart.values) ready.of(part)],
+      [0.2, 0.3, 0, 0.1],
+    );
 
     reading = {'state': 'something new'};
     expect((await deck.readSongParts()).state, SongPartsState.off);

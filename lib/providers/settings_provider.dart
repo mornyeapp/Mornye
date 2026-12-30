@@ -934,6 +934,15 @@ class SettingsNotifier extends Notifier<AppSettings> {
     _commit(state.copyWith(songMixer: enabled));
   }
 
+  void setSongMixerModel(bool enabled) =>
+      _commit(state.copyWith(songMixerModel: enabled));
+
+  /// One slider for the music gives its parts one level.
+  void setSongMixerSplit(bool enabled) {
+    if (!enabled) playbackSongLevels.value = playbackSongLevels.value.joined();
+    _commit(state.copyWith(songMixerSplit: enabled));
+  }
+
   void setUsbBitPerfect(bool enabled) =>
       _commit(state.copyWith(usbBitPerfect: enabled));
 

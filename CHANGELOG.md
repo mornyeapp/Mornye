@@ -15,7 +15,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Added
 
-- **Turn the singer or the music down**: On iPhone, iPad and Mac (iOS 18 or macOS 15 and later), choose *Vocals and instruments* in the menu beside the lyrics to set how loud each one plays.
+- **Mix the song yourself**: *Vocals and instruments* in the menu beside the lyrics sets how loud the singer, the drums, the bass and the rest play, on fast phones, tablets and computers, after a download of about 80 MB. iPhone, iPad and Mac can turn the singer or the music down without it (iOS 18 or macOS 15 and later).
 - **Put your own player together**: In the Material style, *Player design* in the player's menu offers twelve ready players for phones, tablets and computers, such as a turntable, a cassette, a clear record on a rainy window or half a page that leaves the app in use.
 - **Change every part of it**: Choose the cover, the timeline, the buttons, the title and the colors, then drag any part anywhere, make it larger or turn it. The text follows the size set on your device.
 - **A timeline of any shape**: The timeline can go around the record, run half around it, follow the edge of the cover or stand upright, and you can still drag it to seek.

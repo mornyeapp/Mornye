@@ -910,6 +910,8 @@ class SettingsSearchCatalog {
                keywords: const [
                  'karaoke',
                  'vocals',
+                 'drums',
+                 'bass',
                  'instrumental',
                  'singer',
                  'stems',

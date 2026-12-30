@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart' show MediaItem;
@@ -15,6 +16,9 @@ import 'package:material_3_expressive/material_3_expressive.dart'
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/providers/song_mixer_provider.dart';
+import 'package:mornye/providers/song_parts_model_provider.dart';
 import 'package:mornye/services/song_parts.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -23,12 +27,14 @@ import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/playback_seek_slider.dart';
 import 'package:mornye/widgets/song_mixer/mixer_faders.dart';
 import 'package:mornye/widgets/song_mixer/mixer_scope.dart';
 import 'package:mornye/widgets/song_mixer/mixer_style.dart';
+import 'package:mornye/widgets/song_mixer/song_parts_sheet.dart';
 
 /// The choices over the sliders, the sliders, and around them what of the
 /// player stays in reach. [open] runs from 0 to 1 as they come in.
@@ -59,6 +65,9 @@ class SongMixerPane extends StatelessWidget {
   static const _air = 16.0;
   static const _least = 110.0;
 
+  /// The split button in a row of its own, in a slim panel.
+  static const _splitRow = 52.0;
+
   static double _presets(BuildContext context) =>
       context.isMornye ? (isDesktopPlatform ? 48 : 72) : 60;
 
@@ -67,13 +76,21 @@ class SongMixerPane extends StatelessWidget {
       _least +
       (names ? SongMixerFaders.namesHeight(context) : 0);
 
+  /// Whether a pane [width] wide has no room beside its choices.
+  static bool isSlim(double width) => width < 260;
+
   /// The height of a pane where the page leaves it the choice.
-  static double heightFor(BuildContext context, {bool dock = true}) {
+  static double heightFor(
+    BuildContext context, {
+    bool dock = true,
+    bool slim = false,
+  }) {
     final sliders = (MediaQuery.heightOf(context) * 0.242).clamp(_least, 230.0);
     return _presets(context) +
         sliders +
         SongMixerFaders.namesHeight(context) +
-        (dock ? SongMixerDock.rowHeight + _air : 0);
+        (dock ? SongMixerDock.rowHeight + _air : 0) +
+        (slim ? _splitRow : 0);
   }
 
   @override
@@ -111,14 +128,17 @@ class SongMixerPane extends StatelessWidget {
           data: Theme.of(context).copyWith(colorScheme: colorScheme),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final height =
+              // A slim side panel leaves its button to close the mixer.
+              final slim = isSlim(constraints.maxWidth);
+              var height =
                   constraints.maxHeight -
                   (dock == null ? 0 : SongMixerDock.rowHeight + _air);
+              final splitRow =
+                  slim && height - _splitRow >= _needed(context, names: true);
+              if (splitRow) height -= _splitRow;
               final thumb = heading == null ? 0.0 : thumbFor(context, height);
               final names = height - thumb >= _needed(context, names: true);
               final theme = Theme.of(context).textTheme;
-              // A slim side panel leaves its button to close the mixer.
-              final slim = constraints.maxWidth < 260;
               // The rows over the sliders have one height at every text size.
               Widget row(Widget child) => MediaQuery.withClampedTextScaling(
                 maxScaleFactor: 1.25,
@@ -186,6 +206,7 @@ class SongMixerPane extends StatelessWidget {
                             : CrossAxisAlignment.start,
                         children: [
                           Expanded(child: row(_MixerPresets(style: style))),
+                          if (!slim) _MixerSplitButton(style: style),
                           if (thumb == 0 && dock == null && !slim) ...[
                             const SizedBox(width: 8),
                             done,
@@ -199,6 +220,8 @@ class SongMixerPane extends StatelessWidget {
                       SongMixerFaders(style: style, showNames: names),
                     ),
                   ),
+                  if (splitRow)
+                    arriving(row(_MixerSplitButton(style: style, wide: true))),
                   if (dock != null)
                     Padding(
                       padding: const EdgeInsets.only(top: _air),
@@ -304,6 +327,94 @@ class _MixerPresets extends StatelessWidget {
           },
         );
       },
+    );
+  }
+}
+
+/// Gives the music one slider or one for each of its parts, which may take
+/// the model first. Only where the device can use it.
+class _MixerSplitButton extends ConsumerWidget {
+  const _MixerSplitButton({required this.style, this.wide = false});
+
+  final MixerStyle style;
+
+  /// As wide as its place, with its words in sight.
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final model = ref.watch(songPartsModelProvider);
+    if (!model.fits) return const SizedBox.shrink();
+    final split = ref.watch(songMixerSplitProvider);
+    final l10n = context.l10n;
+    Future<void> press() async {
+      final settings = ref.read(settingsProvider.notifier);
+      if (split) return settings.setSongMixerSplit(false);
+      if (!model.isHere && !await offerSongPartsModel(context, ref)) return;
+      settings
+        ..setSongMixerModel(true)
+        ..setSongMixerSplit(true);
+    }
+
+    final text = split ? l10n.songMixerJoin : l10n.songMixerSplit;
+    final icon = model.isOnItsWay
+        ? SizedBox.square(
+            dimension: 20,
+            child: AppProgressIndicator.circular(
+              value: model.progress,
+              color: style.scheme.onSurface,
+              strokeWidth: 2.5,
+              wavy: false,
+            ),
+          )
+        : const AppIcon.adaptive(Icons.call_split);
+    if (wide) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: SizedBox(
+          width: double.infinity,
+          height: 40,
+          child: FilledButton.tonal(
+            key: const ValueKey('song-mixer-split'),
+            style: FilledButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              textStyle: Theme.of(context).textTheme.labelMedium,
+              foregroundColor: style.scheme.onSurface,
+              backgroundColor: style.rest,
+            ),
+            onPressed: () => unawaited(press()),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                children: [
+                  IconTheme.merge(
+                    data: const IconThemeData(size: 18),
+                    child: icon,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(text, maxLines: 1),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: 8),
+      child: AppIconButton.filledTonal(
+        key: const ValueKey('song-mixer-split'),
+        tooltip: text,
+        isSelected: split,
+        style: IconButton.styleFrom(
+          foregroundColor: split
+              ? style.scheme.surface
+              : style.scheme.onSurface,
+          backgroundColor: split ? style.scheme.onSurface : style.rest,
+        ),
+        icon: icon,
+        onPressed: () => unawaited(press()),
+      ),
     );
   }
 }
@@ -736,7 +847,14 @@ class SongMixerShelf extends StatelessWidget {
           builder: (context, constraints) {
             final height = math.min(
               constraints.maxHeight * 0.62,
-              SongMixerPane.heightFor(context, dock: false) + padding.vertical,
+              SongMixerPane.heightFor(
+                    context,
+                    dock: false,
+                    slim: SongMixerPane.isSlim(
+                      constraints.maxWidth - padding.horizontal,
+                    ),
+                  ) +
+                  padding.vertical,
             );
             return SongMixerMotion(
               builder: (context, open) => Column(

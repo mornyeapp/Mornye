@@ -45,10 +45,12 @@ enum ReleaseMode: String {
   private var tapAttached = false
   private var tapAttaching: (item: AVPlayerItem, task: Task<Void, Error>)?
 
-  /// The levels of the singer and the music, and whether their sliders are
-  /// open. Applies to the current item and every new one.
-  private var vocalLevels = VocalLevels()
-  private var vocalsArmed = false
+  /// The levels of the parts of a song, whether their sliders are open, and
+  /// the model that finds more of them than the system. Applies to the
+  /// current item and every new one.
+  private var partLevels = PartLevels()
+  private var partsArmed = false
+  private var partsModel: String?
   /// Counts what the listener does to the song, so a hand over to a second
   /// player notices when its plan is out of date.
   private var transportChanges = 0
@@ -58,7 +60,7 @@ enum ReleaseMode: String {
   var keepsPlayer = false
   /// Called after the song moved to another `AVPlayer`.
   var onPlayerReplaced: (() -> Void)?
-  private var vocalsRefused = false
+  private var partsRefused = false
   private var seeks = 0
 
   /// A second player starts too late on AirPlay to meet the first.
@@ -70,34 +72,38 @@ enum ReleaseMode: String {
     #endif
   }
 
-  private var vocalsWanted: Bool { vocalLevels.changesSong || vocalsArmed }
+  private var partsWanted: Bool { partLevels.changesSong || partsArmed }
 
-  func setVocals(_ levels: VocalLevels, armed: Bool) async throws {
-    guard VocalSeparator.supported else {
-      throw AudioPlayerError.error("The voice cannot be taken out on this system")
+  func setParts(_ levels: PartLevels, armed: Bool, model: String?) async throws {
+    guard model == nil ? IsolationEngine.isSupported : SongParts.openModel != nil else {
+      throw AudioPlayerError.error("Songs cannot be taken apart on this system")
     }
-    vocalLevels = levels
-    vocalsArmed = armed
-    equalizer.vocals?.set(levels: levels, armed: armed)
-    guard vocalsWanted else { return }
+    partLevels = levels
+    partsArmed = armed
+    partsModel = model
+    equalizer.mixer?.set(levels: levels, armed: armed, model: model)
+    guard partsWanted else { return }
     do {
-      try await attachVocals()
+      try await attachMixer()
     } catch {
-      vocalsRefused = true
+      partsRefused = true
       throw error
     }
   }
 
-  /// What the sliders show: the separator's state, and how loud the singer
-  /// and the music are where the song is now.
-  func vocals() -> [String: Any] {
-    guard let vocals = equalizer.vocals else {
-      let state: VocalSeparator.State = vocalsRefused ? .unavailable : vocalsWanted ? .preparing : .off
+  /// What the sliders show: the mixer's state, and how loud every part is
+  /// where the song is now.
+  func parts() -> [String: Any] {
+    guard let mixer = equalizer.mixer else {
+      let state: SongMixer.State = partsRefused ? .unavailable : partsWanted ? .preparing : .off
       return ["state": state.rawValue]
     }
     let seconds = getCurrentCMTime().map { CMTimeGetSeconds($0) } ?? 0
-    let loudness = vocals.loudness(at: seconds)
-    return ["state": vocals.state.rawValue, "voice": loudness.voice, "music": loudness.music]
+    let loudness = mixer.loudness(at: seconds)
+    return [
+      "state": mixer.state.rawValue, "vocals": Double(loudness[0]), "drums": Double(loudness[1]),
+      "bass": Double(loudness[2]), "other": Double(loudness[3]),
+    ]
   }
 
   /// A processor with the equalizer and the pitch shift asked for.
@@ -108,18 +114,18 @@ enum ReleaseMode: String {
     return processor
   }
 
-  /// The same with the separator, for the song of `item` at `position`.
-  private func vocalProcessor(for item: AVPlayerItem, at position: CMTime) -> EqualizerAudioTap {
+  /// The same with the mixer, for the song of `item` at `position`.
+  private func mixingProcessor(for item: AVPlayerItem, at position: CMTime) -> EqualizerAudioTap {
     let processor = newProcessor()
-    let separator = VocalSeparator(
+    let mixer = SongMixer(
       asset: item.asset, live: !item.duration.isNumeric, position: CMTimeGetSeconds(position))
-    separator.set(levels: vocalLevels, armed: vocalsArmed)
-    processor.vocals = separator
+    mixer.set(levels: partLevels, armed: partsArmed, model: partsModel)
+    processor.mixer = mixer
     return processor
   }
 
-  private func attachVocals() async throws {
-    guard equalizer.vocals == nil, !handingOver, let item = player.currentItem,
+  private func attachMixer() async throws {
+    guard equalizer.mixer == nil, !handingOver, let item = player.currentItem,
       item.status == .readyToPlay
     else { return }
     handingOver = true
@@ -128,20 +134,20 @@ enum ReleaseMode: String {
     for lead in [0.3, 0.8] where isPlaying && routeAllowsSecondPlayer && player.currentItem === item {
       if try await handOver(item, lead: lead) { return }
     }
-    guard player.currentItem === item, equalizer.vocals == nil, vocalsWanted else { return }
+    guard player.currentItem === item, equalizer.mixer == nil, partsWanted else { return }
     // A tap added to a playing item stops the sound for half a second, so
     // this is for a paused song and for what could not be handed over.
-    let processor = vocalProcessor(for: item, at: item.currentTime())
-    try await EqualizerAudioTap.attach(to: item, processor: processor, feature: "Vocals")
+    let processor = mixingProcessor(for: item, at: item.currentTime())
+    try await EqualizerAudioTap.attach(to: item, processor: processor, feature: "Mixer")
     guard player.currentItem === item else {
-      processor.vocals?.close()
+      processor.mixer?.close()
       return
     }
     equalizer = processor
     tapAttached = true
   }
 
-  /// Moves a playing song to a second player that has the separator in its
+  /// Moves a playing song to a second player that has the mixer in its
   /// tap and runs at the same time of the same clock, with a short crossfade
   /// in between. False when the song changed its course meanwhile.
   private func handOver(_ old: AVPlayerItem, lead: Double) async throws -> Bool {
@@ -153,20 +159,20 @@ enum ReleaseMode: String {
     Self.applySpatialAudio(spatialAudio, to: item)
     let place = CMTimeAdd(old.currentTime(), CMTime(seconds: lead * Double(rate), preferredTimescale: 90_000))
     guard CMTimeCompare(place, old.duration) < 0 else { return false }
-    let processor = vocalProcessor(for: old, at: place)
+    let processor = mixingProcessor(for: old, at: place)
     let second = AVPlayer()
     var moved = false
     defer {
       if !moved {
         second.replaceCurrentItem(with: nil)
-        processor.vocals?.close()
+        processor.mixer?.close()
         player.volume = Float(volume)
       }
     }
     second.allowsExternalPlayback = false
     second.volume = 0
     second.automaticallyWaitsToMinimizeStalling = false
-    try await EqualizerAudioTap.attach(to: item, processor: processor, feature: "Vocals")
+    try await EqualizerAudioTap.attach(to: item, processor: processor, feature: "Mixer")
     second.replaceCurrentItem(with: item)
     func unchanged() -> Bool {
       changes == transportChanges && isPlaying && player.currentItem === old && player.rate == rate
@@ -197,7 +203,7 @@ enum ReleaseMode: String {
     // What was asked for while the second player got ready.
     processor.dsp.configure(equalizerConfiguration)
     processor.pitch.setSemitones(semitones)
-    processor.vocals?.set(levels: vocalLevels, armed: vocalsArmed)
+    processor.mixer?.set(levels: partLevels, armed: partsArmed, model: partsModel)
     for step in 1...6 {
       let share = Float(step) / 6
       second.volume = Float(volume) * share
@@ -346,7 +352,7 @@ enum ReleaseMode: String {
       // An outgoing item's render callbacks must not share filter history
       // or format storage with the next item.
       equalizer = newProcessor()
-      vocalsRefused = false
+      partsRefused = false
       tapAttached = false
       tapAttaching = nil
       // Need to observe item status immediately after creating:
@@ -354,12 +360,12 @@ enum ReleaseMode: String {
       guard player.currentItem === playerItem else { throw CancellationError() }
       // The app sends the shift once; every later source keeps it. The
       // equalizer is attached by the app's setEqualizer after the source.
-      if vocalsWanted {
+      if partsWanted {
         do {
-          try await attachVocals()
+          try await attachMixer()
         } catch {
-          vocalsRefused = true
-          eventHandler.onLog(message: "Vocals unavailable for this source: \(error)")
+          partsRefused = true
+          eventHandler.onLog(message: "Mixer unavailable for this source: \(error)")
         }
         guard player.currentItem === playerItem else { throw CancellationError() }
       }
@@ -487,10 +493,10 @@ enum ReleaseMode: String {
     guard let currentItem = player.currentItem else {
       return
     }
-    if let vocals = equalizer.vocals {
+    if let mixer = equalizer.mixer {
       seeks += 1
       let seek = seeks
-      await vocals.prepare(at: CMTimeGetSeconds(time))
+      await mixer.prepare(at: CMTimeGetSeconds(time))
       // A newer jump reports for both.
       guard player.currentItem === currentItem, seek == seeks else { return }
     }
@@ -660,7 +666,7 @@ enum ReleaseMode: String {
       completionObserver = nil
     }
     player.replaceCurrentItem(with: nil)
-    equalizer.vocals?.close()
+    equalizer.mixer?.close()
     self.url = nil
   }
 

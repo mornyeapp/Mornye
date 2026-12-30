@@ -12,8 +12,10 @@ import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/song_mixer_provider.dart';
+import 'package:mornye/providers/song_parts_model_provider.dart';
 import 'package:mornye/screens/now_playing_screen.dart';
 import 'package:mornye/services/song_parts.dart';
+import 'package:mornye/services/song_parts_model.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -29,6 +31,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/empty_lyrics_sidecar.dart';
 import 'support/fixed_settings.dart';
+import 'support/song_parts_fakes.dart';
 
 const _song = MediaItem(
   id: 'song',
@@ -45,17 +48,20 @@ final _button = find.byType(LyricsOptionsButton);
 final _mixer = find.byType(SongMixerFaders);
 final _vocals = find.byKey(const ValueKey('song-mixer-vocals'));
 final _music = find.byKey(const ValueKey('song-mixer-music'));
+final _split = find.byKey(const ValueKey('song-mixer-split'));
 final _done = find.byKey(const ValueKey('song-mixer-done'));
 
 /// The mixer in the real players, opened from the menu beside the lyrics.
 void main() {
   late SongPartsState state;
   late int asked;
+  late FakeSongPartsStore store;
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     state = SongPartsState.ready;
     asked = 0;
+    store = FakeSongPartsStore();
     playbackTakesSongsApart.value = true;
   });
 
@@ -63,6 +69,7 @@ void main() {
     playbackTakesSongsApart.value = false;
     playbackSongLevels.value = SongLevels.whole;
     playbackSongLevelsArmed.value = false;
+    playbackSongPartsModel.value = null;
     desktopInspectorPanel.value = null;
     desktopNowPlayingOpen.value = false;
   });
@@ -79,7 +86,8 @@ void main() {
     bool mornye = false,
     bool computer = false,
     bool lyrics = true,
-    bool supported = true,
+    bool builtIn = true,
+    bool fast = false,
     bool still = false,
     double textScale = 1,
     TextDirection direction = TextDirection.ltr,
@@ -91,7 +99,7 @@ void main() {
     addTearDown(tester.view.reset);
     final meter = SongPartsMeter(() async {
       asked++;
-      return SongPartsReading(state, vocals: 0.2, music: 0.2);
+      return SongPartsReading(state, vocals: 0.2, drums: 0.1, other: 0.2);
     }, stopwatch: clock.stopwatch());
     PlayerMetadataController metadata() => PlayerMetadataController(
       readMetadata: (_) async => {
@@ -106,7 +114,11 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          songPartsSupportedProvider.overrideWithValue(supported),
+          songPartsBuiltInProvider.overrideWithValue(builtIn),
+          songPartsModelStoreProvider.overrideWithValue(store),
+          songPartsBenchProvider.overrideWithValue(
+            FakeSongPartsBench(fast: fast),
+          ),
           songPartsMeterProvider.overrideWithValue(meter),
           currentMediaItemProvider.overrideWithBuild(
             (ref, notifier) => Stream.value(_song),
@@ -257,7 +269,7 @@ void main() {
   });
 
   testWidgets('a device that cannot keeps its lyrics menu', (tester) async {
-    await showPlayer(tester, supported: false);
+    await showPlayer(tester, builtIn: false);
     expect(
       find.byKey(const ValueKey('lyrics-language-options')),
       findsOneWidget,
@@ -318,6 +330,103 @@ void main() {
       await pass(tester, 400);
       expect(playbackSongLevels.value, levels, reason: label);
     }
+    await leave(tester);
+  });
+
+  for (final mornye in [false, true]) {
+    testWidgets('with the model every part has a slider'
+        '${mornye ? ', Mornye style' : ''}', (tester) async {
+      store.path = '/model';
+      await showPlayer(tester, mornye: mornye, fast: true);
+      await openMixer(tester);
+      expect(_music, findsNothing);
+      final sliders = [
+        for (final name in ['vocals', 'drums', 'bass', 'other'])
+          tester.getRect(find.byKey(ValueKey('song-mixer-$name'))),
+      ];
+      for (var i = 0; i < 3; i++) {
+        expect(sliders[i].right, lessThan(sliders[i + 1].left + 1));
+        expect(sliders[i].width, closeTo(sliders[i + 1].width, 0.01));
+      }
+      await tester.tapAt(sliders[1].center);
+      await pass(tester, 600);
+      final drums = playbackSongLevels.value.drums;
+      expect(drums, closeTo(0.5, 0.02));
+      expect(playbackSongLevels.value, SongLevels(drums: drums));
+
+      // One slider for the music again, at the level of its parts.
+      await tester.tap(_split);
+      await pass(tester, 900);
+      expect(_music, findsOneWidget);
+      expect(find.byKey(const ValueKey('song-mixer-drums')), findsNothing);
+      expect(playbackSongLevels.value.music, closeTo((2 + drums) / 3, 0.001));
+      await tester.tapAt(tester.getCenter(_music));
+      await pass(tester, 600);
+      expect(playbackSongLevels.value.isJoined, isTrue);
+      expect(playbackSongLevels.value.bass, closeTo(0.5, 0.02));
+
+      await tester.tap(_split);
+      await pass(tester, 900);
+      expect(_music, findsNothing);
+      expect(tester.takeException(), isNull);
+      await leave(tester);
+    });
+  }
+
+  testWidgets('the system can do two parts, the model is offered for more', (
+    tester,
+  ) async {
+    await showPlayer(tester, fast: true);
+    await openMixer(tester);
+    expect(_music, findsOneWidget);
+    await tester.tap(_split);
+    await pass(tester, 900);
+    expect(find.text('Split the music too'), findsOneWidget);
+
+    await tester.tap(find.text('Download'));
+    await pass(tester, 400);
+    expect(find.textContaining('Keep listening'), findsOneWidget);
+    store.arriving!.complete();
+    await pass(tester, 1400);
+    expect(find.text('Split the music too'), findsNothing);
+    expect(find.byKey(const ValueKey('song-mixer-bass')), findsOneWidget);
+    await leave(tester);
+  });
+
+  testWidgets('without the system the model comes before the mixer', (
+    tester,
+  ) async {
+    await showPlayer(tester, builtIn: false, fast: true);
+    Future<void> ask() async {
+      await tester.tap(_button);
+      await pass(tester, 700);
+      await tester.tap(find.text(_title).hitTestable());
+      await pass(tester, 900);
+      expect(find.text('Mix the song yourself'), findsOneWidget);
+      expect(_mixer, findsNothing);
+    }
+
+    // Not wanted: nothing opens.
+    await ask();
+    await tester.tapAt(const Offset(200, 40));
+    await pass(tester, 900);
+    expect(find.text('Mix the song yourself'), findsNothing);
+    expect(_mixer, findsNothing);
+
+    // Hidden, the download goes on, and the mixer opens after it.
+    await ask();
+    await tester.tap(find.text('Download'));
+    await pass(tester, 400);
+    await tester.tap(find.text('Hide'));
+    await pass(tester, 900);
+    expect(find.text('Mix the song yourself'), findsNothing);
+    expect(_mixer, findsNothing);
+    store.progress!(songPartsModelFile.size ~/ 4);
+    await pass(tester, 400);
+    expect(find.byTooltip('Downloading, 25%'), findsOneWidget);
+    store.arriving!.complete();
+    await pass(tester, 1800);
+    expect(find.byKey(const ValueKey('song-mixer-drums')), findsOneWidget);
     await leave(tester);
   });
 
@@ -445,7 +554,13 @@ void main() {
     final theme = MornyeTheme.build(Brightness.dark);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [settingsProvider.overrideWith(FixedSettingsNotifier.new)],
+        overrides: [
+          settingsProvider.overrideWith(FixedSettingsNotifier.new),
+          songPartsModelStoreProvider.overrideWithValue(
+            FakeSongPartsStore(path: '/model'),
+          ),
+          songPartsBenchProvider.overrideWithValue(FakeSongPartsBench()),
+        ],
         child: MaterialApp(
           theme: theme,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -454,7 +569,7 @@ void main() {
             body: Center(
               child: SizedBox(
                 width: 210,
-                height: 260,
+                height: 320,
                 child: SongMixerPane(open: 1, colorScheme: theme.colorScheme),
               ),
             ),
@@ -469,6 +584,9 @@ void main() {
     ];
     expect(choices[0].right, lessThan(choices[1].left - 6));
     expect(choices[1].right, lessThan(choices[2].left - 6));
+    // Splitting has a row of its own, in words.
+    expect(tester.getSize(_split).width, 210);
+    expect(find.text('One slider for the music'), findsOneWidget);
     // The button beside the lyrics closes it there.
     expect(_done, findsNothing);
     await leave(tester);

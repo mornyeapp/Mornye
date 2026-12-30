@@ -128,33 +128,46 @@ per player. A missing value returns a `DarwinAudioError`. A player starts at
   AVFoundation did not set that flag after a seek on macOS, so after a seek
   the old position plays for the latency before the new one.
 
-### Vocals and music apart
+### A song in its parts
 
-A global `vocalsSupported` tells whether the system can take the singer out
-of a song (iOS 18, macOS 15). `setVocals` (arguments `voice` and `music`, 0
-to 1, and `armed`) sets how loud each of the two plays; `armed` prepares the
-voice while the sliders are open, before one moves. `getVocals` returns
-`state` (`off`, `preparing`, `ready`, `unavailable`, `slow`) and how loud
-`voice` and `music` are right now, for the picture of the sliders.
+A global `songPartsSupported` tells what can take a song apart: `builtIn`,
+a unit of the system for the vocals alone (iOS 18, macOS 15), and `model`,
+an engine the app registered in `SongParts.openModel`. `setSongParts`
+(arguments `vocals`, `drums`, `bass` and `other`, 0 to 1, `armed`, and
+`model`, the path of a model or null for the unit) sets how loud each part
+plays; `armed` prepares the parts while the sliders are open, before one
+moves. `getSongParts` returns `state` (`off`, `preparing`, `ready`,
+`unavailable`, `slow`) and how loud each part is right now, for the picture
+of the sliders. With the unit all of the music counts as `other`.
 
-- VocalSeparator.swift (new) decodes the song a second time, 8 s ahead of
-  the player, and runs Apple's AUSoundIsolation (high quality voice) over it
-  on a thread of its own. The tap adds that voice to the song or takes it
-  away, at the same place of the song, so the sound stays in time although
-  the unit is 0.13 s late. A tap alone cannot do this: it hears the song only
-  about 0.25 s before the listener and must not run a slow unit.
-- A tap that needs the voice is created with
+- SongMixer.swift (new) decodes the song a second time, 10 s ahead of the
+  player, and has an engine take it apart on a thread of its own. The tap
+  adds those parts to the song or takes them away, at the same place of the
+  song, so the sound stays in time however late the engine is. A tap alone
+  cannot do this: it hears the song only about 0.25 s before the listener and
+  must not run anything slow.
+- SongPartsEngine.swift (new) has the two engines: Apple's AUSoundIsolation
+  (high quality voice), which gives the vocals, and the app's model, which
+  gives the vocals, the drums and the bass. What is left is the rest.
+- A tap that needs the parts is created with
   `kMTAudioProcessingTapCreationFlag_PreEffects`: only then the times it
   gives are exact places of the song, and both decodes agree bit by bit.
   The equalizer and the pitch shift follow in the same tap.
 - Every 16th sample of both decodes is compared. A file whose decodes
   differ is left alone and reports `unavailable`, as do live streams. A
-  device that needs more than 80% of the song's time reports `slow`.
+  device that needs more than 80% of the song's time reports `slow`, counted
+  over every new start: a song that keeps overtaking the engine ends there.
+- With enough in hand a piece takes its time and leaves the processor to the
+  app. It cannot be hurried later, so how much is enough follows from how
+  long the last pieces took.
+- The mixer starts as far ahead of the player as its last pieces took. A
+  piece that comes too late is not thrown away: starting over each time would
+  never catch up with a model that needs a second or more.
 - Exchanging the tap of an item that plays stops the sound for 0.4 to 0.6 s
   on macOS. The first use while a song plays therefore opens the song on a
   second AVPlayer with the tap, on the same clock, and fades over to it.
-- A seek waits for the voice at the new place (about 50 ms, 0.5 s at most)
-  while the player goes on at the old one.
+- A seek waits for the parts at the new place (0.5 s at most with the unit,
+  1.5 s with the model) while the player goes on at the old one.
 - A song from the network is fetched once more into a temporary file (400 MB
   at most), because only files can be read ahead.
 
@@ -228,16 +241,18 @@ swiftc darwin/audioplayers_darwin/Sources/audioplayers_darwin/PitchShifter.swift
   tests/PitchShifterTests.swift -o /tmp/pitch_shifter_tests && /tmp/pitch_shifter_tests
 ```
 
-`tests/VocalSeparatorTests.swift` feeds a generated song to the separator the
-way the tap does: the whole song stays bit-exact, voice and music add up to
-it, equal levels are one gain, jumps far ahead and back find the voice, and a
-different or live source is left alone. It says nothing about how clean the
-voice is. It needs macOS 15 and takes about 15 seconds:
+`tests/SongMixerTests.swift` feeds a generated song to the mixer the way the
+tap does, with Apple's unit and with a stand-in for the model: the whole song
+stays bit-exact, the parts add up to it, equal levels are one gain, jumps far
+ahead and back find the parts, and a different or live source is left alone.
+It says nothing about how clean the parts are. It needs macOS 15 and takes
+about 40 seconds:
 
 ```bash
 cd third_party/audioplayers_darwin
-swiftc -parse-as-library darwin/audioplayers_darwin/Sources/audioplayers_darwin/VocalSeparator.swift \
-  tests/VocalSeparatorTests.swift -o /tmp/vocal_separator_tests && /tmp/vocal_separator_tests
+swiftc -parse-as-library -O \
+  darwin/audioplayers_darwin/Sources/audioplayers_darwin/{SongMixer,SongPartsEngine}.swift \
+  tests/SongMixerTests.swift -o /tmp/song_mixer_tests && /tmp/song_mixer_tests
 ```
 
 `tests/PitchPlaybackTests.swift` plays generated sine files (muted) through
@@ -251,7 +266,7 @@ a minute:
 
 ```bash
 cd third_party/audioplayers_darwin
-swiftc darwin/audioplayers_darwin/Sources/audioplayers_darwin/{WrappedMediaPlayer,Utils,AudioPlayerError,EqualizerAudioTap,EqualizerDSP,PitchShifter,VocalSeparator}.swift \
+swiftc darwin/audioplayers_darwin/Sources/audioplayers_darwin/{WrappedMediaPlayer,Utils,AudioPlayerError,EqualizerAudioTap,EqualizerDSP,PitchShifter,SongMixer,SongPartsEngine}.swift \
   tests/PitchPlaybackTests.swift -o /tmp/pitch_playback_tests
 /tmp/pitch_playback_tests
 ```
@@ -264,7 +279,7 @@ precisely indexed reference, with and without a MIME override:
 
 ```bash
 cd third_party/audioplayers_darwin
-swiftc darwin/audioplayers_darwin/Sources/audioplayers_darwin/{WrappedMediaPlayer,Utils,AudioPlayerError,EqualizerAudioTap,EqualizerDSP,PitchShifter,VocalSeparator}.swift \
+swiftc darwin/audioplayers_darwin/Sources/audioplayers_darwin/{WrappedMediaPlayer,Utils,AudioPlayerError,EqualizerAudioTap,EqualizerDSP,PitchShifter,SongMixer,SongPartsEngine}.swift \
   tests/AccurateSeekTests.swift -o /tmp/accurate_seek_tests
 /tmp/accurate_seek_tests /path/to/variable-bitrate.flac
 ```
@@ -282,7 +297,7 @@ about 20 seconds:
 
 ```bash
 cd third_party/audioplayers_darwin
-swiftc darwin/audioplayers_darwin/Sources/audioplayers_darwin/{WrappedMediaPlayer,Utils,AudioPlayerError,EqualizerAudioTap,EqualizerDSP,PitchShifter,VocalSeparator}.swift \
+swiftc darwin/audioplayers_darwin/Sources/audioplayers_darwin/{WrappedMediaPlayer,Utils,AudioPlayerError,EqualizerAudioTap,EqualizerDSP,PitchShifter,SongMixer,SongPartsEngine}.swift \
   tests/RateChangeTests.swift -o /tmp/rate_change_tests
 /tmp/rate_change_tests
 ```
@@ -294,7 +309,7 @@ It does not need an external music fixture:
 
 ```bash
 cd third_party/audioplayers_darwin
-swiftc darwin/audioplayers_darwin/Sources/audioplayers_darwin/{WrappedMediaPlayer,Utils,AudioPlayerError,EqualizerAudioTap,EqualizerDSP,PitchShifter,VocalSeparator}.swift \
+swiftc darwin/audioplayers_darwin/Sources/audioplayers_darwin/{WrappedMediaPlayer,Utils,AudioPlayerError,EqualizerAudioTap,EqualizerDSP,PitchShifter,SongMixer,SongPartsEngine}.swift \
   tests/SourceLifecycleTests.swift -o /tmp/source_lifecycle_tests
 /tmp/source_lifecycle_tests
 ```
@@ -336,8 +351,9 @@ Compared against the pub.dev 6.5.0 package in the local pub cache:
 - `darwin/audioplayers_darwin/Sources/audioplayers_darwin/EqualizerAudioTap.swift` (new)
 - `darwin/audioplayers_darwin/Sources/audioplayers_darwin/EqualizerDSP.swift` (new)
 - `darwin/audioplayers_darwin/Sources/audioplayers_darwin/PitchShifter.swift` (new)
-- `darwin/audioplayers_darwin/Sources/audioplayers_darwin/VocalSeparator.swift` (new)
-- `tests/VocalSeparatorTests.swift` (new)
+- `darwin/audioplayers_darwin/Sources/audioplayers_darwin/SongMixer.swift` (new)
+- `darwin/audioplayers_darwin/Sources/audioplayers_darwin/SongPartsEngine.swift` (new)
+- `tests/SongMixerTests.swift` (new)
 - `tests/EqualizerDSPTests.swift` (new)
 - `tests/PitchShifterTests.swift` (new)
 - `tests/PitchPlaybackTests.swift` (new)

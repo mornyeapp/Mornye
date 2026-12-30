@@ -1,0 +1,151 @@
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/widgets/song_mixer/mixer_scene.dart';
+import 'package:mornye/widgets/song_mixer/mixer_style.dart';
+
+typedef MixerGlyph = ({IconData icon, bool filled});
+
+/// The marks of the sliders. The app's icon font has the microphone and the
+/// note; the instruments are drawn, the same in both styles.
+class MixerMarks {
+  MixerMarks(BuildContext context)
+    : _voice = mixerGlyph(context, Icons.mic),
+      _music = mixerGlyph(context, Icons.music_note);
+
+  final MixerGlyph _voice, _music;
+
+  void paint(
+    Canvas canvas,
+    MixerTrack track,
+    Offset center,
+    double size,
+    Color color, {
+
+    /// From 0 to 1: how much of the line through it is drawn.
+    double crossed = 0,
+  }) {
+    if (color.a < 0.01) return;
+    final scale = size / 24;
+    final bounds = Rect.fromCircle(center: center, radius: size);
+    // A mark's gaps and its line are cut out of it, whatever lies behind.
+    canvas.saveLayer(
+      bounds,
+      Paint()..color = Colors.black.withValues(alpha: color.a),
+    );
+    final solid = color.withValues(alpha: 1);
+    switch (track) {
+      case MixerTrack.vocals:
+        paintMixerGlyph(canvas, _voice, center, size, solid);
+      case MixerTrack.music:
+        paintMixerGlyph(canvas, _music, center, size, solid);
+      default:
+        canvas
+          ..save()
+          ..translate(center.dx - size / 2, center.dy - size / 2)
+          ..scale(scale);
+        switch (track) {
+          case MixerTrack.drums:
+            _drum(canvas, solid);
+          case MixerTrack.bass:
+            _guitar(canvas, solid);
+          default:
+            _keys(canvas, solid);
+        }
+        canvas.restore();
+    }
+    if (crossed > 0.01) {
+      final from = center + const Offset(-8.6, -8.6) * scale;
+      final to = Offset.lerp(
+        from,
+        center + const Offset(8.6, 8.6) * scale,
+        crossed,
+      )!;
+      canvas
+        ..drawLine(
+          from,
+          to,
+          _line(5 * scale, Colors.black)..blendMode = BlendMode.dstOut,
+        )
+        ..drawLine(from, to, _line(2.1 * scale, solid));
+    }
+    canvas.restore();
+  }
+
+  static Paint _line(double width, Color color) => Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round
+    ..strokeWidth = width
+    ..color = color;
+
+  static final _gap = Paint()..blendMode = BlendMode.dstOut;
+
+  static void _drum(Canvas canvas, Color color) {
+    final sticks = _line(2, color);
+    canvas
+      ..drawLine(const Offset(3.6, 3.2), const Offset(10, 8.4), sticks)
+      ..drawLine(const Offset(20.4, 3.2), const Offset(14, 8.4), sticks)
+      ..drawPath(
+        Path()
+          ..addArc(const Rect.fromLTRB(3.4, 7.8, 20.6, 14.2), math.pi, math.pi)
+          ..lineTo(20.6, 17)
+          ..arcTo(const Rect.fromLTRB(3.4, 13.6, 20.6, 20.4), 0, math.pi, false)
+          ..close(),
+        Paint()..color = color,
+      )
+      // The rim of the skin.
+      ..drawArc(
+        const Rect.fromLTRB(3.2, 7.7, 20.8, 14.3),
+        -0.04,
+        math.pi + 0.08,
+        false,
+        _line(1.7, Colors.black)..blendMode = BlendMode.dstOut,
+      );
+  }
+
+  static void _guitar(Canvas canvas, Color color) {
+    final body = Paint()..color = color;
+    canvas
+      ..drawLine(const Offset(10, 14), const Offset(19, 5), _line(2.5, color))
+      ..drawLine(
+        const Offset(18.4, 5.6),
+        const Offset(20, 4),
+        _line(4.4, color),
+      )
+      ..drawCircle(const Offset(7.4, 16.6), 4.9, body)
+      ..drawCircle(const Offset(11, 13), 3.5, body)
+      ..drawCircle(const Offset(9.1, 14.9), 1.55, _gap);
+  }
+
+  static void _keys(Canvas canvas, Color color) {
+    final cut = Paint()..blendMode = BlendMode.dstOut;
+    canvas
+      ..drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTRB(2.8, 2.8, 21.2, 21.2),
+          const Radius.circular(2.6),
+        ),
+        Paint()..color = color,
+      )
+      ..drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTRB(5, 5, 19, 19),
+          const Radius.circular(0.6),
+        ),
+        cut,
+      );
+    final key = Paint()..color = color;
+    for (final x in [9.67, 14.33]) {
+      canvas
+        ..drawRect(Rect.fromLTRB(x - 0.85, 12, x + 0.85, 20), key)
+        ..drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTRB(x - 1.7, 4, x + 1.7, 13.4),
+            const Radius.circular(0.9),
+          ),
+          key,
+        );
+    }
+  }
+}

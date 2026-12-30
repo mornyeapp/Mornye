@@ -10,6 +10,7 @@ import 'package:mornye/providers/lyrics_translation_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
 import 'package:mornye/providers/song_mixer_provider.dart';
+import 'package:mornye/providers/song_parts_model_provider.dart';
 import 'package:mornye/providers/word_timing_provider.dart';
 import 'package:mornye/services/lyrics_ai_client.dart';
 import 'package:mornye/services/lyrics_translation.dart';
@@ -45,6 +46,7 @@ import 'package:mornye/widgets/song_menu/menu_kind.dart';
 import 'package:mornye/widgets/song_menu/song_menu_sheet.dart';
 import 'package:mornye/widgets/song_mixer/mixer_scope.dart';
 import 'package:mornye/widgets/song_mixer/mixer_style.dart';
+import 'package:mornye/widgets/song_mixer/song_parts_sheet.dart';
 import 'package:mornye/widgets/word_timing/word_timing_page.dart';
 
 final _log = AppLogger('LyricsOptions');
@@ -373,6 +375,22 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
     final fetched = listens?.step == WordTimingStep.download
         ? packs.percentOf(listens?.pack) / 100
         : null;
+    // The model of the mixer, on its way without its sheet.
+    final parts = ref.watch(
+      songPartsModelProvider.select(
+        (model) => model.isOnItsWay ? (model.checking, model.progress) : null,
+      ),
+    );
+    _fetching = _mixer == null || parts == null
+        ? null
+        : (
+            parts.$1
+                ? context.l10n.songPartsChecking
+                : context.l10n.wordTimingDownloading(
+                    ((parts.$2 ?? 0) * 100).floor(),
+                  ),
+            parts.$2,
+          );
     ref.listen(
       wordTimingProvider.select((state) => state.problem),
       (_, problem) => _tellTiming(problem),
@@ -396,7 +414,7 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
                   listens!.asked &&
                   listens.song == wordTimesKey(widget.metadata.lyrics)
               ? (listening, fetched)
-              : null,
+              : _fetching,
         );
         // It stays while it says that a part is turned down.
         final canHide =
@@ -455,6 +473,9 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
       ),
     );
   }
+
+  /// What to say of the mixer's model on its way, and how far it is.
+  (String, double?)? _fetching;
 
   Widget? _buildButton(
     BuildContext context,
@@ -529,17 +550,11 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
             ? context.l10n.nowPlayingLyricsLanguageOptions
             : context.l10n.lyricsOffsetOptions,
         icon: translating || listening != null
-            ? SizedBox.square(
-                dimension: 20,
-                child: AppProgressIndicator.circular(
-                  key: const ValueKey('lyrics-translation-progress'),
-                  value: translating
-                      ? (job.done == 0 ? null : job.progress)
-                      : listening!.$2,
-                  color: foreground,
-                  strokeWidth: 2.5,
-                  wavy: false,
-                ),
+            ? _ring(
+                translating
+                    ? (job.done == 0 ? null : job.progress)
+                    : listening!.$2,
+                foreground,
               )
             : languageOnly
             ? const AppIcon.adaptive(Icons.translate_rounded)
@@ -567,6 +582,17 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
     );
   }
 
+  Widget _ring(double? value, Color color) => SizedBox.square(
+    dimension: 20,
+    child: AppProgressIndicator.circular(
+      key: const ValueKey('lyrics-translation-progress'),
+      value: value,
+      color: color,
+      strokeWidth: 2.5,
+      wavy: false,
+    ),
+  );
+
   /// The button while the mixer is all it opens, or is open to be closed.
   Widget _mixerButton(BuildContext context) => _openTint(
     context,
@@ -574,14 +600,22 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
       expanded: _mixer?.open,
       child: AppIconButton.filledTonal(
         key: const ValueKey('lyrics-options'),
-        tooltip: context.l10n.songMixerTitle,
-        icon: const AppIcon.adaptive(Icons.tune_rounded),
+        tooltip: _fetching?.$1 ?? context.l10n.songMixerTitle,
+        icon: _fetching == null || (_mixer?.open ?? false)
+            ? const AppIcon.adaptive(Icons.tune_rounded)
+            : _ring(_fetching!.$2, foreground),
         isSelected: _mixed || (_mixer?.open ?? false),
         style: IconButton.styleFrom(
           foregroundColor: foreground,
           backgroundColor: background,
         ),
-        onPressed: () => _mixer?.toggle(),
+        onPressed: () {
+          final mixer = _mixer;
+          if (mixer == null) return;
+          mixer.open
+              ? mixer.close()
+              : unawaited(openSongMixer(context, ref, mixer));
+        },
       ),
     ),
   );
@@ -963,7 +997,9 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
           );
           if (!mounted) return;
         }
-        _mixer?.toggle();
+        if (_mixer case final mixer?) {
+          unawaited(openSongMixer(context, ref, mixer));
+        }
       case 'pronunciation':
         notifier.setPlayerShowPronunciation(!settings.playerShowPronunciation);
       case 'mainLine':

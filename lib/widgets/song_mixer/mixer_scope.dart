@@ -27,6 +27,11 @@ class SongMixerController extends ChangeNotifier {
   void toggle() => _show(!_open);
   void close() => _show(false);
 
+  /// Opens it if its button is still there after what came in between.
+  void openFromButton() {
+    if (_buttons > 0) _show(true);
+  }
+
   void _show(bool open) {
     if (_open == open || _disposed) return;
     _open = open;

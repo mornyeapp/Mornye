@@ -4,18 +4,26 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
-import 'package:mornye/services/music_playback_deck.dart';
+import 'package:mornye/providers/song_parts_model_provider.dart';
 import 'package:mornye/services/song_parts.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 
-final _songPartsSupport = FutureProvider<bool>(
-  (ref) => AudioplayersPlaybackDeck.songPartsSupported(),
-);
+/// Whether this device can take a song apart, by itself or with the model.
+final songPartsSupportedProvider = Provider<bool>((ref) {
+  final fits = ref.watch(songPartsModelProvider.select((s) => s.fits));
+  return fits || ref.watch(songPartsBuiltInProvider);
+});
 
-/// Whether this system can take a song apart at all.
-final songPartsSupportedProvider = Provider<bool>(
-  (ref) => ref.watch(_songPartsSupport).value ?? false,
-);
+/// Whether the music has a slider for each of its parts.
+final songMixerSplitProvider = Provider<bool>((ref) {
+  if (!ref.watch(settingsProvider.select((s) => s.songMixerSplit))) {
+    return false;
+  }
+  void changed() => ref.invalidateSelf();
+  playbackSongPartsModel.addListener(changed);
+  ref.onDispose(() => playbackSongPartsModel.removeListener(changed));
+  return playbackSongPartsModel.value != null;
+});
 
 /// Whether the player offers the mixer for what plays now.
 final songMixerAvailableProvider = Provider<bool>((ref) {
@@ -40,9 +48,17 @@ final songPartsMeterProvider = Provider<SongPartsMeter>((ref) {
   return meter;
 });
 
-/// Asks the player how loud the singer and the music are, and tells it to
-/// take the song apart, for as long as somebody [hold]s it.
-class SongPartsMeter {
+/// How loud the parts of a song were a moment ago, from 0 to 1.
+abstract interface class SongPartsSound {
+  double loudness(SongPart part, [double ago = 0]);
+
+  /// The strokes of the drums.
+  double beat([double ago = 0]);
+}
+
+/// Asks the player how loud the parts are, and tells it to take the song
+/// apart, for as long as somebody [hold]s it.
+class SongPartsMeter implements SongPartsSound {
   SongPartsMeter(this._read, {@visibleForTesting Stopwatch? stopwatch})
     : _clock = (stopwatch ?? Stopwatch())..start();
 
@@ -50,12 +66,17 @@ class SongPartsMeter {
   static const _pace = Duration(milliseconds: 50);
   static const _kept = 80;
 
-  /// About how loud a part gets, from what the player reports.
+  /// About how loud a part gets, from what the player reports. An instrument
+  /// alone stays below the whole music.
   static const _loud = 0.26;
+  static const _loudAlone = 0.2;
 
   final Future<SongPartsReading> Function() _read;
   final Stopwatch _clock;
-  final _samples = <({double at, double vocals, double music})>[];
+  final _samples = <({double at, List<double> parts})>[];
+
+  /// Only the vocals can be told apart, so the instruments share a loudness.
+  bool _joined = true;
   final state = ValueNotifier<SongPartsState>(SongPartsState.off);
   Timer? _timer;
   int _holds = 0;
@@ -101,10 +122,18 @@ class SongPartsMeter {
       final reading = await _read();
       if (_disposed || _timer == null) return;
       state.value = reading.state;
+      _joined = playbackSongPartsModel.value == null;
       _samples.add((
         at: _clock.elapsedMicroseconds / 1e6,
-        vocals: _share(reading.vocals),
-        music: _share(reading.music),
+        parts: [
+          for (final part in SongPart.values)
+            part == SongPart.vocals || !_joined
+                ? _share(
+                    reading.of(part),
+                    part == SongPart.vocals ? _loud : _loudAlone,
+                  )
+                : _share(reading.other, _loud),
+        ],
       ));
       if (_samples.length > _kept) _samples.removeAt(0);
     } finally {
@@ -112,13 +141,14 @@ class SongPartsMeter {
     }
   }
 
-  static double _share(double loudness) => (loudness / _loud).clamp(0.0, 1.0);
+  static double _share(double loudness, double loud) =>
+      (loudness / loud).clamp(0.0, 1.0);
 
-  /// How loud [part] was [ago] seconds ago, from 0 to 1.
+  @override
   double loudness(SongPart part, [double ago = 0]) {
     if (_samples.isEmpty) return 0;
-    double of(({double at, double vocals, double music}) sample) =>
-        part == SongPart.vocals ? sample.vocals : sample.music;
+    double of(({double at, List<double> parts}) sample) =>
+        sample.parts[part.index];
     // One pace behind, so the next answer is already there.
     final at = _clock.elapsedMicroseconds / 1e6 - ago - 0.06;
     for (var i = _samples.length - 1; i > 0; i--) {
@@ -131,11 +161,14 @@ class SongPartsMeter {
     return of(_samples.first);
   }
 
-  /// How suddenly the music got louder [ago] seconds ago: its beats.
-  double beat([double ago = 0]) =>
-      ((loudness(SongPart.music, ago) - loudness(SongPart.music, ago + 0.11)) *
-              3.2)
-          .clamp(0.0, 1.0);
+  /// Without the drums alone, how suddenly the music got louder.
+  @override
+  double beat([double ago = 0]) => _joined
+      ? ((loudness(SongPart.drums, ago) -
+                    loudness(SongPart.drums, ago + 0.11)) *
+                3.2)
+            .clamp(0.0, 1.0)
+      : loudness(SongPart.drums, ago);
 
   @visibleForTesting
   int get holds => _holds;

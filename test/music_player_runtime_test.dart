@@ -65,6 +65,7 @@ import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/playback_notification.dart';
 import 'package:mornye/services/remote_playback.dart';
+import 'package:mornye/services/song_parts.dart';
 import 'package:mornye/services/source_deletion_events.dart';
 import 'package:mornye/services/source_metadata_events.dart';
 import 'package:mornye/services/suggestion_outcomes.dart';
@@ -219,6 +220,9 @@ class _DarwinDeck extends _AlbumDeck implements AudioplayersPlaybackDeck {
 
   @override
   bool get appliesEqualizer => false;
+
+  @override
+  bool get takesSongsApart => false;
 
   @override
   Future<void> refreshNativeStatus() async {}

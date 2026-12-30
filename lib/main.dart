@@ -208,6 +208,9 @@ void main() {
           'TinyASR',
         ], await rootBundle.loadString('assets/licenses/tinyasr.txt'));
         yield LicenseEntryWithLineBreaks(const [
+          'Demucs',
+        ], await rootBundle.loadString('assets/licenses/demucs.txt'));
+        yield LicenseEntryWithLineBreaks(const [
           'Unihan (Unicode Han Database)',
           'phrase-pinyin-data',
         ], await rootBundle.loadString('assets/licenses/romanization.txt'));

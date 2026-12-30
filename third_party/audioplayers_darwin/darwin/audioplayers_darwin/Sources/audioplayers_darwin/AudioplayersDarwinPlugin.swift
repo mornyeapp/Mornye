@@ -126,9 +126,10 @@ public class AudioplayersDarwinPlugin: NSObject, FlutterPlugin {
     // global handlers (no playerId)
     if method == "init" {
       await disposePlayers()
-    } else if method == "vocalsSupported" {
+    } else if method == "songPartsSupported" {
       // Making the unit takes a tenth of a second.
-      result(await Task.detached { VocalSeparator.supported }.value)
+      let builtIn = await Task.detached { IsolationEngine.isSupported }.value
+      result(["builtIn": builtIn, "model": SongParts.openModel != nil])
       return
     } else if method == "setAudioContext" {
       #if os(iOS)
@@ -259,23 +260,25 @@ public class AudioplayersDarwinPlugin: NSObject, FlutterPlugin {
         result(FlutterError(code: "DarwinAudioError", message: "Pitch shift is unavailable for this source", details: detail))
         return
       }
-    } else if method == "setVocals" {
-      guard let voice = (args["voice"] as? NSNumber)?.doubleValue,
-        let music = (args["music"] as? NSNumber)?.doubleValue, voice.isFinite, music.isFinite,
-        let armed = args["armed"] as? Bool
-      else {
-        result(FlutterError(code: "DarwinAudioError", message: "Missing vocals values", details: nil))
+    } else if method == "setSongParts" {
+      let levels = ["vocals", "drums", "bass", "other"].compactMap { (args[$0] as? NSNumber)?.doubleValue }
+      guard levels.count == 4, levels.allSatisfy(\.isFinite), let armed = args["armed"] as? Bool else {
+        result(FlutterError(code: "DarwinAudioError", message: "Missing song part values", details: nil))
         return
       }
-      do { try await player.setVocals(VocalLevels(voice: voice, music: music), armed: armed) }
+      do {
+        try await player.setParts(
+          PartLevels(voice: levels[0], drums: levels[1], bass: levels[2], other: levels[3]), armed: armed,
+          model: args["model"] as? String)
+      }
       catch {
         let detail: String
         if case AudioPlayerError.error(let message) = error { detail = message } else { detail = "\(error)" }
-        result(FlutterError(code: "DarwinAudioError", message: "Vocals are unavailable for this source", details: detail))
+        result(FlutterError(code: "DarwinAudioError", message: "The mixer is unavailable for this source", details: detail))
         return
       }
-    } else if method == "getVocals" {
-      result(player.vocals())
+    } else if method == "getSongParts" {
+      result(player.parts())
       return
     } else if method == "setNextPlayer" {
       let nextId = args["nextPlayerId"] as? String

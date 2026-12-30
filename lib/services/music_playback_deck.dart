@@ -300,7 +300,7 @@ class AudioplayersPlaybackDeck implements PlaybackDeck, SongPartsDeck {
            (Platform.isAndroid ||
                Platform.isIOS ||
                (isDesktopPlatform && Platform.isMacOS)),
-       // Only the Darwin fork takes songs apart, with a unit of the system.
+       // Only the Darwin fork takes songs apart.
        _songPartsAvailable =
            songPartsAvailable ??
            (Platform.isIOS || (isDesktopPlatform && Platform.isMacOS)),
@@ -312,6 +312,7 @@ class AudioplayersPlaybackDeck implements PlaybackDeck, SongPartsDeck {
     playbackPitch.addListener(_pitchChanged);
     playbackSongLevels.addListener(_songLevelsChanged);
     playbackSongLevelsArmed.addListener(_songLevelsChanged);
+    playbackSongPartsModel.addListener(_songLevelsChanged);
     _subscriptions.addAll([
       _ordinary.onPlayerStateChanged.listen((value) {
         if (!_direct) _states.add(_deckState(value));
@@ -619,19 +620,21 @@ class AudioplayersPlaybackDeck implements PlaybackDeck, SongPartsDeck {
     if (!_direct) notifyPlaybackTempoSupportChanged();
   }
 
-  static Future<bool>? _songPartsSupported;
+  static Future<bool>? _songPartsBuiltIn;
 
-  /// Whether this system can take the singer out of a song (iOS 18, macOS
-  /// 15). Asked once: the first answer takes a moment.
-  static Future<bool> songPartsSupported() => _songPartsSupported ??= () async {
+  /// Whether this system can take the singer out of a song by itself (iOS
+  /// 18, macOS 15). Asked once: the first answer takes a moment.
+  static Future<bool> songPartsBuiltIn() => _songPartsBuiltIn ??= () async {
     if (!Platform.isIOS && !(isDesktopPlatform && Platform.isMacOS)) {
       return false;
     }
     try {
-      return await const MethodChannel(
-            'xyz.luan/audioplayers.global',
-          ).invokeMethod<bool>('vocalsSupported', const <String, dynamic>{}) ??
-          false;
+      final reply = await const MethodChannel('xyz.luan/audioplayers.global')
+          .invokeMapMethod<String, bool>(
+            'songPartsSupported',
+            const <String, Object?>{},
+          );
+      return reply?['builtIn'] ?? false;
     } catch (error) {
       _log.w('Song parts unavailable: $error');
       return false;
@@ -642,7 +645,11 @@ class AudioplayersPlaybackDeck implements PlaybackDeck, SongPartsDeck {
 
   /// The levels last sent; the fork starts with the whole song and keeps
   /// them for later sources.
-  (SongLevels, bool) _songLevelsSent = (SongLevels.whole, false);
+  SongPartsOrder _songPartsSent = (
+    levels: SongLevels.whole,
+    armed: false,
+    model: null,
+  );
   bool _songLevelsWriting = false;
 
   @override
@@ -657,20 +664,22 @@ class AudioplayersPlaybackDeck implements PlaybackDeck, SongPartsDeck {
     _songLevelsWriting = true;
     try {
       while (!_disposed) {
-        final wanted = (
-          playbackSongLevels.value,
-          playbackSongLevelsArmed.value,
-        );
-        if (wanted == _songLevelsSent) return;
-        _songLevelsSent = wanted;
+        final order = currentSongPartsOrder();
+        if (order == _songPartsSent) return;
+        // A model alone changes nothing that plays.
+        if (order.levels == SongLevels.whole &&
+            !order.armed &&
+            _songPartsSent.levels == SongLevels.whole &&
+            !_songPartsSent.armed) {
+          return;
+        }
+        _songPartsSent = order;
         await _ordinary.getDuration();
         if (_disposed) return;
         await _effects
-            .invokeMethod<void>('setVocals', {
+            .invokeMethod<void>('setSongParts', {
               'playerId': _ordinary.playerId,
-              'voice': wanted.$1.vocals,
-              'music': wanted.$1.music,
-              'armed': wanted.$2,
+              ...songPartsArguments(order),
             })
             .timeout(const Duration(seconds: 5));
       }
@@ -686,15 +695,10 @@ class AudioplayersPlaybackDeck implements PlaybackDeck, SongPartsDeck {
   Future<SongPartsReading> readSongParts() async {
     if (!takesSongsApart) return SongPartsReading.off;
     try {
-      final reply = await _effects.invokeMapMethod<String, dynamic>(
-        'getVocals',
-        {'playerId': _ordinary.playerId},
-      );
-      return SongPartsReading(
-        SongPartsState.values.asNameMap()[reply?['state']] ??
-            SongPartsState.off,
-        vocals: (reply?['voice'] as num?)?.toDouble() ?? 0,
-        music: (reply?['music'] as num?)?.toDouble() ?? 0,
+      return SongPartsReading.fromReply(
+        await _effects.invokeMapMethod('getSongParts', {
+          'playerId': _ordinary.playerId,
+        }),
       );
     } catch (_) {
       return const SongPartsReading(SongPartsState.unavailable);
@@ -1399,6 +1403,7 @@ class AudioplayersPlaybackDeck implements PlaybackDeck, SongPartsDeck {
     playbackPitch.removeListener(_pitchChanged);
     playbackSongLevels.removeListener(_songLevelsChanged);
     playbackSongLevelsArmed.removeListener(_songLevelsChanged);
+    playbackSongPartsModel.removeListener(_songLevelsChanged);
     _equalizerTimer?.cancel();
     reportEqualizerError(_ordinary.playerId, null);
     await stop();

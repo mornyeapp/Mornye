@@ -13286,6 +13286,108 @@
   "@songMixerSettingHint": {
     "description": "Subtitle of the mixer setting"
   },
+  "songPartDrums": "Drums",
+  "@songPartDrums": {
+    "description": "Name of the slider for the drums in the mixer. Short"
+  },
+  "songPartBass": "Bass",
+  "@songPartBass": {
+    "description": "Name of the slider for the bass, the instrument, in the mixer. Short"
+  },
+  "songPartOther": "Other",
+  "@songPartOther": {
+    "description": "Name of the slider for all other instruments in the mixer. Short"
+  },
+  "songMixerSplit": "Split the music",
+  "@songMixerSplit": {
+    "description": "Button of the mixer: gives the drums, the bass and the other instruments a slider each"
+  },
+  "songMixerJoin": "One slider for the music",
+  "@songMixerJoin": {
+    "description": "Button of the mixer: joins the sliders of the instruments into one"
+  },
+  "songPartsTitle": "Mix the song yourself",
+  "@songPartsTitle": {
+    "description": "Title of the sheet that offers the model where nothing else can take a song apart"
+  },
+  "songPartsAddTitle": "Split the music too",
+  "@songPartsAddTitle": {
+    "description": "Title of the sheet that offers the model where the vocals and the music can already be mixed"
+  },
+  "songPartsAbout": "The singer, the drums, the bass and the rest get a slider each. That needs a model, which is downloaded once.",
+  "@songPartsAbout": {
+    "description": "Explains the model where nothing else can take a song apart"
+  },
+  "songPartsAddAbout": "The drums, the bass and the other instruments get a slider each. That needs a model, which is downloaded once.",
+  "@songPartsAddAbout": {
+    "description": "Explains the model where the vocals and the music can already be mixed"
+  },
+  "songPartsPrivate": "{size} · Your songs never leave this device",
+  "@songPartsPrivate": {
+    "description": "Under the download button. {size} is the size of the download",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "songPartsLoading": "Keep listening. The sliders open when it is done.",
+  "@songPartsLoading": {
+    "description": "In place of the explanation while the model downloads"
+  },
+  "songPartsHide": "Hide",
+  "@songPartsHide": {
+    "description": "Button that closes the sheet while the download goes on"
+  },
+  "songPartsChecking": "Checking how fast this device is",
+  "@songPartsChecking": {
+    "description": "While the downloaded model is tried"
+  },
+  "songPartsFailed": "Could not download the model. Check your connection and free space.",
+  "@songPartsFailed": {
+    "description": "The download did not finish"
+  },
+  "songPartsSlow": "This device is not fast enough for the model, so it was deleted again.",
+  "@songPartsSlow": {
+    "description": "The model was tried, and it works slower than songs play"
+  },
+  "songPartsHeader": "Parts of a song",
+  "@songPartsHeader": {
+    "description": "Heading in Settings over what can take a song apart"
+  },
+  "songPartsBuiltIn": "Vocals and music",
+  "@songPartsBuiltIn": {
+    "description": "Settings row: the system tells the vocals from the music"
+  },
+  "songPartsBuiltInInfo": "Built in, made by Apple",
+  "@songPartsBuiltInInfo": {
+    "description": "Subtitle of the row for what the system can do by itself"
+  },
+  "songPartsAll": "Vocals, drums, bass and other",
+  "@songPartsAll": {
+    "description": "Settings row: the model tells all four parts apart"
+  },
+  "songPartsNeedsModel": "Needs a model, {size}",
+  "@songPartsNeedsModel": {
+    "description": "Subtitle of the row for the model before it is downloaded",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "songPartsDelete": "Delete the model",
+  "@songPartsDelete": {
+    "description": "Button and question that remove the downloaded model"
+  },
+  "songPartsDeleteInfo": "You can download it again at any time.",
+  "@songPartsDeleteInfo": {
+    "description": "In the question before the model is removed"
+  },
+  "songPartsNote": "Offered because this device is fast enough. Your songs never leave it.",
+  "@songPartsNote": {
+    "description": "Under the rows in Settings, on devices that may use the model"
+  },
   "compactPlayer": "Compact player",
   "@compactPlayer": {
     "description": "Material player setting: idle lyrics shrink the player to a slim bar instead of hiding it"

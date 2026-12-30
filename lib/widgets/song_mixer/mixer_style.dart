@@ -9,6 +9,7 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_symbols.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/song_mixer/mixer_scene.dart';
 
 /// The colours and the shape of the mixer in each style: Material's thick
 /// sliders with a handle, or plain filled tiles.
@@ -106,10 +107,20 @@ String songLevelsLabel(AppLocalizations l10n, SongLevels levels) {
   if (levels == SongLevels.vocalsOnly) return l10n.songMixerVocalsOnly;
   String part(String name, double level) => '$name ${(level * 100).round()}%';
   return [
-    if (levels.vocals < 1) part(l10n.songPartVocals, levels.vocals),
-    if (levels.music < 1) part(l10n.songPartMusic, levels.music),
+    for (final track in MixerTrack.shown(split: !levels.isJoined))
+      if (levels.of(track.lead) < 1)
+        part(mixerTrackName(l10n, track), levels.of(track.lead)),
   ].join(' \u00b7 ');
 }
+
+String mixerTrackName(AppLocalizations l10n, MixerTrack track) =>
+    switch (track) {
+      MixerTrack.vocals => l10n.songPartVocals,
+      MixerTrack.music => l10n.songPartMusic,
+      MixerTrack.drums => l10n.songPartDrums,
+      MixerTrack.bass => l10n.songPartBass,
+      MixerTrack.other => l10n.songPartOther,
+    };
 
 /// A spring that a finger can redirect at any moment.
 class MixerSpring {
@@ -172,38 +183,36 @@ double mixerCaught(double level, double before) {
   return caught;
 }
 
-/// Sets one part of the song, and remembers where to bring it back to.
+/// Moves one slider, and remembers where to bring it back to.
 class MixerLevels {
   final _last = {for (final part in SongPart.values) part: 1.0};
 
-  double of(SongPart part) => playbackSongLevels.value.of(part);
+  double of(MixerTrack track) => playbackSongLevels.value.of(track.lead);
 
-  void set(SongPart part, double level) {
-    final before = of(part);
-    playbackSongLevels.value = playbackSongLevels.value.withPart(
-      part,
-      mixerCaught(level.clamp(0.0, 1.0), before),
-    );
-  }
+  void set(MixerTrack track, double level) =>
+      _write(track, mixerCaught(level.clamp(0.0, 1.0), of(track)));
 
-  /// A finger let go of [part], which stood at [from] before.
-  void keep(SongPart part, double from) {
-    final level = of(part);
-    if (level > 0.1) {
-      _last[part] = level;
-    } else if (from > 0.1) {
-      _last[part] = from;
+  void _write(MixerTrack track, double level) =>
+      playbackSongLevels.value = track.parts.fold(
+        playbackSongLevels.value,
+        (levels, part) => levels.withPart(part, level),
+      );
+
+  /// A finger let go of [track], which stood at [from] before.
+  void keep(MixerTrack track, double from) {
+    final level = of(track);
+    final kept = level > 0.1 ? level : from;
+    if (kept <= 0.1) return;
+    for (final part in track.parts) {
+      _last[part] = kept;
     }
   }
 
-  /// Silences [part], or brings back the level it had.
-  void toggle(SongPart part) {
-    final before = of(part);
-    playbackSongLevels.value = playbackSongLevels.value.withPart(
-      part,
-      before > 0.02 ? 0 : _last[part]!,
-    );
-    keep(part, before);
+  /// Silences [track], or brings back the level it had.
+  void toggle(MixerTrack track) {
+    final before = of(track);
+    _write(track, before > 0.02 ? 0 : _last[track.lead]!);
+    keep(track, before);
     HapticFeedback.lightImpact();
   }
 }
@@ -219,12 +228,8 @@ void paintMixerGlyph(
   ({IconData icon, bool filled}) glyph,
   Offset center,
   double size,
-  Color color, {
-
-  /// From 0 to 1: how much of the line through it is drawn, over [behind].
-  double crossed = 0,
-  Color behind = Colors.transparent,
-}) {
+  Color color,
+) {
   final icon = glyph.icon;
   final painter = TextPainter(
     textDirection: TextDirection.ltr,
@@ -245,32 +250,10 @@ void paintMixerGlyph(
   )..layout();
   painter.paint(canvas, center - Offset(painter.width / 2, painter.height / 2));
   painter.dispose();
-  if (crossed <= 0.01) return;
-  final scale = size / 24;
-  final from = center + Offset(-8.6, -8.6) * scale;
-  final to = Offset.lerp(from, center + Offset(8.6, 8.6) * scale, crossed)!;
-  final line = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeCap = StrokeCap.round;
-  canvas
-    ..drawLine(
-      from,
-      to,
-      line
-        ..color = behind
-        ..strokeWidth = 5 * scale,
-    )
-    ..drawLine(
-      from,
-      to,
-      line
-        ..color = color
-        ..strokeWidth = 2.1 * scale,
-    );
 }
 
 /// The voice as a line: how far it swings [along] the way from its mark.
-double vocalSwing(SongPartsMeter meter, double along, double phase) =>
+double vocalSwing(SongPartsSound sound, double along, double phase) =>
     17 *
-    math.pow(meter.loudness(SongPart.vocals, along / 190), 0.8) *
+    math.pow(sound.loudness(SongPart.vocals, along / 190), 0.8) *
     math.sin(along / 34 * 2 * math.pi - phase * 3.4);

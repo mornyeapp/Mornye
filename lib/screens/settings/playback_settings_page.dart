@@ -21,6 +21,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/player_look_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/song_mixer_provider.dart';
+import 'package:mornye/providers/song_parts_model_provider.dart';
 import 'package:mornye/providers/usb_output_provider.dart';
 import 'package:mornye/services/alsa_output_devices.dart';
 import 'package:mornye/services/audio_route_info.dart';
@@ -44,6 +45,7 @@ import 'package:mornye/screens/listening_statistics_screen.dart';
 import 'package:mornye/screens/equalizer_screen.dart';
 import 'package:mornye/screens/player_look/player_looks_page.dart'
     show openPlayerLooks;
+import 'package:mornye/screens/settings/song_mixer_settings_page.dart';
 import 'package:mornye/screens/settings/windows_dolby_setting_item.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -1483,14 +1485,24 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
         ref.read(settingsProvider.notifier).setLandscapeLyricsArtwork(value),
   );
 
-  Widget _songMixerRow() => SettingsSwitchItem(
-    icon: Icons.mic,
-    title: context.l10n.songMixerSetting,
-    subtitle: context.l10n.songMixerSettingHint,
-    value: settings.songMixer,
-    onChanged: (value) =>
-        ref.read(settingsProvider.notifier).setSongMixer(value),
-  );
+  /// A page where there is a choice, else only the switch.
+  Widget _songMixerRow() => ref.watch(songPartsModelProvider).fits
+      ? SettingsItem(
+          key: const ValueKey('song-mixer-page'),
+          icon: Icons.mic,
+          title: context.l10n.songMixerTitle,
+          subtitle: context.l10n.songMixerSettingHint,
+          onTap: () =>
+              pushPage<void>(context, (_) => const SongMixerSettingsPage()),
+        )
+      : SettingsSwitchItem(
+          icon: Icons.mic,
+          title: context.l10n.songMixerSetting,
+          subtitle: context.l10n.songMixerSettingHint,
+          value: settings.songMixer,
+          onChanged: (value) =>
+              ref.read(settingsProvider.notifier).setSongMixer(value),
+        );
 
   Widget _autoHideLyricsRow() => SettingsSwitchItem(
     key: const ValueKey('auto-hide-lyrics-controls'),

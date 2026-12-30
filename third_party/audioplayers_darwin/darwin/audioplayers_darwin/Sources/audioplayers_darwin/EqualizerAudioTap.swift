@@ -1,14 +1,14 @@
 import AVFoundation
 import MediaToolbox
 
-/// The item's audio tap: the singer turned down, the equalizer, then the
+/// The item's audio tap: the parts of the song, the equalizer, then the
 /// pitch shift.
 final class EqualizerAudioTap {
   let dsp = EqualizerDSP()
   let pitch = PitchShifter()
   /// Set before the tap is attached. With it the tap hears the song before
   /// the player changes its speed, at exact places of the song.
-  var vocals: VocalSeparator?
+  var mixer: SongMixer?
   private var format = AudioStreamBasicDescription()
   private var frame = [Double](repeating: 0, count: 8)
 
@@ -44,7 +44,7 @@ final class EqualizerAudioTap {
         processor.pitch.prepare(
           sampleRate: format.pointee.mSampleRate, channels: Int(format.pointee.mChannelsPerFrame),
           maxFrames: Int(maxFrames))
-        processor.prepareVocals()
+        processor.prepareMixer()
       },
       unprepare: { tap in
         Unmanaged<EqualizerAudioTap>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
@@ -59,13 +59,13 @@ final class EqualizerAudioTap {
         let processor = Unmanaged<EqualizerAudioTap>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
         // After a discontinuity the shifted audio must not continue from before it.
         if flagsOut.pointee & kMTAudioProcessingTapFlag_StartOfStream != 0 { processor.pitch.reset() }
-        processor.vocals?.mix(
+        processor.mixer?.mix(
           UnsafeMutableAudioBufferListPointer(buffers), frames: Int(framesOut.pointee), start: range.start)
         processor.process(buffers, frames: Int(framesOut.pointee))
       })
     var tap: MTAudioProcessingTap?
     let place =
-      processor.vocals == nil
+      processor.mixer == nil
       ? kMTAudioProcessingTapCreationFlag_PostEffects : kMTAudioProcessingTapCreationFlag_PreEffects
     let status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, place, &tap)
     guard status == noErr, let tap else {
@@ -79,14 +79,14 @@ final class EqualizerAudioTap {
     item.audioMix = mix
   }
 
-  /// The voice is only taken out of the format the player always uses:
+  /// Songs are only mixed in the format the player always uses:
   /// one buffer of 32 bit floats for each channel.
-  private func prepareVocals() {
+  private func prepareMixer() {
     let plain =
       format.mFormatID == kAudioFormatLinearPCM && format.mBitsPerChannel == 32
       && format.mFormatFlags & kAudioFormatFlagIsFloat != 0
       && format.mFormatFlags & kAudioFormatFlagIsNonInterleaved != 0
-    vocals?.configure(sampleRate: format.mSampleRate, channels: plain ? Int(format.mChannelsPerFrame) : 0)
+    mixer?.configure(sampleRate: format.mSampleRate, channels: plain ? Int(format.mChannelsPerFrame) : 0)
   }
 
   private func process(_ list: UnsafeMutablePointer<AudioBufferList>, frames: Int) {
