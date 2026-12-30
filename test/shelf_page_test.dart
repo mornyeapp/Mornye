@@ -320,6 +320,38 @@ void main() {
     });
   }
 
+  testWidgets('an extension follows one pull and stays open on cancel', (
+    tester,
+  ) async {
+    await pumpShelf(tester, const RepoTab(), still: false);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('North Songs'));
+    await tester.pump();
+    await pumpFrames(tester);
+    final page = find.byType(ShelfExtensionPage);
+    final route = tester.widget<ShelfExtensionPage>(page).route!;
+    const point = Offset(206, 540);
+    final pull = await tester.startGesture(point);
+    await pull.moveBy(const Offset(0, 124));
+    await tester.pump();
+    final held = route.opening.value;
+    await pull.cancel();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 48));
+    final returning = route.opening.value;
+    final next = await tester.startGesture(point);
+    await next.moveBy(const Offset(0, 120));
+    await tester.pump();
+    final caught = route.opening.value;
+    await next.up();
+    await pumpFrames(tester);
+    expect(held, inExclusiveRange(.5, 1));
+    expect(returning, inExclusiveRange(held, 1));
+    expect(caught, lessThan(returning));
+    expect(page, findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   group('an extension closes without a jump', () {
     Future<void> pumpList(WidgetTester tester) async {
       await pumpShelf(tester, const RepoTab(), still: false);

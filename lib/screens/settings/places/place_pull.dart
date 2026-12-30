@@ -16,6 +16,7 @@ class PlacePull {
   static const double _closeSpeed = 550;
 
   double _pulled = 0;
+  double _from = 1;
   bool get isActive => _pulled > 0;
 
   late final ScrollPhysics physics = _PullPhysics(this);
@@ -23,18 +24,25 @@ class PlacePull {
   /// Takes what a finger's move of [offset] pulls, and returns the rest.
   /// A page that slid in has nothing to be drawn back to.
   double take(ScrollMetrics position, double offset) {
-    if (!isActive &&
-        (offset <= 0 ||
-            route.slides ||
-            position.pixels > position.minScrollExtent ||
-            !route.animation!.isCompleted)) {
-      return offset;
+    if (!isActive) {
+      if (offset <= 0 ||
+          position.pixels > position.minScrollExtent ||
+          !route.isCurrent ||
+          route.slides ||
+          route.navigator!.userGestureInProgress ||
+          !route.opening.isForwardOrCompleted) {
+        return offset;
+      }
+      // Catch an opening or returning page where it is. Only this pull's
+      // distance and velocity decide whether to dismiss it.
+      _from = route.opening.value;
     }
     final before = _pulled;
     _pulled = (before + offset).clamp(0, double.infinity);
-    route.holdAt(
-      1 - .5 * Curves.easeOutCubic.transform((_pulled / _reach).clamp(0, 1)),
+    final progress = Curves.easeOutCubic.transform(
+      (_pulled / _reach).clamp(0, 1),
     );
+    route.holdAt(_from * (1 - .5 * progress));
     if (_pulled == 0) route.letGo(close: false);
     return offset - (_pulled - before);
   }

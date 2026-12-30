@@ -32,6 +32,7 @@ class _PlaceUpright extends StatelessWidget {
       },
       child: CustomScrollView(
         controller: page._scroll,
+        dragStartBehavior: DragStartBehavior.down,
         physics: page._pull.physics,
         slivers: [
           SliverPersistentHeader(
@@ -325,6 +326,14 @@ class _PictureSwipe extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       excludeFromSemantics: true,
+      dragStartBehavior: DragStartBehavior.down,
+      onHorizontalDragDown: (_) {
+        if (!page._dragBack.isAnimating) return;
+        // Hold the visible offset while the gesture is being decided. A
+        // tap or a vertical scroll releases it through the cancel callback.
+        page._dragBack.stop();
+        page._swipe = 0;
+      },
       onHorizontalDragStart: (_) {
         page._swipe = 0;
         page._dragBack.stop();

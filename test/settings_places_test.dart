@@ -1182,6 +1182,58 @@ void main() {
     return shift.invocation.positionalArguments.first as double;
   }
 
+  for (final direction in TextDirection.values) {
+    testWidgets('the first picture movement can change part in $direction', (
+      tester,
+    ) async {
+      await _pump(tester, direction: direction, still: false);
+      await _open(tester, SettingsPlace.appearance);
+      final picture = find.descendant(
+        of: find.byType(SettingsPlacePage),
+        matching: find.byType(PlaceTileBox),
+      );
+      final finger = await tester.startGesture(tester.getCenter(picture));
+      final dx = direction == TextDirection.ltr ? -76.0 : 76.0;
+      await finger.moveBy(Offset(dx, 0));
+      await tester.pump();
+      final shift = firstPictureShift(tester);
+      await finger.up();
+      await _settle(tester);
+      expect(shift, closeTo(dx * .8, .001));
+      final tabs = tester.widget<PlaceTabs>(find.byType(PlaceTabs));
+      expect(tabs.selected, SettingsPart.text);
+    });
+  }
+
+  testWidgets('a touch holds a returning picture before the next move', (
+    tester,
+  ) async {
+    await _pump(tester, still: false);
+    await _open(tester, SettingsPlace.appearance);
+    final picture = find.descendant(
+      of: find.byType(SettingsPlacePage),
+      matching: find.byType(PlaceTileBox),
+    );
+    final centre = tester.getCenter(picture);
+    final finger = await tester.startGesture(centre);
+    await finger.moveBy(const Offset(-36, 0));
+    await finger.moveBy(const Offset(-48, 0));
+    await finger.cancel();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 24));
+    final caught = firstPictureShift(tester);
+    final next = await tester.startGesture(centre);
+    await tester.pump(const Duration(milliseconds: 64));
+    final held = firstPictureShift(tester);
+    await next.up();
+    await _settle(tester);
+    expect(caught, lessThan(-20));
+    expect(held, closeTo(caught, .001));
+    expect(firstPictureShift(tester), 0);
+    final tabs = tester.widget<PlaceTabs>(find.byType(PlaceTabs));
+    expect(tabs.selected, SettingsPart.theme);
+  });
+
   for (final release in [true, false]) {
     testWidgets('a picture swipe keeps its position on '
         '${release ? 'release' : 'catching the spring'}', (tester) async {
@@ -1284,6 +1336,62 @@ void main() {
       },
     );
   }
+
+  testWidgets('the first pull moves Settings and a second can catch it', (
+    tester,
+  ) async {
+    await _pump(tester, still: false);
+    await _open(tester, SettingsPlace.appearance);
+    final route = tester
+        .widget<SettingsPlacePage>(find.byType(SettingsPlacePage))
+        .route;
+    const point = Offset(206, 525);
+    final first = await tester.startGesture(point);
+    await first.moveBy(const Offset(0, 52));
+    await tester.pump();
+    final start = route.opening.value;
+    await first.moveBy(const Offset(0, 110));
+    await tester.pump();
+    await first.cancel();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 32));
+    final returning = route.opening.value;
+    final next = await tester.startGesture(point);
+    await next.moveBy(const Offset(0, 44));
+    await tester.pump();
+    final again = route.opening.value;
+    await next.up();
+    await _settle(tester);
+    expect(start, inExclusiveRange(.5, 1));
+    expect(returning, inExclusiveRange(.5, start));
+    expect(again, inExclusiveRange(returning - .2, returning));
+    expect(route.navigator!.userGestureInProgress, isFalse);
+    expect(route.opening.value, 1);
+  });
+
+  testWidgets('a pull can reverse an opening Settings card', (tester) async {
+    await _pump(tester, still: false);
+    await tester.tap(_tile(SettingsPlace.appearance));
+    await tester.pump();
+    for (var i = 0; i < 9; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final route = tester
+        .widget<SettingsPlacePage>(find.byType(SettingsPlacePage))
+        .route;
+    final rising = route.opening.value;
+    final finger = await tester.startGesture(const Offset(206, 525));
+    await finger.moveBy(const Offset(0, 50));
+    await tester.pump();
+    final pulled = route.opening.value;
+    await finger.moveBy(const Offset(0, 90));
+    await tester.pump();
+    await finger.up();
+    await _settle(tester);
+    expect(rising, inExclusiveRange(.2, .9));
+    expect(pulled, inExclusiveRange(rising - .2, rising));
+    expect(find.byType(SettingsPlacePage), findsNothing);
+  });
 
   for (final action in ['release', 'cancel', 'rotate']) {
     testWidgets('a pull from the top of Settings can $action', (tester) async {
