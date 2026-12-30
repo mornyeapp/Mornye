@@ -10,6 +10,9 @@ import 'package:mornye/widgets/desktop/desktop_window.dart'
     show desktopOwnTitleBarFor, desktopTitleBarHeightFor;
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
 
+/// A bar whose frost follows a separate list or a moving header at paint time.
+typedef FrostProgress = ({Listenable changes, ValueGetter<double> read});
+
 /// The top counterpart of [FloatingChrome] behind a pinned bar: the page
 /// passes under the bar's title and buttons instead of being cut by a solid
 /// band. With blur the bar is a light frost of the page; without, the page
@@ -31,10 +34,11 @@ class TopBarFrost extends StatelessWidget {
     this.feather = featherBelow,
     this.page = kAlwaysCompleteAnimation,
     this.amount,
+    this.follow,
     this.yields = false,
     this.band,
     this.toFoot = false,
-  });
+  }) : assert(amount == null || follow == null);
 
   /// How long before the header's end of collapse the page reaches the bar:
   /// a large title that leaves with the page reaches it that much earlier.
@@ -60,6 +64,9 @@ class TopBarFrost extends StatelessWidget {
   /// How far the frost has come in, from 0 to 1, where no pinned header
   /// around it tells: a head that stands over its list, or shrinks by itself.
   final double? amount;
+
+  /// Like [amount], but without rebuilding the bar as the page moves.
+  final FrostProgress? follow;
 
   /// Whether a head pinned under the bar frosts the bar together with itself
   /// once the header has collapsed: two frosts would meet in a line.
@@ -105,10 +112,13 @@ class TopBarFrost extends StatelessWidget {
       feather: band == null ? feather : 0,
       page: page,
       amount: amount,
+      follow: follow,
       yields: yields,
       band: band != null,
       toFoot: toFoot,
-      position: Scrollable.maybeOf(context)?.position,
+      position: amount == null && follow == null
+          ? Scrollable.maybeOf(context)?.position
+          : null,
     ),
   );
 }
@@ -135,22 +145,21 @@ class ListTopFrost extends StatelessWidget {
   /// As in [TopBarFrost.toFoot].
   final bool toFoot;
 
+  double _progress() {
+    // Two lists hold it while one gives way to the other.
+    final position = controller.positions.lastOrNull;
+    final passed = position != null && position.hasPixels
+        ? position.pixels - start
+        : 0.0;
+    return (passed / TopBarFrost.ramp).clamp(0.0, 1.0);
+  }
+
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: controller,
-    builder: (context, _) {
-      // Two lists hold it while one gives way to the other.
-      final position = controller.positions.lastOrNull;
-      final passed = position != null && position.hasPixels
-          ? position.pixels - start
-          : 0.0;
-      return TopBarFrost(
-        color: color,
-        page: page,
-        amount: (passed / TopBarFrost.ramp).clamp(0.0, 1.0),
-        toFoot: toFoot,
-      );
-    },
+  Widget build(BuildContext context) => TopBarFrost(
+    color: color,
+    page: page,
+    follow: (changes: controller, read: _progress),
+    toFoot: toFoot,
   );
 }
 
@@ -258,6 +267,7 @@ class _TopBarFrostPaint extends LeafRenderObjectWidget {
     required this.feather,
     required this.page,
     required this.amount,
+    required this.follow,
     required this.yields,
     required this.band,
     required this.toFoot,
@@ -272,6 +282,7 @@ class _TopBarFrostPaint extends LeafRenderObjectWidget {
   final double feather;
   final Animation<double> page;
   final double? amount;
+  final FrostProgress? follow;
   final bool yields;
   final bool band;
   final bool toFoot;
@@ -289,6 +300,7 @@ class _TopBarFrostPaint extends LeafRenderObjectWidget {
         ..crown = crown
         ..page = page
         ..amount = amount
+        ..follow = follow
         ..yields = yields
         ..band = band
         ..toFoot = toFoot
@@ -307,6 +319,7 @@ class _TopBarFrostPaint extends LeafRenderObjectWidget {
     ..feather = feather
     ..page = page
     ..amount = amount
+    ..follow = follow
     ..yields = yields
     ..band = band
     ..toFoot = toFoot
@@ -396,6 +409,24 @@ class RenderTopBarFrost extends RenderBox {
     markNeedsPaint();
   }
 
+  FrostProgress? _progress;
+  set follow(FrostProgress? value) {
+    if (_progress == value) return;
+    if (attached && _progress?.changes != value?.changes) {
+      _progress?.changes.removeListener(_moved);
+      value?.changes.addListener(_moved);
+    }
+    _progress = value;
+    markNeedsPaint();
+  }
+
+  // Once fully frosted the same filter already samples each new frame of
+  // the list below. Only its entrance and exit change what the bar paints.
+  double? _painted;
+  void _moved() {
+    if (!_gone && _progress?.read() != _painted) markNeedsPaint();
+  }
+
   bool _yields = false;
   set yields(bool value) {
     if (value == _yields) return;
@@ -437,6 +468,7 @@ class RenderTopBarFrost extends RenderBox {
   /// How far the frost has come in, by how far the page is under the bar.
   double get progress {
     if (_amount case final amount?) return amount;
+    if (_progress case final source?) return source.read();
     RenderObject? node = parent;
     while (node != null && node is! RenderSliver) {
       node = node.parent;
@@ -460,12 +492,14 @@ class RenderTopBarFrost extends RenderBox {
     super.attach(owner);
     _page.addListener(_follow);
     _follow();
+    _progress?.changes.addListener(_moved);
     _position?.addListener(markNeedsPaint);
   }
 
   @override
   void detach() {
     _page.removeListener(_follow);
+    _progress?.changes.removeListener(_moved);
     _position?.removeListener(markNeedsPaint);
     super.detach();
   }
@@ -491,6 +525,7 @@ class RenderTopBarFrost extends RenderBox {
   @override
   void paint(PaintingContext context, Offset offset) {
     final t = size.isEmpty || _gone ? 0.0 : progress;
+    _painted = t;
     if (t <= 0 || !_blur) _layers.clear();
     if (_band) {
       // The band gives way to its frost, or stays solid without blur.

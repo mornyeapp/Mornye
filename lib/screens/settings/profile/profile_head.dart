@@ -181,10 +181,10 @@ class _ProfileHeadState extends State<ProfileHead> {
                   right: 0,
                   top: 0,
                   height: widget.plan.bar + 28,
-                  child: AnimatedBuilder(
-                    animation: Listenable.merge([_travel, widget.opening]),
-                    builder: (context, _) => TopBarFrost(
-                      amount:
+                  child: TopBarFrost(
+                    follow: (
+                      changes: Listenable.merge([_travel, widget.opening]),
+                      read: () =>
                           ((widget.scrolled.value -
                                       widget.plan.middle.dy +
                                       150) /

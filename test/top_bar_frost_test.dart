@@ -352,17 +352,28 @@ void main() {
         ),
       ),
     );
+    final previous = debugOnRebuildDirtyWidget;
+    var rebuilds = 0;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      previous?.call(element, builtOnce);
+      if (element.widget is TopBarFrost) rebuilds++;
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = previous);
     for (final (offset, amount) in const [
       (0.0, 0.0),
       (40.0, 0.0),
       (56.0, 0.5),
       (300.0, 1.0),
+      (430.0, 1.0),
+      (48.0, 0.25),
+      (0.0, 0.0),
     ]) {
       controller.jumpTo(offset);
       await tester.pump();
       expect(_frost(tester).progress, amount, reason: '$offset');
       expect(_filters(tester), amount == 0 ? 0 : 1, reason: '$offset');
     }
+    expect(rebuilds, 0, reason: 'Only the paint changes on scroll');
   });
 
   testWidgets('a head with tabs at its foot is frosted down to them', (
