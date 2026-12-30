@@ -68,6 +68,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Smoother tiles in Search on computers**: The blurred covers of the *Browse* tiles no longer blur again on every frame while you scroll.
 - **A much smaller Library database**: In a test with 5,400 songs it went from 175 MB to 21 MB. The first start after the update tidies it once, which takes about a second.
 - **Leftover download parts removed**: Parts of downloads that were cut off when the app closed no longer stay on your storage.
+- **Mornye Link uses less battery**: While your computer is off or you are away from home, the phone looks for it only now and then, and it sends its song list at most once a minute while downloads finish.
 
 ### Fixed
 

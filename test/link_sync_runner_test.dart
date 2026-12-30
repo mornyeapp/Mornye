@@ -484,6 +484,35 @@ void main() {
   );
 
   test(
+    'missing covers are looked for again only after new listening',
+    () async {
+      final desk = await _side('desk', desktop: true);
+      final phone = await _side(
+        'phone',
+        settings: const LinkSyncSettings(
+          historyPeriod: Duration(milliseconds: 20),
+        ),
+      );
+      final desktop = desk.container.read(linkHistorySyncStoreProvider);
+      await desktop.record([_listen('First', 60000)]);
+      final client = phone.connect(desk);
+      final ops = <String>[];
+      client.beforeReply = (op) async => ops.add(op);
+      int covers() => ops.where((op) => op == LinkOps.historyArtwork).length;
+      int rounds() => ops.where((op) => op == LinkOps.history).length;
+      await phone.sync();
+      final first = covers();
+      expect(first, greaterThan(0));
+      final before = rounds();
+      await _eventually(() async => rounds() > before + 3);
+      expect(covers(), first);
+
+      await desktop.record([_listen('Second', 60000)]);
+      await _eventually(() async => covers() > first);
+    },
+  );
+
+  test(
     'older desktops still sync statistics without the artwork endpoint',
     () async {
       final desk = await _side('desk', desktop: true);

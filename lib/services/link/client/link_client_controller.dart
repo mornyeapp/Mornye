@@ -265,6 +265,10 @@ class LinkClientController extends Notifier<LinkClientState> {
   static const discoveryRefreshInterval = Duration(seconds: 15);
   static const networkDiscoveryDuration = Duration(seconds: 30);
 
+  /// In the background a computer that is off is looked for only now and
+  /// then: searching keeps the phone's Wi-Fi awake.
+  static const quietDiscoveryPause = Duration(minutes: 10);
+
   final Map<String, StreamSubscription<void>?> _regrantSubscriptions = {};
   final Map<String, LinkSession> _sessions = {};
   final Map<String, StreamSubscription<LinkConnectionState>>
@@ -291,6 +295,8 @@ class LinkClientController extends Notifier<LinkClientState> {
   Timer? _discoveryRetry;
   Timer? _discoveryRefresh;
   Timer? _networkDiscovery;
+  Timer? _quietDiscovery;
+  var _quietSearching = false;
   var _discoveryFailures = 0;
   var _restartingDiscovery = false;
   Future<void> _mutation = Future.value();
@@ -801,8 +807,10 @@ class LinkClientController extends Notifier<LinkClientState> {
   void _updateConnected(void Function() change) {
     final was = _connected;
     change();
-    if (_connected == was || _disposed) return;
-    if (_connected) {
+    if (_disposed) return;
+    if (_connected == was) {
+      // Playback on the computer searches without the background pauses.
+    } else if (_connected) {
       for (final session in _sessions.values) {
         session.resume();
       }
@@ -846,12 +854,27 @@ class LinkClientController extends Notifier<LinkClientState> {
           (session.issue == null ||
               session.issue == LinkSessionIssue.unreachable),
     );
+    final available =
+        _connected && state.localNetworkAvailable && !_discoveryBlocked;
+    final quiet = available && reconnecting && !_foreground && !_keepConnected;
+    if (!quiet) {
+      _quietDiscovery?.cancel();
+      _quietDiscovery = null;
+    } else if (_quietDiscovery == null) {
+      _quietSearching = true;
+      _quietDiscovery = Timer(networkDiscoveryDuration, () {
+        _quietSearching = false;
+        _quietDiscovery = Timer(quietDiscoveryPause, () {
+          _quietDiscovery = null;
+          _updateDiscovery();
+        });
+        _updateDiscovery();
+      });
+    }
     final wanted =
-        _connected &&
-        state.localNetworkAvailable &&
-        !_discoveryBlocked &&
+        available &&
         ((_foreground && _discoveryHolds > 0) ||
-            reconnecting ||
+            (reconnecting && (!quiet || _quietSearching)) ||
             _networkDiscovery != null);
     final discovery = _discovery ??= LinkDiscovery(
       createBrowser: _environment.createBrowser,
@@ -1533,6 +1556,7 @@ class LinkClientController extends Notifier<LinkClientState> {
     _discoveryRetry?.cancel();
     _discoveryRefresh?.cancel();
     _networkDiscovery?.cancel();
+    _quietDiscovery?.cancel();
     for (final timer in _rescans.values) {
       timer.cancel();
     }

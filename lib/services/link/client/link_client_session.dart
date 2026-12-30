@@ -274,6 +274,10 @@ class LinkClientSession
   static const minBackoff = Duration(seconds: 1);
   static const maxBackoff = Duration(seconds: 30);
 
+  /// The longest wait away from the computer's network, where only a home VPN
+  /// could reach it. A network change dials at once.
+  static const awayBackoff = Duration(minutes: 10);
+
   /// How long the LAN address may take to open the link while a public
   /// origin is there to fall back on.
   static const defaultLanTimeout = Duration(seconds: 3);
@@ -995,8 +999,13 @@ class LinkClientSession
       _backoff = maxBackoff;
     }
     final delay = _backoff;
+    final away =
+        !_localNetwork &&
+        _publicOrigin == null &&
+        linkLanOnlyAddress(Uri.parse(_server.address));
+    final longest = away ? awayBackoff : maxBackoff;
     _backoff = Duration(
-      milliseconds: min(_backoff.inMilliseconds * 2, maxBackoff.inMilliseconds),
+      milliseconds: min(_backoff.inMilliseconds * 2, longest.inMilliseconds),
     );
     _retry = _timer(delay, () {
       _retry = null;

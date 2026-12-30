@@ -1792,6 +1792,48 @@ void main() {
     expect(session.calls, ['start', 'network']);
   });
 
+  testWidgets('in the background an absent desktop is looked for in turns', (
+    tester,
+  ) async {
+    final harness = LinkClientHarness();
+    addTearDown(harness.container.dispose);
+    await harness.start();
+    await harness.controller.pair(linkTestTarget('a'), '123456');
+    await tester.pump();
+    expect(harness.state.discovery, LinkDiscoveryStatus.searching);
+
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    Future<void> wait(Duration time) async {
+      await tester.pump(time);
+      await tester.runAsync(pumpEventQueue);
+      await tester.pump();
+    }
+
+    await wait(const Duration(seconds: 1));
+    expect(harness.state.discovery, LinkDiscoveryStatus.searching);
+    await wait(const Duration(seconds: 31));
+    expect(harness.state.discovery, LinkDiscoveryStatus.idle);
+    await wait(LinkClientController.quietDiscoveryPause);
+    expect(harness.state.discovery, LinkDiscoveryStatus.searching);
+    await wait(const Duration(seconds: 31));
+    expect(harness.state.discovery, LinkDiscoveryStatus.idle);
+
+    // Music on the computer searches all the time.
+    harness.keepConnected(true);
+    await wait(const Duration(seconds: 1));
+    expect(harness.state.discovery, LinkDiscoveryStatus.searching);
+    await wait(const Duration(minutes: 1));
+    expect(harness.state.discovery, LinkDiscoveryStatus.searching);
+    harness.keepConnected(false);
+    await tester.pump();
+  });
+
   testWidgets('an unreachable desktop gets a fresh address resolution', (
     tester,
   ) async {

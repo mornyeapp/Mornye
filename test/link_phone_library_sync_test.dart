@@ -609,6 +609,27 @@ void main() {
       publisher.dispose();
     });
 
+    testWidgets('go once a minute while songs keep arriving', (tester) async {
+      final client = FakeLinkClient(onGet: (op, _) => {'version': null});
+      final publisher = LinkPhoneLibraryPublisher(
+        client: client,
+        library: _uriRows(1).library(),
+        spacing: const Duration(seconds: 60),
+      )..start();
+      addTearDown(publisher.dispose);
+      await tester.pump();
+      for (var second = 0; second < 180; second += 10) {
+        publisher.libraryChanged();
+        await tester.pump(const Duration(seconds: 10));
+      }
+      // The first list on connecting, then one a minute.
+      expect(client.gets.length, inInclusiveRange(4, 5));
+      await tester.pump(const Duration(seconds: 60));
+      final last = client.gets.length;
+      await tester.pump(const Duration(minutes: 5));
+      expect(client.gets, hasLength(last));
+    });
+
     testWidgets('wait for a connection', (tester) async {
       final client = FakeLinkClient(
         connectionState: LinkConnectionState.disconnected,

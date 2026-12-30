@@ -465,6 +465,34 @@ void main() {
       expect(connects, hasLength(7));
     });
 
+    test('away from the LAN it dials less and less', () async {
+      final timers = _Timers();
+      final session = LinkClientSession(
+        server: _record('https://10.0.0.2:47710'),
+        apiKey: 'key-1',
+        device: _device,
+        ensureAccess: (_) async {},
+        timer: timers.call,
+        connectSocket: (uri, headers, client) async =>
+            throw const SocketException('offline'),
+      );
+      addTearDown(session.dispose);
+      session.networkChanged(localNetwork: false);
+      session.start();
+      await pumpEventQueue();
+      for (var i = 0; i < 11; i++) {
+        timers.last.fire();
+        await pumpEventQueue();
+      }
+      expect(timers.delays[6], const Duration(seconds: 64));
+      expect(timers.delays.last, LinkClientSession.awayBackoff);
+
+      // Back at home, or a VPN there: at once.
+      session.networkChanged(localNetwork: true);
+      await pumpEventQueue();
+      expect(timers.delays.last, const Duration(seconds: 1));
+    });
+
     test('a dropped link retries after 1 s again', () async {
       final timers = _Timers();
       final sockets = <_FakeSocket>[];

@@ -101,16 +101,23 @@ class LinkPhoneLibraryPublisher {
     required this.library,
     LinkPhoneCoverEncoder? encodeCovers,
     this.debounce = const Duration(seconds: 2),
+    this.spacing = const Duration(minutes: 1),
   }) : _encodeCovers = encodeCovers ?? encodeLinkPhoneCoversShrinking;
 
   final LinkClientApi client;
   final LinkPhoneLibrary library;
   final Duration debounce;
+
+  /// The least time between two lists sent because the Library changed:
+  /// every one holds all songs, and downloads finish one after another.
+  final Duration spacing;
   final LinkPhoneCoverEncoder _encodeCovers;
 
   StreamSubscription<LinkConnectionState>? _connection;
   StreamSubscription<void>? _regranted;
   Timer? _debounceTimer;
+  Timer? _gap;
+  bool _changedInGap = false;
   Future<void> _running = Future.value();
   bool _busy = false;
   bool _disposed = false;
@@ -139,16 +146,28 @@ class LinkPhoneLibraryPublisher {
   void dispose() {
     _disposed = true;
     _debounceTimer?.cancel();
+    _gap?.cancel();
     unawaited(_connection?.cancel());
     unawaited(_regranted?.cancel());
   }
 
   /// The phone's Library changed: publishes [debounce] later while
-  /// connected.
+  /// connected, or once [spacing] has passed since the last change went.
   void libraryChanged() {
     if (_disposed) return;
     _debounceTimer?.cancel();
-    if (_connected) _debounceTimer = Timer(debounce, publish);
+    if (!_connected) return;
+    if (_gap != null) {
+      _changedInGap = true;
+      return;
+    }
+    _debounceTimer = Timer(debounce, () {
+      _gap = Timer(spacing, () {
+        _gap = null;
+        if (_changedInGap) libraryChanged();
+      });
+      publish();
+    });
   }
 
   /// Publishes now. A publish in progress stops at its next step, and this
@@ -156,6 +175,7 @@ class LinkPhoneLibraryPublisher {
   void publish() {
     if (_disposed) return;
     _debounceTimer?.cancel();
+    _changedInGap = false;
     _run++;
     if (_busy) return;
     _busy = true;
