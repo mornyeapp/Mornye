@@ -21,6 +21,7 @@ Future<void> _pumpApp(
   WidgetTester tester, {
   ThemeData? theme,
   bool reducedMotion = false,
+  TextDirection direction = TextDirection.ltr,
   Widget page = const Text('page'),
 }) async {
   tester.view.physicalSize = _screen;
@@ -46,7 +47,7 @@ Future<void> _pumpApp(
       ),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(disableAnimations: reducedMotion),
-        child: child!,
+        child: Directionality(textDirection: direction, child: child!),
       ),
       home: Scaffold(
         body: Stack(
@@ -148,6 +149,36 @@ void main() {
       expect(phases, [true, false]);
     },
   );
+
+  for (final hz in [60, 120]) {
+    testWidgets('an interrupted zoom keeps its stride at $hz Hz', (
+      tester,
+    ) async {
+      await _pumpApp(tester);
+      tester.view.display.refreshRate = hz.toDouble();
+      addTearDown(tester.view.display.resetRefreshRate);
+      final tick = Duration(microseconds: (1e6 / hz).round());
+      await tester.tap(find.byKey(_cardKey));
+      await tester.pump();
+      await tester.pump();
+      for (var i = 0; i < hz ~/ 15; i++) {
+        await tester.pump(tick);
+      }
+      final from = _page(tester);
+      await tester.pump(tick);
+      final before = _page(tester);
+      final stride = before.width - from.width;
+      expect(stride, greaterThan(0));
+      await tester.pump(tick * 4);
+      final after = _page(tester);
+      expect(after.width - before.width, inExclusiveRange(0, stride * 2));
+      _navigatorKey.currentState!.pop();
+      await tester.pump();
+      _expectRect(_page(tester), after);
+      await tester.pumpAndSettle(tick);
+      expect(find.byKey(_pageKey), findsNothing);
+    });
+  }
 
   testWidgets('Back during the first fade keeps the current opacity', (
     tester,
@@ -354,6 +385,181 @@ void main() {
     expect(_page(tester).width, lessThanOrEqualTo(far.width));
     await tester.pumpAndSettle();
     expect(find.text('page'), findsNothing);
+    expect(_navigatorKey.currentState!.userGestureInProgress, isFalse);
+  });
+
+  for (final direction in TextDirection.values) {
+    testWidgets(
+      'the first accepted edge move follows the finger in $direction',
+      (tester) async {
+        final rtl = direction == TextDirection.rtl;
+        await _pumpApp(
+          tester,
+          direction: direction,
+          page: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onVerticalDragUpdate: (_) {},
+          ),
+        );
+        await tester.tap(find.byKey(_cardKey));
+        await tester.pumpAndSettle();
+        final gesture = await tester.startGesture(Offset(rtl ? 395 : 5, 400));
+        await gesture.moveBy(Offset(rtl ? -64 : 64, 0));
+        await tester.pump();
+        final page = _page(tester);
+        expect(page.width, closeTo(_screen.width - .4 * 64, .01));
+        expect(rtl ? page.left : page.right, closeTo(rtl ? 0 : 400, .01));
+        await gesture.up();
+        await tester.pumpAndSettle();
+        _expectRect(_page(tester), Offset.zero & _screen);
+      },
+    );
+  }
+
+  testWidgets('cancelling a long edge pull cannot close the page', (
+    tester,
+  ) async {
+    await _pumpApp(tester);
+    await tester.tap(find.byKey(_cardKey));
+    await tester.pumpAndSettle();
+    final gesture = await tester.startGesture(const Offset(5, 400));
+    await gesture.moveBy(const Offset(24, 0));
+    await gesture.moveBy(const Offset(280, 0));
+    await tester.pump();
+    expect(_page(tester).width, lessThan(320));
+    await gesture.cancel();
+    await tester.pumpAndSettle();
+    expect(find.byKey(_pageKey), findsOneWidget);
+    _expectRect(_page(tester), Offset.zero & _screen);
+    expect(_navigatorKey.currentState!.userGestureInProgress, isFalse);
+  });
+
+  testWidgets('a second edge touch catches the returning page on contact', (
+    tester,
+  ) async {
+    await _pumpApp(tester);
+    await tester.tap(find.byKey(_cardKey));
+    await tester.pumpAndSettle();
+    final route = _pageRoute(tester) as MornyeZoomPageRoute<void>;
+    route.handleStartBackGesture(progress: 0.5);
+    await tester.pump();
+    route.handleCancelBackGesture();
+    await _frames(tester, 5);
+    final here = _page(tester);
+    expect(here.width, inExclusiveRange(320, 400));
+    double radius() {
+      final clip = tester
+          .widgetList<ClipRRect>(
+            find.ancestor(
+              of: find.byKey(_pageKey),
+              matching: find.byType(ClipRRect),
+            ),
+          )
+          .last;
+      return clip.borderRadius.resolve(TextDirection.ltr).topLeft.x *
+          _page(tester).width /
+          _screen.width;
+    }
+
+    final before = radius();
+    expect(before, inExclusiveRange(0, 32));
+    final gesture = await tester.startGesture(const Offset(5, 400));
+    await _frames(tester, 4);
+    _expectRect(_page(tester), here, epsilon: .01);
+    await gesture.moveBy(const Offset(32, 0));
+    await tester.pump();
+    expect(_page(tester).width, closeTo(here.width - .4 * 32, .01));
+    await gesture.moveBy(const Offset(-32, 0));
+    await tester.pump();
+    _expectRect(_page(tester), here, epsilon: .01);
+    expect(radius(), closeTo(before, .01));
+    await gesture.moveBy(const Offset(220, 0));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(find.byKey(_pageKey), findsNothing);
+    expect(_navigatorKey.currentState!.userGestureInProgress, isFalse);
+  });
+
+  testWidgets('lifting a second edge touch lets the page finish going back', (
+    tester,
+  ) async {
+    await _pumpApp(tester);
+    await tester.tap(find.byKey(_cardKey));
+    await tester.pumpAndSettle();
+    final route = _pageRoute(tester) as MornyeZoomPageRoute<void>;
+    route.handleStartBackGesture(progress: .4);
+    await tester.pump();
+    route.handleCancelBackGesture();
+    await _frames(tester, 3);
+    final here = _page(tester);
+    final gesture = await tester.startGesture(const Offset(5, 400));
+    await _frames(tester, 3);
+    _expectRect(_page(tester), here, epsilon: .01);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    _expectRect(_page(tester), Offset.zero & _screen);
+    expect(_navigatorKey.currentState!.userGestureInProgress, isFalse);
+  });
+
+  testWidgets('a vertical drag releases the caught page to settle', (
+    tester,
+  ) async {
+    var scrolled = false;
+    await _pumpApp(
+      tester,
+      page: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onVerticalDragStart: (_) => scrolled = true,
+      ),
+    );
+    await tester.tap(find.byKey(_cardKey));
+    await tester.pumpAndSettle();
+    final route = _pageRoute(tester) as MornyeZoomPageRoute<void>;
+    route.handleStartBackGesture(progress: .8);
+    await tester.pump();
+    route.handleCancelBackGesture();
+    await _frames(tester, 6);
+    final here = _page(tester);
+    expect(here.left, inExclusiveRange(0, 20));
+    final gesture = await tester.startGesture(const Offset(19, 400));
+    await _frames(tester, 2);
+    _expectRect(_page(tester), here, epsilon: .01);
+    await gesture.moveBy(const Offset(0, 60));
+    await tester.pump();
+    expect(scrolled, isTrue);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    _expectRect(_page(tester), Offset.zero & _screen);
+    expect(_navigatorKey.currentState!.userGestureInProgress, isFalse);
+  });
+
+  testWidgets('a new pop guard can veto the last part of an edge pull', (
+    tester,
+  ) async {
+    final allowed = ValueNotifier(true);
+    addTearDown(allowed.dispose);
+    await _pumpApp(
+      tester,
+      page: ValueListenableBuilder<bool>(
+        valueListenable: allowed,
+        builder: (_, yes, _) =>
+            PopScope(canPop: yes, child: const Text('page')),
+      ),
+    );
+    await tester.tap(find.byKey(_cardKey));
+    await tester.pumpAndSettle();
+    final gesture = await tester.startGesture(const Offset(5, 400));
+    await gesture.moveBy(const Offset(24, 0));
+    await gesture.moveBy(const Offset(270, 0));
+    await tester.pump();
+    expect(_page(tester).width, lessThan(320));
+    allowed.value = false;
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(find.byKey(_pageKey), findsOneWidget);
+    _expectRect(_page(tester), Offset.zero & _screen);
     expect(_navigatorKey.currentState!.userGestureInProgress, isFalse);
   });
 

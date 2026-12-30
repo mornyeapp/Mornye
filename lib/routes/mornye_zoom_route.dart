@@ -3,7 +3,8 @@ import 'dart:math' as math;
 
 import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoPageTransition, CupertinoRouteTransitionMixin;
-import 'package:flutter/gestures.dart' show HorizontalDragGestureRecognizer;
+import 'package:flutter/gestures.dart'
+    show DragStartBehavior, HorizontalDragGestureRecognizer, kPrimaryButton;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/routes/card_page_route.dart';
 import 'package:mornye/routes/material_card_route.dart';
@@ -172,6 +173,10 @@ class MornyeZoomPageRoute<T> extends CardPageRoute<T> {
   @override
   SpringDescription get spring => MornyeMotion.standardSpring;
 
+  // Only the spring uses this clock. An edge swipe sets the value directly.
+  @override
+  bool get smoothFrameGaps => true;
+
   @override
   Duration get transitionDuration => MornyeMotion.standard.duration;
 
@@ -231,11 +236,38 @@ class MornyeZoomPageRoute<T> extends CardPageRoute<T> {
   @override
   void handleCancelBackGesture() => _endDrag(pop: false);
 
-  void _startDrag() {
-    if (dragging) return;
+  /// A return straightens the corners along the whole remaining pull.
+  /// A finger catching the page follows that path in either direction.
+  double _roundOver = .1;
+
+  bool _takeEdge() {
+    if (!isCurrent || dragging || navigator!.userGestureInProgress) {
+      return false;
+    }
+    if (popGestureEnabled) return true;
+    // Only catch our own cancelled swipe. A page entering, leaving or
+    // guarding edits still has its usual protection.
+    if (releasedAt == null || poppedAt != null || !canFinishBackSwipe(this)) {
+      return false;
+    }
+    controller!.stop();
+    return true;
+  }
+
+  void _resumeReturn() {
+    if (releasedAt != null && isActive && poppedAt == null && !dragging) {
+      controller!.animateWith(createSimulation(forward: true)!);
+    }
+  }
+
+  bool _startDrag() {
+    if (dragging) return false;
+    final released = releasedAt;
+    _roundOver = released == null ? .1 : math.max(_roundOver, 1 - released);
     dragging = true;
     releasedAt = null;
     navigator!.didStartUserGesture();
+    return true;
   }
 
   void _dragBy(double delta) {
@@ -257,7 +289,7 @@ class MornyeZoomPageRoute<T> extends CardPageRoute<T> {
     dragging = false;
     final navigator = this.navigator!;
     releasedAt = controller!.value;
-    if (pop && isCurrent) {
+    if (pop && canFinishBackSwipe(this)) {
       releaseVelocity = math.min(velocity, 0);
       navigator.pop();
     } else if (isActive) {
@@ -324,7 +356,7 @@ class MornyeZoomPageRoute<T> extends CardPageRoute<T> {
         width,
         height,
       ),
-      _roundest * (pulled * 10).clamp(0.0, 1.0),
+      _roundest * (pulled / _roundOver).clamp(0.0, 1.0),
       1,
     );
   }
@@ -345,12 +377,17 @@ class _ZoomTransitionState extends State<_ZoomTransition> {
   /// The edge a back swipe starts from, at least this wide.
   static const double _edge = 20;
 
+  int? _pointer;
+  bool _started = false;
+  bool _moved = false;
+
   late final HorizontalDragGestureRecognizer _recognizer =
       HorizontalDragGestureRecognizer(debugOwner: this)
+        ..dragStartBehavior = DragStartBehavior.down
         ..onStart = _handleDragStart
         ..onUpdate = _handleDragUpdate
-        ..onEnd = _handleDragEnd
-        ..onCancel = _handleDragCancel;
+        ..onEnd = _finishEdge
+        ..onCancel = _finishEdge;
 
   @override
   void dispose() {
@@ -362,20 +399,39 @@ class _ZoomTransitionState extends State<_ZoomTransition> {
   double _logical(double value) =>
       Directionality.of(context) == TextDirection.rtl ? -value : value;
 
-  void _handleDragStart(DragStartDetails details) => widget.route._startDrag();
+  void _handleDragStart(DragStartDetails details) {
+    final route = widget.route;
+    if (_pointer == null || !canFinishBackSwipe(route)) return;
+    _started = route._startDrag();
+  }
 
-  void _handleDragUpdate(DragUpdateDetails details) => widget.route._dragBy(
-    _logical(details.primaryDelta! / context.size!.width),
-  );
+  void _handleDragUpdate(DragUpdateDetails details) {
+    if (!_started) return;
+    _moved = true;
+    widget.route._dragBy(_logical(details.primaryDelta! / context.size!.width));
+  }
 
-  void _handleDragEnd(DragEndDetails details) => widget.route._release(
-    _logical(details.velocity.pixelsPerSecond.dx / context.size!.width),
-  );
-
-  void _handleDragCancel() => widget.route._release(0);
+  void _finishEdge([DragEndDetails? end]) {
+    if (_pointer == null) return;
+    _pointer = null;
+    if (!_started) {
+      widget.route._resumeReturn();
+    } else if (end == null || !_moved) {
+      widget.route._endDrag(pop: false);
+    } else {
+      widget.route._release(
+        _logical(end.velocity.pixelsPerSecond.dx / context.size!.width),
+      );
+    }
+    _started = false;
+  }
 
   void _handlePointerDown(PointerDownEvent event) {
-    if (widget.route.popGestureEnabled) _recognizer.addPointer(event);
+    if (_pointer != null || event.buttons != kPrimaryButton) return;
+    if (!widget.route._takeEdge()) return;
+    _pointer = event.pointer;
+    _moved = false;
+    _recognizer.addPointer(event);
   }
 
   @override
@@ -401,6 +457,11 @@ class _ZoomTransitionState extends State<_ZoomTransition> {
           bottom: 0,
           child: Listener(
             onPointerDown: _handlePointerDown,
+            // A cancelled pointer can still produce a drag end after the
+            // recognizer wins. Never turn that end into a pop.
+            onPointerCancel: (event) {
+              if (event.pointer == _pointer) _finishEdge();
+            },
             behavior: HitTestBehavior.translucent,
           ),
         ),
