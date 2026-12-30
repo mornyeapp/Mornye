@@ -50,8 +50,7 @@ internal class HiResPlayback(context: Context, private val emit: (Map<String, An
                     "seek" -> {
                         val wasPlaying = playing
                         pause()
-                        pausedUs = ((call.argument<Number>("position")?.toLong() ?: 0) * 1000)
-                            .coerceIn(0, source?.durationUs ?: 0)
+                        pausedUs = withinSource((call.argument<Number>("position")?.toLong() ?: 0) * 1000)
                         if (wasPlaying) resume()
                         null
                     }
@@ -178,8 +177,13 @@ internal class HiResPlayback(context: Context, private val emit: (Map<String, An
     private fun positionUs(): Long {
         if (needsSeek || output == 0L) return pausedUs
         val pcm = source ?: return pausedUs
-        pausedUs = (baseUs + NativeAudio.framesOboe(output) * 1000000 / pcm.rate).coerceAtMost(pcm.durationUs)
+        pausedUs = withinSource(baseUs + NativeAudio.framesOboe(output) * 1000000 / pcm.rate)
         return pausedUs
+    }
+    /** Some files do not say how long they are. */
+    private fun withinSource(positionUs: Long): Long {
+        val duration = source?.durationUs ?: 0
+        return if (duration > 0) positionUs.coerceIn(0, duration) else positionUs.coerceAtLeast(0)
     }
     private fun pause() {
         if (!needsSeek) pausedUs = runCatching { positionUs() }.getOrDefault(pausedUs)

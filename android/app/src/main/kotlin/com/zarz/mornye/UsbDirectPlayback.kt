@@ -589,7 +589,8 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
 
     private fun resetSource(positionUs: Long) {
         val f = requireNotNull(format)
-        val target = positionUs.coerceIn(0, durationUs.coerceAtLeast(0))
+        // Some files do not say how long they are.
+        val target = if (durationUs > 0) positionUs.coerceIn(0, durationUs) else positionUs.coerceAtLeast(0)
         baseUs = dsd?.seek(target, f.encoding) ?: target.also { pcm?.seek(it) }
         resampler?.reset()
         resamplerDrained = false
