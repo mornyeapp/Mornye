@@ -462,6 +462,83 @@ void main() {
       clock.dispose();
     });
 
+    for (final (hz, fastFrames) in [(120, 1), (120, 15), (144, 12)]) {
+      testWidgets(
+        'a sustained half rate after $fastFrames ticks at $hz Hz keeps pace',
+        (tester) async {
+          tester.view.display.refreshRate = hz.toDouble();
+          addTearDown(tester.view.display.resetRefreshRate);
+          final clock = AnimationController(
+            vsync: SteadyStartTicks(tester, smoothGaps: true),
+            duration: const Duration(seconds: 1),
+          );
+          final frame = SteadyStartTicks.frameForRate(hz.toDouble());
+          var elapsed = Duration.zero;
+          Future<double> speed(Duration interval) async {
+            final before = clock.value;
+            elapsed += interval;
+            await tester.pump(interval);
+            return (clock.value - before) * 1e6 / interval.inMicroseconds;
+          }
+
+          clock.forward();
+          await tester.pump();
+          for (var i = 0; i < fastFrames; i++) {
+            await speed(frame);
+          }
+          // Frame timestamps can slow down while the reported rate stays
+          // unchanged. Still smooth the first gap as a single missed frame.
+          expect(await speed(frame * 2), closeTo(.75, .001));
+          final rates = <double>[];
+          for (var i = 0; i < 11; i++) {
+            final jitter = Duration(microseconds: i.isEven ? -80 : 80);
+            rates.add(await speed(frame * 2 + jitter));
+          }
+          final afterSlowFrames = clock.value;
+          final resumed = await speed(frame);
+          clock.dispose();
+          expect(afterSlowFrames, near((elapsed - frame).inMicroseconds / 1e6));
+          expect(rates, everyElement(inInclusiveRange(.999, 1.1)));
+          expect(resumed, closeTo(1, .001));
+        },
+      );
+    }
+
+    testWidgets('a gap at the sustained rate costs a missed slow tick', (
+      tester,
+    ) async {
+      tester.view.display.refreshRate = 120;
+      addTearDown(tester.view.display.resetRefreshRate);
+      final clock = AnimationController(
+        vsync: SteadyStartTicks(tester, smoothGaps: true),
+        duration: const Duration(seconds: 1),
+      );
+      const slow = Duration(microseconds: 16667);
+      const fast = Duration(microseconds: 8333);
+      clock.forward();
+      await tester.pump();
+      await tester.pump(fast);
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(slow);
+      }
+      final before = clock.value;
+      await tester.pump(slow * 2);
+      final dropped = clock.value;
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(slow);
+      }
+      final recovered = clock.value;
+      await tester.pump(fast);
+      final resumed = clock.value;
+      await tester.pump(fast * 2);
+      final missedFastFrame = clock.value;
+      clock.dispose();
+      expect(dropped - before, closeTo(.025, .0001));
+      expect(recovered, near((fast + slow * 18).inMicroseconds / 1e6));
+      expect(resumed - recovered, near(.008333));
+      expect(missedFastFrame - resumed, closeTo(.0125, .0001));
+    });
+
     testWidgets('a slower steady rate and resuming do not build up delay', (
       tester,
     ) async {

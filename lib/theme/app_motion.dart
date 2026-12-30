@@ -211,6 +211,8 @@ class SteadyStartTicks implements TickerProvider {
     var frames = 0;
     var openingEnd = Duration.zero;
     var lastRegular = Duration.zero;
+    var slowerInterval = Duration.zero;
+    var slower = false;
     var shortest = _pause;
     var pending = Duration.zero;
     return vsync.createTicker((elapsed) {
@@ -233,6 +235,8 @@ class SteadyStartTicks implements TickerProvider {
         leftOut = Duration.zero;
         frames = 0;
         lastRegular = Duration.zero;
+        slowerInterval = Duration.zero;
+        slower = false;
         shortest = _pause;
         pending = Duration.zero;
       }
@@ -248,6 +252,8 @@ class SteadyStartTicks implements TickerProvider {
       if (catchUp != null && step >= catchUp) {
         leftOut = pending = Duration.zero;
         lastRegular = Duration.zero;
+        slowerInterval = Duration.zero;
+        slower = false;
         shortest = _pause;
         frames = _first;
         onTick(elapsed);
@@ -267,8 +273,26 @@ class SteadyStartTicks implements TickerProvider {
           final display =
               displayOf(dispatcher.implicitView) ??
               dispatcher.displays.firstOrNull;
-          final frame = frameForRate(display?.refreshRate);
-          if (smoothGaps) stepLimit = frame * 1.5;
+          var frame = frameForRate(display?.refreshRate);
+          if (smoothGaps) {
+            stepLimit = frame * 1.5;
+            // The reported rate can stay high after a panel slows down.
+            // Smooth one missed tick, then follow matching slower ticks.
+            // A stall can interrupt that cadence but never establish it.
+            if (step <= stepLimit || step >= _pause) {
+              slowerInterval = Duration.zero;
+              slower = false;
+            } else if (step <= frame * _late) {
+              slower = (step - slowerInterval).inMicroseconds.abs() <= 500;
+              slowerInterval = step;
+            } else if (!slower) {
+              slowerInterval = Duration.zero;
+            }
+            if (slower) {
+              frame = slowerInterval;
+              stepLimit = frame * 1.5;
+            }
+          }
           if (frames == 0) {
             // Round to the nearest frame, excluding any hold before it.
             openingEnd = previous + _opening - frame * 0.5;
@@ -302,7 +326,8 @@ class SteadyStartTicks implements TickerProvider {
           } else if (step <= stepLimit) {
             lastRegular = elapsed;
             if (pending > Duration.zero) {
-              final extra = step ~/ 3;
+              // Give back a quarter of a slower frame over three ticks.
+              final extra = step ~/ (slower ? 12 : 3);
               pending = pending > extra ? pending - extra : Duration.zero;
             }
           } else if (!onPace) {
