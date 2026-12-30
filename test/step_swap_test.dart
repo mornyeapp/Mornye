@@ -317,6 +317,148 @@ void main() {
       expect(find.text('First'), findsNothing);
     });
 
+    for (final step in [-1, 0, 1]) {
+      testWidgets('a returning line reverses in place from step $step', (
+        tester,
+      ) async {
+        final value = await _pump(
+          tester,
+          (i) => _line(i, step: i == 0 ? -step : step, clip: true),
+          direction: step < 0 ? TextDirection.rtl : TextDirection.ltr,
+        );
+        value.value = 1;
+        await tester.pump();
+        const frame = Duration(microseconds: 8333);
+        for (var i = 0; i < 5; i++) {
+          await tester.pump(frame);
+        }
+        final before = _motion(tester)!.first;
+        final at = tester.getTopLeft(find.text('First'));
+        expect(before.alpha, inExclusiveRange(.02, 1));
+        value.value = 0;
+        await tester.pump();
+        expect(find.text('First'), findsOneWidget);
+        expect(tester.getTopLeft(find.text('First')), at);
+        expect(_motion(tester)!.last, before);
+        await tester.pump(frame);
+        final returning = _motion(tester)!.last;
+        expect(returning.alpha, greaterThan(before.alpha));
+        if (step != 0) {
+          expect(returning.along.abs(), lessThan(before.along.abs()));
+        }
+        await _settle(tester);
+        expect(find.text('First'), findsOneWidget);
+        expect(find.text('Second'), findsNothing);
+        expect(_motion(tester), isNull);
+      });
+    }
+
+    testWidgets('rapid changes keep the clearest outgoing line', (
+      tester,
+    ) async {
+      final value = await _pump(
+        tester,
+        (i) => StepSwap(value: i, child: Text('Song $i')),
+      );
+      for (final i in [1, 2]) {
+        value.value = i;
+        await tester.pump();
+        for (var j = 0; j < 4; j++) {
+          await tester.pump(const Duration(microseconds: 8333));
+        }
+      }
+      final before = _motion(tester)!;
+      expect(before.length, 3);
+      expect(before.first.alpha, greaterThan(before[1].alpha));
+      expect(before[1].alpha, greaterThan(.02));
+      value.value = 3;
+      await tester.pump();
+      expect(find.text('Song 0'), findsOneWidget);
+      expect(_motion(tester)!.first, before.first);
+      expect(_motion(tester)!, hasLength(3));
+      await _settle(tester);
+      expect(find.text('Song 3'), findsOneWidget);
+      expect(find.byType(Text), findsOneWidget);
+    });
+
+    for (final step in [0, 1]) {
+      testWidgets('short steps keep a label in sight (step $step)', (
+        tester,
+      ) async {
+        final value = await _pump(
+          tester,
+          (i) => StepSwap(value: i, step: step, child: Text('Song $i')),
+        );
+        var dimmest = 1.0;
+        for (var i = 1; i <= 8; i++) {
+          value.value = i;
+          await tester.pump();
+          for (var frame = 0; frame < 4; frame++) {
+            await tester.pump(const Duration(microseconds: 8333));
+            final lines = _motion(tester)!;
+            final peak = lines
+                .map((line) => line.alpha)
+                .reduce((a, b) => a > b ? a : b);
+            if (peak < dimmest) dimmest = peak;
+          }
+        }
+        expect(dimmest, greaterThan(.05));
+        await _settle(tester);
+        expect(find.text('Song 8'), findsOneWidget);
+      });
+    }
+
+    testWidgets('an immediate return updates the original state once', (
+      tester,
+    ) async {
+      final value = await _pump(
+        tester,
+        (i) => StepSwap(
+          value: i.isEven,
+          child: _Probe(label: _words[i]),
+        ),
+      );
+      final first = tester.state(find.byType(_Probe));
+      value.value = 1;
+      await tester.pump();
+      value.value = 2;
+      await tester.pump();
+      expect(find.byType(_Probe), findsOneWidget);
+      expect(tester.state(find.byType(_Probe)), same(first));
+      expect(find.text('Third'), findsOneWidget);
+      expect(_motion(tester), isNull);
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+
+    testWidgets('a returning button is tappable but drops the old press', (
+      tester,
+    ) async {
+      final pressed = <int>[];
+      final value = await _pump(
+        tester,
+        (i) => StepSwap(
+          value: i,
+          step: 0,
+          child: TextButton(
+            onPressed: () => pressed.add(i),
+            child: Text(_words[i]),
+          ),
+        ),
+      );
+      final spot = tester.getCenter(find.text('First'));
+      final held = await tester.startGesture(spot);
+      value.value = 1;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      value.value = 0;
+      await tester.pump();
+      await held.up();
+      expect(pressed, isEmpty);
+      await tester.tapAt(spot);
+      expect(pressed, [0]);
+      await _settle(tester);
+    });
+
     testWidgets('the new line keeps its state from the first frame to rest', (
       tester,
     ) async {
@@ -549,9 +691,17 @@ void main() {
     });
 
     testWidgets('Mornye keeps the fade', (tester) async {
-      await _pump(tester, lines, look: _Look.mornye);
+      final index = await _pump(tester, lines, look: _Look.mornye);
+      final rest = tester.getTopLeft(find.text('a'));
+      index.value = 1;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
       expect(find.byType(StepSwap), findsNothing);
-      expect(find.byType(AnimatedSwitcher), findsOneWidget);
+      expect(tester.getTopLeft(find.text('a')), rest);
+      expect(tester.getTopLeft(find.text('b')), rest);
+      await _settle(tester);
+      expect(find.text('a'), findsNothing);
+      expect(find.text('b'), findsOneWidget);
     });
 
     testWidgets('QueuedTrackCrossfade reads the queue and the index', (

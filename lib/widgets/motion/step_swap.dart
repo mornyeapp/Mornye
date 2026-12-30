@@ -75,9 +75,10 @@ typedef _Motion = ({double along, double alpha}) Function(double t);
 
 /// A child and the id that keeps its element while it leaves.
 class _Slot {
-  const _Slot(this.id, this.child);
+  const _Slot(this.id, this.value, this.child);
 
   final int id;
+  final Object? value;
   final Widget child;
 
   Widget build({required bool leaving}) {
@@ -105,13 +106,23 @@ class _Leaving {
 
 /// One swap's timing, read from its controller's value.
 class _Run {
-  _Run({required this.step, required this.distance}) {
+  _Run({
+    required this.step,
+    required this.distance,
+    required _Leaving? returning,
+    required double strongest,
+  }) : _start = returning?.along ?? step * distance,
+       _alpha = returning?.alpha ?? 0 {
     // The new child starts once the old one is a quarter gone, so the two
     // barely overlap and no frame between them is empty. In place, it waits
     // until the old one is nearly gone, so two never read on one spot.
-    final delay = step == 0 ? _inPlaceDelay : _stepDelay;
+    // After an interruption the labels can already be faint. The new
+    // one need only wait for the opacity that is still on screen.
+    final delay = returning != null
+        ? Duration.zero
+        : (step == 0 ? _inPlaceDelay : _stepDelay) * strongest;
     length = [
-      if (step != 0) _move.duration,
+      if (step != 0 || _start != 0) _move.duration,
       _fadeOut.duration,
       delay + _fade.duration,
     ].reduce((a, b) => a > b ? a : b);
@@ -133,6 +144,8 @@ class _Run {
 
   final int step;
   final double distance;
+  final double _start;
+  final double _alpha;
   late final Duration length;
   late final double _moveEnd;
   late final double _fadeOutEnd;
@@ -153,7 +166,7 @@ class _Run {
       _over(_fade, (t - _fadeInStart).clamp(0.0, 1.0), _fadeInEnd);
 
   ({double along, double alpha}) arriving(double t) =>
-      (along: step * distance * (1 - _moved(t)), alpha: _in(t));
+      (along: _start * (1 - _moved(t)), alpha: _alpha + (1 - _alpha) * _in(t));
 
   _Motion leaving(_Leaving from) =>
       (t) => (
@@ -166,9 +179,11 @@ class _StepSwapState extends State<StepSwap>
     with SingleTickerProviderStateMixin {
   AnimationController? _controller;
   int _ids = 0;
-  late _Slot _current = _Slot(_ids++, widget.child);
+  late _Slot _current = _slot();
   List<_Leaving> _leaving = const [];
   _Run? _run;
+
+  _Slot _slot([int? id]) => _Slot(id ?? _ids++, widget.value, widget.child);
 
   bool get _moves =>
       TickerMode.valuesOf(context).enabled &&
@@ -191,17 +206,27 @@ class _StepSwapState extends State<StepSwap>
   void didUpdateWidget(StepSwap oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.value == widget.value) {
-      _current = _Slot(_current.id, widget.child);
+      _current = _slot(_current.id);
       return;
     }
     if (!_moves) {
       _finish();
-      _current = _Slot(_ids++, widget.child);
+      _current = _slot();
       return;
     }
     // What shows now leaves from where it stands; the faintest go at once.
     final run = _run;
     final t = _controller?.value ?? 1;
+    // A waiting label can change while the same line fades out. Keep the
+    // clock running so a burst of updates cannot restart the delay forever.
+    if (run != null &&
+        run.step == 0 &&
+        widget.step == 0 &&
+        run.arriving(t).alpha == 0 &&
+        !_leaving.any((line) => line.slot.value == widget.value)) {
+      _current = _slot();
+      return;
+    }
     final shown = [
       if (run != null)
         for (final leaving in _leaving)
@@ -217,10 +242,27 @@ class _StepSwapState extends State<StepSwap>
           return _Leaving(_current, now.along, now.alpha);
         }(),
     ].where((leaving) => leaving.alpha >= 0.02).toList();
-    _leaving = shown.length > 2 ? shown.sublist(shown.length - 2) : shown;
-    _current = _Slot(_ids++, widget.child);
+    // Reversing before a line has left brings that same element back,
+    // at the opacity and offset the listener just saw.
+    final found = shown.indexWhere((line) => line.slot.value == widget.value);
+    final returning = found < 0 ? null : shown.removeAt(found);
+    _current = _slot(returning?.slot.id);
+    if (shown.isEmpty && returning?.alpha == 1 && returning?.along == 0) {
+      _finish();
+      return;
+    }
+    if (shown.length > 2) {
+      final faintest = shown.reduce((a, b) => a.alpha <= b.alpha ? a : b);
+      shown.remove(faintest);
+    }
+    _leaving = shown;
     final next = _run = _Run(
       step: widget.step.sign,
+      returning: returning,
+      strongest: shown.fold<double>(
+        0,
+        (peak, line) => line.alpha > peak ? line.alpha : peak,
+      ),
       distance:
           widget.distance ??
           (widget.axis == Axis.horizontal
