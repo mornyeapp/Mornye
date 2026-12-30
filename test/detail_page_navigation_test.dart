@@ -74,6 +74,51 @@ void main() {
     expect(find.byType(_AlbumPage, skipOffstage: false), findsNWidgets(2));
   });
 
+  testWidgets('a root lookup stays with the original tab and its page', (
+    tester,
+  ) async {
+    const tabs = [ShellTab.home, ShellTab.library];
+    void select(int index) =>
+        ShellNavigationService.syncState(currentTabIndex: index, tabs: tabs);
+    select(0);
+    addTearDown(ShellNavigationService.resetHistory);
+    final root = GlobalKey<NavigatorState>();
+    final home = ShellNavigationService.homeTabNavigatorKey;
+    final observer = ShellChromeObserver(home);
+    addTearDown(observer.detach);
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: root,
+        home: Navigator(
+          key: home,
+          observers: [observer],
+          onGenerateRoute: (_) =>
+              MaterialPageRoute<void>(builder: (_) => const Text('home')),
+        ),
+      ),
+    );
+    var opens = 0;
+    Future<void> lookup() =>
+        MetadataNavigation.run(root.currentContext!, (tap) async {
+          await Future<void>.value();
+          if (tap.active) opens++;
+        }, target: 'album');
+    final first = lookup();
+    select(1);
+    await first;
+    expect(opens, 0);
+    select(0);
+    final second = lookup();
+    home.currentState!.push(
+      MaterialPageRoute<void>(builder: (_) => const Text('another page')),
+    );
+    await second;
+    expect(opens, 0);
+    await tester.pumpAndSettle();
+    await lookup();
+    expect(opens, 1);
+  });
+
   testWidgets('an album opens in the tab, over which nothing stays', (
     tester,
   ) async {

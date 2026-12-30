@@ -27,7 +27,7 @@ Future<void> openPlayingAlbum(
   WidgetRef ref, {
   required MediaItem mediaItem,
   required String source,
-}) async {
+}) => MetadataNavigation.run(context, (tap) async {
   var albumName = (mediaItem.album ?? '').trim();
   var artist = mediaItem.artist;
   // A guest credit on the player may differ from the album artist. Resolve
@@ -40,7 +40,10 @@ Future<void> openPlayingAlbum(
     (_, _) {},
   );
   try {
-    final track = await song.read().timeout(const Duration(seconds: 1));
+    final track = await tap
+        .waitFor(song.read())
+        .timeout(const Duration(seconds: 1));
+    if (track == null) return;
     if (track.albumName.trim().isNotEmpty) albumName = track.albumName.trim();
     final owner = track.albumArtist?.trim() ?? '';
     artist = owner.isNotEmpty ? owner : track.artistName;
@@ -50,7 +53,7 @@ Future<void> openPlayingAlbum(
     song.close();
   }
 
-  if (!context.mounted || albumName.isEmpty) return;
+  if (!context.mounted || !tap.active || albumName.isEmpty) return;
   await navigateToAlbum(
     context,
     askFirst: true,
@@ -58,4 +61,4 @@ Future<void> openPlayingAlbum(
     artistName: artist,
     coverUrl: mediaItem.artUri?.toString(),
   );
-}
+}, target: (mediaItem.id, source));
