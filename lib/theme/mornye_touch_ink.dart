@@ -52,21 +52,18 @@ class MornyeTouchInk extends InteractiveInkFeature {
   final double? radius;
 
   AnimationController? _fade;
-  Curve _fadeCurve = Curves.linear;
+  double _strength = 1;
 
   /// How far a page over this one has come in.
   Animation<double>? _page;
 
-  /// Whether that page is on its way or lies over the row.
-  bool _covered = false;
+  double? _held;
+  double _furthest = 0;
 
-  /// Whether it has arrived, after which the row follows its way back.
-  bool _pageLanded = false;
-
-  double get _strength {
-    if (_covered) return _pageLanded ? _page!.value.clamp(0.0, 1.0) : 1;
-    final fade = _fade;
-    return fade == null ? 1 : 1 - _fadeCurve.transform(fade.value);
+  void _show(double strength) {
+    if (_strength == strength) return;
+    _strength = strength;
+    controller.markNeedsPaint();
   }
 
   @override
@@ -78,9 +75,8 @@ class MornyeTouchInk extends InteractiveInkFeature {
     if (material is! State<StatefulWidget>) return;
     final context = (material as State<StatefulWidget>).context;
     if (!context.mounted) return;
-    _page = ModalRoute.of(context)?.secondaryAnimation
-      ?..addStatusListener(_pageChanged)
-      ..addListener(controller.markNeedsPaint);
+    _page = ModalRoute.of(context)?.secondaryAnimation;
+    _page?.addStatusListener(_pageChanged);
   }
 
   @override
@@ -88,38 +84,41 @@ class MornyeTouchInk extends InteractiveInkFeature {
 
   void _leave(Duration duration, Curve curve) {
     if (_fade != null) return;
-    _fadeCurve = curve;
-    _fade =
-        AnimationController(
-            vsync: controller.vsync,
-            duration: MotionPace.duration(duration),
-          )
-          ..addListener(controller.markNeedsPaint)
-          ..addStatusListener((status) {
-            if (status.isCompleted) dispose();
-          })
-          ..forward();
+    final fade = _fade = AnimationController(
+      vsync: controller.vsync,
+      duration: MotionPace.duration(duration),
+    );
+    fade
+      ..addListener(() => _show(1 - curve.transform(fade.value)))
+      ..addStatusListener((status) {
+        if (status.isCompleted) dispose();
+      })
+      ..forward();
   }
 
   void _pageChanged(AnimationStatus status) {
-    switch (status) {
-      case AnimationStatus.forward:
-        if (_covered) return;
-        _covered = true;
-        _fade?.stop();
-        controller.markNeedsPaint();
-      case AnimationStatus.completed || AnimationStatus.reverse:
-        _pageLanded = true;
-      case AnimationStatus.dismissed:
-        if (_covered) dispose();
+    if (status == AnimationStatus.forward && _held == null) {
+      _held = _strength;
+      _fade?.stop();
+      _page!.addListener(_follow);
+      _follow();
+    } else if (status.isDismissed && _held != null) {
+      dispose();
     }
+  }
+
+  // Back can start before a page has come all the way in. Fade over the
+  // distance it actually covered, retracing the same path on a cancelled pop.
+  void _follow() {
+    final progress = _page!.value.clamp(0.0, 1.0);
+    if (progress > _furthest) _furthest = progress;
+    _show(progress == _furthest ? _held! : _held! * progress / _furthest);
   }
 
   @override
   void dispose() {
-    _page
-      ?..removeStatusListener(_pageChanged)
-      ..removeListener(controller.markNeedsPaint);
+    _page?.removeStatusListener(_pageChanged);
+    if (_held != null) _page?.removeListener(_follow);
     _page = null;
     _fade?.dispose();
     super.dispose();
