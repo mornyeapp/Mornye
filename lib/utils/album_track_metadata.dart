@@ -1,5 +1,69 @@
 import 'package:mornye/models/track.dart';
+import 'package:mornye/utils/int_utils.dart';
 import 'package:mornye/utils/string_utils.dart';
+
+final _notWord = RegExp(r'[^\p{L}\p{N}\s]', unicode: true);
+final _spaces = RegExp(r'\s+');
+
+String metadataSearchKey(Object? value) => '${value ?? ''}'
+    .toLowerCase()
+    .replaceAll(_notWord, ' ')
+    .replaceAll(_spaces, ' ')
+    .trim();
+
+/// Some catalogs answer an album search with songs. Keep only their
+/// explicit album references, never the song's own title or ID.
+Iterable<Map<String, dynamic>> catalogAlbumResults(
+  List<Map<String, dynamic>> results, {
+  required String? artist,
+  bool requireArtist = false,
+}) sync* {
+  final credit = metadataSearchKey(artist);
+  for (final item in results) {
+    final kind = '${item['item_type'] ?? ''}'.trim().toLowerCase();
+    // Older searches can leave item_type blank even on numbered songs.
+    final albumId = normalizeOptionalString(item['album_id']?.toString());
+    final track =
+        kind == 'track' ||
+        kind == 'song' ||
+        (kind.isEmpty &&
+            (albumId != null || readPositiveInt(item['track_number']) != null));
+    if (kind.isNotEmpty && kind != 'album' && !track) continue;
+    final id = track
+        ? albumId
+        : normalizeOptionalString(item['id']?.toString()) ??
+              normalizeOptionalString(item['spotify_id']?.toString());
+    final name = normalizeOptionalString(
+      item[track ? 'album_name' : 'name']?.toString(),
+    );
+    if (id == null || name == null) continue;
+    final owner =
+        normalizeOptionalString(item['album_artist']?.toString()) ??
+        normalizeOptionalString(item['artists']?.toString()) ??
+        item['artist'];
+    final by = metadataSearchKey(owner);
+    if (requireArtist && by.isEmpty) continue;
+    if (credit.isNotEmpty &&
+        by.isNotEmpty &&
+        !' $by '.contains(' $credit ') &&
+        !' $credit '.contains(' $by ')) {
+      continue;
+    }
+    if (!track && id == item['id'] && name == item['name']) {
+      yield item;
+    } else {
+      yield {
+        'id': id,
+        'name': name,
+        'artists': owner,
+        'provider_id': item['provider_id'],
+        'source': item['source'],
+        'images': item['images'],
+        'total_tracks': item['total_tracks'] ?? item['totalTracks'],
+      };
+    }
+  }
+}
 
 /// Go to Album can start with only an ID. A song can also belong to a
 /// different edition, so only borrow its album name when the IDs match.

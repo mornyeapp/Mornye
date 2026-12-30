@@ -160,9 +160,100 @@ void main() {
       ], _album());
       expect(found, hasLength(1));
     });
+
+    test('a song without an item type still points to its album', () {
+      final found = catalogAlbumCandidates([
+        {
+          'item_type': '',
+          'id': 'song',
+          'name': 'Album',
+          'album_id': 'edition',
+          'album_name': 'Album',
+          'album_artist': '',
+          'artists': 'Artist',
+        },
+      ], _album());
+      expect(found.single['id'], 'edition');
+    });
+
+    test(
+      'distinct album references from songs use the album credit and ID',
+      () {
+        final found = catalogAlbumCandidates([
+          {'id': 'wrong', 'name': 'Album', 'artists': 'Artistina'},
+          for (final number in [1, 2, 3])
+            {
+              'item_type': 'track',
+              'name': 'Song $number',
+              'artists': 'Guest',
+              'id': 'song-$number',
+              'album_id': 'release',
+              'album_name': 'Album',
+              'album_artist': 'Artist',
+              'provider_id': 'catalog',
+            },
+          {'id': 'another', 'name': 'Album', 'artists': 'Artist'},
+        ], _album());
+        expect(found.map((album) => album['id']), ['release', 'another']);
+        expect(found.first['provider_id'], 'catalog');
+      },
+    );
   });
 
   group('lookUpAlbumGap', () {
+    test('a title-only search still checks artist and edition', () async {
+      final queries = <String>[];
+      final opened = <Object?>[];
+      final missing = await lookUpAlbumGap(
+        _album(),
+        providers: ['catalog'],
+        search: (_, query) async {
+          queries.add(query);
+          if (query != 'Album') return const [];
+          return [
+            {'name': 'Album', 'id': 'anonymous'},
+            {'name': 'Album', 'artists': 'Someone else', 'id': 'other'},
+            {
+              'name': 'Album',
+              'artists': 'Artist',
+              'total_tracks': 7,
+              'id': 'deluxe',
+            },
+            {
+              'name': 'Album',
+              'artists': 'Artist',
+              'total_tracks': 4,
+              'id': 'match',
+            },
+          ];
+        },
+        songs: (_, result) async {
+          opened.add(result['id']);
+          return [for (var i = 1; i <= 4; i++) _song(i)];
+        },
+      );
+      expect(queries, ['Album Artist', 'Album']);
+      expect(opened, ['match']);
+      expect(missing?.map((song) => song.trackNumber), [2, 4]);
+    });
+
+    test('cancelling a search skips both retry and later catalogs', () async {
+      var cancelled = false;
+      final queries = <String>[];
+      await lookUpAlbumGap(
+        _album(),
+        providers: ['first', 'second'],
+        cancelled: () => cancelled,
+        search: (_, query) async {
+          queries.add(query);
+          cancelled = true;
+          return const [];
+        },
+        songs: (_, _) async => const [],
+      );
+      expect(queries, ['Album Artist']);
+    });
+
     test('asks the next catalog when the first has another edition', () async {
       final asked = <String>[];
       final missing = await lookUpAlbumGap(

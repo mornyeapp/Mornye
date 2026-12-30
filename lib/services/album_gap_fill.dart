@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:mornye/models/track.dart';
+import 'package:mornye/utils/album_track_metadata.dart';
 
 /// A Library album that misses songs, as its tags tell.
 class AlbumGap {
@@ -84,15 +85,6 @@ class AlbumGapFill {
   final int unmatched;
 }
 
-final _notWord = RegExp(r'[^\p{L}\p{N}\s]', unicode: true);
-final _spaces = RegExp(r'\s+');
-
-String _plain(Object? value) => '${value ?? ''}'
-    .toLowerCase()
-    .replaceAll(_notWord, ' ')
-    .replaceAll(_spaces, ' ')
-    .trim();
-
 int? _count(Object? value) => switch (value) {
   final num count => count.toInt(),
   final String text => int.tryParse(text),
@@ -106,24 +98,19 @@ List<Map<String, dynamic>> catalogAlbumCandidates(
   List<Map<String, dynamic>> results,
   AlbumGap album, {
   int limit = 2,
+  bool requireArtist = false,
 }) {
-  final name = _plain(album.name);
-  final artist = _plain(album.artist);
+  final name = metadataSearchKey(album.name);
   if (name.isEmpty) return const [];
   final sure = <Map<String, dynamic>>[];
   final maybe = <Map<String, dynamic>>[];
-  for (final result in results) {
-    // A search may answer songs and artists of that name as well.
-    final kind = '${result['item_type'] ?? ''}'.toLowerCase();
-    if (kind.isNotEmpty && kind != 'album') continue;
-    if (_plain(result['name']) != name) continue;
-    final by = _plain(result['artists'] ?? result['artist']);
-    if (artist.isNotEmpty &&
-        by.isNotEmpty &&
-        !by.contains(artist) &&
-        !artist.contains(by)) {
-      continue;
-    }
+  final candidates = catalogAlbumResults(
+    results,
+    artist: album.artist,
+    requireArtist: requireArtist,
+  );
+  for (final result in candidates) {
+    if (metadataSearchKey(result['name']) != name) continue;
     final songs = _count(result['total_tracks'] ?? result['totalTracks']);
     final expected = album.expected;
     if (songs == null || songs <= 0 || expected == null) {
@@ -132,7 +119,16 @@ List<Map<String, dynamic>> catalogAlbumCandidates(
       sure.add(result);
     }
   }
-  return [...sure, ...maybe].take(limit).toList(growable: false);
+  final seen = <(String, String)>{};
+  return [...sure, ...maybe]
+      .where((result) {
+        final id = '${result['id'] ?? ''}'.trim();
+        final owner = '${result['provider_id'] ?? result['source'] ?? ''}'
+            .trim();
+        return id.isEmpty || seen.add((owner, id));
+      })
+      .take(limit)
+      .toList(growable: false);
 }
 
 /// The songs of a catalog album ([tracks], in album order) that [album]
@@ -182,6 +178,7 @@ List<Track>? missingAlbumSongs(AlbumGap album, List<Track> tracks) {
 Future<List<Track>?> lookUpAlbumGap(
   AlbumGap album, {
   required List<String> providers,
+  bool Function()? cancelled,
   required Future<List<Map<String, dynamic>>> Function(
     String providerId,
     String query,
@@ -197,13 +194,25 @@ Future<List<Track>?> lookUpAlbumGap(
       ? album.name
       : '${album.name} ${album.artist}';
   for (final provider in providers) {
+    if (cancelled?.call() ?? false) return null;
     var found = const <Map<String, dynamic>>[];
     try {
       found = catalogAlbumCandidates(await search(provider, query), album);
+      // Some catalogs search only the title in their album filter. A title
+      // alone is ambiguous, so require an artist credit on this second pass.
+      if (found.isEmpty && query != album.name) {
+        if (cancelled?.call() ?? false) return null;
+        found = catalogAlbumCandidates(
+          await search(provider, album.name),
+          album,
+          requireArtist: true,
+        );
+      }
     } on Object {
       continue;
     }
     for (final candidate in found) {
+      if (cancelled?.call() ?? false) return null;
       final owner = '${candidate['provider_id'] ?? candidate['source'] ?? ''}'
           .trim();
       try {

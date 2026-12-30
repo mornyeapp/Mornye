@@ -12,8 +12,8 @@ import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/utils/album_track_metadata.dart';
+import 'package:mornye/utils/int_utils.dart';
 import 'package:mornye/utils/logger.dart';
-import 'package:mornye/utils/provider_resource_ids.dart';
 import 'package:mornye/utils/string_utils.dart';
 
 /// Finds the songs every incomplete Library album misses. Null when no
@@ -79,14 +79,20 @@ final libraryAlbumGapProvider = FutureProvider.autoDispose
 
 AlbumGapFinder _finder(Ref ref, Future<List<AlbumGap>> Function() load) =>
     ({required onProgress, required cancelled}) async {
+      final state = ref.read(extensionProvider);
       final catalogs = metadataLookupOrder(
-        extensionState: ref.read(extensionProvider),
+        extensionState: state,
         allMetadataProviders: ref
             .read(extensionProvider.notifier)
             .getAllMetadataProviders(),
         searchProvider: ref.read(settingsProvider).searchProvider,
       ).take(_catalogsPerAlbum).toList(growable: false);
       if (catalogs.isEmpty) return null;
+      final filters = {
+        for (final extension in state.extensions)
+          if (catalogs.contains(extension.id))
+            extension.id: extension.searchBehavior?.filterIdForKind('album'),
+      };
       final albums = await load();
       onProgress(0, albums.length);
       return findMissingAlbumSongs(
@@ -96,11 +102,15 @@ AlbumGapFinder _finder(Ref ref, Future<List<AlbumGap>> Function() load) =>
         lookUp: (album) => lookUpAlbumGap(
           album,
           providers: catalogs,
+          cancelled: cancelled,
           search: (providerId, query) =>
               PlatformBridge.customSearchWithExtension(
                 providerId,
                 query,
-                options: const {'filter': 'album', 'limit': 20},
+                options: {
+                  'filter': filters[providerId] ?? 'album',
+                  'limit': 20,
+                },
               ),
           songs: _catalogAlbumSongs,
         ),
@@ -152,12 +162,15 @@ Future<List<Track>> _catalogAlbumSongs(
   String providerId,
   Map<String, dynamic> album,
 ) async {
-  final id = '${album['id'] ?? album['spotify_id'] ?? ''}';
-  if (id.isEmpty) return const [];
+  // As on the catalog page, the extension owns the entire resource ID.
+  final id =
+      normalizeOptionalString(album['id']?.toString()) ??
+      normalizeOptionalString(album['spotify_id']?.toString());
+  if (id == null) return const [];
   final metadata = await PlatformBridge.getProviderMetadata(
     providerId,
     'album',
-    stripPrefixedResourceId(id),
+    id,
   );
   final info = metadata['album_info'] as Map<String, dynamic>? ?? metadata;
   final songs =
@@ -171,23 +184,27 @@ Future<List<Track>> _catalogAlbumSongs(
         (info['cover_url'] ?? info['images'])?.toString(),
       ) ??
       normalizeCoverReference(album['images']?.toString());
-  final total = info['total_tracks'] as int?;
+  final total = readPositiveInt(info['total_tracks']) ?? songs.length;
+  if (total > songs.length) return const [];
   final artistId = (info['artist_id'] ?? info['artistId'])?.toString();
   final type = normalizeOptionalString(info['album_type']?.toString());
-  return [
-    for (final song in songs)
-      albumTrackFromMetadata(
-        albumTrackMetadata(
+  return songs
+      .map((song) {
+        final data = albumTrackMetadata(
           song as Map<String, dynamic>,
           albumName: name,
           albumId: id,
           coverUrl: cover,
           totalTracks: total,
-        ),
-        albumId: id,
-        artistId: artistId,
-        albumType: type,
-        totalTracks: total,
-      ),
-  ];
+        );
+        // Keep the native track ID and its catalog together in the queue.
+        if (normalizeOptionalString(data['album_id']?.toString()) == null) {
+          data['album_id'] = id;
+        }
+        data['artist_id'] ??= data['artistId'] ?? artistId;
+        data['album_type'] =
+            normalizeOptionalString(data['album_type']?.toString()) ?? type;
+        return Track.fromBackendMap(data, source: providerId);
+      })
+      .toList(growable: false);
 }
