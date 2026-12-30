@@ -37,25 +37,12 @@ class ProfileRoute extends GrownPageRoute {
   late double scrollOffset = resume?.scroll ?? 0;
 
   @override
-  AnimationController createAnimationController() {
-    final clock = super.createAnimationController();
-    if (resume != null && !still) clock.value = resume!.opening;
-    return clock;
-  }
+  double get initialOpening => resume?.opening ?? 0;
 
-  /// A popped route cannot be pushed again. Once the card is visible, let
-  /// it take back the photo and push a new route at the same position.
+  /// The scroll determines the size of the photo as it returns.
   ProfileReturn? takeReturn() {
-    final clock = controller;
-    if (isActive ||
-        clock == null ||
-        clock.status != AnimationStatus.reverse ||
-        clock.value >= coveredAt) {
-      return null;
-    }
-    final position = (opening: clock.value, scroll: scrollOffset);
-    clock.value = 0;
-    return position;
+    final opening = takeOpening(coveredAt: coveredAt);
+    return opening == null ? null : (opening: opening, scroll: scrollOffset);
   }
 
   /// Where the small photo is, in the page's own room.

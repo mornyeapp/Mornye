@@ -52,6 +52,8 @@ abstract interface class PlaceTiles {
   void opened(SettingsPlaceRoute route);
 }
 
+typedef PlaceReturn = ({double opening, double scroll, SettingsPart part});
+
 /// Opens [place] at [part], or at the row a search names by [target]. With
 /// [tiles] the page grows out of its tile; [instead] takes the turn of the
 /// place that is open.
@@ -61,6 +63,7 @@ Future<void> openSettingsPlace(
   SettingsPart? part,
   String? target,
   PlaceTiles? tiles,
+  PlaceReturn? resume,
   bool instead = false,
 }) {
   final route = SettingsPlaceRoute(
@@ -68,6 +71,7 @@ Future<void> openSettingsPlace(
     part: part,
     target: target,
     tiles: tiles,
+    resume: resume,
   );
   final navigator = settingsPlaceNavigator(context);
   final closed = instead
@@ -124,6 +128,7 @@ class SettingsPlaceRoute extends GrownPageRoute {
     this.part,
     this.target,
     this.tiles,
+    this.resume,
   }) : place = ValueNotifier(place);
 
   /// The open place: beside a rail another one can take its turn.
@@ -131,6 +136,26 @@ class SettingsPlaceRoute extends GrownPageRoute {
   final SettingsPart? part;
   final String? target;
   final PlaceTiles? tiles;
+  final PlaceReturn? resume;
+
+  /// On the way back the grid answers again once the rows are gone.
+  static const coveredAt = .5;
+
+  @override
+  double get initialOpening => resume?.opening ?? 0;
+
+  ValueGetter<({double scroll, SettingsPart part})>? currentView;
+
+  PlaceReturn? takeReturn() {
+    final view = currentView?.call();
+    final opening = takeOpening(coveredAt: coveredAt);
+    if (opening == null) return null;
+    return (
+      opening: opening,
+      scroll: view?.scroll ?? 0,
+      part: view?.part ?? place.value.parts.first,
+    );
+  }
 
   /// Opens the search of the page, while there is one.
   VoidCallback? onSearch;

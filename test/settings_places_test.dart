@@ -1047,6 +1047,152 @@ void main() {
     });
   }
 
+  for (final size in [_phone, const Size(800, 1280)]) {
+    testWidgets(
+      'a returning tile can open again from the same bounds on $size',
+      (tester) async {
+        await _pump(tester, still: false, size: size);
+        final tile = _tile(SettingsPlace.playback);
+        final spot = tester.getCenter(tile);
+        final page = find.byType(SettingsPlacePage);
+        final card = find.descendant(
+          of: page,
+          matching: find.byType(PlaceTileBox),
+        );
+        await _tap(tester, tile);
+        const frame = Duration(microseconds: 8333);
+        for (final until in [.3, .09, .008]) {
+          final old = tester.widget<SettingsPlacePage>(page).route;
+          old.navigator!.pop();
+          await tester.pump();
+          for (var i = 0; i < 100 && old.opening.value > until; i++) {
+            await tester.pump(frame);
+          }
+          final before = old.opening.value;
+          expect(before, inExclusiveRange(0, until + .001));
+          final rect = tester.getRect(card);
+          await tester.tapAt(spot);
+          await tester.pump();
+          await tester.pump();
+          expect(page, findsOneWidget);
+          final next = tester.widget<SettingsPlacePage>(page).route;
+          expect(next.isCurrent, isTrue);
+          expect(next.opening.value, closeTo(before, .001));
+          expect(tester.getRect(card), rectMoreOrLessEquals(rect, epsilon: .1));
+          await tester.pump(frame);
+          expect(next.opening.value, greaterThan(before));
+          await _settle(tester);
+        }
+        await tester.binding.handlePopRoute();
+        await _settle(tester);
+        expect(page, findsNothing);
+        expect(tile.hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('a hidden grid tile cannot open under a closing page', (
+    tester,
+  ) async {
+    await _pump(tester, still: false);
+    final tile = _tile(SettingsPlace.playback);
+    final spot = tester.getCenter(tile);
+    await _tap(tester, tile);
+    final page = find.byType(SettingsPlacePage);
+    final old = tester.widget<SettingsPlacePage>(page).route;
+    old.navigator!.pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 48));
+    expect(old.opening.value, greaterThan(.6));
+    await tester.tapAt(spot);
+    await _settle(tester);
+    expect(page, findsNothing);
+    expect(tile.hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('a press starting before the tiles return stays out', (
+    tester,
+  ) async {
+    await _pump(tester, still: false);
+    final spot = tester.getCenter(_tile(SettingsPlace.layout));
+    await _tap(tester, _tile(SettingsPlace.playback));
+    final page = find.byType(SettingsPlacePage);
+    final old = tester.widget<SettingsPlacePage>(page).route;
+    old.navigator!.pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 48));
+    expect(old.opening.value, greaterThan(.6));
+    final finger = await tester.startGesture(spot);
+    for (var i = 0; i < 14; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(old.opening.value, inExclusiveRange(0, .3));
+    await finger.up();
+    await _settle(tester);
+    expect(page, findsNothing);
+    await _tap(tester, _tile(SettingsPlace.layout));
+    expect(
+      tester.widget<SettingsPlacePage>(page).route.place.value,
+      SettingsPlace.layout,
+    );
+  });
+
+  testWidgets('a returning tile keeps the tab and the scrolled header', (
+    tester,
+  ) async {
+    await _pump(tester, still: false, size: const Size(380, 700));
+    final tile = _tile(SettingsPlace.appearance);
+    final spot = tester.getCenter(tile);
+    final page = find.byType(SettingsPlacePage);
+    final card = find.descendant(of: page, matching: find.byType(PlaceTileBox));
+    await _tap(tester, tile);
+    await _tap(tester, _tab(SettingsPart.text));
+    final list = find.descendant(
+      of: page,
+      matching: find.byType(CustomScrollView),
+    );
+    ScrollPosition scroll() =>
+        tester.widget<CustomScrollView>(list).controller!.position;
+    scroll().jumpTo(130);
+    await _settle(tester);
+    final scrolled = scroll().pixels;
+    expect(scrolled, greaterThan(0));
+    final old = tester.widget<SettingsPlacePage>(page).route;
+    old.navigator!.pop();
+    await tester.pump();
+    const frame = Duration(milliseconds: 16);
+    for (var i = 0; i < 50 && old.opening.value > .4; i++) {
+      await tester.pump(frame);
+    }
+    final finger = await tester.startGesture(spot);
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(frame);
+    }
+    final rect = tester.getRect(card);
+    final before = old.opening.value;
+    expect(before, inExclusiveRange(0, .4));
+    await finger.up();
+    await tester.pump();
+    await tester.pump();
+    expect(page, findsOneWidget);
+    expect(tester.getRect(card), rectMoreOrLessEquals(rect, epsilon: .1));
+    await _settle(tester);
+    expect(scroll().pixels, closeTo(scrolled, .1));
+    expect(
+      tester.widget<PlaceTabs>(find.byType(PlaceTabs)).selected,
+      SettingsPart.text,
+    );
+    await tester.binding.handlePopRoute();
+    await _settle(tester);
+    await _tap(tester, tile);
+    expect(
+      tester.widget<PlaceTabs>(find.byType(PlaceTabs)).selected,
+      SettingsPart.theme,
+    );
+    expect(scroll().pixels, 0);
+  });
+
   testWidgets('a page goes back into its tile, however far down it is', (
     tester,
   ) async {

@@ -25,6 +25,33 @@ abstract class GrownPageRoute extends MaterialMotionRoute<void>
 
   NavigatorState? _heldBy;
 
+  /// A tap can catch the source while the old page is still shrinking.
+  /// A popped route cannot be pushed again. Start its successor where the
+  /// previous motion left off.
+  @protected
+  double get initialOpening => 0;
+
+  @override
+  AnimationController createAnimationController() {
+    final clock = super.createAnimationController();
+    if (initialOpening > 0 && !still) clock.value = initialOpening;
+    return clock;
+  }
+
+  @protected
+  double? takeOpening({required double coveredAt}) {
+    final clock = controller;
+    if (isActive ||
+        clock == null ||
+        clock.status != AnimationStatus.reverse ||
+        clock.value >= coveredAt) {
+      return null;
+    }
+    final opening = clock.value;
+    clock.value = 0;
+    return opening;
+  }
+
   @override
   Duration get openingTime => const Duration(milliseconds: 600);
 

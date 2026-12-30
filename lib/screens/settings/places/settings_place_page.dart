@@ -73,7 +73,8 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
   );
 
   late SettingsPlace _place = _route.place.value;
-  late SettingsPart _part = _route.part ?? _place.parts.first;
+  late SettingsPart _part =
+      _route.part ?? _route.resume?.part ?? _place.parts.first;
   late String? _target = _route.target;
 
   /// Whether the style went to one without places, and the page with it.
@@ -85,7 +86,9 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
   /// Counts the lists shown, so a new one starts with rows of its own.
   int _list = 0;
 
-  final _scroll = ScrollController();
+  late final _scroll = ScrollController(
+    initialScrollOffset: _route.resume?.scroll ?? 0,
+  );
   late final _pull = PlacePull(_route);
 
   /// The seconds since the rows came in.
@@ -185,6 +188,10 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
     _scroll.addListener(_followList);
     HardwareKeyboard.instance.addHandler(_onKey);
     _route.onSearch = _search;
+    _route.currentView = () => (
+      scroll: math.max(0.0, _scroll.positions.singleOrNull?.pixels ?? 0),
+      part: _part,
+    );
     _opening.addListener(_prepareRows);
     _prepareRows();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -203,7 +210,11 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
   // losing the controls or their state.
   void _prepareRows() {
     final open = _opening.value;
-    final paced = _route.tiles != null && _target == null;
+    // A resumed, scrolled head needs its full extent on the first frame.
+    final paced =
+        _route.tiles != null &&
+        _target == null &&
+        (_route.resume?.scroll ?? 0) == 0;
     if (paced && open < .04) return;
     _rowsReady.value = true;
     if (paced && open < .4) {
@@ -218,6 +229,7 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKey);
     _route.onSearch = null;
+    _route.currentView = null;
     _opening.removeListener(_prepareRows);
     _rowsReady.dispose();
     _groups.dispose();
@@ -697,7 +709,7 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
 }
 
 /// Where the opening shows the options and what belongs to them.
-const _rowsRamp = OpeningRamp(.5, .95);
+const _rowsRamp = OpeningRamp(SettingsPlaceRoute.coveredAt, .95);
 
 /// The place's name under or beside its picture.
 const _nameRamp = OpeningRamp(.46, .85);
