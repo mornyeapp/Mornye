@@ -9,9 +9,9 @@ import 'motion/repaint_on_change.dart';
 
 /// Defocus blur for one lyric line.
 ///
-/// While [sigma] is still easing the blur is composited live, as an
-/// [ImageFiltered]. Once it has [settled], the blurred line is rasterized once
-/// and later frames draw that image, so scrolling, fading or scaling the row
+/// While [sigma] changes the blur uses a live [ImageFiltered]. Once it has
+/// [settled] and [deferCapture] is false, the blurred line is rasterized once.
+/// Later frames draw that image, so scrolling, fading or scaling the row
 /// does not run the blur again. A new [child] widget (unless an equal
 /// `contentKey` marks it unchanged), a new sigma or device
 /// pixel ratio, a relayout below it, or a repaint below it that is not inside
@@ -19,17 +19,22 @@ import 'motion/repaint_on_change.dart';
 /// unchanged for a frame. A paint-only change inside a nested layer (such as
 /// an [Opacity] or [FadeTransition]) does not, unless it comes with a rebuild
 /// or, for [fadeTransition], an animation tick.
-class LyricBlur extends StatelessWidget {
+class LyricBlur extends StatefulWidget {
   const LyricBlur({
     super.key,
     required this.sigma,
     required this.settled,
+    this.deferCapture = false,
     this.contentKey,
     required this.child,
   });
 
   final double sigma;
   final bool settled;
+
+  /// Postpone new snapshots during a scrub. A line that already has a
+  /// matching snapshot can keep using it while the viewport moves.
+  final bool deferCapture;
 
   /// When provided, a rebuild whose [contentKey] equals the previous one keeps
   /// its rasterized blur snapshot instead of invalidating on widget identity.
@@ -46,22 +51,39 @@ class LyricBlur extends StatelessWidget {
         child: FadeTransition(opacity: animation, child: child),
       );
 
+  @override
+  State<LyricBlur> createState() => _LyricBlurState();
+}
+
+class _LyricBlurState extends State<LyricBlur> {
   static final _zeroBlur = ui.ImageFilter.blur(sigmaX: 0, sigmaY: 0);
+
+  // A new tween starts at the old sigma. Replacing a matching snapshot
+  // with a live filter on that frame shifts the ink before the row moves.
+  late bool _atRest = widget.settled;
+
+  @override
+  void didUpdateWidget(LyricBlur oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _atRest = widget.settled || (_atRest && oldWidget.sigma == widget.sigma);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final live = sigma > 0 && !settled;
+    final sigma = widget.sigma;
+    final live = sigma > 0 && !_atRest;
     return ImageFiltered(
       enabled: live,
       imageFilter: live
           ? ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma)
           : _zeroBlur,
       child: _BlurSnapshot(
-        sigma: settled ? sigma : 0,
+        sigma: _atRest ? sigma : 0,
+        deferCapture: widget.deferCapture || !widget.settled,
         devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
-        source: child,
-        contentKey: contentKey,
-        child: child,
+        source: widget.child,
+        contentKey: widget.contentKey,
+        child: widget.child,
       ),
     );
   }
@@ -70,6 +92,7 @@ class LyricBlur extends StatelessWidget {
 class _BlurSnapshot extends SingleChildRenderObjectWidget {
   const _BlurSnapshot({
     required this.sigma,
+    required this.deferCapture,
     required this.devicePixelRatio,
     required this.source,
     required this.contentKey,
@@ -77,6 +100,7 @@ class _BlurSnapshot extends SingleChildRenderObjectWidget {
   });
 
   final double sigma;
+  final bool deferCapture;
   final double devicePixelRatio;
   final Widget source;
   final Object? contentKey;
@@ -88,7 +112,7 @@ class _BlurSnapshot extends SingleChildRenderObjectWidget {
         devicePixelRatio,
         source,
         contentKey: contentKey,
-      );
+      )..deferCapture = deferCapture;
 
   @override
   void updateRenderObject(
@@ -97,6 +121,7 @@ class _BlurSnapshot extends SingleChildRenderObjectWidget {
   ) => renderObject
     ..sigma = sigma
     ..pixelRatio = devicePixelRatio
+    ..deferCapture = deferCapture
     ..updateSource(source, contentKey: contentKey);
 }
 
@@ -128,6 +153,17 @@ class RenderLyricBlurSnapshot extends RenderBlurSnapshot<ImageFilterLayer> {
   // No repaint was requested since the last live paint.
   bool _unchanged = false;
 
+  bool _deferCapture = false;
+  bool get deferCapture => _deferCapture;
+  set deferCapture(bool value) {
+    if (value == _deferCapture) return;
+    _deferCapture = value;
+    _unchanged = false;
+    if (!value && sigma > 0 && snapshot == null) markNeedsPaint();
+  }
+
+  bool get _canCapture => !deferCapture && canSnapshot;
+
   @visibleForTesting
   ui.Image? get debugSnapshot => snapshot;
 
@@ -142,16 +178,16 @@ class RenderLyricBlurSnapshot extends RenderBlurSnapshot<ImageFilterLayer> {
       (sigma * 3 * pixelRatio).ceil() / pixelRatio,
     );
     final live = liveLayer;
-    if (canSnapshot && snapshot == null && _unchanged && live != null) {
+    if (_canCapture && snapshot == null && _unchanged && live != null) {
       // The previous frame's live layer still holds the same, unchanged line.
       snapshot = live.toImageSync(bounds, pixelRatio: pixelRatio);
     }
     if (snapshot != null) return paintSnapshot(context, bounds);
     paintLive(context, offset, ImageFilterLayer.new);
-    if (!canSnapshot) return;
+    if (!_canCapture) return;
     _unchanged = true;
     SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (attached && canSnapshot && _unchanged && snapshot == null) {
+      if (attached && _canCapture && _unchanged && snapshot == null) {
         repaintForSnapshot();
       }
     });

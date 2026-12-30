@@ -291,17 +291,53 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('scrubbing keeps only the unchanged lyric snapshots', (
+    tester,
+  ) async {
+    final panel = await _lyricLines(tester, mornye: true, liquid: true);
+    RenderLyricBlurSnapshot cache(int line) => tester.renderObject(
+      find.ancestor(
+        of: find.text('Line $line'),
+        matching: find.byElementPredicate(
+          (element) =>
+              element is RenderObjectElement &&
+              element.renderObject is RenderLyricBlurSnapshot,
+        ),
+      ),
+    );
+    final distant = cache(15).debugSnapshot!;
+    final approaching = cache(10).debugSnapshot!;
+    panel.preview.value = const Duration(seconds: 9);
+    await tester.pump();
+    // The first tick still shows the old sigma at the original position.
+    expect(cache(10).debugSnapshot, same(approaching));
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(cache(15).debugSnapshot, same(distant));
+    expect(cache(15).sigma, 4.8);
+    expect(approaching.debugDisposed, isTrue);
+    expect(cache(10).debugSnapshot, isNull);
+    panel.report(10);
+    panel.preview.value = const Duration(seconds: 10);
+    await tester.pump();
+    panel.preview.value = null;
+    await tester.pumpAndSettle();
+    expect(cache(15).debugSnapshot, same(distant));
+    expect(cache(10).debugSnapshot, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(distant.debugDisposed, isTrue);
+  });
+
   testWidgets('moving lyrics keep their blur and cache it again when still', (
     tester,
   ) async {
     final panel = await _lyricLines(tester, mornye: true, liquid: true);
     final layer = find.ancestor(
-      of: find.text('Line 15'),
+      of: find.text('Line 11'),
       matching: find.byType(LyricBlur),
     );
     LyricBlur blur() => tester.widget<LyricBlur>(layer);
     final cache = find.ancestor(
-      of: find.text('Line 15'),
+      of: find.text('Line 11'),
       matching: find.byElementPredicate(
         (element) =>
             element is RenderObjectElement &&
@@ -316,7 +352,7 @@ void main() {
     panel.preview.value = const Duration(seconds: 9);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 40));
-    expect(blur().sigma, 4.8);
+    expect(blur().sigma, inExclusiveRange(3.6, 4.8));
     expect(blur().settled, isFalse);
     expect(cached(), isFalse);
     panel.report(10);
@@ -324,6 +360,7 @@ void main() {
     await tester.pump();
     panel.preview.value = null;
     await tester.pumpAndSettle();
+    expect(blur().sigma, 2.4);
     expect(blur().settled, isTrue);
     expect(cached(), isTrue);
     await tester.pumpWidget(const SizedBox.shrink());

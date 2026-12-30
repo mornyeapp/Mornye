@@ -775,9 +775,8 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
   void _queueAutoScroll({bool immediate = false}) {
     _scrollRequest++;
     _snapToFocus |= immediate;
-    // A fast scrub can replace several rows every frame. Keep the same
-    // live blur until the latest move settles instead of taking a raster
-    // snapshot of each line just as it leaves the viewport.
+    // Keep unchanged snapshots, but don't capture new ones for lines
+    // about to leave the viewport during a fast scrub.
     _previewMoving =
         !_snapToFocus && _easedLineChanges && widget.seekPreview.value != null;
     if (_scrollQueued) return;
@@ -1920,7 +1919,8 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                   child: content,
                   builder: (context, value, child) => LyricBlur(
                     sigma: value,
-                    settled: value == sigma && !_previewMoving,
+                    settled: value == sigma,
+                    deferCapture: _previewMoving,
                     contentKey: blurContentKey,
                     child: child!,
                   ),

@@ -19,6 +19,7 @@ class _Line {
     this.width = 300,
     this.sigma = 3.6,
     this.settled = true,
+    this.deferCapture = false,
     this.devicePixelRatio = _devicePixelRatio,
   });
 
@@ -30,6 +31,7 @@ class _Line {
   final double width;
   final double sigma;
   final bool settled;
+  final bool deferCapture;
   final double devicePixelRatio;
 
   Widget build({ValueListenable<double>? offset}) => MaterialApp(
@@ -58,6 +60,7 @@ class _Line {
                   child: LyricBlur(
                     sigma: sigma,
                     settled: settled,
+                    deferCapture: deferCapture,
                     child: Builder(
                       builder: (context) => Text(
                         text,
@@ -183,6 +186,45 @@ void main() {
     // The host renderer draws the snapshot exactly like the live blur.
     expect(await blurPixels(tester, _devicePixelRatio), live);
   });
+
+  testWidgets('a pending capture waits for the scrub without losing blur', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const _Line().build());
+    expect(_snapshot(tester), isNull);
+    final before = await blurPixels(tester, _devicePixelRatio);
+    await tester.pumpWidget(const _Line(deferCapture: true).build());
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(microseconds: 8333));
+      expect(_snapshot(tester), isNull);
+      expect(_hasLiveBlur(tester), isTrue);
+    }
+    expect(await blurPixels(tester, _devicePixelRatio), before);
+    await _settle(tester, const _Line().build());
+    expect(await blurPixels(tester, _devicePixelRatio), before);
+  });
+
+  testWidgets(
+    'a scrub keeps an unchanged blur in a visible Linux window only',
+    (tester) async {
+      final binding = tester.binding;
+      final before = await _settle(tester, const _Line().build());
+      _render(tester).deferCapture = true;
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      expect(_snapshot(tester), same(before));
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      expect(before.debugDisposed, isTrue);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(_snapshot(tester), isNull);
+      _render(tester).deferCapture = false;
+      await tester.pump();
+      await _settleFrames(tester);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.linux),
+  );
 
   const changes = {
     'text': _Line(text: 'Another defocused line'),
