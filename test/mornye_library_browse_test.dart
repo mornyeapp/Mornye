@@ -788,6 +788,45 @@ void main() {
     });
   }
 
+  testWidgets('albums go on where a page fits a large window', (tester) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    tester.view.physicalSize = const Size(2600, 1500);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final offsets = <int>[];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(_Settings.new),
+          downloadHistoryProvider.overrideWith(_History.new),
+          libraryBrowsePageLoaderProvider.overrideWithValue((page) async {
+            offsets.add(page.offset);
+            return LibraryBrowsePage([
+              for (var i = page.offset; i < page.offset + 40 && i < 70; i++)
+                _album(i),
+            ]);
+          }),
+        ],
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: MornyeLibraryScreen(
+              page: MornyeLibraryPage.albums,
+              onOpenSection: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(offsets, [0, 40]);
+    await tester.pumpWidget(const SizedBox());
+    debugDesktopPlatformOverride = null;
+  });
+
   testWidgets('Library search is local and album pages load on scroll', (
     tester,
   ) async {

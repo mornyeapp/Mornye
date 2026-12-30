@@ -115,6 +115,9 @@ class MornyeLibraryScreen extends ConsumerStatefulWidget {
 class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     with TickerProviderStateMixin {
   final _scroll = ScrollController();
+
+  /// The list and its length when [_fillWindow] last asked for more.
+  (Object, int)? _filled;
   final _search = TextEditingController();
 
   /// From 0 at rest to 1 while the overview's rows are edited.
@@ -184,17 +187,32 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
         : ref.read(settingsProvider).libraryAlbumSortMode;
     _scroll.addListener(() {
       if (_recent) _queueTopPeriod();
-      // Genres arrive in one read.
-      if (_hasMore &&
-          _scroll.position.extentAfter < 500 &&
-          !_loading &&
-          !_genres &&
-          !_editing &&
-          !(_overview && _query.isNotEmpty)) {
-        unawaited(
-          ref.read(libraryBrowseProvider(_request).notifier).loadMore(),
-        );
-      }
+      _loadMoreNear(_scroll.position);
+    });
+  }
+
+  void _loadMoreNear(ScrollMetrics metrics) {
+    // Genres arrive in one read.
+    if (_hasMore &&
+        metrics.extentAfter < 500 &&
+        !_loading &&
+        !_genres &&
+        !_editing &&
+        !(_overview && _query.isNotEmpty)) {
+      unawaited(ref.read(libraryBrowseProvider(_request).notifier).loadMore());
+    }
+  }
+
+  /// A page of albums can fit a large window, where nothing scrolls to ask
+  /// for the next one. Each page asks once, so a failure waits for Retry.
+  void _fillWindow() {
+    if (!_hasMore || _loading || _editing) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final now = (_request, _rows.length);
+      if (now == _filled || _scroll.position.extentAfter >= 500) return;
+      _filled = now;
+      _loadMoreNear(_scroll.position);
     });
   }
 
@@ -1087,6 +1105,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     } else if (result.hasError) {
       _rows = const [];
     }
+    _fillWindow();
     void reload() => _genres
         ? ref.invalidate(libraryGenresProvider)
         : ref.invalidate(libraryBrowseProvider(_request));
@@ -1710,7 +1729,16 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
         ),
       ),
     );
-    if (!_phoneOverview) return scrollView;
+    if (!_phoneOverview) {
+      return NotificationListener<ScrollMetricsNotification>(
+        // A window made larger leaves room for more albums.
+        onNotification: (notification) {
+          if (notification.depth == 0) _fillWindow();
+          return false;
+        },
+        child: scrollView,
+      );
+    }
     // Back while editing leaves editing, which has already saved.
     return PopScope(
       canPop: !_editing,
