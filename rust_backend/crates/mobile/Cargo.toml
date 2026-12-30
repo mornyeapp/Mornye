@@ -20,6 +20,7 @@ mornye-core.workspace = true
 mornye-link = { path = "../link", default-features = false, optional = true }
 mornye-network.workspace = true
 mornye-providers.workspace = true
+mornye-stems.workspace = true
 base64.workspace = true
 mornye-extensions.workspace = true
 thiserror.workspace = true

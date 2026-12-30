@@ -2012,6 +2012,7 @@ dependencies = [
  "mornye-link",
  "mornye-network",
  "mornye-providers",
+ "mornye-stems",
  "regex",
  "roxmltree",
  "rusqlite",
@@ -2072,6 +2073,14 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.24",
  "url",
+]
+
+[[package]]
+name = "mornye-stems"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "thiserror 2.0.24",
 ]
 
 [[package]]

@@ -1,0 +1,17 @@
+[package]
+name = "mornye-stems"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Takes a song apart into drums, bass, vocals and everything else"
+
+[dependencies]
+serde_json.workspace = true
+thiserror.workspace = true
+
+# The workspace denies unsafe code; only `kernel` and `pool` allow it, for the
+# vector instructions and for work shared between threads.
+[lints]
+workspace = true

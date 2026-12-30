@@ -5,7 +5,9 @@
 #![allow(unsafe_code)]
 
 use crate::runtime::{self, MornyeCallback};
+use mornye_mobile::SongParts;
 use std::ffi::{CStr, c_char};
+use std::sync::{Mutex, PoisonError};
 
 /// Copies `len` bytes at `data`, treating NULL as empty.
 ///
@@ -118,4 +120,145 @@ pub unsafe extern "C" fn mornye_free(data: *mut u8, len: usize) {
     // `Box::into_raw(Box<[u8]>)` of exactly `len` bytes, and the caller frees
     // it once.
     drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(data, len)) });
+}
+
+/// The parts of one song on their way to the player of the macOS app.
+pub struct SongPartsHandle {
+    parts: SongParts,
+    /// What the last [mornye_song_parts_next] handed out.
+    frames: Mutex<Vec<f32>>,
+}
+
+/// Calls `body` with the handle, and answers `none` without one or when it
+/// panics.
+///
+/// # Safety
+/// `parts` must be NULL or come from [mornye_song_parts_open] and not have
+/// been closed.
+unsafe fn with_parts<T>(
+    parts: *const SongPartsHandle,
+    none: T,
+    body: impl FnOnce(&SongPartsHandle) -> T,
+) -> T {
+    // SAFETY: forwarded caller guarantee.
+    let Some(parts) = (unsafe { parts.as_ref() }) else {
+        return none;
+    };
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| body(parts))).unwrap_or(none)
+}
+
+/// Opens the model at the path `model` for a song with `rate` samples a
+/// second. NULL when it cannot be used.
+///
+/// # Safety
+/// `model` must be NULL or a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mornye_song_parts_open(
+    model: *const c_char,
+    rate: u32,
+) -> *mut SongPartsHandle {
+    if model.is_null() {
+        return std::ptr::null_mut();
+    }
+    // SAFETY: the caller passes a NUL-terminated string.
+    let model = unsafe { CStr::from_ptr(model) }.to_string_lossy();
+    let opened = std::panic::catch_unwind(|| SongParts::start(&model, rate));
+    match opened {
+        Ok(Ok(parts)) => Box::into_raw(Box::new(SongPartsHandle {
+            parts,
+            frames: Mutex::default(),
+        })),
+        _ => std::ptr::null_mut(),
+    }
+}
+
+/// Adds `count` frames of a left and a right sample.
+///
+/// # Safety
+/// `parts` as in [with_parts]; `frames` must be valid for reads of
+/// `count * 2` floats.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mornye_song_parts_push(
+    parts: *const SongPartsHandle,
+    frames: *const f32,
+    count: usize,
+) {
+    if frames.is_null() || count == 0 {
+        return;
+    }
+    // SAFETY: forwarded caller guarantees.
+    unsafe {
+        let frames = std::slice::from_raw_parts(frames, count * 2);
+        with_parts(parts, (), |handle| handle.parts.push_frames(frames));
+    }
+}
+
+/// Whether [mornye_song_parts_next] can go on without more of the song.
+///
+/// # Safety
+/// `parts` as in [with_parts].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mornye_song_parts_is_fed(parts: *const SongPartsHandle) -> bool {
+    // SAFETY: forwarded caller guarantee.
+    unsafe { with_parts(parts, false, |handle| handle.parts.is_fed()) }
+}
+
+/// The song ends after what was added.
+///
+/// # Safety
+/// `parts` as in [with_parts].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mornye_song_parts_end(parts: *const SongPartsHandle) {
+    // SAFETY: forwarded caller guarantee.
+    unsafe { with_parts(parts, (), |handle| handle.parts.end()) }
+}
+
+/// Points `out` at the next frames of drums, bass and vocals, each left and
+/// right, and returns how many they are; -1 when there are none. They stay
+/// until the next call or the end of the handle.
+///
+/// # Safety
+/// `parts` as in [with_parts]; `out` must be valid for a write, and only one
+/// thread may ask for frames.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mornye_song_parts_next(
+    parts: *const SongPartsHandle,
+    hurry: bool,
+    out: *mut *const f32,
+) -> i64 {
+    // SAFETY: forwarded caller guarantees.
+    unsafe {
+        with_parts(parts, -1, |handle| {
+            let Some(next) = handle.parts.next_frames(hurry) else {
+                return -1;
+            };
+            let mut frames = handle.frames.lock().unwrap_or_else(PoisonError::into_inner);
+            *frames = next;
+            out.write(frames.as_ptr());
+            (frames.len() / SongParts::VALUES) as i64
+        })
+    }
+}
+
+/// Ends a [mornye_song_parts_next] on another thread within a moment.
+///
+/// # Safety
+/// `parts` as in [with_parts].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mornye_song_parts_stop(parts: *const SongPartsHandle) {
+    // SAFETY: forwarded caller guarantee.
+    unsafe { with_parts(parts, (), |handle| handle.parts.stop()) }
+}
+
+/// Frees the handle.
+///
+/// # Safety
+/// `parts` as in [with_parts], used by no other thread any more.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mornye_song_parts_close(parts: *mut SongPartsHandle) {
+    if !parts.is_null() {
+        // SAFETY: the box was made by `mornye_song_parts_open`, and the
+        // caller closes it once.
+        guard(|| drop(unsafe { Box::from_raw(parts) }));
+    }
 }

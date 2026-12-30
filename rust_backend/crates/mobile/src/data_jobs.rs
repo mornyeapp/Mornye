@@ -70,6 +70,8 @@ fn execute(
         "validate_custom_font" => crate::native_font::execute(bytes, check),
         "analyze_music_haptics" => crate::native_music_haptics::execute(request, check),
         "time_lyrics_words" => crate::native_word_timing::execute(request, check),
+        "guess_song_parts" => Ok(crate::song_parts::guess()),
+        "measure_song_parts" => crate::song_parts::measure(request),
         "train_autoplay_taste" => crate::native_autoplay_taste::execute(request, check),
         "matches_network_upload" => crate::network_tags::matches_upload(request, check),
         "network_metadata" => {
