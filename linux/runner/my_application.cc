@@ -531,6 +531,9 @@ static void restore_window_state(MyApplication* self) {
     const gint y = g_key_file_get_integer(state, "Window", "y", nullptr);
     if (title_bar_reachable(self->window, x, y, width)) {
       gtk_window_move(self->window, x, y);
+      // A window that opens maximized tells no other place.
+      self->normal_x = x;
+      self->normal_y = y;
     }
   }
   self->normal_width = width;
@@ -562,16 +565,23 @@ static gboolean open_mini_player(MyApplication* self, gdouble width,
   const gboolean opening = !self->mini_player;
   if (opening) {
     self->restore_maximized = gtk_window_is_maximized(window);
-    if (self->restore_maximized) {
-      // The maximized size is not a size to come back to.
-      self->restore_width = 1280;
-      self->restore_height = 800;
-      gtk_window_unmaximize(window);
-    } else {
+    gtk_window_get_position(window, &self->restore_x, &self->restore_y);
+    if (!self->restore_maximized) {
       gtk_window_get_size(window, &self->restore_width,
                           &self->restore_height);
+    } else {
+      // The maximized size is not a size to come back to.
+      if (self->normal_width > 0) {
+        self->restore_width = self->normal_width;
+        self->restore_height = self->normal_height;
+        self->restore_x = self->normal_x;
+        self->restore_y = self->normal_y;
+      } else {
+        self->restore_width = 1280;
+        self->restore_height = 800;
+      }
+      gtk_window_unmaximize(window);
     }
-    gtk_window_get_position(window, &self->restore_x, &self->restore_y);
     self->mini_player = TRUE;
     self->restore_decorated = gtk_window_get_decorated(window);
     gtk_window_set_decorated(window, FALSE);

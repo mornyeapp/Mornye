@@ -120,6 +120,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **CUE sheets**: a sheet beside an album with one file for each song no longer adds the songs a second time.
 - **Library**: in very large libraries on computers and iPhone, two songs can no longer take each other's place.
 - **Network**: search, lyrics and covers no longer wait on a dead connection after a change between Wi-Fi, mobile data and a VPN.
+- **Linux**: the window keeps its size and place after the mini player was opened from a maximized window.
 
 ## [5.6.1] - 2026-12-28
 
