@@ -151,8 +151,7 @@ class _MornyeScene extends LockPlayerScene {
       !_clockPane.turn.rests ||
       !_cardPane.turn.rests ||
       !_clockIn.rests ||
-      !_love.rests ||
-      _shownLyrics > 0 && _lines.any((line) => !_deepOf(line).depth.rests);
+      !_love.rests;
 
   // ---- what is shown
 
@@ -174,9 +173,9 @@ class _MornyeScene extends LockPlayerScene {
   }
 
   @override
-  void setState(LockPlayerState state) {
+  void setState(LockPlayerState state, {double? seconds}) {
     final first = _state.song == null;
-    super.setState(state);
+    super.setState(state, seconds: seconds);
     _love.target = state.loved ? 1 : 0;
     if (first || reduced || holdsStill) _love.jump(_love.target);
     _wantGlass();
@@ -229,14 +228,6 @@ class _MornyeScene extends LockPlayerScene {
       _love.step(elapsed);
       buttons.mark();
     }
-    if (_shownLyrics > 0) {
-      for (final line in _lines) {
-        final depth = _deepOf(line).depth;
-        if (depth.rests) continue;
-        depth.step(elapsed);
-        lyrics.mark();
-      }
-    }
     super.step(elapsed, seconds);
   }
 
@@ -272,9 +263,6 @@ class _MornyeScene extends LockPlayerScene {
   void dispose() {
     _gone = true;
     _patience?.cancel();
-    for (final line in _lines) {
-      _deep[line]?.dispose();
-    }
     for (final glass in _glasses.values) {
       glass?.image.dispose();
     }
@@ -1243,31 +1231,28 @@ class _MornyeScene extends LockPlayerScene {
   _DeepLine _deepOf(_SungLine line) => _deep[line] ??= _DeepLine();
 
   @override
-  void setLyrics(LockPlayerLyrics lyrics, {required bool on}) {
-    for (final line in _lines) {
-      _deep[line]?.dispose();
-    }
-    super.setLyrics(lyrics, on: on);
+  void _releaseLine(_SungLine line) {
+    _deep[line]?.dispose();
+    _deep[line] = null;
+    super._releaseLine(line);
   }
 
   @override
-  void _layLines() {
-    final before = _linesLook;
-    super._layLines();
-    if (before == _linesLook) return;
-    for (final line in _lines) {
-      _deep[line]?.dispose();
-    }
+  bool _lineMoves(_SungLine line) =>
+      super._lineMoves(line) || !_deepOf(line).depth.rests;
+
+  @override
+  void _stepLine(_SungLine line, double elapsed) {
+    super._stepLine(line, elapsed);
+    _deepOf(line).depth.step(elapsed);
   }
 
   @override
-  void _followLyrics({bool jump = false}) {
-    super._followLyrics(jump: jump);
-    for (var i = 0; i < _lines.length; i++) {
-      final depth = _deepOf(_lines[i]).depth;
-      depth.target = (i - _sung).abs().toDouble();
-      if (jump || reduced) depth.jump(depth.target);
-    }
+  void _aimLine(_SungLine line, {required bool jump}) {
+    super._aimLine(line, jump: jump);
+    final depth = _deepOf(line).depth;
+    depth.target = (line.index - _sung).abs().toDouble();
+    if (jump) depth.jump(depth.target);
   }
 
   static const _levels = 5;
@@ -1362,11 +1347,18 @@ class _MornyeScene extends LockPlayerScene {
     // Only where the lines go out at the end they need a layer of their own.
     final fades = zone.bottom - size * 2.4;
     void lines(double from, double to) {
-      for (var i = 0; i < _lines.length; i++) {
-        final y = top + _lines[i].top;
+      for (final line in _rows) {
+        final y = top + line.top;
         if (y - aside > to) break;
-        if (y + _lines[i].height + aside < from) continue;
-        _paintSung(canvas, i, Offset(zone.left, y), size, zone.width, alpha);
+        if (y + line.height + aside < from) continue;
+        _paintSung(
+          canvas,
+          line.index,
+          Offset(zone.left, y),
+          size,
+          zone.width,
+          alpha,
+        );
       }
     }
 

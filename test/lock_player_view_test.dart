@@ -294,6 +294,51 @@ void main() {
 
   for (final mornye in [false, true]) {
     final style = mornye ? 'Cupertino' : 'Material';
+    testWidgets('the initial lyrics in $style start at the current line', (
+      tester,
+    ) async {
+      final page = _Page()
+        ..mornye = mornye
+        ..style = LockPlayerStyle.lyrics
+        ..state = _playing('b').changed(
+          at: _now.millisecondsSinceEpoch,
+          position: const Duration(seconds: 50),
+          playing: false,
+        );
+      await page.pump(tester);
+      final view = tester.state<LockPlayerViewState>(
+        find.byType(LockPlayerView),
+      );
+      expect(view.debugScene.debugLyricOffsets[1], 0);
+    });
+
+    testWidgets('an external paused seek moves the lyrics in $style', (
+      tester,
+    ) async {
+      final page = _Page()
+        ..mornye = mornye
+        ..style = LockPlayerStyle.lyrics
+        ..state = _playing(
+          'b',
+        ).changed(at: _now.millisecondsSinceEpoch, playing: false);
+      await page.pump(tester);
+      await _wait(tester, 4500);
+      final view = tester.state<LockPlayerViewState>(
+        find.byType(LockPlayerView),
+      );
+      expect(view.debugScene.debugLyricOffsets[0], 0);
+      page._set(
+        () => page.state = page.state.changed(
+          at: _now.millisecondsSinceEpoch,
+          position: const Duration(seconds: 50),
+        ),
+      );
+      await tester.pump();
+      await _wait(tester, 2400);
+      expect(view.debugScene.debugLyricOffsets[1], 0);
+      expect(page.asked, isEmpty);
+    });
+
     testWidgets('two quick skips keep the next title visible in $style', (
       tester,
     ) async {

@@ -106,19 +106,23 @@ class _Digit {
 }
 
 class _SungLine {
-  _SungLine(this.line);
+  _SungLine(this.index, this.line);
 
+  final int index;
   final LockPlayerLine line;
   double top = 0;
   double height = 0;
   double? balanced;
-  final shown = LockSpring(0, 110, 1);
+  late final shown = LockSpring(0, 110, 1);
   TextPainter? painter;
   Object? look;
 
   void dispose() {
     painter?.dispose();
     painter = null;
+    height = 0;
+    balanced = null;
+    look = null;
   }
 }
 
@@ -197,8 +201,10 @@ class LockPlayerScene {
   };
 
   List<_SungLine> _lines = const [];
+  final _rows = <_SungLine>[];
   Object? _linesLook;
   int _sung = 0;
+  int _end = 0;
   final _scroll = LockSpring(0, 90, 1);
   bool _lyricsOn = false;
 
@@ -218,6 +224,13 @@ class LockPlayerScene {
   double? get scrub => _scrub;
   bool get lyricsOn => _lyricsOn;
   bool get hasLyrics => _lines.isNotEmpty;
+
+  /// Position of each laid out line relative to the singing position.
+  @visibleForTesting
+  Map<int, double> get debugLyricOffsets => {
+    for (final line in _lines)
+      if (line.height > 0) line.index: line.top - _scroll.value,
+  };
 
   LockColours get colours => _colours ??= _mixColours();
   LockColours? _colours;
@@ -290,8 +303,7 @@ class LockPlayerScene {
       _presses.values.any((spring) => !spring.rests) ||
       _time.any((digit) => !digit.turn.rests) ||
       _stops.values.any((stop) => !stop.shown.rests) ||
-      (_shownLyrics > 0 &&
-          (!_scroll.rests || _lines.any((line) => !line.shown.rests)));
+      (_shownLyrics > 0 && (!_scroll.rests || _rows.any(_lineMoves)));
 
   double get _shownLyrics => _now?.linesShown ?? 0;
 
@@ -350,10 +362,15 @@ class LockPlayerScene {
   }
 
   /// Takes what plays. A song that is not the one shown slides in from the
-  /// side it is on.
-  void setState(LockPlayerState state) {
+  /// side it is on. Set the clock before the first layout and on external
+  /// seeks. A paused player may not get another frame.
+  void setState(LockPlayerState state, {double? seconds}) {
     final first = _stops.isEmpty;
     _state = state;
+    if (seconds != null) {
+      _seconds = seconds;
+      if (_shownLyrics > 0) _followLyrics();
+    }
     final song = state.song;
     if (song == null) return;
     final tint = _stops[_place]?.tint ?? lockTintWithoutCover;
@@ -448,19 +465,13 @@ class LockPlayerScene {
   }
 
   void setLyrics(LockPlayerLyrics lyrics, {required bool on}) {
-    for (final line in _lines) {
-      line.dispose();
+    _clearRows();
+    _lines = [];
+    for (final line in lyrics.lines) {
+      if (line.text.isNotEmpty) _lines.add(_SungLine(_lines.length, line));
     }
-    _lines = [
-      for (final line in lyrics.lines)
-        if (line.text.isNotEmpty) _SungLine(line),
-    ];
-    _linesLook = null;
     _lyricsOn = on;
-    _sung = 0;
-    _scroll.jump(0);
     _layLines();
-    _followLyrics(jump: true);
     markAll();
   }
 
@@ -633,13 +644,16 @@ class LockPlayerScene {
     if (_shownLyrics > 0) {
       final before = _sung;
       _followLyrics();
-      final scrolls = !_scroll.rests || _lines.any((line) => !line.shown.rests);
+      final sliding = !_scroll.rests;
+      final scrolls = sliding || _rows.any(_lineMoves);
       _scroll.step(elapsed);
-      for (final line in _lines) {
-        line.shown.step(elapsed);
+      if (sliding && _scroll.rests) _trimRows();
+      for (final row in _rows) {
+        _stepLine(row, elapsed);
       }
       if (all || moved || scrolls || before != _sung) lyrics.mark();
     } else if (travels) {
+      if (_to!.linesShown == 0 && _rows.isNotEmpty) _clearRows();
       lyrics.mark();
     }
   }
@@ -673,9 +687,7 @@ class LockPlayerScene {
 
   void dispose() {
     onChange = null;
-    for (final line in _lines) {
-      line.dispose();
-    }
+    _clearRows();
     _texts.clear();
     _glyphs.clear();
     shift.dispose();
@@ -1380,23 +1392,44 @@ class LockPlayerScene {
   void _layLines() {
     final to = _to;
     if (to == null || _lines.isEmpty) return;
-    final look = (to.lines.width, to.lineSize);
-    if (_linesLook == look) return;
-    _linesLook = look;
-    var top = 0.0;
-    for (final line in _lines) {
-      final painter = _linePainter(line, to.lineSize, to.lines.width, [
-        (0, line.line.text.length, 1),
-      ]);
-      line
-        ..top = top
-        ..height = painter.height
-        ..balanced = null
-        ..look = null;
-      painter.dispose();
-      top += line.height + to.lineSize * _lineGap;
+    if (to.linesShown == 0 && _shownLyrics == 0) {
+      _clearRows();
+      return;
     }
+    final look = (to.lines.size, to.lineSize);
+    if (_linesLook == look) return;
+    _clearRows();
+    _linesLook = look;
     _followLyrics(jump: true);
+  }
+
+  void _clearRows() {
+    for (final line in _rows) {
+      _releaseLine(line);
+    }
+    _rows.clear();
+    _linesLook = null;
+    _sung = _end = 0;
+    _scroll.jump(0);
+  }
+
+  void _releaseLine(_SungLine line) => line.dispose();
+
+  bool _lineMoves(_SungLine line) => !line.shown.rests;
+
+  void _stepLine(_SungLine line, double elapsed) => line.shown.step(elapsed);
+
+  void _aimLine(_SungLine line, {required bool jump}) {
+    line.shown.target = _shownAhead(line.index - _sung);
+    if (jump) line.shown.jump(line.shown.target);
+  }
+
+  void _trimRows() {
+    _rows.removeWhere((line) {
+      if (line.index >= _sung && line.index < _end) return false;
+      _releaseLine(line);
+      return true;
+    });
   }
 
   /// The narrowest width that keeps the number of rows, so that no row ends
@@ -1406,33 +1439,91 @@ class LockPlayerScene {
     if (rows < size * _rowHeight * 1.5) return width;
     var narrow = width * .5;
     var wide = width;
-    for (var i = 0; i < _balanceSteps; i++) {
-      final middle = (narrow + wide) / 2;
-      final painter = _linePainter(line, size, middle, [
-        (0, line.line.text.length, 1),
-      ]);
-      final fits =
-          painter.height <= rows + 1 && painter.minIntrinsicWidth <= middle;
+    // Shape the text only once. All six trials differ in width alone.
+    final painter = _linePainter(line, size, (narrow + wide) / 2, [
+      (0, line.line.text.length, 1),
+    ]);
+    try {
+      for (var i = 0; i < _balanceSteps; i++) {
+        final middle = (narrow + wide) / 2;
+        if (i > 0) painter.layout(maxWidth: middle);
+        final fits =
+            painter.height <= rows + 1 && painter.minIntrinsicWidth <= middle;
+        fits ? wide = middle : narrow = middle;
+      }
+      return wide;
+    } finally {
       painter.dispose();
-      fits ? wide = middle : narrow = middle;
     }
-    return wide;
   }
 
   void _followLyrics({bool jump = false}) {
-    if (_lines.isEmpty) return;
-    var now = 0;
-    for (var i = 0; i < _lines.length; i++) {
-      if (_seconds < _lines[i].line.start - .25) break;
-      now = i;
+    if (_linesLook == null) return;
+    var now = _sung;
+    if (_seconds < _lines[now].line.start - .25) now = 0;
+    while (now + 1 < _lines.length &&
+        _seconds >= _lines[now + 1].line.start - .25) {
+      now++;
     }
+    if (!jump && now == _sung) return;
     _sung = now;
-    _scroll.target = _lines[now].top;
-    if (jump || reduced) _scroll.jump(_scroll.target);
-    for (var i = 0; i < _lines.length; i++) {
-      final shown = _lines[i].shown..target = _shownAhead(i - now);
-      if (jump || reduced) shown.jump(shown.target);
+    final to = _to!;
+    final size = to.lineSize;
+    final gap = size * _lineGap;
+    final height = to.lines.height;
+    final instant = jump || reduced;
+    // Only lay out the destination, even on a seek across a whole song.
+    final added = <_SungLine>[];
+    _end = now;
+    var top = 0.0;
+    do {
+      final line = _lines[_end++];
+      if (line.height == 0) {
+        final painter = _linePainter(line, size, to.lines.width, [
+          (0, line.line.text.length, 1),
+        ]);
+        line.height = painter.height;
+        painter.dispose();
+        _aimLine(line, jump: true);
+        added.add(line);
+      }
+      top += line.height + gap;
+    } while (_end < _lines.length && top < height + size);
+
+    // Keep the lines still on screen. During a reversal they can belong
+    // to either page. Anchor the new layout to the nearest of them so a
+    // wrapped line changes neither its position nor its velocity.
+    _SungLine? anchor;
+    _rows.removeWhere((line) {
+      final y = line.top - _scroll.value;
+      final visible = !instant && y + line.height + size * 2 >= 0 && y < height;
+      if (!visible && (line.index < now || line.index >= _end)) {
+        _releaseLine(line);
+        return true;
+      }
+      if (visible &&
+          (anchor == null || y.abs() < (anchor!.top - _scroll.value).abs())) {
+        anchor = line;
+      }
+      _aimLine(line, jump: instant);
+      return false;
+    });
+    final before = anchor?.top;
+    _rows
+      ..addAll(added)
+      ..sort((a, b) => a.index.compareTo(b.index));
+    top = 0;
+    for (final line in _rows) {
+      line.top = top;
+      top += line.height + gap;
     }
+    _scroll.target = _lines[now].top;
+    if (before == null) {
+      _scroll.jump(_scroll.target);
+    } else {
+      _scroll.value += anchor!.top - before;
+    }
+    if (_scroll.rests) _trimRows();
   }
 
   /// How much of a line is seen that comes [ahead] lines after the one sung.
@@ -1471,8 +1562,7 @@ class LockPlayerScene {
       ..save()
       ..clipRect(area);
     if (travels) canvas.saveLayer(area, Paint());
-    for (var i = 0; i < _lines.length; i++) {
-      final line = _lines[i];
+    for (final line in _rows) {
       final y = zone.top + line.top - _scroll.value + size * 1.05;
       if (y > zone.bottom) break;
       final shown = line.shown.value.clamp(0.0, 1.0) * alpha;
@@ -1482,7 +1572,7 @@ class LockPlayerScene {
       final text = line.line.text;
       final words = line.line.words;
       final parts = <(int, int, double)>[];
-      if (i != _sung) {
+      if (line.index != _sung) {
         parts.add((0, text.length, stepped(shown)));
       } else if (words.isEmpty) {
         final start = line.line.start;

@@ -147,6 +147,9 @@ typedef _Touch = ({
 class LockPlayerViewState extends State<LockPlayerView>
     with SingleTickerProviderStateMixin {
   late LockPlayerScene _scene;
+  @visibleForTesting
+  LockPlayerScene get debugScene => _scene;
+
   late final Ticker _ticker;
   late final DecorativeFrameTicker _slow;
   Duration? _last;
@@ -207,7 +210,7 @@ class LockPlayerViewState extends State<LockPlayerView>
       ..hint = widget.onUnlock == null ? '' : widget.labels.swipeUp
       ..onChange = _drive
       ..setLight(widget.light)
-      ..setState(_state)
+      ..setState(_state, seconds: _seconds)
       ..setLyrics(widget.lyrics, on: false);
   }
 
@@ -255,7 +258,7 @@ class LockPlayerViewState extends State<LockPlayerView>
       if (ahead == null || widget.state.song?.id == ahead) {
         _ahead = null;
         _state = widget.state;
-        _scene.setState(_state);
+        _scene.setState(_state, seconds: _seconds);
       }
     }
     if (old.lyrics != widget.lyrics) {
@@ -711,9 +714,7 @@ class LockPlayerViewState extends State<LockPlayerView>
 
   void _change(LockPlayerState state) {
     setState(() => _state = state);
-    _scene
-      ..setState(state)
-      ..step(0, _seconds);
+    _scene.setState(state, seconds: _seconds);
   }
 
   // ---- widgets
