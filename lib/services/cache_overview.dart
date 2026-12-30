@@ -48,63 +48,52 @@ class CacheOverview {
   }
 
   static Future<CacheOverview> measure() async {
-    final appCacheDirFuture = getApplicationCacheDirectory();
-    final tempDirFuture = getTemporaryDirectory();
-    final appSupportDirFuture = getApplicationSupportDirectory();
-    final coverStatsFuture = CoverCacheManager.getStats();
-    final motionStatsFuture = MotionArtworkStore.defaultDirectory().then(
-      CacheMaintenanceService.scanDirectory,
-    );
-    final prefsFuture = SharedPreferences.getInstance();
-    final trackCacheEntriesFuture = _trackCacheSize();
-
-    final appCacheDir = await appCacheDirFuture;
-    final tempDir = await tempDirFuture;
+    // Observe all directory errors immediately. A platform failure can
+    // affect several paths before even the first directory resolves.
+    final (appCacheDir, tempDir, support, prefs) = await (
+      getApplicationCacheDirectory(),
+      getTemporaryDirectory(),
+      getApplicationSupportDirectory(),
+      SharedPreferences.getInstance(),
+    ).wait;
     final appCachePath = p.normalize(appCacheDir.path);
     final tempPath = p.normalize(tempDir.path);
     final tempIsSameAsAppCache = appCachePath == tempPath;
 
-    final appCacheStatsFuture = CacheMaintenanceService.scanDirectory(
-      Directory(appCachePath),
-    );
-    final tempStatsFuture = tempIsSameAsAppCache
-        ? Future<DirectoryStats?>.value(null)
-        : CacheMaintenanceService.scanDirectory(Directory(tempPath));
-
-    final appSupportDir = await appSupportDirFuture;
-    final libraryCoverStatsFuture = CacheMaintenanceService.scanDirectory(
-      Directory('${appSupportDir.path}/library_covers'),
-    );
-    final audioAnalysisStatsFuture = CacheMaintenanceService.scanDirectory(
-      AudioAnalysisDiskCache.directoryIn(appSupportDir.path),
-    );
-
-    // The first scan to fail ends the wait; the others must not report
-    // theirs as uncaught.
-    for (final scan in <Future<Object?>>[
-      coverStatsFuture,
-      motionStatsFuture,
-      appCacheStatsFuture,
-      tempStatsFuture,
-      libraryCoverStatsFuture,
-      audioAnalysisStatsFuture,
-    ]) {
-      scan.ignore();
-    }
-    final prefs = await prefsFuture;
-    final exploreBytes = await ExploreCacheStore(prefs).sizeBytes();
+    final scan = CacheMaintenanceService.scanDirectory;
+    final (
+      app,
+      temp,
+      covers,
+      motion,
+      library,
+      analysis,
+      explore,
+      tracks,
+    ) = await (
+      scan(Directory(appCachePath)),
+      tempIsSameAsAppCache
+          ? Future<DirectoryStats?>.value()
+          : scan(Directory(tempPath)),
+      CoverCacheManager.getStats(),
+      scan(MotionArtworkStore.directoryIn(support.path)),
+      scan(Directory('${support.path}/library_covers')),
+      scan(AudioAnalysisDiskCache.directoryIn(support.path)),
+      ExploreCacheStore(prefs).sizeBytes(),
+      _trackCacheSize(),
+    ).wait;
 
     return CacheOverview(
-      appCacheStats: await appCacheStatsFuture,
-      tempStats: await tempStatsFuture,
+      appCacheStats: app,
+      tempStats: temp,
       tempIsSameAsAppCache: tempIsSameAsAppCache,
-      coverStats: await coverStatsFuture,
-      motionStats: await motionStatsFuture,
-      libraryCoverStats: await libraryCoverStatsFuture,
-      audioAnalysisStats: await audioAnalysisStatsFuture,
-      exploreCacheBytes: exploreBytes,
-      hasExploreCache: exploreBytes > 0,
-      trackCacheEntries: await trackCacheEntriesFuture,
+      coverStats: covers,
+      motionStats: motion,
+      libraryCoverStats: library,
+      audioAnalysisStats: analysis,
+      exploreCacheBytes: explore,
+      hasExploreCache: explore > 0,
+      trackCacheEntries: tracks,
     );
   }
 
@@ -125,15 +114,45 @@ final cacheOverviewProvider =
     );
 
 class CacheOverviewNotifier extends Notifier<CacheOverview?> {
+  Future<CacheOverview>? _active;
+  int _revision = 0;
+  int _measured = 0;
+
   @override
   CacheOverview? build() => null;
 
-  Future<CacheOverview> measure() async =>
-      state = await CacheOverview.measure();
+  /// A clear can finish before the scan that began on entry to Settings.
+  /// Keep the last known sizes on screen until a fresh scan is ready.
+  void filesChanged() => _revision++;
+
+  Future<CacheOverview> measure() => _active ??= _read();
+
+  Future<CacheOverview> _read() async {
+    try {
+      while (true) {
+        final revision = _revision;
+        final CacheOverview sizes;
+        try {
+          sizes = await CacheOverview.measure();
+        } catch (_) {
+          if (!ref.mounted || revision == _revision) rethrow;
+          // Removing files during a scan may also make that scan fail.
+          continue;
+        }
+        if (!ref.mounted) return sizes;
+        if (revision != _revision) continue;
+        _measured = revision;
+        state = sizes;
+        return sizes;
+      }
+    } finally {
+      _active = null;
+    }
+  }
 
   /// Measures unless that was done since the app started.
   Future<void> ensure() async {
-    if (state != null) return;
+    if (state != null && _measured == _revision) return;
     try {
       await measure();
     } catch (_) {

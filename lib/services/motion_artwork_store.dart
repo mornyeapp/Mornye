@@ -52,9 +52,11 @@ class MotionArtworkStore {
   static final _log = AppLogger('MotionArtwork');
   static const _cacheVersion = 2;
 
-  static Future<Directory> defaultDirectory() async => Directory(
-    '${(await getApplicationSupportDirectory()).path}/motion_artwork',
-  );
+  static Directory directoryIn(String appSupportPath) =>
+      Directory('$appSupportPath/motion_artwork');
+
+  static Future<Directory> defaultDirectory() async =>
+      directoryIn((await getApplicationSupportDirectory()).path);
 
   String _key(MotionArtworkAlbum album) {
     String normalize(String value) =>

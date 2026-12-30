@@ -87,10 +87,11 @@ Future<void> _write(String path, int bytes) async {
 
 void main() {
   late Directory root;
+  late Map<String, String> dirs;
 
   setUp(() async {
     root = await Directory.systemTemp.createTemp('cache_page_test');
-    final dirs = {
+    dirs = {
       'getApplicationCacheDirectory': '${root.path}/cache',
       'getTemporaryDirectory': '${root.path}/tmp',
       'getApplicationSupportDirectory': '${root.path}/support',
@@ -112,6 +113,84 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_pathProvider, null);
     await root.delete(recursive: true);
+  });
+
+  testWidgets('Settings entry and Storage share the same active scan', (
+    tester,
+  ) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final sizes = container.read(cacheOverviewProvider.notifier);
+    var scans = 0;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_pathProvider, (call) async {
+          if (call.method == 'getApplicationCacheDirectory') scans++;
+          return dirs[call.method];
+        });
+    await tester.runAsync(() async {
+      final warm = sizes.ensure();
+      final results = await Future.wait([sizes.measure(), sizes.measure()]);
+      await warm;
+      await sizes.ensure();
+      expect(scans, 1);
+      expect(results[0].appCacheStats.totalSizeBytes, 1500);
+      expect(results[0], same(results[1]));
+      expect(container.read(cacheOverviewProvider), same(results[0]));
+
+      // A later deliberate refresh must still go back to disk.
+      await _write('${root.path}/cache/new.bin', 37);
+      final next = await sizes.measure();
+      expect(next.appCacheStats.totalSizeBytes, 1537);
+      expect(scans, 2);
+    });
+  });
+
+  for (final disappeared in [false, true]) {
+    testWidgets('clearing during a scan publishes only the fresh size '
+        '(old directory gone: $disappeared)', (tester) async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final sizes = container.read(cacheOverviewProvider.notifier);
+      final published = <int>[];
+      container.listen(cacheOverviewProvider, (_, value) {
+        if (value != null) published.add(value.appCacheStats.totalSizeBytes);
+      });
+      await tester.runAsync(() async {
+        final started = Completer<void>();
+        final release = Completer<void>();
+        var attempts = 0;
+        await _write('${root.path}/after/new.bin', 37);
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(_pathProvider, (call) async {
+              if (call.method != 'getApplicationCacheDirectory') {
+                return dirs[call.method];
+              }
+              if (++attempts > 1) return '${root.path}/after';
+              started.complete();
+              await release.future;
+              return disappeared ? null : dirs[call.method];
+            });
+        final first = sizes.measure();
+        await started.future;
+        sizes.filesChanged();
+        final next = sizes.measure();
+        release.complete();
+        expect((await first).appCacheStats.totalSizeBytes, 37);
+        expect(await first, same(await next));
+        expect(attempts, 2);
+        expect(published, [37]);
+      });
+    });
+  }
+
+  testWidgets('a scan can finish after the last reader leaves', (tester) async {
+    final container = ProviderContainer();
+    final sizes = container.read(cacheOverviewProvider.notifier);
+    await tester.runAsync(() async {
+      final reading = sizes.measure();
+      container.dispose();
+      expect((await reading).appCacheStats.totalSizeBytes, 1500);
+    });
   });
 
   for (final mornye in [false, true]) {
@@ -459,15 +538,8 @@ void main() {
       var available = false;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(_pathProvider, (call) async {
-            // Only the first directory the page awaits fails.
-            if (!available && call.method == 'getApplicationCacheDirectory') {
-              return null;
-            }
-            return {
-              'getApplicationCacheDirectory': '${root.path}/cache',
-              'getTemporaryDirectory': '${root.path}/tmp',
-              'getApplicationSupportDirectory': '${root.path}/support',
-            }[call.method];
+            // One platform error can affect several paths at once.
+            return available ? dirs[call.method] : null;
           });
       Future<void> settle(bool Function() done) => tester.runAsync(() async {
         for (var i = 0; i < 50 && !done(); i++) {
