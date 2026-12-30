@@ -4117,6 +4117,16 @@
   "@playbackNormalizationModeAlbum": {
     "description": "Gain mode that keeps the loudness differences inside an album"
   },
+  "playbackNormalizationAutomatic": "Автоматичне підсилення",
+  "playbackNormalizationAutomaticDescription": "Попереднє підсилення задає найтихіша пісня бібліотеки. Усі пісні звучать однаково гучно й без спотворень, але музика стає тихішою.",
+  "playbackNormalizationAutomaticHint": "Однакова гучність без спотворень, але тихіше",
+  "playbackNormalizationAutomaticReading": "Читання рівня пісень: {done} з {total}",
+  "playbackNormalizationAutomaticSong": "Попереднє підсилення задає найтихіша пісня бібліотеки: «{song}», {artist}.",
+  "playbackNormalizationAutomaticLimit": "Нижче опустити не можна. Найтихіші пісні, наприклад «{song}», {artist}, звучать трохи тихіше за решту.",
+  "playbackNormalizationAutomaticNoQuietSong": "У бібліотеці немає пісень, які треба робити гучнішими, тому попереднє підсилення лишається 0 дБ.",
+  "playbackNormalizationAutomaticNoTags": "У бібліотеці ще немає пісень із тегами ReplayGain.",
+  "playbackNormalizationAutomaticUntagged": "Пісні без тегів ReplayGain стишуються так само, як більшість ваших пісень.",
+  "playbackNormalizationBoostAutomatic": "Не потрібно, коли попереднє підсилення автоматичне.",
   "playbackNormalizationPreamp": "Попереднє підсилення",
   "@playbackNormalizationPreamp": {
     "description": "Label for the dB offset applied on top of ReplayGain during playback"

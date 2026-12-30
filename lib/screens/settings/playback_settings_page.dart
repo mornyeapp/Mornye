@@ -525,6 +525,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
           _normalizationRow(),
           if (settings.playbackNormalization) ...[
             _normalizationModeRow(),
+            _normalizationAutomaticRow(),
             _normalizationBoostRow(),
           ],
           if (fineVolumeAvailable) _preciseVolumeRow(),
@@ -739,6 +740,10 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
           SettingsReveal(
             visible: settings.playbackNormalization,
             child: _normalizationModeRow(),
+          ),
+          SettingsReveal(
+            visible: settings.playbackNormalization,
+            child: _normalizationAutomaticRow(),
           ),
           SettingsReveal(
             visible: settings.playbackNormalization,
@@ -1036,16 +1041,36 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   Widget _normalizationModeRow() =>
       PlaybackNormalizationSettings(enabled: !_unchanged);
 
+  Widget _normalizationAutomaticRow() => SettingsSwitchItem(
+    icon: Icons.hdr_auto_outlined,
+    title: context.l10n.playbackNormalizationAutomatic,
+    subtitle: _notes(
+      context.l10n.playbackNormalizationAutomaticHint,
+      context.l10n.playbackNormalizationAutomaticDescription,
+      [if (_unchanged) context.l10n.playbackOffWhileBitPerfect],
+    ),
+    value: settings.playbackNormalizationAutomatic,
+    enabled: !_unchanged,
+    onChanged: (value) => ref
+        .read(settingsProvider.notifier)
+        .setPlaybackNormalizationAutomatic(value),
+  );
+
   Widget _normalizationBoostRow() => SettingsSwitchItem(
     icon: Icons.trending_up,
     title: context.l10n.playbackNormalizationBoost,
     subtitle: _notes(
       context.l10n.playbackNormalizationBoostHint,
       context.l10n.playbackNormalizationBoostSubtitle,
-      [if (_unchanged) context.l10n.playbackOffWhileBitPerfect],
+      [
+        if (_unchanged)
+          context.l10n.playbackOffWhileBitPerfect
+        else if (settings.playbackNormalizationAutomatic)
+          context.l10n.playbackNormalizationBoostAutomatic,
+      ],
     ),
     value: settings.playbackNormalizationBoost,
-    enabled: !_unchanged,
+    enabled: !_unchanged && !settings.playbackNormalizationAutomatic,
     onChanged: (value) => ref
         .read(settingsProvider.notifier)
         .setPlaybackNormalizationBoost(value),

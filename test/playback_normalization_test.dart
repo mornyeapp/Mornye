@@ -269,11 +269,19 @@ void main() {
     );
   });
 
-  test('untagged files ignore the pre-amp', () async {
+  test('untagged files follow the pre-amp but never rise', () async {
     final cache = PlaybackNormalizationCache(
-      readMetadata: (_, {displayName}) async => {},
+      readMetadata: (_, {displayName}) async => {'format': 'flac'},
     );
-    expect(await cache.volumeFor('song', preampDb: -7), 1.0);
+    expect(
+      await cache.volumeFor('song', preampDb: -7),
+      closeTo(volumeOfGain(-7), 1e-9),
+    );
+    expect(
+      await cache.volumeFor('song', preampDb: -7, untaggedGainDb: -8),
+      closeTo(volumeOfGain(-15), 1e-9),
+    );
+    expect(await cache.volumeFor('song', preampDb: 6, boost: true), 1.0);
   });
 
   test('stored pre-amp and mode are sanitized', () {

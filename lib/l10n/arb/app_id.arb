@@ -4406,6 +4406,16 @@
   "@playbackNormalizationModeAlbum": {
     "description": "Gain mode that keeps the loudness differences inside an album"
   },
+  "playbackNormalizationAutomatic": "Pre-amp otomatis",
+  "playbackNormalizationAutomaticDescription": "Lagu paling pelan di Koleksi menentukan pre-amp. Semua lagu lalu terdengar sama keras dan tidak ada yang pecah, tetapi musiknya jadi lebih pelan.",
+  "playbackNormalizationAutomaticHint": "Semua lagu sama keras tanpa pecah, tetapi lebih pelan",
+  "playbackNormalizationAutomaticReading": "Membaca gain lagumu, {done} dari {total}",
+  "playbackNormalizationAutomaticSong": "“{song}” dari {artist} adalah lagu paling pelan di Koleksi dan menentukan pre-amp.",
+  "playbackNormalizationAutomaticLimit": "Ini batas terendahnya. Lagu yang paling pelan, seperti “{song}” dari {artist}, terdengar sedikit lebih pelan dari yang lain.",
+  "playbackNormalizationAutomaticNoQuietSong": "Tidak ada lagu di Koleksi yang perlu dinaikkan, jadi pre-amp tetap 0 dB.",
+  "playbackNormalizationAutomaticNoTags": "Belum ada lagu di Koleksi yang punya tag ReplayGain.",
+  "playbackNormalizationAutomaticUntagged": "Lagu tanpa tag ReplayGain diturunkan sebanyak kebanyakan lagumu.",
+  "playbackNormalizationBoostAutomatic": "Tidak diperlukan selama pre-amp otomatis.",
   "playbackNormalizationPreamp": "Pre-amp",
   "@playbackNormalizationPreamp": {
     "description": "Label for the dB offset applied on top of ReplayGain during playback"

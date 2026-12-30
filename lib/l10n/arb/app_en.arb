@@ -5919,6 +5919,70 @@
   "@playbackNormalizationModeAlbum": {
     "description": "Gain mode that keeps the loudness differences inside an album"
   },
+  "playbackNormalizationAutomatic": "Automatic pre-amp",
+  "@playbackNormalizationAutomatic": {
+    "description": "Switch title: the quietest song in the Library sets the normalization pre-amp by itself"
+  },
+  "playbackNormalizationAutomaticDescription": "The quietest song in your Library sets the pre-amp. All songs then play equally loud and nothing clips, but the music gets quieter.",
+  "@playbackNormalizationAutomaticDescription": {
+    "description": "Subtitle of the Automatic pre-amp switch"
+  },
+  "playbackNormalizationAutomaticHint": "All songs equally loud without clipping, but quieter",
+  "@playbackNormalizationAutomaticHint": {
+    "description": "One-line subtitle of the Automatic pre-amp switch on a phone"
+  },
+  "playbackNormalizationAutomaticReading": "Reading the gain of your songs, {done} of {total}",
+  "@playbackNormalizationAutomaticReading": {
+    "description": "Under the pre-amp slider while the ReplayGain tags of the Library are read; done and total count songs",
+    "placeholders": {
+      "done": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "playbackNormalizationAutomaticSong": "“{song}” by {artist} is the quietest song in your Library and sets the pre-amp.",
+  "@playbackNormalizationAutomaticSong": {
+    "description": "Under the pre-amp slider: the song that decides the automatic pre-amp",
+    "placeholders": {
+      "song": {
+        "type": "String"
+      },
+      "artist": {
+        "type": "String"
+      }
+    }
+  },
+  "playbackNormalizationAutomaticLimit": "This is as low as it goes. The quietest songs, such as “{song}” by {artist}, play a little quieter than the rest.",
+  "@playbackNormalizationAutomaticLimit": {
+    "description": "Under the pre-amp slider when the automatic pre-amp is at its lowest value and some songs need more",
+    "placeholders": {
+      "song": {
+        "type": "String"
+      },
+      "artist": {
+        "type": "String"
+      }
+    }
+  },
+  "playbackNormalizationAutomaticNoQuietSong": "No song in your Library has to be turned up, so the pre-amp stays at 0 dB.",
+  "@playbackNormalizationAutomaticNoQuietSong": {
+    "description": "Under the pre-amp slider when every song is louder than the target"
+  },
+  "playbackNormalizationAutomaticNoTags": "No song in your Library has ReplayGain tags yet.",
+  "@playbackNormalizationAutomaticNoTags": {
+    "description": "Under the pre-amp slider when the automatic pre-amp has no tags to go by"
+  },
+  "playbackNormalizationAutomaticUntagged": "Songs without ReplayGain tags are turned down as much as most of your songs.",
+  "@playbackNormalizationAutomaticUntagged": {
+    "description": "Under the pre-amp slider while the pre-amp is automatic"
+  },
+  "playbackNormalizationBoostAutomatic": "Not needed while the pre-amp is automatic.",
+  "@playbackNormalizationBoostAutomatic": {
+    "description": "Note on the Turn quiet songs up switch, which is off while the pre-amp is automatic"
+  },
   "playbackNormalizationPreamp": "Pre-amp",
   "@playbackNormalizationPreamp": {
     "description": "Label for the dB offset applied on top of ReplayGain during playback"

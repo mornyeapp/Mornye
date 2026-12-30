@@ -4089,6 +4089,16 @@
   "@playbackNormalizationModeAlbum": {
     "description": "Gain mode that keeps the loudness differences inside an album"
   },
+  "playbackNormalizationAutomatic": "Otomatik ön yükselteç",
+  "playbackNormalizationAutomaticDescription": "Ön yükselteci kitaplığındaki en kısık şarkı belirler. Tüm şarkılar eşit yükseklikte çalar ve ses bozulmaz, ancak müzik daha kısık olur.",
+  "playbackNormalizationAutomaticHint": "Tüm şarkılar eşit ve bozulmasız, ama daha kısık",
+  "playbackNormalizationAutomaticReading": "Şarkılarının kazancı okunuyor, {done}/{total}",
+  "playbackNormalizationAutomaticSong": "Ön yükselteci kitaplığındaki en kısık şarkı belirliyor: {artist}, “{song}”.",
+  "playbackNormalizationAutomaticLimit": "Daha fazla düşürülemez. {artist}, “{song}” gibi en kısık şarkılar diğerlerinden biraz daha kısık çalar.",
+  "playbackNormalizationAutomaticNoQuietSong": "Kitaplığında yükseltilmesi gereken şarkı yok, bu yüzden ön yükselteç 0 dB’de kalıyor.",
+  "playbackNormalizationAutomaticNoTags": "Kitaplığında henüz ReplayGain etiketi olan şarkı yok.",
+  "playbackNormalizationAutomaticUntagged": "ReplayGain etiketi olmayan şarkılar, şarkılarının çoğu kadar kısılır.",
+  "playbackNormalizationBoostAutomatic": "Ön yükselteç otomatikken gerekmez.",
   "playbackNormalizationPreamp": "Ön yükselteç",
   "@playbackNormalizationPreamp": {
     "description": "Label for the dB offset applied on top of ReplayGain during playback"

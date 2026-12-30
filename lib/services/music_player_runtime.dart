@@ -11,6 +11,7 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/services/alsa_output_devices.dart';
 import 'package:mornye/services/app_state_database.dart';
 import 'package:mornye/services/audio_analysis_jobs.dart';
+import 'package:mornye/services/automatic_preamp.dart';
 import 'package:mornye/services/exclusive_output_deck.dart';
 import 'package:mornye/services/file_access_check.dart';
 import 'package:mornye/services/ffmpeg_support.dart' show FFmpegExecution;
@@ -115,6 +116,7 @@ class PlaybackDependencies {
     MediaProgressStore? progressStore,
     SongTempoStore? songTempoStore,
     SongGainStore? songGainStore,
+    AutomaticPreamp? automaticPreamp,
     MediaChapters? chapters,
     AppStateDatabase? sessionDatabase,
     LibraryDatabase? libraryDatabase,
@@ -135,6 +137,7 @@ class PlaybackDependencies {
        _progressStore = progressStore,
        _songTempoStore = songTempoStore,
        _songGainStore = songGainStore,
+       _automaticPreamp = automaticPreamp,
        _chapters = chapters,
        _sessionDatabase = sessionDatabase,
        _libraryDatabase = libraryDatabase,
@@ -219,6 +222,7 @@ class PlaybackDependencies {
   final MediaProgressStore? _progressStore;
   final SongTempoStore? _songTempoStore;
   final SongGainStore? _songGainStore;
+  final AutomaticPreamp? _automaticPreamp;
   final MediaChapters? _chapters;
 
   /// The gateway the app installed for stations and streamed episodes.
@@ -237,6 +241,10 @@ class PlaybackDependencies {
 
   /// The songs, shows and books that keep their own gain.
   SongGainStore get songGainStore => _songGainStore ?? SongGainStore.instance;
+
+  /// The pre-amp the Library's quietest song decides.
+  AutomaticPreamp get automaticPreamp =>
+      _automaticPreamp ?? AutomaticPreamp.instance;
   MediaChapters get chapters => _chapters ?? MediaChapters.instance;
   final AppStateDatabase? _sessionDatabase;
   final LibraryDatabase? _libraryDatabase;

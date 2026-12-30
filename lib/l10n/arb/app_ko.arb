@@ -3911,6 +3911,16 @@
   "@playbackNormalizationModeAlbum": {
     "description": "Gain mode that keeps the loudness differences inside an album"
   },
+  "playbackNormalizationAutomatic": "프리앰프 자동 설정",
+  "playbackNormalizationAutomaticDescription": "라이브러리에서 가장 조용한 곡에 맞춰 프리앰프를 정합니다. 모든 곡이 같은 크기로 들리고 소리가 깨지지 않지만, 전체 음량은 작아집니다.",
+  "playbackNormalizationAutomaticHint": "모든 곡을 같은 크기로 깨짐 없이, 전체 음량은 더 작게",
+  "playbackNormalizationAutomaticReading": "곡의 게인을 읽는 중, {total}곡 중 {done}곡",
+  "playbackNormalizationAutomaticSong": "라이브러리에서 가장 조용한 곡인 {artist}의 ‘{song}’에 맞췄습니다.",
+  "playbackNormalizationAutomaticLimit": "더 낮출 수 없습니다. {artist}의 ‘{song}’처럼 아주 조용한 곡은 다른 곡보다 조금 작게 들립니다.",
+  "playbackNormalizationAutomaticNoQuietSong": "라이브러리에 음량을 올려야 하는 곡이 없어 프리앰프를 0 dB로 유지합니다.",
+  "playbackNormalizationAutomaticNoTags": "라이브러리에 ReplayGain 태그가 있는 곡이 아직 없습니다.",
+  "playbackNormalizationAutomaticUntagged": "ReplayGain 태그가 없는 곡은 대부분의 곡만큼 음량을 낮춥니다.",
+  "playbackNormalizationBoostAutomatic": "프리앰프가 자동일 때는 필요하지 않습니다.",
   "playbackNormalizationPreamp": "프리앰프",
   "@playbackNormalizationPreamp": {
     "description": "Label for the dB offset applied on top of ReplayGain during playback"

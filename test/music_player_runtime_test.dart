@@ -17,6 +17,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/app_icon_service.dart';
 import 'package:mornye/services/app_state_database.dart';
+import 'package:mornye/services/automatic_preamp.dart';
 import 'package:mornye/services/autoplay_personalization.dart';
 import 'package:mornye/services/autoplay_history.dart';
 import 'package:mornye/services/autoplay_ranker.dart';
@@ -45,6 +46,7 @@ import 'package:mornye/services/link/features/link_track_refs.dart';
 import 'package:mornye/services/link/features/link_track_resolver.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/direct_usb_handover.dart';
+import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/media_library_browser.dart';
 import 'package:mornye/services/media_kit_playback_deck.dart';
 import 'package:mornye/services/media3_playback_deck.dart'
@@ -63,6 +65,7 @@ import 'package:mornye/services/network_playback_cache.dart';
 import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/playback_deck.dart';
+import 'package:mornye/services/playback_normalization.dart' show volumeOfGain;
 import 'package:mornye/services/playback_notification.dart';
 import 'package:mornye/services/remote_playback.dart';
 import 'package:mornye/services/song_parts.dart';
@@ -982,6 +985,7 @@ MusicPlayerRuntime _runtime({
   Future<Map<String, dynamic>> Function(String)? readNetworkMetadata,
   CoverStore? coverStore,
   Future<bool> Function()? callActive,
+  AutomaticPreamp? automaticPreamp,
 }) {
   if (isAndroid) {
     const channel = MethodChannel(
@@ -1033,6 +1037,7 @@ MusicPlayerRuntime _runtime({
           readNetworkMetadata ?? NetworkMetadataService.instance.read,
       coverStore: coverStore,
       callActive: callActive ?? () async => false,
+      automaticPreamp: automaticPreamp,
       sessionDatabase: sessionDatabase ?? _SessionStore(),
       libraryDatabase: libraryDatabase,
       historyDatabase: historyDatabase,
@@ -2644,6 +2649,117 @@ void main() {
       expect(decks.single.volumes.last, 1);
     },
   );
+
+  group('automatic pre-amp', () {
+    const on = AppSettings(
+      playbackNormalization: true,
+      playbackNormalizationAutomatic: true,
+    );
+    LibraryGains library(double highest, {double album = 3}) => (
+      track: LibraryGain(songs: 9, highest: highest, typical: -8),
+      album: LibraryGain(songs: 9, highest: album, typical: -9),
+    );
+    PlayableMedia song(String id, {String? source, MediaKind? kind}) =>
+        PlayableMedia(
+          id: id,
+          source: source ?? '/$id.flac',
+          title: id,
+          artist: 'Artist',
+          kind: kind ?? MediaKind.song,
+        );
+    // The song named "plain" has no gain tags, every other one -6 dB.
+    Future<Map<String, dynamic>> read(
+      String path, {
+      String? displayName,
+    }) async => {
+      'format': 'flac',
+      'replaygain_track_gain': path.contains('plain') ? '' : '-6 dB',
+    };
+    Matcher level(double db) => closeTo(volumeOfGain(db), 1e-6);
+
+    test('turns every song down, tagged or not', () async {
+      final decks = <_Deck>[];
+      final preamp = AutomaticPreamp();
+      await preamp.save(library(6));
+      final runtime = _runtime(
+        settings: on.copyWith(playbackNormalizationBoost: true),
+        decks: decks,
+        readMetadata: read,
+        resolveNetworkSource: (_) async => 'http://127.0.0.1:1/stream/1',
+        automaticPreamp: preamp,
+      );
+      final player = await runtime.initialize();
+      Future<double> play(PlayableMedia media) async {
+        await player.setQueueAndPlay([media]);
+        return decks.first.volumes.last;
+      }
+
+      expect(await play(song('one')), level(-12));
+      expect(await play(song('plain')), level(-14));
+      expect(
+        await play(song('nas', source: 'network://nas/one.flac')),
+        level(-14),
+      );
+      // Speech is quieter than most songs.
+      expect(await play(song('plain', kind: MediaKind.episode)), level(-6));
+      runtime.configure(on.copyWith(playbackNormalizationMode: 'album'));
+      expect(await play(song('one')), level(-9));
+    });
+
+    test('keeps the level of the song that plays', () async {
+      final decks = <_Deck>[];
+      final preamp = AutomaticPreamp();
+      await preamp.save(library(6));
+      final player = await _runtime(
+        settings: on,
+        decks: decks,
+        readMetadata: read,
+        automaticPreamp: preamp,
+      ).initialize();
+      await player.setQueueAndPlay([song('one'), song('two')]);
+      expect(decks.first.volumes.last, level(-12));
+
+      await preamp.save(library(10));
+      player.reapplyNormalization();
+      await _settle();
+      expect(decks.first.volumes.last, level(-12));
+      await player.skipToNext();
+      expect(decks.first.volumes.last, level(-16));
+    });
+
+    test('reaches the playing song once the Library was read', () async {
+      final decks = <_Deck>[];
+      final preamp = AutomaticPreamp();
+      final runtime = _runtime(
+        settings: on.copyWith(
+          playbackNormalizationAutomatic: false,
+          playbackNormalizationPreamp: -2,
+        ),
+        decks: decks,
+        readMetadata: read,
+        automaticPreamp: preamp,
+      );
+      final player = await runtime.initialize();
+      await player.setQueueAndPlay([song('one')]);
+      expect(decks.first.volumes.last, level(-8));
+
+      runtime.configure(
+        runtime.settings.copyWith(playbackNormalizationAutomatic: true),
+      );
+      await _settle();
+      preamp.showReading(0, 9);
+      expect(decks.first.volumes.last, level(-8));
+      await preamp.save(library(6));
+      await _settle();
+      expect(decks.first.volumes.last, level(-12));
+
+      runtime.configure(
+        runtime.settings.copyWith(playbackNormalizationAutomatic: false),
+      );
+      await _settle();
+      expect(decks.first.volumes.last, level(-8));
+    });
+  });
 
   test(
     'an Android document that opens is not looked for as a moved download',

@@ -3787,6 +3787,16 @@
   "@playbackNormalizationModeAlbum": {
     "description": "Gain mode that keeps the loudness differences inside an album"
   },
+  "playbackNormalizationAutomatic": "Pre-ampを自動設定",
+  "playbackNormalizationAutomaticDescription": "ライブラリでいちばん音の小さい曲に合わせてPre-ampを決めます。すべての曲が同じ音量になり音割れもしませんが、全体の音量は下がります。",
+  "playbackNormalizationAutomaticHint": "すべて同じ音量で音割れなし、全体の音量は下がります",
+  "playbackNormalizationAutomaticReading": "曲のゲインを読み込み中 {done}/{total}",
+  "playbackNormalizationAutomaticSong": "ライブラリでいちばん音の小さい曲、{artist}の「{song}」に合わせています。",
+  "playbackNormalizationAutomaticLimit": "これが下限です。{artist}の「{song}」など、特に音の小さい曲はほかの曲より少し小さく聞こえます。",
+  "playbackNormalizationAutomaticNoQuietSong": "ライブラリに音量を上げる必要のある曲がないため、Pre-ampは0 dBのままです。",
+  "playbackNormalizationAutomaticNoTags": "ライブラリにReplayGainタグの付いた曲がまだありません。",
+  "playbackNormalizationAutomaticUntagged": "ReplayGainタグのない曲は、ほかの多くの曲と同じだけ音量を下げます。",
+  "playbackNormalizationBoostAutomatic": "Pre-ampが自動のときは必要ありません。",
   "playbackNormalizationPreamp": "Pre-amp",
   "@playbackNormalizationPreamp": {
     "description": "Label for the dB offset applied on top of ReplayGain during playback"

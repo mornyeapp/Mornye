@@ -4098,6 +4098,16 @@
   "@playbackNormalizationModeAlbum": {
     "description": "Gain mode that keeps the loudness differences inside an album"
   },
+  "playbackNormalizationAutomatic": "Tiền khuếch đại tự động",
+  "playbackNormalizationAutomaticDescription": "Bài nhỏ tiếng nhất trong Thư viện quyết định mức tiền khuếch đại. Mọi bài sẽ to như nhau và không bị vỡ tiếng, nhưng nhạc sẽ nhỏ hơn.",
+  "playbackNormalizationAutomaticHint": "Mọi bài to như nhau, không vỡ tiếng, nhưng nhỏ hơn",
+  "playbackNormalizationAutomaticReading": "Đang đọc mức gain của các bài hát, {done}/{total}",
+  "playbackNormalizationAutomaticSong": "“{song}” của {artist} là bài nhỏ tiếng nhất trong Thư viện và quyết định mức tiền khuếch đại.",
+  "playbackNormalizationAutomaticLimit": "Không thể giảm thêm. Những bài nhỏ tiếng nhất, như “{song}” của {artist}, sẽ nhỏ hơn các bài khác một chút.",
+  "playbackNormalizationAutomaticNoQuietSong": "Không có bài nào trong Thư viện cần tăng âm lượng, nên tiền khuếch đại vẫn ở 0 dB.",
+  "playbackNormalizationAutomaticNoTags": "Chưa có bài nào trong Thư viện có thẻ ReplayGain.",
+  "playbackNormalizationAutomaticUntagged": "Bài không có thẻ ReplayGain được giảm âm lượng bằng phần lớn các bài của bạn.",
+  "playbackNormalizationBoostAutomatic": "Không cần khi tiền khuếch đại ở chế độ tự động.",
   "playbackNormalizationPreamp": "Tiền khuếch đại",
   "@playbackNormalizationPreamp": {
     "description": "Label for the dB offset applied on top of ReplayGain during playback"

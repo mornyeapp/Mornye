@@ -4082,6 +4082,16 @@
   "@playbackNormalizationModeAlbum": {
     "description": "Gain mode that keeps the loudness differences inside an album"
   },
+  "playbackNormalizationAutomatic": "自動前級增益",
+  "playbackNormalizationAutomaticDescription": "由音樂庫中最安靜的歌曲決定前級增益。所有歌曲響度一致且不會破音，但整體音量會變小。",
+  "playbackNormalizationAutomaticHint": "響度一致、不破音，但整體音量較小",
+  "playbackNormalizationAutomaticReading": "正在讀取歌曲增益，{done}/{total}",
+  "playbackNormalizationAutomaticSong": "音樂庫中最安靜的歌曲是 {artist} 的《{song}》，前級增益由它決定。",
+  "playbackNormalizationAutomaticLimit": "已降到最低。最安靜的歌曲（如 {artist} 的《{song}》）會比其他歌曲稍輕一些。",
+  "playbackNormalizationAutomaticNoQuietSong": "音樂庫中沒有需要調高音量的歌曲，因此前級增益維持 0 dB。",
+  "playbackNormalizationAutomaticNoTags": "音樂庫中還沒有帶 ReplayGain 標籤的歌曲。",
+  "playbackNormalizationAutomaticUntagged": "沒有 ReplayGain 標籤的歌曲會依您大多數歌曲的幅度降低音量。",
+  "playbackNormalizationBoostAutomatic": "使用自動前級增益時不需要開啟。",
   "playbackNormalizationPreamp": "前級增益",
   "@playbackNormalizationPreamp": {
     "description": "Label for the dB offset applied on top of ReplayGain during playback"

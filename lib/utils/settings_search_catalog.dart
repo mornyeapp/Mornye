@@ -840,6 +840,18 @@ class SettingsSearchCatalog {
              ],
            ),
            SettingsSearchEntry(
+             icon: Icons.hdr_auto_outlined,
+             title: l10n.playbackNormalizationAutomatic,
+             subtitle: l10n.playbackNormalizationAutomaticDescription,
+             keywords: const [
+               'replaygain',
+               'preamp',
+               'automatic',
+               'constant volume',
+               'clip',
+             ],
+           ),
+           SettingsSearchEntry(
              icon: Icons.trending_up,
              title: l10n.playbackNormalizationBoost,
              subtitle: l10n.playbackNormalizationBoostSubtitle,

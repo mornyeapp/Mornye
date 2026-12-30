@@ -25,6 +25,7 @@ import 'package:mornye/services/listening_statistics.dart' show ListeningTrack;
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/app_state_database.dart';
 import 'package:mornye/services/audio_analysis_jobs.dart';
+import 'package:mornye/services/automatic_preamp.dart';
 import 'package:mornye/services/app_icon_service.dart' show AppIconService;
 import 'package:mornye/services/media_chapters.dart';
 import 'package:mornye/services/media_kind.dart';
@@ -168,6 +169,7 @@ class PlaybackProcessing {
 
 /// Refreshes gain tags after a successful file update, including SAF copies.
 void refreshPlaybackNormalization(String source) {
+  AutomaticPreamp.instance.noteEdit(source);
   final handler = musicPlayerRuntime.handler;
   if (handler != null) unawaited(handler.onReplayGainChanged(source));
 }
@@ -472,6 +474,10 @@ class MusicPlayerHandler extends BaseAudioHandler
         previous.playerMode != settings.playerMode) {
       _configurePersonalization();
     }
+    if (previous.playbackNormalizationAutomatic !=
+        settings.playbackNormalizationAutomatic) {
+      if (_current case final media?) _startGains[media] = null;
+    }
     if (!previous.playbackNormalization && settings.playbackNormalization) {
       // Tags may have changed in another app while normalization was off.
       final source = _current?.source;
@@ -483,6 +489,8 @@ class MusicPlayerHandler extends BaseAudioHandler
             settings.playbackNormalizationPreamp ||
         previous.playbackNormalizationMode !=
             settings.playbackNormalizationMode ||
+        previous.playbackNormalizationAutomatic !=
+            settings.playbackNormalizationAutomatic ||
         previous.playbackNormalizationBoost !=
             settings.playbackNormalizationBoost ||
         previous.playbackGain != settings.playbackGain) {
@@ -852,6 +860,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     playbackExclusiveStatus.addListener(refreshPlaybackOutput);
     _watchGateway(_dependencies.streamGateway);
     playbackPlayedLoudnessChanges.addListener(_playedLoudnessChanged);
+    _dependencies.automaticPreamp.addListener(_automaticPreampChanged);
 
     _listenToPlayer(_player);
     if (_dependencies.isAndroid) {
@@ -2143,30 +2152,78 @@ class MusicPlayerHandler extends BaseAudioHandler
   }
 
   Future<double> _normalizationVolumeFor(
+    PlayableMedia media,
     String path, {
+    required bool playing,
     String? cacheKey,
     String? displayName,
   }) async {
+    if (!_settings.playbackNormalization ||
+        _songsUnchanged ||
+        _player.isDirect) {
+      return 1.0;
+    }
+    final automatic = _settings.playbackNormalizationAutomatic;
+    final album = _settings.playbackNormalizationMode == 'album';
+    final gains = automatic
+        ? await _libraryGainsFor(media, playing: playing)
+        : null;
+    final library = album ? gains?.album : gains?.track;
+    final preamp = library?.preampDb ?? _settings.playbackNormalizationPreamp;
+    // Speech is quieter than most songs, so it follows the pre-amp only.
+    final untagged = media.kind.isSong ? library?.untaggedGainDb ?? 0.0 : 0.0;
     if (const {
           'network',
           'http',
           'https',
         }.contains(Uri.tryParse(path)?.scheme) ||
         // A network song keeps its loudness whether or not it is cached.
-        _prefetch.owns(path) ||
-        !_settings.playbackNormalization ||
-        _songsUnchanged ||
-        _player.isDirect) {
-      return 1.0;
+        _prefetch.owns(path)) {
+      return PlaybackNormalizationCache.untaggedVolume(preamp + untagged);
     }
     return _normalizationCache.volumeFor(
       path,
       cacheKey: cacheKey,
       displayName: displayName,
-      preampDb: _settings.playbackNormalizationPreamp,
-      preferAlbumGain: _settings.playbackNormalizationMode == 'album',
-      boost: _settings.playbackNormalizationBoost,
+      preampDb: preamp,
+      untaggedGainDb: untagged,
+      preferAlbumGain: album,
+      boost: _settings.playbackNormalizationBoost && !automatic,
     );
+  }
+
+  /// The Library's gains each song started with.
+  final _startGains = Expando<({LibraryGains? gains})>();
+
+  /// The gains that decide the automatic pre-amp for [media]. A song
+  /// [playing] keeps those it started with: a quieter song that comes into
+  /// the Library meanwhile counts from the next one on.
+  Future<LibraryGains?> _libraryGainsFor(
+    PlayableMedia media, {
+    required bool playing,
+  }) async {
+    if (playing) {
+      if (_startGains[media]?.gains case final kept?) return kept;
+    }
+    final preamp = _dependencies.automaticPreamp;
+    await preamp.load();
+    final gains = preamp.value.gains;
+    _startGains[media] = (gains: gains);
+    return gains;
+  }
+
+  /// The Library was read for the first time since the automatic pre-amp was
+  /// turned on, while a song played without it.
+  void _automaticPreampChanged() {
+    final media = _current;
+    if (_disposed ||
+        media == null ||
+        !_settings.playbackNormalizationAutomatic ||
+        _dependencies.automaticPreamp.value.gains == null) {
+      return;
+    }
+    final started = _startGains[media];
+    if (started != null && started.gains == null) reapplyNormalization();
   }
 
   bool get _gainApplies => !_songsUnchanged && !_player.isDirect;
@@ -2184,16 +2241,20 @@ class MusicPlayerHandler extends BaseAudioHandler
       _ownGainOf(media) ??
       _settings.playbackGain;
 
-  /// The volume the song [media] starts at from [path]: normalization, then
-  /// the listener's gain. Each deck holds it to what it can raise.
+  /// The volume the song [media] starts at from [path], or goes on at while
+  /// [playing]: normalization, then the listener's gain. Each deck holds it
+  /// to what it can raise.
   Future<double> _volumeFor(
     PlayableMedia media,
     String path, {
+    bool playing = false,
     String? cacheKey,
     String? displayName,
   }) async {
     final normalized = await _normalizationVolumeFor(
+      media,
       path,
+      playing: playing,
       cacheKey: cacheKey,
       displayName: displayName,
     );
@@ -2331,7 +2392,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       }
       // The decoder may still hold a copy from before the edit. The native
       // metadata reader opens the original document on a cache miss.
-      final volume = await _volumeFor(item, media.source);
+      final volume = await _volumeFor(item, media.source, playing: true);
       if (!current()) return;
       try {
         await _player.setVolume(volume);
@@ -5408,6 +5469,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     _runtime.songTempo = null;
     _runtime.naturalPitch = false;
     playbackPlayedLoudnessChanges.removeListener(_playedLoudnessChanged);
+    _dependencies.automaticPreamp.removeListener(_automaticPreampChanged);
     await _autoplay.history.flush();
     await _cast.dispose();
     _runtime.personalization.finish();

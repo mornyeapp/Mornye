@@ -733,6 +733,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
     ),
   );
 
+  void setPlaybackNormalizationAutomatic(bool enabled) =>
+      _commit(state.copyWith(playbackNormalizationAutomatic: enabled));
+
   void setPlaybackNormalizationBoost(bool enabled) =>
       _commit(state.copyWith(playbackNormalizationBoost: enabled));
 

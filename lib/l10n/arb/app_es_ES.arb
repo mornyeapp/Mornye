@@ -4107,6 +4107,16 @@
   "@playbackNormalizationModeAlbum": {
     "description": "Gain mode that keeps the loudness differences inside an album"
   },
+  "playbackNormalizationAutomatic": "Pre-amp automático",
+  "playbackNormalizationAutomaticDescription": "La canción más baja de tu biblioteca fija el pre-amp. Así todas suenan igual de fuerte y nada se distorsiona, pero la música suena más baja.",
+  "playbackNormalizationAutomaticHint": "Todas igual de fuertes y sin distorsión, pero más bajas",
+  "playbackNormalizationAutomaticReading": "Leyendo la ganancia de tus canciones, {done} de {total}",
+  "playbackNormalizationAutomaticSong": "«{song}» de {artist} es la canción más baja de tu biblioteca y fija el pre-amp.",
+  "playbackNormalizationAutomaticLimit": "No puede bajar más. Las canciones más bajas, como «{song}» de {artist}, suenan un poco más bajas que el resto.",
+  "playbackNormalizationAutomaticNoQuietSong": "Ninguna canción de tu biblioteca necesita más volumen, así que el pre-amp se queda en 0 dB.",
+  "playbackNormalizationAutomaticNoTags": "Ninguna canción de tu biblioteca tiene todavía etiquetas ReplayGain.",
+  "playbackNormalizationAutomaticUntagged": "Las canciones sin etiquetas ReplayGain se bajan tanto como la mayoría de las tuyas.",
+  "playbackNormalizationBoostAutomatic": "No hace falta con el pre-amp automático.",
   "playbackNormalizationPreamp": "Pre-amp",
   "@playbackNormalizationPreamp": {
     "description": "Label for the dB offset applied on top of ReplayGain during playback"

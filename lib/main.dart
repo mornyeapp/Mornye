@@ -22,6 +22,7 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/lock_screen_main.dart';
 import 'package:mornye/providers/app_icon_provider.dart';
+import 'package:mornye/providers/automatic_preamp_sync.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
@@ -774,6 +775,7 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
   ProviderSubscription<Object?>? _movingCoverSub;
   List<ProviderSubscription<Object?>> _lockPlayerSubs = const [];
   SystemSearchSync? _systemSearch;
+  AutomaticPreampSync? _automaticPreamp;
 
   @override
   void initState() {
@@ -808,6 +810,7 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
       installAppPodcastChapters(ref);
       _stationMovesSub = watchStationMoves(ref);
       _browserStartsUndo = noteBrowserStarts(ref);
+      _automaticPreamp = AutomaticPreampSync(ref);
       if (Platform.isAndroid) {
         final device = ref.read(materialMotionTierProvider);
         final calm = ref.listenManual(
@@ -846,6 +849,7 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
       subscription.close();
     }
     _systemSearch?.dispose();
+    _automaticPreamp?.dispose();
     _stopDesktopLibraryWatcher();
     NotificationService().verificationNotifications.setHandler(null);
     super.dispose();

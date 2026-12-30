@@ -9,6 +9,14 @@ typedef _Gains = ({double? track, double? album});
 /// The linear volume of a gain of [db] decibels.
 double volumeOfGain(double db) => pow(10.0, db / 20.0).toDouble();
 
+final _gainNumber = RegExp(r'-?\d+(\.\d+)?');
+
+/// The decibels of a gain tag such as `-6.20 dB`; null without a number.
+double? replayGainDb(Object? value) {
+  final match = _gainNumber.firstMatch(value?.toString() ?? '');
+  return match == null ? null : double.tryParse(match.group(0)!);
+}
+
 /// Caches successful tag reads by stable media identity. Descriptor paths are
 /// short-lived and require their display-name hint to select the audio parser.
 class PlaybackNormalizationCache {
@@ -17,7 +25,6 @@ class PlaybackNormalizationCache {
   final void Function(Object)? onReadError;
   final _gains = <String, _Gains>{};
   final _pending = <String, Future<_Gains?>>{};
-  static final _gainNumber = RegExp(r'-?\d+(\.\d+)?');
 
   PlaybackNormalizationCache({
     required this.readMetadata,
@@ -43,12 +50,14 @@ class PlaybackNormalizationCache {
   /// the tags were written against, so -7 dB targets -25 LUFS. Volume stays
   /// at or below 1.0 unless [boost] lets quiet songs rise, up to +12 dB. A
   /// song whose [playedLoudness] is known goes to the same reference, with
-  /// no album gain of its own.
+  /// no album gain of its own. A song without a gain follows the pre-amp and
+  /// [untaggedGainDb], the gain it would likely have, but never rises.
   Future<double> volumeFor(
     String path, {
     String? cacheKey,
     String? displayName,
     double preampDb = 0,
+    double untaggedGainDb = 0,
     bool preferAlbumGain = false,
     bool boost = false,
   }) async {
@@ -71,12 +80,15 @@ class PlaybackNormalizationCache {
           ? gains.album ?? gains.track
           : gains.track ?? gains.album;
     }
-    if (gain == null) return 1.0;
-    return pow(
-      10.0,
-      (gain + preampDb) / 20.0,
-    ).toDouble().clamp(0.0, boost ? maxBoostVolume : 1.0);
+    if (gain == null) return untaggedVolume(preampDb + untaggedGainDb);
+    return volumeOfGain(
+      gain + preampDb,
+    ).clamp(0.0, boost ? maxBoostVolume : 1.0);
   }
+
+  /// The volume of a song whose own gain is unknown, at [db] or full volume,
+  /// whichever is lower.
+  static double untaggedVolume(double db) => volumeOfGain(min(db, 0));
 
   /// The highest volume [boost] allows: +12 dB, the equalizer's input range.
   static final maxBoostVolume = pow(10.0, 12 / 20.0).toDouble();
@@ -124,17 +136,12 @@ class PlaybackNormalizationCache {
       }
       if (!replayGainMetadataWasRead(metadata)) return null;
       return (
-        track: _gain(metadata['replaygain_track_gain']),
-        album: _gain(metadata['replaygain_album_gain']),
+        track: replayGainDb(metadata['replaygain_track_gain']),
+        album: replayGainDb(metadata['replaygain_album_gain']),
       );
     } catch (error) {
       onReadError?.call(error);
       return null;
     }
-  }
-
-  static double? _gain(Object? value) {
-    final match = _gainNumber.firstMatch(value?.toString() ?? '');
-    return match == null ? null : double.tryParse(match.group(0)!);
   }
 }

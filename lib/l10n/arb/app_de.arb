@@ -3833,6 +3833,16 @@
   "@playbackNormalizationModeAlbum": {
     "description": "Gain mode that keeps the loudness differences inside an album"
   },
+  "playbackNormalizationAutomatic": "Automatische Vorverstärkung",
+  "playbackNormalizationAutomaticDescription": "Der leiseste Titel deiner Bibliothek bestimmt die Vorverstärkung. Alle Titel klingen dann gleich laut und nichts übersteuert, aber die Musik wird leiser.",
+  "playbackNormalizationAutomaticHint": "Alle Titel gleich laut ohne Übersteuern, dafür leiser",
+  "playbackNormalizationAutomaticReading": "Gain deiner Titel wird gelesen, {done} von {total}",
+  "playbackNormalizationAutomaticSong": "„{song}“ von {artist} ist der leiseste Titel deiner Bibliothek und bestimmt die Vorverstärkung.",
+  "playbackNormalizationAutomaticLimit": "Tiefer geht es nicht. Die leisesten Titel, etwa „{song}“ von {artist}, klingen etwas leiser als der Rest.",
+  "playbackNormalizationAutomaticNoQuietSong": "Kein Titel deiner Bibliothek muss angehoben werden, daher bleibt die Vorverstärkung bei 0 dB.",
+  "playbackNormalizationAutomaticNoTags": "Noch kein Titel deiner Bibliothek hat ReplayGain-Tags.",
+  "playbackNormalizationAutomaticUntagged": "Titel ohne ReplayGain-Tags werden so weit abgesenkt wie die meisten deiner Titel.",
+  "playbackNormalizationBoostAutomatic": "Bei automatischer Vorverstärkung nicht nötig.",
   "playbackNormalizationPreamp": "Vorverstärkung",
   "@playbackNormalizationPreamp": {
     "description": "Label for the dB offset applied on top of ReplayGain during playback"

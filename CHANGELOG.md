@@ -31,6 +31,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Date added and date modified**: The Library can now sort songs and albums by either date, and songs you add from now on keep the day they came in after a rescan or a change to their tags.
 - **Love several songs at once**: Pick songs in the Library, an album or a playlist and choose *Add to Loved* in the bar or the right-click menu.
 - **Queued songs play first**: Turn it on under *Queue* in the playback settings, and *Add to queue* plays songs right after the current one, in the order you add them, before the rest of the list.
+- **Every song equally loud, without clipping**: Turn on *Automatic pre-amp* under *Volume normalization*, and the quietest song in your Library sets how far all the others are turned down.
 - **Loved in the sidebar**: On computers, and on tablets in the Cupertino style, *Loved* now has a row of its own beside your playlists.
 - **Take a song out of your statistics**: Right-click or hold a song in *Listening statistics* and choose *Remove from statistics* to delete its time in the days shown.
 - **Pause when the computer sleeps**: Turn it on under *Automatic playback* in the settings, and a song no longer plays on when your computer wakes up.
@@ -74,6 +75,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Listening time while the computer sleeps**: Hours of sleep or hibernation with a song open no longer count as listening.
 - **Artists on Android 13 and older**: The albums of an artist in the Library open again when *Artist grouping* also counts the artists of single songs.
 - **Loved songs that lost their mark**: A song now stays loved after its file moves or its tags change, and a song you loved in *Search* is also loved in your Library.
+- **Songs without ReplayGain tags**: With *Volume normalization* on, these songs and songs from your network now follow the pre-amp too, instead of playing louder than the rest.
 - **Lossy songs saved as FLAC**: *Hi-Res Authenticity* now also recognizes songs that were Opus once, such as those from YouTube, and MP3 or AAC songs whose sample rate was changed, and says so when it cannot tell.
 - **Widgets on a new song**: The player widget no longer flashes a note before the cover of the next song appears.
 - **App icon with Mornye Link**: On Android, a new app icon now also appears while the phone is paired with a computer or shares its music, and Link stays connected.

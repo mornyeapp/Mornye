@@ -4052,6 +4052,16 @@
   "@playbackNormalizationModeAlbum": {
     "description": "Gain mode that keeps the loudness differences inside an album"
   },
+  "playbackNormalizationAutomatic": "Автоматическое предусиление",
+  "playbackNormalizationAutomaticDescription": "Предусиление задаёт самая тихая песня медиатеки. Все песни звучат одинаково громко и без искажений, но музыка становится тише.",
+  "playbackNormalizationAutomaticHint": "Одинаковая громкость без искажений, но тише",
+  "playbackNormalizationAutomaticReading": "Чтение уровня песен: {done} из {total}",
+  "playbackNormalizationAutomaticSong": "Предусиление задаёт самая тихая песня медиатеки: «{song}», {artist}.",
+  "playbackNormalizationAutomaticLimit": "Ниже опустить нельзя. Самые тихие песни, например «{song}», {artist}, звучат чуть тише остальных.",
+  "playbackNormalizationAutomaticNoQuietSong": "В медиатеке нет песен, которые нужно делать громче, поэтому предусиление остаётся 0 дБ.",
+  "playbackNormalizationAutomaticNoTags": "В медиатеке пока нет песен с тегами ReplayGain.",
+  "playbackNormalizationAutomaticUntagged": "Песни без тегов ReplayGain приглушаются так же, как большинство ваших песен.",
+  "playbackNormalizationBoostAutomatic": "Не требуется при автоматическом предусилении.",
   "playbackNormalizationPreamp": "Предусиление",
   "@playbackNormalizationPreamp": {
     "description": "Label for the dB offset applied on top of ReplayGain during playback"

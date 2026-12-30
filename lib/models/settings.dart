@@ -276,6 +276,9 @@ class AppSettings {
   final double playbackNormalizationPreamp;
   @JsonKey(fromJson: playbackNormalizationModeFromJson)
   final String playbackNormalizationMode; // 'track' or 'album'
+  // The quietest song in the Library sets the pre-amp, in place of the value
+  // above, so that no song has to be turned up.
+  final bool playbackNormalizationAutomatic;
   // Also turn up songs whose tags ask for more gain, not only turn down.
   final bool playbackNormalizationBoost;
   // Decibels added to everything that keeps no gain of its own, on top of
@@ -872,6 +875,7 @@ class AppSettings {
     this.playbackNormalization = false,
     this.playbackNormalizationPreamp = 0,
     this.playbackNormalizationMode = 'track',
+    this.playbackNormalizationAutomatic = false,
     this.playbackNormalizationBoost = false,
     this.playbackGain = 0,
     this.confirmLoudVolume = true,
@@ -1146,6 +1150,7 @@ class AppSettings {
     bool? playbackNormalization,
     double? playbackNormalizationPreamp,
     String? playbackNormalizationMode,
+    bool? playbackNormalizationAutomatic,
     bool? playbackNormalizationBoost,
     double? playbackGain,
     bool? confirmLoudVolume,
@@ -1385,6 +1390,8 @@ class AppSettings {
           playbackNormalizationPreamp ?? this.playbackNormalizationPreamp,
       playbackNormalizationMode:
           playbackNormalizationMode ?? this.playbackNormalizationMode,
+      playbackNormalizationAutomatic:
+          playbackNormalizationAutomatic ?? this.playbackNormalizationAutomatic,
       playbackNormalizationBoost:
           playbackNormalizationBoost ?? this.playbackNormalizationBoost,
       playbackGain: playbackGain ?? this.playbackGain,
