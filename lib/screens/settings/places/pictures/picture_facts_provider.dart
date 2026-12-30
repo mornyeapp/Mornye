@@ -398,14 +398,16 @@ class _PlayerArt extends Notifier<int> {
   @override
   int build() {
     final look = ref.watch(playerLooksProvider.select((looks) => looks.look));
-    final art = Listenable.merge([LookPictures.instance, LookTextures.ready]);
+    final pictures = look.isClassic ? const <String>{} : look.pictures;
+    final art = Listenable.merge([
+      ...pictures.map(LookPictures.instance.changesFor),
+      LookTextures.ready,
+    ]);
     void came() => state++;
     art.addListener(came);
     ref.onDispose(() => art.removeListener(came));
-    if (!look.isClassic) {
-      for (final id in look.pictures) {
-        unawaited(LookPictures.instance.load(id));
-      }
+    for (final id in pictures) {
+      unawaited(LookPictures.instance.load(id));
     }
     return 0;
   }

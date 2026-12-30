@@ -41,20 +41,38 @@ class LookPicture {
   late final double _mean = light.reduce((a, b) => a + b) / light.length;
 
   static Future<LookPicture> read(Uint8List bytes) async {
-    final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
-    final descriptor = await ui.ImageDescriptor.encoded(buffer);
-    final scale = math.min(
-      1.0,
-      largest / math.max(descriptor.width, descriptor.height),
-    );
-    final codec = await descriptor.instantiateCodec(
-      targetWidth: math.max(1, (descriptor.width * scale).round()),
-    );
-    final image = (await codec.getNextFrame()).image;
-    codec.dispose();
-    descriptor.dispose();
-    buffer.dispose();
+    final image = await _decode(bytes);
+    try {
+      return await _sample(image);
+    } catch (_) {
+      image.dispose();
+      rethrow;
+    }
+  }
 
+  static Future<ui.Image> _decode(Uint8List bytes) async {
+    final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+    ui.ImageDescriptor? descriptor;
+    ui.Codec? codec;
+    try {
+      descriptor = await ui.ImageDescriptor.encoded(buffer);
+      final scale = math.min(
+        1.0,
+        largest / math.max(descriptor.width, descriptor.height),
+      );
+      codec = await descriptor.instantiateCodec(
+        targetWidth: math.max(1, (descriptor.width * scale).round()),
+        targetHeight: math.max(1, (descriptor.height * scale).round()),
+      );
+      return (await codec.getNextFrame()).image;
+    } finally {
+      codec?.dispose();
+      descriptor?.dispose();
+      buffer.dispose();
+    }
+  }
+
+  static Future<LookPicture> _sample(ui.Image image) async {
     final recorder = ui.PictureRecorder();
     ui.Canvas(recorder).drawImageRect(
       image,
@@ -62,11 +80,18 @@ class LookPicture {
       const ui.Rect.fromLTWH(0, 0, grid + 0.0, grid + 0.0),
       ui.Paint()..filterQuality = ui.FilterQuality.medium,
     );
-    final small = await recorder.endRecording().toImage(grid, grid);
-    final data = (await small.toByteData(
-      format: ui.ImageByteFormat.rawStraightRgba,
-    ))!;
-    small.dispose();
+    final drawing = recorder.endRecording();
+    ui.Image? small;
+    final ByteData data;
+    try {
+      small = await drawing.toImage(grid, grid);
+      data = (await small.toByteData(
+        format: ui.ImageByteFormat.rawStraightRgba,
+      ))!;
+    } finally {
+      small?.dispose();
+      drawing.dispose();
+    }
 
     final light = Float32List(grid * grid);
     var holes = 0;
@@ -209,6 +234,15 @@ class LookPictures extends ChangeNotifier {
   final Future<Directory> Function() _directory;
   final _read = <String, LookPicture>{};
   final _reading = <String, Future<LookPicture?>>{};
+  final _watching = <String, _PictureEvents>{};
+
+  /// Only the pictures a player uses can change its layout or its colors.
+  Listenable changesFor(String? id) => _ForPicture(this, id);
+
+  void _changed(String id) {
+    _watching[id]?.changed();
+    notifyListeners();
+  }
 
   static Future<Directory> _support() async => Directory(
     p.join((await getApplicationSupportDirectory()).path, 'player_pictures'),
@@ -218,16 +252,22 @@ class LookPictures extends ChangeNotifier {
   LookPicture? peek(String id) => _read[id];
 
   /// Reads [id], or null where it is gone or no picture.
-  Future<LookPicture?> load(String id) =>
-      _reading[id] ??= _load(id).then((picture) {
-        if (picture == null) {
-          _reading.remove(id);
-        } else {
-          _read[id] = picture;
-          notifyListeners();
-        }
-        return picture;
-      });
+  Future<LookPicture?> load(String id) {
+    if (_reading[id] case final reading?) return reading;
+    late final Future<LookPicture?> reading;
+    reading = _load(id).then((picture) {
+      // The chooser may have closed and even opened again during decoding.
+      if (!identical(_reading[id], reading)) return picture;
+      if (picture == null) {
+        _reading.remove(id);
+      } else {
+        _read[id] = picture;
+        _changed(id);
+      }
+      return picture;
+    });
+    return _reading[id] = reading;
+  }
 
   Future<LookPicture?> _load(String id) async {
     try {
@@ -257,14 +297,20 @@ class LookPictures extends ChangeNotifier {
   Future<String> add(Uint8List bytes) async {
     if (bytes.length > largestFile) throw const FormatException('Too large');
     final picture = await LookPicture.read(bytes);
-    final directory = await _directory();
-    await directory.create(recursive: true);
-    final id = 'p${DateTime.now().microsecondsSinceEpoch}';
-    final file = File(p.join(directory.path, id));
-    await file.writeAsBytes(bytes, flush: true);
+    final String id;
+    try {
+      final directory = await _directory();
+      await directory.create(recursive: true);
+      id = 'p${DateTime.now().microsecondsSinceEpoch}';
+      final file = File(p.join(directory.path, id));
+      await file.writeAsBytes(bytes, flush: true);
+    } catch (_) {
+      picture.image.dispose();
+      rethrow;
+    }
     _read[id] = picture;
     _reading[id] = SynchronousFuture(picture);
-    notifyListeners();
+    _changed(id);
     return id;
   }
 
@@ -380,7 +426,7 @@ class LookPictures extends ChangeNotifier {
     if (files.isEmpty) return;
     final directory = await _directory();
     await directory.create(recursive: true);
-    var changed = false;
+    final restored = <String>[];
     for (final MapEntry(key: id, value: path) in files.entries) {
       if (!isOwn(id)) continue;
       final target = File(p.join(directory.path, id));
@@ -390,7 +436,7 @@ class LookPictures extends ChangeNotifier {
       try {
         await File(path).copy(part.path);
         await part.rename(target.path);
-        changed = true;
+        restored.add(id);
       } on FileSystemException catch (error) {
         debugPrint('LookPictures: $error');
         try {
@@ -398,7 +444,16 @@ class LookPictures extends ChangeNotifier {
         } on FileSystemException catch (_) {}
       }
     }
-    if (changed) notifyListeners();
+    if (restored.isEmpty) return;
+    notifyListeners();
+    // A visible sticker may already have tried reading the missing file.
+    // Leave the other restored files on disk until they are needed.
+    for (final id in restored) {
+      if (_watching.containsKey(id) && !_read.containsKey(id)) {
+        _reading.remove(id);
+        await load(id);
+      }
+    }
   }
 
   /// Lets go of every picture but [ids], as when the chooser closes.
@@ -409,14 +464,53 @@ class LookPictures extends ChangeNotifier {
 
   Future<void> remove(String id) async {
     if (id.startsWith('asset:')) return;
-    _read.remove(id);
-    _reading.remove(id);
     try {
       final directory = await _directory();
       await File(p.join(directory.path, p.basename(id))).delete();
     } on FileSystemException catch (error) {
       debugPrint('LookPictures: $error');
     }
-    notifyListeners();
+    _read.remove(id);
+    _reading.remove(id);
+    _changed(id);
+  }
+
+  @override
+  void dispose() {
+    _reading.clear();
+    _read.clear();
+    _watching.clear();
+    super.dispose();
+  }
+}
+
+class _PictureEvents extends ChangeNotifier {
+  bool get watched => hasListeners;
+  void changed() => notifyListeners();
+}
+
+/// Register on attachment. A preview can stay cached between visits without
+/// keeping any listeners or pictures in the store.
+class _ForPicture implements Listenable {
+  const _ForPicture(this.store, this.id);
+
+  final LookPictures store;
+  final String? id;
+
+  @override
+  void addListener(VoidCallback listener) {
+    if (id case final key?) {
+      store._watching
+          .putIfAbsent(key, _PictureEvents.new)
+          .addListener(listener);
+    }
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    final events = store._watching[id];
+    if (events == null) return;
+    events.removeListener(listener);
+    if (!events.watched) store._watching.remove(id);
   }
 }

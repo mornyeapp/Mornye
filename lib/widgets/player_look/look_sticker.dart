@@ -144,7 +144,7 @@ class LookStickerView extends StatelessWidget {
           width * _tallOf(sticker, letters),
         );
         return ListenableBuilder(
-          listenable: LookPictures.instance,
+          listenable: LookPictures.instance.changesFor(sticker.picture),
           builder: (context, _) => Semantics(
             image: words == null,
             label: words,

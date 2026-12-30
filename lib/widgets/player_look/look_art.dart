@@ -738,6 +738,8 @@ class LookPictureBuilder extends StatefulWidget {
 }
 
 class _LookPictureBuilderState extends State<LookPictureBuilder> {
+  late Listenable _changes;
+
   @override
   void initState() {
     super.initState();
@@ -751,12 +753,13 @@ class _LookPictureBuilderState extends State<LookPictureBuilder> {
   }
 
   void _load() {
+    _changes = LookPictures.instance.changesFor(widget.id);
     if (widget.id case final id?) LookPictures.instance.load(id);
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: LookPictures.instance,
+    listenable: _changes,
     builder: (context, _) {
       final id = widget.id;
       return widget.builder(

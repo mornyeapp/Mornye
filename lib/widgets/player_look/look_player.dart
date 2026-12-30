@@ -246,6 +246,9 @@ class LookPlayer extends StatefulWidget {
 class _LookPlayerState extends State<LookPlayer> {
   LookStage? _stage;
   Map<String, LookPartView>? _heldParts;
+  Set<String> _pictures = const {};
+  Listenable? _metadata;
+  Listenable? _changes;
 
   @override
   void initState() {
@@ -263,14 +266,25 @@ class _LookPlayerState extends State<LookPlayer> {
         widget.touches != old.touches) {
       _heldParts = widget.held == null ? null : {};
     }
-    if (!setEquals(old.look.pictures, widget.look.pictures)) {
+    if (old.look != widget.look || old.form != widget.form) {
       _loadPictures();
     }
   }
 
   /// Stickers only draw what was read before.
   void _loadPictures() {
-    for (final id in widget.look.pictures) {
+    final look = widget.look;
+    final pictures = <String>{
+      ?look.background?.picture,
+      ?look.picture,
+      for (final sticker
+          in look.pages[widget.form]?.stickers ?? const <LookSticker>[])
+        ?sticker.picture,
+    };
+    if (setEquals(pictures, _pictures)) return;
+    _pictures = pictures;
+    _changes = null;
+    for (final id in pictures) {
       unawaited(LookPictures.instance.load(id));
     }
   }
@@ -300,10 +314,19 @@ class _LookPlayerState extends State<LookPlayer> {
 
   @override
   Widget build(BuildContext context) {
-    final playback = LookPlayback.of(context);
+    final metadata = LookPlayback.of(context).metadata;
+    if (!identical(_metadata, metadata)) {
+      _metadata = metadata;
+      _changes = null;
+    }
     return ListenableBuilder(
       // The words of a song and the pictures of a player come in later.
-      listenable: Listenable.merge([playback.metadata, LookPictures.instance]),
+      listenable: _changes ??= _pictures.isEmpty
+          ? metadata
+          : Listenable.merge([
+              metadata,
+              ..._pictures.map(LookPictures.instance.changesFor),
+            ]),
       builder: (context, _) => LayoutBuilder(
         builder: (context, constraints) => _page(context, constraints.biggest),
       ),

@@ -351,6 +351,24 @@ void main() {
       expect(tester.getCenter(card).dx, lessThan(center.dx - 90));
     });
 
+    testWidgets('unrelated pictures leave ${kind.name} previews alone', (
+      tester,
+    ) async {
+      await open(tester, kind: kind);
+      await settle(tester);
+      expect(find.byType(LookPartView), findsWidgets);
+      final store = LookPictures.instance;
+      final rebuilt = await builtWidgets(() async {
+        for (final id in ['asset:mug', 'asset:toy', 'asset:moon']) {
+          expect(store.peek(id), isNull);
+          await tester.runAsync(() => store.load(id));
+          expect(store.peek(id), isNotNull);
+          await tester.pump();
+        }
+      });
+      expect(rebuilt.where((type) => type == LookPartView).length, 0);
+    });
+
     testWidgets('browsing ${kind.name} cards keeps existing previews built', (
       tester,
     ) async {
