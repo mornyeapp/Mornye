@@ -16,6 +16,7 @@ import 'package:mornye/screens/settings/extension_detail_page.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/connected_tabs.dart';
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/extension_row.dart';
 
 import 'support/pump_frames.dart';
@@ -217,6 +218,242 @@ void main() {
     expect(find.text('Harbour').hitTestable(), findsNothing);
     expect(find.text('Word by word, while a song plays'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('filtering a held Install away cancels its tap', (tester) async {
+    final (repo, _) = await pumpShelf(
+      tester,
+      const RepoTab(),
+      still: false,
+      size: const Size(412, 1600),
+    );
+    await pumpFrames(tester);
+    final install = _within(
+      find.byKey(const ValueKey('harbour')),
+      findByTooltip('Install'),
+    );
+    final hand = await tester.startGesture(
+      tester.getCenter(install.hitTestable()),
+    );
+    await tester.pump(const Duration(milliseconds: 32));
+    await tester.tap(find.text('Lyrics').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 32));
+    expect(install.hitTestable(), findsNothing);
+    await hand.up();
+    await pumpFrames(tester);
+    expect(repo.installed, isEmpty);
+    await tester.tap(find.text('All').first);
+    await pumpFrames(tester);
+    await tester.tap(install);
+    expect(repo.installed.single.$1, 'harbour');
+  });
+
+  testWidgets('a row coming back waits for its first visible frame', (
+    tester,
+  ) async {
+    await pumpShelf(
+      tester,
+      const RepoTab(),
+      still: false,
+      size: const Size(412, 1600),
+    );
+    await pumpFrames(tester);
+    await tester.tap(find.text('Lyrics').first);
+    await pumpFrames(tester, 28);
+    await tester.tap(find.text('All').first);
+    await tester.pump();
+    final row = find.text('Harbour');
+    expect(row, findsOneWidget);
+    expect(row.hitTestable(), findsNothing);
+    await tester.pump(const Duration(microseconds: 8333));
+    expect(row.hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('filter changes only rebuild frames whose corners change', (
+    tester,
+  ) async {
+    await pumpShelf(
+      tester,
+      const RepoTab(),
+      still: false,
+      size: const Size(412, 1600),
+    );
+    await pumpFrames(tester);
+    await tester.tap(find.text('Lyrics').first);
+    await tester.pump();
+    final rows = ['North Songs', 'Harbour'];
+    ExpressivePressable frame(String name) =>
+        tester.widget<ExpressivePressable>(
+          find
+              .ancestor(
+                of: find.text(name),
+                matching: find.byType(ExpressivePressable),
+              )
+              .first,
+        );
+    final before = {for (final name in rows) name: frame(name)};
+    final from = _top(tester, 'Second Line');
+    var rebuilt = 0;
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(microseconds: 8333));
+      for (final name in rows) {
+        final next = frame(name);
+        if (!identical(before[name], next)) rebuilt++;
+        before[name] = next;
+      }
+    }
+    final caught = _top(tester, 'Second Line');
+    expect(caught, lessThan(from - 5));
+    await tester.tap(find.text('All').first);
+    await tester.pump();
+    expect(_top(tester, 'Second Line'), closeTo(caught, .1));
+    await pumpFrames(tester, 26);
+    expect(_top(tester, 'Second Line'), closeTo(from, .1));
+    expect(rebuilt, 0);
+  });
+
+  testWidgets('a search can bring a row back mid-fade from no matches', (
+    tester,
+  ) async {
+    await pumpShelf(tester, const RepoTab(), still: false);
+    await pumpFrames(tester);
+    await tester.tap(findByTooltip('Search extensions...'));
+    await pumpFrames(tester);
+    final field = find.byType(EditableText);
+    final name = find.text('North Songs');
+    double ink() {
+      final paints = tester.widgetList(
+        find.ancestor(
+          of: name,
+          matching: find.byWidgetPredicate(
+            (w) => w is Opacity || w is FadeTransition,
+          ),
+        ),
+      );
+      return paints.fold<double>(
+        1,
+        (a, w) =>
+            a *
+            (w is Opacity ? w.opacity : (w as FadeTransition).opacity.value),
+      );
+    }
+
+    await tester.enterText(field, 'zzzz');
+    await tester.pump();
+    await pumpFrames(tester, 2);
+    final held = ink();
+    expect(held, inExclusiveRange(0.0, 1.0));
+    await tester.enterText(field, 'nor');
+    await tester.pump();
+    expect(ink(), closeTo(held, .001));
+    await pumpFrames(tester);
+    expect(ink(), 1.0);
+    expect(name.hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('turning motion off settles changing categories at once', (
+    tester,
+  ) async {
+    await pumpShelf(
+      tester,
+      const RepoTab(),
+      still: false,
+      size: const Size(412, 1600),
+    );
+    await pumpFrames(tester);
+    await tester.tap(find.text('Lyrics').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 32));
+    expect(find.text('Harbour'), findsOneWidget);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    await tester.pump();
+    expect(find.text('Harbour'), findsNothing);
+    final top = _top(tester, 'Second Line');
+    await pumpFrames(tester, 3);
+    expect(_top(tester, 'Second Line'), closeTo(top, .1));
+  });
+
+  testWidgets('opening one extension leaves other row frames in place', (
+    tester,
+  ) async {
+    await pumpShelf(
+      tester,
+      const RepoTab(),
+      still: false,
+      size: const Size(412, 1600),
+    );
+    await pumpFrames(tester);
+    final list = find.byType(ShelfList, skipOffstage: false);
+    final other = find
+        .ancestor(
+          of: find.text('Verse', skipOffstage: false),
+          matching: find.byType(ExpressivePressable, skipOffstage: false),
+        )
+        .first;
+    final frame = tester.widget<ExpressivePressable>(other);
+    await tester.tap(find.text('North Songs'));
+    await tester.pump();
+    final handoff = tester.widget<ExpressivePressable>(other);
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(tester.widget<ShelfList>(list).away, 'north-songs');
+    final opened = tester.widget<ExpressivePressable>(other);
+    await pumpFrames(tester);
+    await tester.binding.handlePopRoute();
+    await pumpFrames(tester);
+    expect(tester.widget<ShelfList>(list).away, isNull);
+    expect(find.text('Verse').hitTestable(), findsOneWidget);
+    expect(
+      [
+        handoff,
+        opened,
+        tester.widget(other),
+      ].where((row) => !identical(row, frame)),
+      isEmpty,
+    );
+  });
+
+  testWidgets('returning to a row shows changed data at the same position', (
+    tester,
+  ) async {
+    final entries = [
+      ...shelfOffers,
+      for (var i = 0; i < 120; i++) shelfOffer('Sample $i', ['lyrics']),
+    ];
+    RepoState source(String version) => RepoState(
+      isInitialized: true,
+      registryUrls: const [shelfRegistry],
+      extensions: [
+        entries.first.copyWith(version: version),
+        ...entries.skip(1),
+      ],
+    );
+    final (repo, _) = await pumpShelf(
+      tester,
+      const RepoTab(),
+      repo: source('2.1.0'),
+    );
+    await tester.pumpAndSettle();
+    final scroll = Scrollable.of(
+      tester.element(find.text('North Songs')),
+    ).position;
+    expect(find.text('Version 2.1.0 is ready'), findsOneWidget);
+    repo.put(source('2.2.0'));
+    await tester.pumpAndSettle();
+    expect(find.text('Version 2.2.0 is ready'), findsOneWidget);
+    scroll.jumpTo(scroll.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(find.text('Sample 119').hitTestable(), findsOneWidget);
+    expect(find.text('North Songs'), findsNothing);
+    repo.put(source('2.3.0'));
+    await tester.pumpAndSettle();
+    scroll.jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(find.text('Version 2.3.0 is ready'), findsOneWidget);
+    await tester.tap(find.text('North Songs'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ShelfExtensionPage), findsOneWidget);
   });
 
   testWidgets('a row installs, and the message opens the extension', (

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,8 +18,10 @@ import 'package:mornye/widgets/animation_utils.dart' show SkeletonBox;
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/repainting_slide_transition.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
+import 'package:mornye/widgets/transition_tap_guard.dart';
 
 /// The extensions whose service is being asked because somebody wanted to
 /// know.
@@ -133,8 +136,23 @@ class _Seat {
   int get hashCode => Object.hash(x, y, width, height, corners, alpha);
 }
 
-class _Beat extends ChangeNotifier {
-  void tell() => notifyListeners();
+/// All rows follow one spring. Sample it once per frame, including when
+/// the next filter catches the previous one on its way out.
+class _Beat extends ChangeNotifier implements ValueListenable<double> {
+  @override
+  double value = 1;
+  double leaving = 0;
+
+  void start() {
+    value = 0;
+    leaving = 1;
+  }
+
+  void sample(double seconds) {
+    value = springAt(seconds, stiffness: 170, damping: .86);
+    leaving = 1 - segment(seconds, 0, .16);
+    notifyListeners();
+  }
 }
 
 /// The extensions of one tab as a sliver: what is installed, then what there
@@ -191,14 +209,34 @@ class _ShelfListState extends ConsumerState<ShelfList>
   static const _between = 20.0;
   static const _step = 220.0;
 
-  late final Ticker _ticker = createTicker(_tick);
+  late final Ticker _ticker = SteadyStartTicks(
+    this,
+    smoothGaps: true,
+    catchUpAfter: const Duration(milliseconds: 200),
+  ).createTicker(_tick);
   final _beat = _Beat();
+  late final _travel = Animation<double>.fromValueListenable(_beat);
   Map<String, _Seat> _from = const {};
   Map<String, _Seat> _to = const {};
   Map<String, ShelfItem> _known = const {};
+  List<ShelfItem>? _items;
+  Record? _layout;
+  Map<String, Widget> _nearby = {};
   double _height = 0;
-  double _elapsed = double.infinity;
   double? _width;
+
+  @override
+  void didUpdateWidget(ShelfList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.actions != oldWidget.actions) {
+      _nearby.clear();
+    } else if (widget.away != oldWidget.away) {
+      // Only the travelling icon changes rows during the handoff.
+      _nearby
+        ..remove(oldWidget.away)
+        ..remove(widget.away);
+    }
+  }
 
   @override
   void dispose() {
@@ -208,35 +246,49 @@ class _ShelfListState extends ConsumerState<ShelfList>
   }
 
   void _tick(Duration elapsed) {
-    _elapsed = elapsed.inMicroseconds / 1e6 / MotionPace.timeScale;
-    if (_elapsed > 1.1) {
+    final seconds = elapsed.inMicroseconds / 1e6 / MotionPace.timeScale;
+    if (seconds > 1.1) {
       _ticker.stop();
-      _elapsed = double.infinity;
-      setState(() => _from = const {});
+      setState(() {
+        _nearby.clear();
+        _from = const {};
+      });
       return;
     }
-    _beat.tell();
+    _beat.sample(seconds);
   }
 
   _Seat? _seatOf(String key) {
     final to = _to[key];
     final from = _from[key];
-    if (_elapsed.isInfinite || to == null && from == null) return to;
+    if (from == null) return to;
     if (to == null) {
       // What leaves does so where it stands.
-      return from!.moved(alpha: from.alpha * (1 - segment(_elapsed, 0, .16)));
+      return from.moved(alpha: from.alpha * _beat.leaving);
     }
-    if (from == null) return to;
-    return _Seat.between(
-      from,
-      to,
-      springAt(_elapsed, stiffness: 170, damping: .86),
-    );
+    return _Seat.between(from, to, _beat.value);
   }
 
   /// Gives every row its place, and starts it on its way there.
   void _aim(BuildContext context) {
     final l10n = context.l10n;
+    final high = ShelfList.rowHeightOf(context);
+    final heading = ShelfHeading.heightOf(context);
+    final allowed = MaterialMotionScope.allows(context, MaterialMotionTier.mid);
+    final layout = (
+      widget.items,
+      widget.ability,
+      widget.query,
+      widget.columns,
+      widget.width,
+      l10n,
+      high,
+      heading,
+      allowed,
+    );
+    if (layout == _layout) return;
+    _layout = layout;
+    _nearby.clear();
     final shown = [
       for (final item in widget.items)
         if (item.brings(widget.ability) && item.matches(widget.query, l10n))
@@ -244,9 +296,7 @@ class _ShelfListState extends ConsumerState<ShelfList>
     ];
     final columns = widget.columns;
     const gap = ShelfGroup.gap;
-    final high = ShelfList.rowHeightOf(context);
     final wide = (widget.width - gap * (columns - 1)) / columns;
-    final heading = ShelfHeading.heightOf(context);
     final seats = <String, _Seat>{};
     var y = 0.0;
     void section(String key, List<ShelfItem> items) {
@@ -285,14 +335,19 @@ class _ShelfListState extends ConsumerState<ShelfList>
         if (!item.installed) item,
     ]);
     _height = y;
-    _known = {..._known, for (final item in widget.items) item.key: item};
+    if (!identical(_items, widget.items)) {
+      // Keep removed offers only while they can still leave a visible seat.
+      _items = widget.items;
+      _known = {
+        for (final key in _known.keys)
+          if (_from.containsKey(key) || _to.containsKey(key)) key: _known[key]!,
+        for (final item in widget.items) item.key: item,
+      };
+    }
     final resized = _width != widget.width;
     _width = widget.width;
-    if (_same(seats)) return;
-    final moves =
-        !resized &&
-        _to.isNotEmpty &&
-        MaterialMotionScope.allows(context, MaterialMotionTier.mid);
+    if (_same(seats) && (allowed || _from.isEmpty)) return;
+    final moves = !resized && (_to.isNotEmpty || _from.isNotEmpty) && allowed;
     if (moves) {
       var late = 0;
       _from = {
@@ -300,14 +355,13 @@ class _ShelfListState extends ConsumerState<ShelfList>
           key: _seatOf(key) ?? seat.moved(down: 22 + 4.0 * late++, alpha: 0),
         for (final key in {..._from.keys, ..._to.keys})
           if (!seats.containsKey(key)) key: ?_seatOf(key),
-      }..removeWhere((_, seat) => seat.alpha < .01 && seat.y < 0);
-      _elapsed = 0;
+      }..removeWhere((key, seat) => !seats.containsKey(key) && seat.alpha == 0);
+      _beat.start();
       if (_ticker.isActive) _ticker.stop();
       unawaited(_ticker.start().orCancel.catchError((Object _) {}));
     } else {
       if (_ticker.isActive) _ticker.stop();
       _from = const {};
-      _elapsed = double.infinity;
     }
     _to = seats;
   }
@@ -315,6 +369,35 @@ class _ShelfListState extends ConsumerState<ShelfList>
   bool _same(Map<String, _Seat> seats) =>
       seats.length == _to.length &&
       seats.entries.every((entry) => _to[entry.key] == entry.value);
+
+  Animation<double> _opacity(_Seat from, bool leaves) {
+    if (leaves) {
+      return Animation<double>.fromValueListenable(
+        _beat,
+        transformer: (_) => from.alpha * _beat.leaving,
+      );
+    }
+    if (from.alpha == 1) return kAlwaysCompleteAnimation;
+    return Animation<double>.fromValueListenable(
+      _beat,
+      transformer: (t) => mix(from.alpha, 1, (t * 1.6).clamp(0, 1)),
+    );
+  }
+
+  Animation<Offset> _shift(_Seat from, _Seat base) {
+    if (from.x == base.x && from.y == base.y) {
+      return const AlwaysStoppedAnimation(Offset.zero);
+    }
+    return _travel.drive(
+      Tween<Offset>(
+        begin: Offset(
+          base.width > 0 ? (from.x - base.x) / base.width : 0,
+          (from.y - base.y) / base.height,
+        ),
+        end: Offset.zero,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -332,6 +415,15 @@ class _ShelfListState extends ConsumerState<ShelfList>
         final bottom = (step + 1) * _step + view + 260;
         bool near(_Seat? seat) =>
             seat != null && seat.y < bottom && seat.y + seat.height > top;
+        // Retain only the viewport and the same small margin on either side.
+        // A heading also reads the device class from this layout context.
+        _nearby = {
+          for (final key in {..._from.keys, ..._to.keys})
+            if (near(_to[key]) || near(_from[key]))
+              key: key == _here || key == _toAdd
+                  ? _seated(context, key)
+                  : _nearby[key] ?? _seated(context, key),
+        };
         return SliverToBoxAdapter(
           child: SizedBox(
             height: height,
@@ -352,8 +444,7 @@ class _ShelfListState extends ConsumerState<ShelfList>
                       ),
                     ),
                   ),
-                for (final key in {..._from.keys, ..._to.keys})
-                  if (near(_to[key]) || near(_from[key])) _seated(context, key),
+                ..._nearby.values,
               ],
             ),
           ),
@@ -379,30 +470,30 @@ class _ShelfListState extends ConsumerState<ShelfList>
         keyed: !leaves,
       );
     }
+    final from = _from[key] ?? base;
+    final corners = from.corners != base.corners;
     return Positioned(
       key: ValueKey(key),
       left: base.x,
       top: base.y,
       width: base.width,
       height: base.height,
-      child: IgnorePointer(
-        ignoring: leaves,
-        child: ExcludeSemantics(
-          excluding: leaves,
+      child: _RowFade(
+        opacity: _opacity(from, leaves),
+        leaves: leaves,
+        child: RepaintingSlideTransition(
+          position: _shift(from, base),
           child: AnimatedBuilder(
-            animation: _beat,
+            animation: corners ? _travel : kAlwaysCompleteAnimation,
             builder: (context, child) {
-              final seat = _seatOf(key) ?? base.moved(alpha: 0);
-              final framed = item == null
-                  ? child!
-                  : _RowFrame(
-                      radius: seat.radius,
-                      onTap: () => widget.actions.openItem(item),
-                      child: child!,
-                    );
-              return Transform.translate(
-                offset: Offset(seat.x - base.x, seat.y - base.y),
-                child: Opacity(opacity: seat.alpha.clamp(0, 1), child: framed),
+              if (item == null) return child!;
+              final seat = corners
+                  ? _Seat.between(from, base, _beat.value)
+                  : base;
+              return _RowFrame(
+                radius: seat.radius,
+                onTap: () => widget.actions.openItem(item),
+                child: child!,
               );
             },
             child: child,
@@ -411,6 +502,48 @@ class _ShelfListState extends ConsumerState<ShelfList>
       ),
     );
   }
+}
+
+/// Keep the control and its ink in place across filter changes. A departing
+/// row loses even a press that began before the change.
+class _RowFade extends StatefulWidget {
+  const _RowFade({
+    required this.opacity,
+    required this.leaves,
+    required this.child,
+  });
+
+  final Animation<double> opacity;
+  final bool leaves;
+  final Widget child;
+
+  @override
+  State<_RowFade> createState() => _RowFadeState();
+}
+
+class _RowFadeState extends State<_RowFade> {
+  late ControlFade _fade = ControlFade(widget.opacity);
+
+  @override
+  void didUpdateWidget(_RowFade oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.opacity != widget.opacity) {
+      _fade.dispose();
+      _fade = ControlFade(widget.opacity);
+    }
+  }
+
+  @override
+  void dispose() {
+    _fade.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _fade.controls(
+    current: !widget.leaves,
+    child: FadeTransition(opacity: widget.opacity, child: widget.child),
+  );
 }
 
 /// The ground of a row, which gives under a finger.
