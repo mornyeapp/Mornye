@@ -6,15 +6,24 @@ import 'package:mornye/providers/song_mixer_provider.dart';
 import 'package:mornye/services/song_parts.dart';
 import 'package:mornye/widgets/song_mixer/mixer_marks.dart';
 import 'package:mornye/widgets/song_mixer/mixer_painter.dart';
+import 'package:mornye/widgets/song_mixer/mixer_rows.dart';
 import 'package:mornye/widgets/song_mixer/mixer_scene.dart';
 import 'package:mornye/widgets/song_mixer/mixer_style.dart';
 
 /// The mixer at work on a made up song, for the pages that explain it.
 class MixerPicture extends StatefulWidget {
-  const MixerPicture({super.key, required this.split, this.height = 156});
+  const MixerPicture({
+    super.key,
+    required this.split,
+    required this.upright,
+    this.height = 156,
+  });
 
   /// Whether the music has a slider for each of its parts.
   final bool split;
+
+  /// Whether the sliders stand, as Settings has them.
+  final bool upright;
   final double height;
 
   @override
@@ -83,6 +92,7 @@ class _MixerPictureState extends State<MixerPicture>
   @override
   Widget build(BuildContext context) {
     _scene.rtl = Directionality.of(context) == TextDirection.rtl;
+    final upright = widget.upright;
     return ExcludeSemantics(
       child: RepaintBoundary(
         child: SizedBox(
@@ -90,7 +100,12 @@ class _MixerPictureState extends State<MixerPicture>
           width: double.infinity,
           child: LayoutBuilder(
             builder: (context, constraints) {
-              _scene.block = constraints.biggest;
+              final box = constraints.biggest;
+              _scene
+                ..box = box
+                ..rows = upright
+                    ? null
+                    : MixerRows(slider: Size(box.width, (box.height - 24) / 4));
               return CustomPaint(
                 painter: MixerPainter(
                   scene: _scene,
@@ -98,7 +113,7 @@ class _MixerPictureState extends State<MixerPicture>
                   style: MixerStyle.of(context, Theme.of(context).colorScheme),
                   marks: MixerMarks(context),
                   scaler: TextScaler.noScaling,
-                  radius: 20,
+                  radius: upright ? 20 : 14,
                 ),
               );
             },

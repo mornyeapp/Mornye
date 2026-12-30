@@ -12,6 +12,7 @@ import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/l10n/app_localizations_en.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/about_page.dart';
+import 'package:mornye/screens/settings/playback_settings_page.dart';
 import 'package:mornye/screens/settings/settings_tab.dart';
 import 'package:mornye/services/app_remote_config_service.dart';
 import 'package:mornye/theme/app_theme.dart';
@@ -389,6 +390,20 @@ void main() {
     };
     expect(targets(classic: true), covers);
     expect(targets(classic: false), {l10n.playerLookDesign});
+  });
+
+  test('the mixer is found by the row that opens its page', () {
+    final l10n = AppLocalizationsEn();
+    final entry = SettingsSearchCatalog(
+      l10n,
+      songMixer: true,
+    ).playback.singleWhere((entry) => entry.title == l10n.songMixerSetting);
+    expect(entry.targetLabel, l10n.songMixerTitle);
+    expect(entry.matches(SettingsSearchQuery('horizontal sliders')), isTrue);
+    expect(
+      playbackSectionFor(l10n, entry.targetLabel),
+      PlaybackSettingsSection.playerScreen,
+    );
   });
 
   testWidgets(

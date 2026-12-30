@@ -33,6 +33,7 @@ void main() {
     MenuForm form = MenuForm.phone,
     bool mornye = false,
     bool builtIn = true,
+    bool fast = true,
     TextDirection direction = TextDirection.ltr,
     double textScale = 1,
   }) async {
@@ -43,7 +44,7 @@ void main() {
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     store = FakeSongPartsStore();
-    bench = FakeSongPartsBench();
+    bench = FakeSongPartsBench(fast: fast);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -118,6 +119,38 @@ void main() {
       });
     }
   }
+
+  for (final mornye in [false, true]) {
+    testWidgets(
+      'the sliders lie until they are set upright (mornye: $mornye)',
+      (tester) async {
+        final container = await show(tester, mornye: mornye);
+        bool upright() =>
+            tester.widget<MixerPicture>(find.byType(MixerPicture)).upright;
+        expect(upright(), isFalse);
+        // A connected group keeps a second copy of its words to measure them.
+        await tester.tap(find.text('Vertical').hitTestable());
+        await turn(tester);
+        expect(container.read(settingsProvider).songMixerUpright, isTrue);
+        expect(upright(), isTrue);
+        await tester.tap(find.text('Horizontal').hitTestable());
+        await turn(tester);
+        expect(container.read(settingsProvider).songMixerUpright, isFalse);
+        expect(upright(), isFalse);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('a device too slow for the model has nothing to choose', (
+    tester,
+  ) async {
+    await show(tester, fast: false);
+    expect(find.text('Slider direction'), findsOneWidget);
+    expect(find.text('Parts of a song'), findsNothing);
+    expect(model, findsNothing);
+    expect(splitPicture(tester), isFalse);
+  });
 
   testWidgets('without the system there is only the model', (tester) async {
     await show(tester, builtIn: false);

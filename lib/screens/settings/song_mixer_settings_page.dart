@@ -6,6 +6,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/song_parts_model_provider.dart';
 import 'package:mornye/services/song_parts_model.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
@@ -125,10 +126,15 @@ class _SongMixerSettingsPageState extends ConsumerState<SongMixerSettingsPage> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final builtIn = ref.watch(songPartsBuiltInProvider);
-    final here = ref.watch(songPartsModelProvider.select((s) => s.isHere));
-    final (mixer, prefersModel) = ref.watch(
-      settingsProvider.select((s) => (s.songMixer, s.songMixerModel)),
+    final (fits, here) = ref.watch(
+      songPartsModelProvider.select((s) => (s.fits, s.isHere)),
     );
+    final (mixer, prefersModel, upright) = ref.watch(
+      settingsProvider.select(
+        (s) => (s.songMixer, s.songMixerModel, s.songMixerUpright),
+      ),
+    );
+    final settings = ref.read(settingsProvider.notifier);
     final usesModel = here && (!builtIn || prefersModel);
     return SettingsPageFrame(
       title: l10n.songMixerTitle,
@@ -137,65 +143,87 @@ class _SongMixerSettingsPageState extends ConsumerState<SongMixerSettingsPage> {
           child: SettingsGroup(
             connected: true,
             children: [
-              _PictureRow(split: usesModel || !builtIn),
+              _PictureRow(split: usesModel || !builtIn, upright: upright),
               SettingsSwitchItem(
                 key: const ValueKey('song-mixer-setting'),
                 icon: Icons.mic,
                 title: l10n.songMixerSetting,
                 subtitle: l10n.songMixerSettingHint,
                 value: mixer,
-                onChanged: ref.read(settingsProvider.notifier).setSongMixer,
+                onChanged: settings.setSongMixer,
+              ),
+              SettingsSegmentedRow(
+                key: const ValueKey('song-mixer-direction'),
+                icon: upright ? Icons.swap_vert : Icons.swap_horiz,
+                title: l10n.songMixerDirection,
+                labels: {
+                  'horizontal': l10n.songMixerHorizontal,
+                  'vertical': l10n.songMixerVertical,
+                },
+                selected: upright ? 'vertical' : 'horizontal',
+                enabled: mixer,
+                onChanged: (id) =>
+                    settings.setSongMixerUpright(id == 'vertical'),
               ),
             ],
           ),
         ),
-        SliverToBoxAdapter(
-          child: SettingsSectionHeader(title: l10n.songPartsHeader),
-        ),
-        SliverToBoxAdapter(
-          child: SettingsGroup(
-            connected: true,
-            children: [
-              if (builtIn)
-                SettingsItem.choice(
-                  key: const ValueKey('song-parts-built-in'),
-                  icon: Icons.mic,
-                  title: l10n.songPartsBuiltIn,
-                  subtitle: l10n.songPartsBuiltInInfo,
-                  selected: !usesModel,
-                  onTap: () => ref
-                      .read(settingsProvider.notifier)
-                      .setSongMixerModel(false),
-                ),
-              _modelRow(builtIn: builtIn, used: usesModel),
-            ],
-          ),
-        ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              context.tokens.gapXl,
-              context.tokens.gapMd,
-              context.tokens.gapXl,
-              context.tokens.gapXl,
-            ),
-            child: Text(
-              l10n.songPartsNote,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ),
+        // The system alone leaves nothing to choose.
+        if (fits) ..._parts(builtIn: builtIn, usesModel: usesModel),
       ],
     );
+  }
+
+  List<Widget> _parts({required bool builtIn, required bool usesModel}) {
+    final l10n = context.l10n;
+    return [
+      SliverToBoxAdapter(
+        child: SettingsSectionHeader(title: l10n.songPartsHeader),
+      ),
+      SliverToBoxAdapter(
+        child: SettingsGroup(
+          connected: true,
+          children: [
+            if (builtIn)
+              SettingsItem.choice(
+                key: const ValueKey('song-parts-built-in'),
+                icon: Icons.mic,
+                title: l10n.songPartsBuiltIn,
+                subtitle: l10n.songPartsBuiltInInfo,
+                selected: !usesModel,
+                onTap: () => ref
+                    .read(settingsProvider.notifier)
+                    .setSongMixerModel(false),
+              ),
+            _modelRow(builtIn: builtIn, used: usesModel),
+          ],
+        ),
+      ),
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            context.tokens.gapXl,
+            context.tokens.gapMd,
+            context.tokens.gapXl,
+            context.tokens.gapXl,
+          ),
+          child: Text(
+            l10n.songPartsNote,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ),
+    ];
   }
 }
 
 class _PictureRow extends StatelessWidget with SettingsDrawing {
-  const _PictureRow({required this.split});
+  const _PictureRow({required this.split, required this.upright});
 
   final bool split;
+  final bool upright;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -206,7 +234,16 @@ class _PictureRow extends StatelessWidget with SettingsDrawing {
     child: Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: settingsDrawingMaxWidth),
-        child: MixerPicture(split: split),
+        child: AnimatedSwitcher(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : MotionPace.duration(const Duration(milliseconds: 260)),
+          child: MixerPicture(
+            key: ValueKey(upright),
+            split: split,
+            upright: upright,
+          ),
+        ),
       ),
     ),
   );

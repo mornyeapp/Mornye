@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -26,6 +27,7 @@ import 'package:mornye/widgets/desktop/desktop_shortcuts.dart';
 import 'package:mornye/widgets/lyrics_options_button.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
 import 'package:mornye/widgets/song_mixer/mixer_faders.dart';
+import 'package:mornye/widgets/song_mixer/mixer_painter.dart';
 import 'package:mornye/widgets/song_mixer/mixer_pane.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -89,6 +91,7 @@ void main() {
     bool builtIn = true,
     bool fast = false,
     bool still = false,
+    bool upright = false,
     double textScale = 1,
     TextDirection direction = TextDirection.ltr,
   }) async {
@@ -130,7 +133,9 @@ void main() {
             ),
           ),
           systemVolumeProvider.overrideWith((ref) => Stream.value(0.5)),
-          settingsProvider.overrideWith(FixedSettingsNotifier.new),
+          settingsProvider.overrideWith(
+            () => FixedSettingsNotifier(AppSettings(songMixerUpright: upright)),
+          ),
           playerCollectionTrackProvider.overrideWith(
             (ref, item) => Track(
               id: item.id,
@@ -222,8 +227,13 @@ void main() {
           final rect = tester.getRect(slider);
           expect(page.contains(rect.topLeft), isTrue, reason: '$rect');
           expect(page.contains(rect.bottomRight), isTrue, reason: '$rect');
-          expect(rect.height, greaterThan(100));
+          expect(rect.width, greaterThan(2 * rect.height), reason: '$rect');
+          expect(rect.height, greaterThan(48));
         }
+        expect(
+          tester.getRect(_vocals).bottom,
+          lessThan(tester.getRect(_music).top + 1),
+        );
         expect(playbackSongLevelsArmed.value, isTrue);
 
         await tester.tap(_done.hitTestable());
@@ -234,6 +244,18 @@ void main() {
         await leave(tester);
       });
     }
+  }
+
+  for (final size in [_phone, const Size(852, 393), const Size(1210, 834)]) {
+    testWidgets('upright sliders have their place on $size', (tester) async {
+      await showPlayer(tester, size: size, upright: true);
+      await openMixer(tester);
+      final vocals = tester.getRect(_vocals);
+      expect(vocals.height, greaterThan(100));
+      expect(vocals.right, lessThan(tester.getRect(_music).left + 1));
+      expect(tester.takeException(), isNull);
+      await leave(tester);
+    });
   }
 
   testWidgets('one button holds the mixer and the lyrics options', (
@@ -281,42 +303,74 @@ void main() {
     await leave(tester);
   });
 
-  testWidgets('the sliders follow the finger and their marks mute', (
-    tester,
-  ) async {
-    await showPlayer(tester);
-    await openMixer(tester);
-    final rect = tester.getRect(_vocals).deflate(4);
+  for (final (name, upright, direction) in [
+    ('lying', false, TextDirection.ltr),
+    ('lying, read from the right', false, TextDirection.rtl),
+    ('upright', true, TextDirection.ltr),
+  ]) {
+    testWidgets('the sliders follow the finger and their marks mute, $name', (
+      tester,
+    ) async {
+      await showPlayer(tester, upright: upright, direction: direction);
+      await openMixer(tester);
+      final rect = tester.getRect(_vocals).deflate(4);
 
-    // The slider comes to the finger, and its ends catch it.
-    final finger = await tester.startGesture(rect.center);
-    expect(playbackSongLevels.value.vocals, closeTo(0.5, 0.02));
-    await finger.moveTo(Offset(rect.center.dx, rect.bottom - 3));
-    expect(playbackSongLevels.value, SongLevels.musicOnly);
-    await finger.moveTo(Offset(rect.center.dx, rect.top + rect.height * 0.4));
-    await finger.up();
-    await pass(tester, 600);
-    expect(playbackSongLevels.value.vocals, closeTo(0.6, 0.02));
-    expect(playbackSongLevels.value.music, 1);
+      /// [along] pixels from the quiet end, or as far as the [level] is.
+      Offset at({double? level, double? along}) {
+        final from = along ?? (upright ? rect.height : rect.width) * level!;
+        if (upright) return Offset(rect.center.dx, rect.bottom - from);
+        return Offset(
+          direction == TextDirection.ltr ? rect.left + from : rect.right - from,
+          rect.center.dy,
+        );
+      }
 
-    final mark = Offset(rect.center.dx, rect.bottom - 32);
-    await tester.tapAt(mark);
-    await pass(tester, 600);
-    expect(playbackSongLevels.value.vocals, 0);
-    // The mark now waits over the handle, and brings the level back.
-    await tester.tapAt(Offset(rect.center.dx, rect.bottom - 34));
-    await pass(tester, 600);
-    expect(playbackSongLevels.value.vocals, closeTo(0.6, 0.02));
+      double drawn() {
+        final paint = tester.widget<CustomPaint>(
+          find.byWidgetPredicate(
+            (widget) => widget is CustomPaint && widget.painter is MixerPainter,
+          ),
+        );
+        final scene = (paint.painter! as MixerPainter).scene;
+        return scene.of(SongPart.vocals).level.value;
+      }
 
-    // Closed, the button still says so, and it does not fade away.
-    await tester.tap(_done);
-    await pass(tester, 7000);
-    expect(_button.hitTestable(), findsOneWidget);
-    await tester.tap(_button);
-    await pass(tester, 700);
-    expect(find.text('Vocals 60%'), findsOneWidget);
-    await leave(tester);
-  });
+      // The slider comes to the finger, and its ends catch it.
+      final finger = await tester.startGesture(at(level: 0.5));
+      expect(playbackSongLevels.value.vocals, closeTo(0.5, 0.02));
+      await pass(tester, 400);
+      // Then it stays under the finger, however fast that goes.
+      for (final level in [0.62, 0.8, 0.45]) {
+        await finger.moveTo(at(level: level));
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(drawn(), closeTo(level, 0.012));
+      }
+      await finger.moveTo(at(along: 3));
+      expect(playbackSongLevels.value, SongLevels.musicOnly);
+      await finger.moveTo(at(level: 0.6));
+      await finger.up();
+      await pass(tester, 600);
+      expect(playbackSongLevels.value.vocals, closeTo(0.6, 0.02));
+      expect(playbackSongLevels.value.music, 1);
+
+      await tester.tapAt(at(along: 32));
+      await pass(tester, 600);
+      expect(playbackSongLevels.value.vocals, 0);
+      // The mark now waits over the handle, and brings the level back.
+      await tester.tapAt(at(along: 34));
+      await pass(tester, 600);
+      expect(playbackSongLevels.value.vocals, closeTo(0.6, 0.02));
+
+      // Closed, the button still says so, and it does not fade away.
+      await tester.tap(_done);
+      await pass(tester, 7000);
+      expect(_button.hitTestable(), findsOneWidget);
+      await tester.tap(_button);
+      await pass(tester, 700);
+      expect(find.text('Vocals 60%'), findsOneWidget);
+      await leave(tester);
+    });
+  }
 
   testWidgets('the choices set both parts', (tester) async {
     await showPlayer(tester);
@@ -345,8 +399,8 @@ void main() {
           tester.getRect(find.byKey(ValueKey('song-mixer-$name'))),
       ];
       for (var i = 0; i < 3; i++) {
-        expect(sliders[i].right, lessThan(sliders[i + 1].left + 1));
-        expect(sliders[i].width, closeTo(sliders[i + 1].width, 0.01));
+        expect(sliders[i].bottom, lessThan(sliders[i + 1].top + 1));
+        expect(sliders[i].height, closeTo(sliders[i + 1].height, 0.01));
       }
       await tester.tapAt(sliders[1].center);
       await pass(tester, 600);
@@ -444,6 +498,10 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     }
     expect(playbackSongLevels.value.vocals, closeTo(0.8, 0.001));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    expect(playbackSongLevels.value.vocals, closeTo(0.75, 0.001));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    expect(playbackSongLevels.value.vocals, closeTo(0.8, 0.001));
     await tester.sendKeyEvent(LogicalKeyboardKey.home);
     expect(playbackSongLevels.value.vocals, 0);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -532,17 +590,25 @@ void main() {
   testWidgets('large text and a language read from the right fit', (
     tester,
   ) async {
-    for (final mornye in [false, true]) {
+    for (final (mornye, upright) in [
+      (false, false),
+      (true, false),
+      (false, true),
+      (true, true),
+    ]) {
       await showPlayer(
         tester,
         mornye: mornye,
+        upright: upright,
         textScale: 1.8,
         direction: TextDirection.rtl,
       );
       await openMixer(tester);
       expect(
         tester.getCenter(_vocals).dx,
-        greaterThan(tester.getCenter(_music).dx),
+        upright
+            ? greaterThan(tester.getCenter(_music).dx)
+            : tester.getCenter(_music).dx,
       );
       expect(tester.takeException(), isNull);
       await leave(tester);

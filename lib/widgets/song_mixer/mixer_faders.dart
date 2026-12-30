@@ -7,15 +7,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/song_mixer_provider.dart';
 import 'package:mornye/services/song_parts.dart';
 import 'package:mornye/widgets/song_mixer/mixer_marks.dart';
 import 'package:mornye/widgets/song_mixer/mixer_painter.dart';
+import 'package:mornye/widgets/song_mixer/mixer_rows.dart';
 import 'package:mornye/widgets/song_mixer/mixer_scene.dart';
 import 'package:mornye/widgets/song_mixer/mixer_style.dart';
 
 /// The song as one block that rises and comes apart into its parts, each a
-/// slider with the sound of that part in it. Fills the box it is given.
+/// slider with the sound of that part in it. Fills the box it is given. The
+/// sliders lie on their sides unless Settings has them upright.
 class SongMixerFaders extends ConsumerStatefulWidget {
   const SongMixerFaders({
     super.key,
@@ -26,7 +29,8 @@ class SongMixerFaders extends ConsumerStatefulWidget {
   final MixerStyle style;
   final bool showNames;
 
-  /// The height the names take under the sliders.
+  /// The height the names take under upright sliders. Those that lie have
+  /// them inside and are that much thicker.
   static double namesHeight(BuildContext context) =>
       MediaQuery.textScalerOf(context).scale(20) + 8;
 
@@ -119,6 +123,10 @@ class _SongMixerFadersState extends ConsumerState<SongMixerFaders>
         _set(track, level + 0.05);
       case LogicalKeyboardKey.arrowDown:
         _set(track, level - 0.05);
+      case LogicalKeyboardKey.arrowRight when _scene.rows != null:
+        _set(track, level + (_scene.rtl ? -0.05 : 0.05));
+      case LogicalKeyboardKey.arrowLeft when _scene.rows != null:
+        _set(track, level + (_scene.rtl ? 0.05 : -0.05));
       case LogicalKeyboardKey.home:
         _set(track, 0);
       case LogicalKeyboardKey.end:
@@ -148,15 +156,36 @@ class _SongMixerFadersState extends ConsumerState<SongMixerFaders>
     final rtl = Directionality.of(context) == TextDirection.rtl;
     _scene.rtl = rtl;
     final theme = Theme.of(context).textTheme;
-    final names = widget.showNames ? SongMixerFaders.namesHeight(context) : 0.0;
+    final upright = ref.watch(
+      settingsProvider.select((s) => s.songMixerUpright),
+    );
+    // Under sliders that lie there is only a little air.
+    final below = !widget.showNames
+        ? 0.0
+        : upright
+        ? SongMixerFaders.namesHeight(context)
+        : 6.0;
+    final scaler = MediaQuery.textScalerOf(context);
+    final nameStyle = (theme.labelLarge ?? const TextStyle()).copyWith(
+      fontWeight: FontWeight.w600,
+    );
     final labels = {
       for (final track in MixerTrack.values) track: mixerTrackName(l10n, track),
     };
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = constraints.biggest;
-        final block = Size(size.width, math.max(40, size.height - names));
-        _scene.block = block;
+        final box = Size(size.width, math.max(40, size.height - below));
+        _scene
+          ..box = box
+          ..rows = upright
+              ? null
+              : MixerRows(
+                  slider: Size(box.width, (box.height - 24) / 4),
+                  labels: labels,
+                  style: nameStyle,
+                  scaler: scaler,
+                );
         return ValueListenableBuilder(
           valueListenable: _meter.state,
           builder: (context, state, painted) {
@@ -175,13 +204,15 @@ class _SongMixerFadersState extends ConsumerState<SongMixerFaders>
                         focused: _focused,
                         style: widget.style,
                         marks: MixerMarks(context),
-                        labels: widget.showNames ? labels : const {},
+                        labels: widget.showNames || !upright
+                            ? labels
+                            : const {},
                         message: cannot
                             ? l10n.songMixerUnavailable
                             : l10n.songMixerPreparing,
-                        scaler: MediaQuery.textScalerOf(context),
-                        nameStyle: (theme.labelLarge ?? const TextStyle())
-                            .copyWith(fontWeight: FontWeight.w600),
+                        scaler: scaler,
+                        nameStyle: nameStyle,
+                        radius: upright ? 26 : 18,
                         messageStyle: (theme.titleMedium ?? const TextStyle())
                             .copyWith(fontWeight: FontWeight.w600),
                       ),
@@ -192,7 +223,7 @@ class _SongMixerFadersState extends ConsumerState<SongMixerFaders>
                   for (final track in MixerTrack.shown(split: split))
                     Positioned.fromRect(
                       key: ValueKey(track),
-                      rect: MixerScene.place(track, block, rtl).inflate(4),
+                      rect: _scene.place(track).inflate(4),
                       child: _FaderTarget(
                         key: ValueKey('song-mixer-${track.name}'),
                         label: labels[track]!,
@@ -261,8 +292,9 @@ class _FaderTargetState extends State<_FaderTarget> {
 
   MixerFader get _fader => widget.scene.of(widget.track.lead);
 
-  // The target reaches 4 past the block on every side.
-  double _y(PointerEvent event) => event.localPosition.dy - 4;
+  // From the loud end. The target reaches 4 past the block on every side.
+  double _y(PointerEvent event) =>
+      widget.scene.depthOf(event.localPosition - const Offset(4, 4));
 
   double _levelAt(double y) => widget.scene.levelAt(y - _grip);
 

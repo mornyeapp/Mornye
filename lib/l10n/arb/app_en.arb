@@ -13306,6 +13306,18 @@
   "@songMixerJoin": {
     "description": "Button of the mixer: joins the sliders of the instruments into one"
   },
+  "songMixerDirection": "Slider direction",
+  "@songMixerDirection": {
+    "description": "Mixer setting: whether its sliders run sideways or up and down, with songMixerHorizontal and songMixerVertical"
+  },
+  "songMixerHorizontal": "Horizontal",
+  "@songMixerHorizontal": {
+    "description": "Choice under songMixerDirection: the sliders run sideways"
+  },
+  "songMixerVertical": "Vertical",
+  "@songMixerVertical": {
+    "description": "Choice under songMixerDirection: the sliders run up and down"
+  },
   "songPartsTitle": "Mix the song yourself",
   "@songPartsTitle": {
     "description": "Title of the sheet that offers the model where nothing else can take a song apart"

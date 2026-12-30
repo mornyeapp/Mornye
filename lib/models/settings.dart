@@ -500,6 +500,9 @@ class AppSettings {
 
   /// A slider for each part of the music, once the model is here.
   final bool songMixerSplit;
+
+  /// Sliders that run up and down in place of sideways.
+  final bool songMixerUpright;
   final bool isFirstLaunch;
   final bool checkForUpdates;
   final String updateChannel;
@@ -940,6 +943,7 @@ class AppSettings {
     this.songMixer = true,
     this.songMixerModel = true,
     this.songMixerSplit = true,
+    this.songMixerUpright = false,
     this.isFirstLaunch = true,
     this.checkForUpdates = true,
     this.updateChannel = 'stable',
@@ -1212,6 +1216,7 @@ class AppSettings {
     bool? songMixer,
     bool? songMixerModel,
     bool? songMixerSplit,
+    bool? songMixerUpright,
     bool? isFirstLaunch,
     bool? checkForUpdates,
     String? updateChannel,
@@ -1467,6 +1472,7 @@ class AppSettings {
       songMixer: songMixer ?? this.songMixer,
       songMixerModel: songMixerModel ?? this.songMixerModel,
       songMixerSplit: songMixerSplit ?? this.songMixerSplit,
+      songMixerUpright: songMixerUpright ?? this.songMixerUpright,
       isFirstLaunch: isFirstLaunch ?? this.isFirstLaunch,
       checkForUpdates: checkForUpdates ?? this.checkForUpdates,
       updateChannel: updateChannel ?? this.updateChannel,

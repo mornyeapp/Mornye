@@ -1,8 +1,10 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' show lerpDouble;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/services/song_parts.dart';
+import 'package:mornye/widgets/song_mixer/mixer_rows.dart';
 import 'package:mornye/widgets/song_mixer/mixer_style.dart';
 
 /// One slider of the mixer: a part of the song, or all of its music.
@@ -35,14 +37,29 @@ class MixerFader {
 
   /// Where the mark was drawn.
   double markY = double.infinity;
+  bool _led = false;
 
   Iterable<MixerSpring> get springs => [level, held, low, off];
+
+  /// Under a finger the handle goes along at once. It only travels to where
+  /// the finger came down, and into an end that catches it.
+  void lead(double to) {
+    bool inside(double level) => level > 0 && level < 1;
+    final held = this.held.target == 1;
+    if (held && _led && inside(to) && inside(level.target)) {
+      level.value += to - level.target;
+    }
+    level.target = to;
+    _led = held;
+  }
 }
 
 /// What the block looks like at this moment. It rises whole and comes apart
 /// once the player has the song's parts.
+///
+/// It is worked out with upright sliders. Those that lie are the same block
+/// on its side, which [turn] brings into the [box].
 class MixerScene extends ChangeNotifier {
-  static const _gap = 10.0;
   static const _risen = 0.42;
 
   /// It does not wait longer than this for a song that can be taken apart.
@@ -60,7 +77,10 @@ class MixerScene extends ChangeNotifier {
   /// Without motion: everything stands where it ends.
   bool still = false;
   bool rtl = false;
-  Size block = Size.zero;
+  Size box = Size.zero;
+
+  /// What stands in the sliders where they lie, else null.
+  MixerRows? rows;
   double _age = 0;
 
   /// Runs with the music; the lines travel by it.
@@ -75,46 +95,87 @@ class MixerScene extends ChangeNotifier {
 
   MixerFader of(SongPart part) => _faders[part]!;
 
-  /// The slider of [track] once everything stands: the voice takes a
-  /// quarter, the music the rest.
-  static Rect place(MixerTrack track, Size block, bool rtl) {
-    final own = (block.width - 3 * _gap) / 4;
-    final left = track.lead.index * (own + _gap);
-    final width = track == MixerTrack.music ? block.width - left : own;
-    return Rect.fromLTWH(
-      rtl ? block.width - left - width : left,
-      0,
-      width,
-      block.height,
-    );
+  Size get block => rows == null ? box : box.flipped;
+  double get _gap => rows == null ? 10 : 8;
+
+  /// One slider of four.
+  double get _own => (block.width - 3 * _gap) / 4;
+
+  /// The voice beside one slider for the music. Upright it stays where it
+  /// is with four; two that lie share the block.
+  double get _voice => rows == null ? _own : (block.width - _gap) / 2;
+
+  Rect _across(double start, double width) => Rect.fromLTWH(
+    rtl && rows == null ? block.width - start - width : start,
+    0,
+    width,
+    block.height,
+  );
+
+  /// Turns the block into the box, with the loud end where reading ends.
+  Float64List? get turn => rows == null
+      ? null
+      : rtl
+      ? Float64List.fromList([0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
+      : Float64List.fromList([
+          0, 1, 0, 0, //
+          -1, 0, 0, 0,
+          0, 0, 1, 0,
+          box.width, 0, 0, 1,
+        ]);
+
+  Rect toBox(Rect rect) => rows == null
+      ? rect
+      : rtl
+      ? Rect.fromLTRB(rect.top, rect.left, rect.bottom, rect.right)
+      : Rect.fromLTRB(
+          box.width - rect.bottom,
+          rect.left,
+          box.width - rect.top,
+          rect.right,
+        );
+
+  /// How far [at] in the box is from the loud end.
+  double depthOf(Offset at) => rows == null
+      ? at.dy
+      : rtl
+      ? at.dx
+      : box.width - at.dx;
+
+  /// The slider of [track] in the box, once everything stands.
+  Rect place(MixerTrack track) {
+    final (start, width) = switch (track) {
+      MixerTrack.vocals => (0.0, split ? _own : _voice),
+      MixerTrack.music => (_voice + _gap, block.width - _voice - _gap),
+      _ => (track.lead.index * (_own + _gap), _own),
+    };
+    return toBox(_across(start, width));
   }
+
+  /// How far the music is in its own sliders. Joined parts do not show a
+  /// seam again when the spring swings back.
+  double get fanned => fan.target == 0 && fan.value < 0.05 ? 0 : fan.value;
 
   /// Where [part] is now.
   Rect rectOf(SongPart part) {
     final slot = part.index;
     final cut = math.max(0.0, this.cut.value);
-    // Joined parts do not show a seam again when the spring swings back.
-    final joining = this.fan.target == 0 && this.fan.value < 0.05;
-    final fan = joining ? 0.0 : this.fan.value * math.min(1, cut);
-    final own = (block.width - 3 * _gap) / 4;
-    final third = (block.width - own - _gap) / 3;
+    final fan = fanned * math.min(1, cut);
+    final own = _own;
+    final voice = _voice;
+    final third = (block.width - voice - _gap) / 3;
     double go(double whole, double joined, double alone) =>
         lerpDouble(lerpDouble(whole, joined, cut), alone, fan)!;
     final left = go(
       slot * block.width / 4,
-      slot == 0 ? 0 : own + _gap + (slot - 1) * third,
+      slot == 0 ? 0 : voice + _gap + (slot - 1) * third,
       slot * (own + _gap),
     );
     final width = math.max(
       8.0,
-      go(block.width / 4, slot == 0 ? own : third, own),
+      go(block.width / 4, slot == 0 ? voice : third, own),
     );
-    return Rect.fromLTWH(
-      rtl ? block.width - left - width : left,
-      0,
-      width,
-      block.height,
-    );
+    return _across(left, width);
   }
 
   Rect rectOfTrack(MixerTrack track) =>
@@ -127,6 +188,15 @@ class MixerScene extends ChangeNotifier {
 
   double levelAt(double y) =>
       ((block.height - 2 - y) / (block.height - 4)).clamp(0.0, 1.0);
+
+  /// Under this the handle leaves the mark of [part] no room.
+  double _limitOf(SongPart part) =>
+      rows?.limitOf(
+        MixerTrack.shown(
+          split: split,
+        ).firstWhere((track) => track.parts.contains(part)),
+      ) ??
+      58;
 
   void hold(MixerTrack track, bool held) {
     for (final part in track.parts) {
@@ -170,8 +240,10 @@ class MixerScene extends ChangeNotifier {
     for (final part in SongPart.values) {
       final fader = of(part);
       final level = levels.of(part);
-      fader.level.target = level;
-      fader.low.target = fader.level.value * block.height < 58 ? 1 : 0;
+      fader.lead(level);
+      fader.low.target = fader.level.value * block.height < _limitOf(part)
+          ? 1
+          : 0;
       fader.off.target = level < 0.02 ? 1 : 0;
     }
     var moving = false;

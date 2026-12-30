@@ -910,6 +910,9 @@ class SettingsSearchCatalog {
                keywords: const [
                  'karaoke',
                  'vocals',
+                 'sliders',
+                 'horizontal',
+                 'vertical',
                  'drums',
                  'bass',
                  'instrumental',
@@ -918,6 +921,7 @@ class SettingsSearchCatalog {
                  'lyrics',
                  'sing',
                ],
+               targetLabel: l10n.songMixerTitle,
              ),
            if (!isDesktopPlatform) ...[
              SettingsSearchEntry(

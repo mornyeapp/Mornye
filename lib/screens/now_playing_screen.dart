@@ -1417,8 +1417,11 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
               ),
               _autoHidingLyricsControls(
                 SongMixerFold(
-                  // Beside a second pane the mixer leaves the buttons alone.
-                  enabled: !playerLandscape(MediaQuery.sizeOf(context)),
+                  // Beside a second pane the mixer leaves the buttons alone,
+                  // but a phone on its side has no height to spare.
+                  enabled:
+                      !playerLandscape(MediaQuery.sizeOf(context)) ||
+                      !mornye && MediaQuery.heightOf(context) < 480,
                   child: PlayerQueueSwipeRegion(
                     onOpenQueue: () => _showQueueSheet(context, colorScheme),
                     child: Column(

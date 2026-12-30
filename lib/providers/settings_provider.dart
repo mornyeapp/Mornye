@@ -943,6 +943,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
     _commit(state.copyWith(songMixerSplit: enabled));
   }
 
+  void setSongMixerUpright(bool enabled) =>
+      _commit(state.copyWith(songMixerUpright: enabled));
+
   void setUsbBitPerfect(bool enabled) =>
       _commit(state.copyWith(usbBitPerfect: enabled));
 

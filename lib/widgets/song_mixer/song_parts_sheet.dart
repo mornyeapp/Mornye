@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/song_parts_model_provider.dart';
 import 'package:mornye/services/song_parts.dart';
 import 'package:mornye/services/song_parts_model.dart';
@@ -128,7 +129,12 @@ class _SongPartsModelPageState extends ConsumerState<SongPartsModelPage> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const MixerPicture(split: true),
+          MixerPicture(
+            split: true,
+            upright: ref.watch(
+              settingsProvider.select((s) => s.songMixerUpright),
+            ),
+          ),
           SizedBox(height: tokens.gapXl),
           EasedSize(
             child: Text(
