@@ -128,6 +128,44 @@ fn downloads_publish_the_actual_container_for_regular_and_explicit_working_paths
 }
 
 #[test]
+fn attempts_of_an_earlier_process_are_removed_once() {
+    let directory = tempfile::tempdir().unwrap();
+    let (backend, output) = container_fixture(
+        directory.path(),
+        "const path=outputPath.replace(/\\.[^.]+$/,'.mp3');
+        file.writeBytes(path,'SUQzZXhhbXBsZSBhdWRpbw==');
+        return {success:true,file_path:path};",
+    );
+    let downloads = directory.path().join("data/example.audio/downloads");
+    let plant = |name: &str| {
+        let path = downloads.join(name);
+        std::fs::create_dir_all(&path).unwrap();
+        std::fs::write(path.join("part.flac"), b"part").unwrap();
+        path
+    };
+    let download = |name: &str| {
+        let mut request = container_request(&output, false);
+        request["output_path"] = output.join(name).to_string_lossy().into();
+        let raw = backend
+            .download_by_strategy(&request.to_string(), &|| Ok(()))
+            .unwrap();
+        let response: Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(response["success"], true, "{response}");
+    };
+
+    let killed = plant(".mornye-download-0123-killed");
+    let other = plant("kept");
+    download("one.flac");
+    assert!(!killed.exists());
+    assert!(other.exists());
+
+    // From here on such a directory may belong to a download that is running.
+    let running = plant(".mornye-download-0123-running");
+    download("two.flac");
+    assert!(running.exists());
+}
+
+#[test]
 fn a_lossy_choice_does_not_reuse_or_replace_an_existing_flac() {
     for returns_flac in [false, true] {
         let directory = tempfile::tempdir().unwrap();

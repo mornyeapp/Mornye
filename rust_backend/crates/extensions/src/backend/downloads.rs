@@ -25,10 +25,10 @@ use mornye_core::tags::{embed_flac_download, extract_cover};
 use mornye_providers::resolver::Check;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::{Read, Write};
-use std::path::Path;
-use std::sync::{Arc, mpsc};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
 use matching::{matches_track, probe_result};
@@ -41,6 +41,12 @@ use prepared::preparation_key;
 use result::{asked, compact, failure, stopped, storage_failure, success};
 
 pub(super) type PreparedDownloads = BTreeMap<String, Prepared>;
+
+const STAGING: &str = ".mornye-download-";
+
+/// The directories without attempts of an earlier process. Every attempt of
+/// this one starts after its directory is in here.
+static SWEPT: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
 
 fn uses_download_tickets(manifest: &ExtensionManifest) -> bool {
     manifest
@@ -786,29 +792,39 @@ impl Backend {
         // Reclaim only that namespace after a process restart, including when
         // a complete file already exists but its finalizer still needs to run.
         let staging_prefix = format!(
-            ".mornye-download-{}-",
+            "{STAGING}{}-",
             crate::binary::encode(
                 &Sha256::digest(output.display().to_lowercase().as_bytes()),
                 "hex"
             )
             .expect("hex encoding")
         );
-        if directory.exists() {
-            for entry in directory.read_dir().map_err(|error| error.to_string())? {
-                check()?;
-                let entry = entry.map_err(|error| error.to_string())?;
-                if entry
-                    .file_name()
-                    .to_string_lossy()
-                    .starts_with(&staging_prefix)
-                    && entry
-                        .file_type()
-                        .map_err(|error| error.to_string())?
-                        .is_dir()
-                {
-                    std::fs::remove_dir_all(entry.path()).map_err(|error| error.to_string())?;
+        {
+            // A SAF download works under a new name each time, so a killed
+            // one would never be found again by its destination.
+            let mut swept = SWEPT.lock().unwrap_or_else(PoisonError::into_inner);
+            let first = !swept.contains(&directory);
+            if directory.exists() {
+                for entry in directory.read_dir().map_err(|error| error.to_string())? {
+                    check()?;
+                    let entry = entry.map_err(|error| error.to_string())?;
+                    let name = entry.file_name();
+                    let name = name.to_string_lossy();
+                    let own = name.starts_with(&staging_prefix);
+                    if (own || first && name.starts_with(STAGING))
+                        && entry
+                            .file_type()
+                            .map_err(|error| error.to_string())?
+                            .is_dir()
+                    {
+                        let removed = std::fs::remove_dir_all(entry.path());
+                        if own {
+                            removed.map_err(|error| error.to_string())?;
+                        }
+                    }
                 }
             }
+            swept.insert(directory.clone());
         }
         let existing = !request.allow_quality_variant
             && (request.album_folder_template.is_empty()
