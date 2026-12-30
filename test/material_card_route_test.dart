@@ -324,6 +324,35 @@ void main() {
     expect(find.text('album 1'), findsOneWidget);
   });
 
+  testWidgets('a slow predictive pull never sticks on an album card', (
+    tester,
+  ) async {
+    _observeBackSwipe();
+    await _pump(tester);
+    await tester.tap(find.text('card 0'));
+    await tester.pumpAndSettle();
+    final full = _pageRect(tester);
+    await _gesture(tester, 'startBackGesture', 0);
+    final frames = <Rect>[];
+    for (var i = 1; i <= 120; i++) {
+      await _gesture(tester, 'updateBackGestureProgress', i / 120);
+      await tester.pump(const Duration(microseconds: 8333));
+      frames.add(_pageRect(tester));
+    }
+    await _gesture(tester, 'cancelBackGesture');
+    await tester.pumpAndSettle();
+    expect(_pageRect(tester), full);
+
+    final shrink = (full.width - frames.last.width) / frames.length;
+    expect(shrink, greaterThan(0));
+    for (var i = 1; i < frames.length; i++) {
+      final now = frames[i];
+      final before = frames[i - 1];
+      expect(now.left, greaterThan(before.left), reason: 'step $i');
+      expect(before.width - now.width, closeTo(shrink, .001));
+    }
+  });
+
   testWidgets('Back during a cancelled swipe leaves from the returning page', (
     tester,
   ) async {

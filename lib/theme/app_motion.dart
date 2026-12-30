@@ -107,6 +107,49 @@ class SpringCurve extends Curve {
       _simulation.x(t * duration.inMicroseconds / 1e6);
 }
 
+/// Follow the control points of [source] even when a finger moves by less
+/// than Flutter's default time tolerance. Rounding the time and then easing
+/// again can otherwise hold a moving card in place for a frame.
+///
+/// An [inverse] is only defined for curves that rise monotonically.
+class MotionCubic extends Curve {
+  const MotionCubic(this.source, {this.inverse = false});
+
+  final Curve source;
+  final bool inverse;
+
+  static double _point(double t, double first, double second) {
+    final rest = 1 - t;
+    return t * (3 * rest * (rest * first + t * second) + t * t);
+  }
+
+  @override
+  double transformInternal(double t) {
+    final curve = source;
+    if (curve is! Cubic) {
+      return inverse ? curveTimeFor(curve, t) : curve.transform(t);
+    }
+    // Both axes of the page curves are monotone. Swap them to find the
+    // gesture time directly, with no second search over an eased value.
+    final x1 = inverse ? curve.b : curve.a;
+    final x2 = inverse ? curve.d : curve.c;
+    var low = 0.0;
+    var high = 1.0;
+    for (var i = 0; i < 24; i++) {
+      final mid = (low + high) / 2;
+      if (_point(mid, x1, x2) < t) {
+        low = mid;
+      } else {
+        high = mid;
+      }
+    }
+    final at = (low + high) / 2;
+    return inverse
+        ? _point(at, curve.a, curve.c)
+        : _point(at, curve.b, curve.d);
+  }
+}
+
 /// The time at which [curve], which must only rise, reaches [value].
 double curveTimeFor(Curve curve, double value) {
   if (value <= 0) return 0;

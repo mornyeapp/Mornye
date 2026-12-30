@@ -1483,6 +1483,44 @@ void main() {
     );
   }
 
+  testWidgets('small finger steps always move a Settings card', (tester) async {
+    await _pump(tester, still: false);
+    await _open(tester, SettingsPlace.appearance);
+    final route = tester
+        .widget<SettingsPlacePage>(find.byType(SettingsPlacePage))
+        .route;
+    final finger = await tester.startGesture(const Offset(206, 525));
+    await finger.moveBy(const Offset(0, 52));
+    await tester.pump();
+    final held = route.opening.value;
+    final steps = <double>[];
+    final edge = <double>[];
+    // Half a logical pixel per sample, as on a slow pull at 120 Hz.
+    for (var i = 1; i <= 32; i++) {
+      final previous = route.opening.value;
+      await finger.moveBy(const Offset(0, .5));
+      await tester.pump(const Duration(microseconds: 8333));
+      steps.add(previous - route.opening.value);
+      final start = .12 + (i - 1) / 1000;
+      edge.add(
+        route.backSwipeValue(start) - route.backSwipeValue(start + .001),
+      );
+    }
+    await finger.moveBy(const Offset(0, -16));
+    await tester.pump();
+    final returned = route.opening.value;
+    await finger.cancel();
+    await _settle(tester);
+
+    expect(returned, closeTo(held, .000001));
+    expect(route.opening.value, 1);
+    for (final path in [steps, edge]) {
+      final mean = path.reduce((a, b) => a + b) / path.length;
+      expect(mean, greaterThan(0));
+      expect(path, everyElement(closeTo(mean, mean * .15)));
+    }
+  });
+
   testWidgets('the first pull moves Settings and a second can catch it', (
     tester,
   ) async {

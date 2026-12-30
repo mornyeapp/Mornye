@@ -129,13 +129,15 @@ class MaterialCardPageRoute<T> extends CardPageRoute<T> {
   @override
   CardPose swipePose(double t, Size size, TextDirection direction) {
     final time = (1 - t).clamp(0.0, 1.0);
-    final drawnIn = Easing.standard.transform(time);
+    final drawnIn = MaterialPhonePageTransitionsBuilder.drawIn.transform(time);
     var shrink = 1 - _cardScale;
     if (size.width > 0 && !isAndroidTv) {
       shrink = math.min(shrink, _cardInset * 2 / size.width);
     }
     final scale = 1 - shrink * drawnIn;
-    final away = Curves.easeInCubic.transform(time) * size.width;
+    final away =
+        MaterialPhonePageTransitionsBuilder.slideOff.transform(time) *
+        size.width;
     final center = size.center(Offset.zero);
     return CardPose(
       Rect.fromCenter(

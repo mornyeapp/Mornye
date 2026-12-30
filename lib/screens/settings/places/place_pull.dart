@@ -39,7 +39,7 @@ class PlacePull {
     }
     final before = _pulled;
     _pulled = (before + offset).clamp(0, double.infinity);
-    final progress = Curves.easeOutCubic.transform(
+    final progress = GrownPageRoute.pullCurve.transform(
       (_pulled / _reach).clamp(0, 1),
     );
     route.holdAt(_from * (1 - .5 * progress));

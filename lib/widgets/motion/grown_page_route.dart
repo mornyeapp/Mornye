@@ -116,10 +116,13 @@ abstract class GrownPageRoute extends MaterialMotionRoute<void>
     super.dispose();
   }
 
+  /// The same resistance to a pull from the top or a swipe from the edge.
+  static const pullCurve = MotionCubic(Curves.easeOutCubic);
+
   @override
   double backSwipeValue(double progress) => slides
       ? MaterialPhonePageTransitionsBuilder.backSwipeValue(progress)
-      : 1 - .42 * Curves.easeOutCubic.transform(progress.clamp(0.0, 1.0));
+      : 1 - .42 * pullCurve.transform(progress.clamp(0.0, 1.0));
 
   /// Where [box] is in the page's own room, or null while it has no place.
   /// One that is [folded] away still has a place without any height.

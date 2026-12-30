@@ -1146,6 +1146,68 @@ void main() {
 
     final android = material.copyWith(platform: TargetPlatform.android);
 
+    test('the card still follows the Material control points', () {
+      for (final (source, actual) in [
+        (Easing.standard, MaterialPhonePageTransitionsBuilder.drawIn),
+        (Curves.easeInCubic, MaterialPhonePageTransitionsBuilder.slideOff),
+        (Curves.easeOutCubic, const MotionCubic(Curves.easeOutCubic)),
+      ]) {
+        final curve = source as Cubic;
+        // Evaluate points on the path directly, without an inverse search.
+        for (var i = 0; i <= 100; i++) {
+          final u = i / 100;
+          final v = 1 - u;
+          double at(double p, double q) =>
+              3 * p * v * v * u + 3 * q * v * u * u + u * u * u;
+          expect(
+            actual.transform(at(curve.a, curve.c)),
+            closeTo(at(curve.b, curve.d), 1e-7),
+          );
+        }
+      }
+    });
+
+    testWidgets('an even slow pull keeps moving the card under the finger', (
+      tester,
+    ) async {
+      await _pumpApp(tester, android, size: _phone);
+      final nav = _navigatorKey.currentState!;
+      observe(() => [nav]);
+      _push('page');
+      await tester.pumpAndSettle();
+
+      await swipe(tester, 'startBackGesture', 0);
+      final card = find.byType(Scaffold).last;
+      final full = tester.getRect(card);
+      final widths = <double>[];
+      final steps = <double>[];
+      var from = full.left;
+      for (var i = 1; i <= 120; i++) {
+        await swipe(tester, 'updateBackGestureProgress', i / 120);
+        await tester.pump(const Duration(microseconds: 8333));
+        final frame = tester.getRect(card);
+        widths.add(frame.width);
+        steps.add(frame.left - from);
+        from = frame.left;
+      }
+      await swipe(tester, 'cancelBackGesture');
+      await tester.pumpAndSettle();
+      expect(tester.getRect(card), full);
+
+      // An even pull draws the card in evenly. It must not hold still for
+      // one sample, then jump past the next one to catch up.
+      final shrink = (full.width - widths.last) / widths.length;
+      expect(shrink, greaterThan(0));
+      for (var i = 0; i < widths.length; i++) {
+        expect(steps[i], greaterThan(0), reason: 'step $i');
+        expect(widths[i], closeTo(full.width - (i + 1) * shrink, .001));
+      }
+      // The trailing slide changes very little through mid-gesture.
+      for (var i = 31; i < 45; i++) {
+        expect(steps[i], closeTo(steps[i - 1], .01), reason: 'step $i');
+      }
+    });
+
     for (final change in ['an editor', 'a local history entry']) {
       testWidgets('$change opened during Back keeps the page', (tester) async {
         await _pumpApp(tester, android, size: _phone);

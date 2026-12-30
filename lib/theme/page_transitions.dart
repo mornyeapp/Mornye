@@ -344,7 +344,7 @@ class _ArrivingFade extends Curve {
 
   @override
   double transformInternal(double t) {
-    final way = Easing.standard.transform(t);
+    final way = MaterialPhonePageTransitionsBuilder.drawIn.transform(t);
     final opacity = way / MaterialPhonePageTransitionsBuilder._solidAt;
     return opacity < 1 ? opacity : 1;
   }
@@ -377,7 +377,12 @@ class MaterialPhonePageTransitionsBuilder extends PageTransitionsBuilder {
 
   static const double _scrim = 0.32;
 
-  static final Animatable<double> _move = CurveTween(curve: Easing.standard);
+  /// Normal pages and pages opened from cards follow the same back gesture.
+  static const Curve drawIn = MotionCubic(Easing.standard);
+  static const Curve slideOff = MotionCubic(Curves.easeInCubic);
+  static const _dragTime = MotionCubic(Easing.standard, inverse: true);
+
+  static final Animatable<double> _move = CurveTween(curve: drawIn);
 
   /// How much of its way in the arriving page has made when it is solid.
   static const double _solidAt = 0.75;
@@ -408,7 +413,7 @@ class MaterialPhonePageTransitionsBuilder extends PageTransitionsBuilder {
   static final Animatable<double> _reveal = Tween<double>(
     begin: _revealVeil,
     end: 0,
-  ).chain(CurveTween(curve: Curves.easeInCubic));
+  ).chain(CurveTween(curve: slideOff));
 
   static final Animatable<double> _uncover = Tween<double>(
     begin: 1,
@@ -426,7 +431,7 @@ class MaterialPhonePageTransitionsBuilder extends PageTransitionsBuilder {
   /// The value of a page's animation for a back swipe at [progress]: the
   /// card draws in evenly under the finger.
   static double backSwipeValue(double progress) =>
-      1 - curveTimeFor(Easing.standard, _backPreview * progress.clamp(0, 1));
+      1 - _dragTime.transform(_backPreview * progress.clamp(0, 1));
 
   @override
   Duration get transitionDuration => _duration;
@@ -813,7 +818,7 @@ class _LeavingCard extends AnimatedWidget {
   @override
   Widget build(BuildContext context) {
     final time = progress.value;
-    final back = time > 0 ? Easing.standard.transform(time) : 0.0;
+    final back = MaterialPhonePageTransitionsBuilder.drawIn.transform(time);
     final drawnIn = slideOnly
         ? 0.0
         : time > 0
@@ -835,9 +840,10 @@ class _LeavingCard extends AnimatedWidget {
     // Outlined as it draws in, so it stays apart from the page below even
     // where both are the same black.
     final outline = Theme.of(context).colorScheme.outlineVariant;
-    // The back swipe already maps the finger through the inverse of
-    // Easing.standard. Use that curve for a direct, size-preserving slide.
-    final distance = slideOnly ? back : Curves.easeInCubic.transform(time);
+    // The finger already maps through the inverse of the draw-in curve.
+    final distance = slideOnly
+        ? back
+        : MaterialPhonePageTransitionsBuilder.slideOff.transform(time);
     return FractionalTranslation(
       translation: Offset(distance * direction, 0),
       child: Transform.scale(
