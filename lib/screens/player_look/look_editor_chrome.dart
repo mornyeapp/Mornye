@@ -75,9 +75,10 @@ class LookEditorHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final scheme = Theme.of(context).colorScheme;
-    return ListenableBuilder(
-      listenable: editor,
-      builder: (context, _) {
+    return _OnRest(
+      editor: editor,
+      followSelection: true,
+      builder: (context) {
         final selected = editor.selected;
         final title = !arranging
             ? l10n.lookName(editor.look)
@@ -289,12 +290,13 @@ class _SectionTabsState extends State<_SectionTabs> {
   }
 }
 
-/// Builds its choices anew once a drag or a slider has come to rest: what
-/// they show of the player does not change meanwhile.
+/// Rebuild choices once a drag or a slider has come to rest. The header
+/// and toolbar also need the chosen part as soon as the finger takes hold.
 class _OnRest extends StatefulWidget {
   const _OnRest({
     required this.editor,
-    required this.live,
+    this.live = false,
+    this.followSelection = false,
     required this.builder,
   });
 
@@ -302,6 +304,7 @@ class _OnRest extends StatefulWidget {
 
   /// Holds the sliders themselves, so it follows them.
   final bool live;
+  final bool followSelection;
   final WidgetBuilder builder;
 
   @override
@@ -311,6 +314,7 @@ class _OnRest extends StatefulWidget {
 class _OnRestState extends State<_OnRest> {
   PlayerLook? _look;
   String? _selected;
+  bool _canUndo = false;
 
   @override
   void initState() {
@@ -334,8 +338,11 @@ class _OnRestState extends State<_OnRest> {
 
   void _changed() {
     final editor = widget.editor;
-    if (editor.held != null || !editor.resting && !widget.live) return;
-    if (editor.look == _look && editor.selected == _selected) return;
+    final samePart = editor.selected == _selected;
+    if (editor.held != null || !editor.resting && !widget.live) {
+      if (!widget.followSelection || samePart) return;
+    }
+    if (samePart && editor.canUndo == _canUndo && editor.look == _look) return;
     setState(() {});
   }
 
@@ -343,6 +350,7 @@ class _OnRestState extends State<_OnRest> {
   Widget build(BuildContext context) {
     _look = widget.editor.look;
     _selected = widget.editor.selected;
+    _canUndo = widget.editor.canUndo;
     return widget.builder(context);
   }
 }
@@ -653,9 +661,10 @@ class LookEditorToolbar extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final motion = _spatial(context);
     final fade = _fade(context);
-    return ListenableBuilder(
-      listenable: editor,
-      builder: (context, _) {
+    return _OnRest(
+      editor: editor,
+      followSelection: true,
+      builder: (context) {
         final tools = _tools(context);
         final each = math.min(74.0, (width - 16) / tools.length);
         return AnimatedContainer(

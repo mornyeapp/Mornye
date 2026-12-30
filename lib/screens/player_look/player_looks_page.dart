@@ -357,7 +357,9 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
     _form = form;
     // Every form has a page of its own, with its own parts.
     if (_editor case final editor?) {
-      editor.endRun();
+      editor
+        ..cancelHold()
+        ..endRun();
       _editor = _editorOf(editor.look);
       WidgetsBinding.instance.addPostFrameCallback((_) => editor.dispose());
     }
@@ -497,7 +499,9 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
   /// Uses the player in the middle.
   void _take() {
     _arrive();
-    _editor?.endRun();
+    _editor
+      ?..letGo()
+      ..endRun();
     ref.read(_store.notifier).choose(_id);
     Navigator.of(context).pop();
   }
@@ -634,6 +638,7 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
   /// On a phone the player grows while its parts are moved.
   void _setArranging(bool on) {
     if (_arranging == on) return;
+    _editor!.cancelHold();
     if (!on && LookSection.ofPart(_editor!.selected) == null) {
       _editor!.select(null);
     }

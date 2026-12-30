@@ -559,6 +559,38 @@ void main() {
       expect(editor.look.layout, ready('turntable').layout);
     });
 
+    test('a repeated snap only reports changed places and guides', () {
+      open(ready('turntable'));
+      final cover = editor.items[LookSlot.cover]!;
+      final middle = Offset(cover.cx, cover.cy);
+      editor.begin(LookSlot.cover, LookGrip.move, middle);
+      editor.pull(middle + const Offset(2, 48));
+      expect(editor.guides, isNotEmpty);
+      var updates = 0;
+      editor.addListener(() => updates++);
+      for (var i = 0; i < 12; i++) {
+        editor.pull(middle + Offset((i % 5).toDouble(), 48));
+      }
+      expect(updates, 0);
+      editor.pull(middle + const Offset(80, 48));
+      expect(updates, 1);
+      editor.letGo();
+      expect(editor.guides, isEmpty);
+      expect(kept, hasLength(1));
+    });
+
+    test('a pinch on a fixed size part leaves a ready look alone', () {
+      final look = ready('turntable');
+      open(look)
+        ..begin(LookSlot.title, LookGrip.move, Offset.zero)
+        ..pinch(1.3, 0)
+        ..letGo();
+      expect(editor.look, same(look));
+      expect(editor.resting, isTrue);
+      expect(kept, isEmpty);
+      expect(editor.canUndo, isFalse);
+    });
+
     test('lets a cover grow past the edge and turn', () {
       open(ready('turntable'));
       final cover = editor.items[LookSlot.cover]!;

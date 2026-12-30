@@ -76,6 +76,7 @@ class PlayerLookEditor extends ChangeNotifier {
   }
 
   void change(PlayerLook Function(PlayerLook look) to) {
+    letGo();
     final before = _look;
     _look = to(_look);
     _commit(before);
@@ -91,6 +92,7 @@ class PlayerLookEditor extends ChangeNotifier {
   /// One of many small changes that are undone as one: a slider's or a
   /// wheel's. The run ends a moment after the last of them.
   void run(PlayerLook Function(PlayerLook look) to) {
+    letGo();
     _runFrom ??= _look;
     _look = to(_look);
     _runEnd?.cancel();
@@ -117,6 +119,7 @@ class PlayerLookEditor extends ChangeNotifier {
   }
 
   void undo() {
+    if (_held != null) return cancelHold();
     endRun();
     if (_before.isEmpty) return;
     final last = _before.removeLast();
@@ -131,6 +134,7 @@ class PlayerLookEditor extends ChangeNotifier {
 
   void select(String? name) {
     if (name == _selected) return;
+    cancelHold();
     _selected = name;
     notifyListeners();
   }
@@ -267,7 +271,7 @@ class PlayerLookEditor extends ChangeNotifier {
   // What lies where
 
   /// The uppermost part at [at], or null.
-  String? partAt(Offset at) {
+  String? partAt(Offset at, {Map<String, LookItem> travelling = const {}}) {
     final order = lookOrder(page);
     final names = _look.layout == LookLayout.free
         ? order.reversed
@@ -280,13 +284,15 @@ class PlayerLookEditor extends ChangeNotifier {
               if (!sticker.front) sticker.id,
           ];
     for (final name in names) {
-      if (isOver(name, at)) return name;
+      if (_hits(name, travelling[name] ?? items[name], at, 0)) return name;
     }
     return null;
   }
 
-  bool isOver(String name, Offset at, [double room = 0]) {
-    final item = items[name];
+  bool isOver(String name, Offset at, [double room = 0]) =>
+      _hits(name, items[name], at, room);
+
+  bool _hits(String name, LookItem? item, Offset at, double room) {
     if (item == null) return false;
     final away = at - Offset(item.cx, item.cy);
     if (name == LookSlot.cover && _look.art.round) {
@@ -328,28 +334,40 @@ class PlayerLookEditor extends ChangeNotifier {
   LookItem _start = const LookItem(cx: 0, cy: 0, w: 1);
   LookBackground? _startBackground;
   PlayerLook? _startLook;
+  PlayerLook? _initialLayout;
 
   /// Takes hold of [name] at [at]. False where its layout keeps it in place.
-  bool begin(String name, LookGrip grip, Offset at) {
+  bool begin(String name, LookGrip grip, Offset at, {LookItem? visible}) {
+    if (_held != null) return false;
     if (isFixed(name)) {
       select(name);
       return false;
     }
     endRun();
-    _startLook = _look;
+    final before = _look;
     if (name == background) {
       _startBackground = _look.background;
       if (_startBackground == null) return false;
     } else {
-      if (!isSticker(name)) _look = _apart(_look);
-      final item = _itemIn(_look, name);
+      final apart = isSticker(name) ? _look : _apart(_look);
+      final item = _itemIn(apart, name);
       if (item == null) return false;
+      _look = apart;
+      final caught = visible == null
+          ? item
+          : switch (name) {
+              LookSlot.next => lookPlainRows(visible, letters),
+              _ when item.h == 0 => visible.copyWith(h: 0),
+              _ => visible.copyWith(align: visible.align.clamp(0, 1)),
+            };
       _start = switch (name) {
-        LookSlot.clock => items[name] ?? item,
-        LookSlot.date => _trimmed(item),
-        _ => item,
+        LookSlot.clock => visible ?? items[name] ?? item,
+        LookSlot.date => _trimmed(caught),
+        _ => caught,
       };
     }
+    _startLook = before;
+    _initialLayout = _look;
     _held = name;
     _grip = grip;
     _from = at;
@@ -390,20 +408,21 @@ class PlayerLookEditor extends ChangeNotifier {
   void pull(Offset at, {double near = 7, Size spare = Size.zero}) {
     final name = _held;
     if (name == null) return;
-    guides = [];
+    final previousGuides = guides;
+    guides = const [];
     final d = at - _from;
     if (name == background) {
       final start = _startBackground!;
-      _look = _look.copyWith(
-        background: () => _look.background!.copyWith(
-          dx: spare.width > 2
-              ? (start.dx + d.dx * 2 / spare.width).clamp(-1, 1)
-              : 0,
-          dy: spare.height > 2
-              ? (start.dy + d.dy * 2 / spare.height).clamp(-1, 1)
-              : 0,
-        ),
+      final next = _look.background!.copyWith(
+        dx: spare.width > 2
+            ? (start.dx + d.dx * 2 / spare.width).clamp(-1, 1)
+            : 0,
+        dy: spare.height > 2
+            ? (start.dy + d.dy * 2 / spare.height).clamp(-1, 1)
+            : 0,
       );
+      if (next == _look.background) return;
+      _look = _look.copyWith(background: () => next);
     } else {
       final item = switch (_grip) {
         LookGrip.move when turns(name) => _moveSpot(name, d, near),
@@ -415,44 +434,76 @@ class PlayerLookEditor extends ChangeNotifier {
         _ when name == LookSlot.lock => _start,
         _ => _sizeBox(name, d, near),
       };
+      if (item == _itemIn(_look, name)) {
+        if (!listEquals(previousGuides, guides)) notifyListeners();
+        return;
+      }
       _look = _placed(_look, name, item);
     }
     notifyListeners();
   }
 
-  void letGo() {
+  void letGo() => _finishHold(save: true);
+
+  /// Give up the entire gesture, including any change to a free layout.
+  void cancelHold() => _finishHold(save: false);
+
+  void _finishHold({required bool save}) {
     final before = _startLook;
+    if (before == null) return;
     _held = null;
     _startLook = null;
+    _startBackground = null;
     guides = const [];
-    if (before != null) _commit(before);
+    // Freeing a ready layout alone is not an edit. A pinch over text,
+    // or a drag back to the starting point, can end with no change.
+    if (save && _look != _initialLayout) {
+      _commit(before);
+    } else {
+      _look = before;
+    }
+    _initialLayout = null;
     notifyListeners();
+  }
+
+  /// Scale and rotation restart when the pointer count changes. Keep the
+  /// position already reached and the original undo point.
+  void restartPinch() {
+    final name = _held;
+    if (name == null) return;
+    if (name == background) {
+      _startBackground = _look.background;
+    } else if (turns(name)) {
+      _start = _itemIn(_look, name)!;
+    }
+    if (guides.isNotEmpty) {
+      guides = const [];
+      notifyListeners();
+    }
   }
 
   /// Two fingers: [scale] and [turn] since they came down.
   void pinch(double scale, double turn) {
     final name = _held;
     if (name == background) {
+      final zoom = (_startBackground!.zoom * scale).clamp(
+        1.0,
+        LookBackground.maxZoom,
+      );
+      if (zoom == _look.background!.zoom) return;
       _look = _look.copyWith(
-        background: () => _look.background!.copyWith(
-          zoom: (_startBackground!.zoom * scale).clamp(
-            1,
-            LookBackground.maxZoom,
-          ),
-        ),
+        background: () => _look.background!.copyWith(zoom: zoom),
       );
       notifyListeners();
       return;
     }
     if (name == null || !turns(name)) return;
-    _look = _placed(
-      _look,
-      name,
-      _start.copyWith(
-        w: _wide(_start.w * scale),
-        turn: _straight(_start.turn + turn),
-      ),
+    final item = _start.copyWith(
+      w: _wide(_start.w * scale),
+      turn: _straight(_start.turn + turn),
     );
+    if (item == _itemIn(_look, name)) return;
+    _look = _placed(_look, name, item);
     notifyListeners();
   }
 

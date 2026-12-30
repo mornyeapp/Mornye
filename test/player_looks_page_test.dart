@@ -15,11 +15,14 @@ import 'package:mornye/models/player_look.dart';
 import 'package:mornye/models/player_look_ready.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/player_look_provider.dart';
+import 'package:mornye/screens/player_look/look_edit_layer.dart';
+import 'package:mornye/screens/player_look/look_editor_chrome.dart';
 import 'package:mornye/screens/player_look/player_looks_page.dart';
 import 'package:mornye/services/look_pictures.dart';
 import 'package:mornye/services/player_look_file.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/player_look/look_player.dart';
 import 'package:mornye/widgets/player_look/look_preview.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -472,6 +475,268 @@ void main() {
     expect(looks().own.map((look) => look.name), ['Rainy', 'Big']);
     // Opening one does not take the place of the player in use.
     expect(looks().chosen, PlayerLook.classicId);
+  });
+
+  Future<PlayerLooks Function()> arrange(WidgetTester tester) async {
+    final looks = await open(tester, still: false);
+    await settle(tester);
+    await next(tester);
+    await tester.tap(find.text('Customize'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Move parts'));
+    await settle(tester);
+    return looks;
+  }
+
+  LookEditLayer layer(WidgetTester tester) =>
+      tester.widget<LookEditLayer>(find.byType(LookEditLayer));
+
+  Offset cover(WidgetTester tester) {
+    final frame = layer(tester).frame;
+    final item = frame.items[LookSlot.cover]!;
+    final box = tester.renderObject<RenderBox>(find.byType(LookEditLayer));
+    return box.localToGlobal(frame.shift + Offset(item.cx, item.cy));
+  }
+
+  const frame = Duration(microseconds: 8333);
+
+  testWidgets('a part follows the first drag sample from the touch point', (
+    tester,
+  ) async {
+    await arrange(tester);
+    final start = cover(tester);
+    final finger = await tester.startGesture(start);
+    const offset = Offset(64, 56);
+    await finger.moveBy(offset);
+    await tester.pump(frame);
+    final moved = cover(tester) - start;
+    await finger.up();
+    await settle(tester);
+    // A guide may attract either axis by up to seven screen pixels.
+    expect(moved.dx, closeTo(offset.dx, 7.1));
+    expect(moved.dy, closeTo(offset.dy, 7.1));
+  });
+
+  for (final how in ['cancel', 'escape', 'back']) {
+    testWidgets('a held part returns without a copy on $how', (tester) async {
+      final looks = await arrange(tester);
+      final editor = layer(tester).editor;
+      final initial = editor.look;
+      final start = cover(tester);
+      final finger = await tester.startGesture(start);
+      await finger.moveBy(const Offset(48, 0));
+      await tester.pump(frame);
+      await finger.moveBy(const Offset(20, 56));
+      await tester.pump(frame);
+      expect(editor.held, LookSlot.cover);
+      expect(cover(tester), isNot(start));
+      switch (how) {
+        case 'cancel':
+          await finger.cancel();
+        case 'escape':
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        case 'back':
+          await tester.binding.handlePopRoute();
+      }
+      await tester.pump(frame);
+      if (how != 'cancel') {
+        await finger.moveBy(const Offset(0, 40));
+        await finger.up();
+      }
+      await settle(tester);
+      expect(editor.resting, isTrue);
+      expect(editor.guides, isEmpty);
+      expect(editor.look, same(initial));
+      expect(editor.canUndo, isFalse);
+      expect(looks().own, isEmpty);
+      if (how == 'back') return;
+      expect((cover(tester) - start).distance, lessThan(.5));
+      final again = await tester.startGesture(start);
+      await again.moveBy(const Offset(-48, 48));
+      await tester.pump(frame);
+      await again.up();
+      await settle(tester);
+      expect(looks().own, hasLength(1));
+    });
+  }
+
+  testWidgets('a held part and a pinch share one undo until the last finger', (
+    tester,
+  ) async {
+    final looks = await arrange(tester);
+    final editor = layer(tester).editor;
+    final start = cover(tester);
+    final first = await tester.startGesture(start);
+    await first.moveBy(const Offset(-42, 0));
+    await tester.pump(frame);
+    await first.moveBy(const Offset(-20, 50));
+    await tester.pump(frame);
+    final moved = cover(tester);
+    final initialWidth = editor.items[LookSlot.cover]!.w;
+    final second = await tester.startGesture(moved + const Offset(92, 0));
+    await tester.pump(frame);
+    expect(looks().own, isEmpty);
+    await second.moveBy(const Offset(32, 8));
+    await tester.pump(frame);
+    final resized = editor.items[LookSlot.cover]!;
+    expect(resized.w, greaterThan(initialWidth));
+    expect((cover(tester) - moved).distance, lessThan(.5));
+    await second.up();
+    await first.moveBy(const Offset(-12, -32));
+    await tester.pump(frame);
+    expect(looks().own, isEmpty);
+    expect(editor.items[LookSlot.cover], resized);
+    await first.up();
+    await settle(tester);
+    expect(looks().own, hasLength(1));
+    expect(editor.resting, isTrue);
+    editor.undo();
+    await settle(tester);
+    expect(editor.canUndo, isFalse);
+    expect((cover(tester) - start).distance, lessThan(.5));
+  });
+
+  testWidgets('moving a held part keeps the editor buttons built', (
+    tester,
+  ) async {
+    await arrange(tester);
+    final finger = await tester.startGesture(cover(tester));
+    await finger.moveBy(const Offset(42, 0));
+    await settle(tester);
+    final buttons = {
+      for (final type in [LookEditorHeader, LookEditorToolbar])
+        ...find
+            .descendant(of: find.byType(type), matching: find.byType(Icon))
+            .evaluate(),
+    };
+    expect(buttons, isNotEmpty);
+    var builds = 0;
+    final previous = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      previous?.call(element, builtOnce);
+      if (buttons.contains(element)) builds++;
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = previous);
+    for (var i = 0; i < 12; i++) {
+      await finger.moveBy(const Offset(1, 3));
+      await tester.pump(frame);
+    }
+    final whileHeld = builds;
+    await finger.up();
+    await settle(tester);
+    expect(whileHeld, 0);
+    expect(layer(tester).editor.canUndo, isTrue);
+  });
+
+  testWidgets('a moving cover can be caught where undo has reached', (
+    tester,
+  ) async {
+    await arrange(tester);
+    final editor = layer(tester).editor;
+    final parts = find.descendant(
+      of: find.byWidgetPredicate((w) => w is LookPreview && w.overlay != null),
+      matching: find.byWidgetPredicate(
+        (w) => w is LookPartView && w.slot == LookSlot.cover,
+      ),
+    );
+    final start = tester.getCenter(parts);
+    final first = await tester.startGesture(start);
+    await first.moveBy(const Offset(120, 60));
+    await tester.pump(frame);
+    await first.up();
+    await settle(tester);
+    final moved = tester.getCenter(parts);
+    editor.undo();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    final visible = tester.getCenter(parts);
+    expect((visible - moved).distance, greaterThan(1));
+    expect((visible - start).distance, greaterThan(15));
+    final again = await tester.startGesture(visible);
+    const by = Offset(-50, 30);
+    await again.moveBy(by);
+    await tester.pump(frame);
+    final grabbed = tester.getCenter(parts);
+    await again.cancel();
+    await settle(tester);
+    expect(grabbed.dx, closeTo(visible.dx + by.dx, 7.1));
+    expect(grabbed.dy, closeTo(visible.dy + by.dy, 7.1));
+    expect((tester.getCenter(parts) - start).distance, lessThan(.5));
+  });
+
+  for (final cancel in [true, false]) {
+    testWidgets('ending a pinch without another move, cancel $cancel', (
+      tester,
+    ) async {
+      final looks = await arrange(tester);
+      final editor = layer(tester).editor;
+      final start = cover(tester);
+      final one = await tester.startGesture(start - const Offset(40, 0));
+      final two = await tester.startGesture(start + const Offset(40, 0));
+      await one.moveBy(const Offset(-55, 0));
+      await tester.pump(frame);
+      expect(editor.held, LookSlot.cover);
+      if (cancel) {
+        await two.cancel();
+        await one.moveBy(const Offset(-24, 30));
+        await tester.pump(frame);
+      } else {
+        await two.up();
+      }
+      expect(looks().own, isEmpty);
+      await one.up();
+      await settle(tester);
+      expect(editor.resting, isTrue);
+      expect(editor.canUndo, !cancel);
+      expect(looks().own, hasLength(cancel ? 0 : 1));
+    });
+  }
+
+  testWidgets('a held cover moves without rebuilding the same parts', (
+    tester,
+  ) async {
+    await arrange(tester);
+    final start = cover(tester);
+    final finger = await tester.startGesture(start);
+    await finger.moveBy(const Offset(42, 0));
+    await settle(tester);
+    final parts = find
+        .descendant(
+          of: find.byWidgetPredicate(
+            (w) => w is LookPreview && w.overlay != null,
+          ),
+          matching: find.byType(LookPartView),
+        )
+        .evaluate()
+        .toSet();
+    expect(parts.length, greaterThanOrEqualTo(4));
+    final rebuilt = <String, int>{};
+    final previous = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      previous?.call(element, builtOnce);
+      if (parts.contains(element)) {
+        final part = element.widget as LookPartView;
+        rebuilt.update(part.slot, (n) => n + 1, ifAbsent: () => 1);
+      }
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = previous);
+    for (var i = 0; i < 12; i++) {
+      await finger.moveBy(const Offset(3, 2));
+      await tester.pump(frame);
+    }
+    expect(cover(tester).dx - start.dx, closeTo(78, 7.1));
+    expect(rebuilt, isEmpty);
+    final width = layer(tester).frame.items[LookSlot.cover]!.w;
+    final other = await tester.startGesture(
+      cover(tester) - const Offset(62, 0),
+    );
+    await other.moveBy(const Offset(-8, -4));
+    await tester.pump(frame);
+    expect(layer(tester).frame.items[LookSlot.cover]!.w, greaterThan(width));
+    expect(rebuilt[LookSlot.cover], greaterThan(0));
+    await other.up();
+    await finger.up();
+    await settle(tester);
   });
 
   testWidgets('moves a part on a phone', (tester) async {

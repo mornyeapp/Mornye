@@ -9,6 +9,7 @@ import 'package:mornye/models/look_clock.dart';
 import 'package:mornye/models/player_look.dart';
 import 'package:mornye/services/look_pictures.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/player_look/look_ground.dart';
 import 'package:mornye/widgets/player_look/look_names.dart';
 import 'package:mornye/widgets/player_look/look_player.dart';
@@ -55,6 +56,10 @@ class LookEditLayer extends StatefulWidget {
 class _LookEditLayerState extends State<LookEditLayer> {
   PlayerLookEditor get _editor => widget.editor;
   LookFrame get _frame => widget.frame;
+  final _pointers = <int>{};
+  Offset? _down;
+  Map<String, LookItem> _caught = const {};
+  bool _started = false;
   bool _pinching = false;
 
   Offset _at(Offset local) => local - _frame.shift;
@@ -136,8 +141,44 @@ class _LookEditLayerState extends State<LookEditLayer> {
       ? _markOf(LookSlot.title)?.corner(1, 0)
       : null;
 
+  // Scale reports a new start and end every time the finger count changes.
+  // Keep the entire hold together, even if the last finger lifts in place.
+  void _touch(PointerEvent event) {
+    if (_pointers.isEmpty) {
+      _down = event.localPosition;
+      _caught = _frame.travelling.isEmpty
+          ? const {}
+          : Map.of(_frame.travelling);
+      _started = false;
+      _pinching = event is PointerPanZoomStartEvent;
+    } else {
+      _pinching = true;
+    }
+    _pointers.add(event.pointer);
+  }
+
+  void _release(PointerEvent event) {
+    if (!_pointers.remove(event.pointer)) return;
+    if (event is PointerCancelEvent) {
+      _started = true;
+      _editor.cancelHold();
+    } else if (_pointers.isEmpty) {
+      _editor.letGo();
+    }
+  }
+
   void _start(ScaleStartDetails details, Size page) {
-    final at = details.localFocalPoint;
+    if (_started) {
+      if (details.pointerCount > 1) _editor.restartPinch();
+      return;
+    }
+    _started = true;
+    if (_pinching && details.pointerCount == 1) return;
+    // On a fast drag the focal point may already be over another part
+    // when the recognizer wins the gesture.
+    final at = _pinching
+        ? details.localFocalPoint
+        : _down ?? details.localFocalPoint;
     final near = 26 / widget.scale;
     bool on(Offset? handle) => handle != null && (at - handle).distance < near;
     final selected = _editor.selected;
@@ -146,15 +187,14 @@ class _LookEditLayerState extends State<LookEditLayer> {
         : on(_wide)
         ? (selected!, LookGrip.wide)
         : (
-            _editor.partAt(_at(at)) ??
+            _editor.partAt(_at(at), travelling: _caught) ??
                 (_editor.look.background == null
                     ? null
                     : PlayerLookEditor.background),
             LookGrip.move,
           );
-    _pinching = details.pointerCount > 1;
     if (name == null) return;
-    final free = _editor.begin(name, grip, _at(at));
+    final free = _editor.begin(name, grip, _at(at), visible: _caught[name]);
     widget.onPick(name);
     if (!free) widget.onFixed();
   }
@@ -171,7 +211,9 @@ class _LookEditLayerState extends State<LookEditLayer> {
     _editor.pull(
       _at(details.localFocalPoint),
       near: 7 / widget.scale,
-      spare: _spare(page),
+      spare: _editor.held == PlayerLookEditor.background
+          ? _spare(page)
+          : Size.zero,
     );
   }
 
@@ -192,7 +234,7 @@ class _LookEditLayerState extends State<LookEditLayer> {
 
   void _tap(Offset local) {
     final name =
-        _editor.partAt(_at(local)) ??
+        _editor.partAt(_at(local), travelling: _caught) ??
         (_editor.look.background == null ? null : PlayerLookEditor.background);
     _editor.select(name);
     widget.onPick(name);
@@ -201,7 +243,11 @@ class _LookEditLayerState extends State<LookEditLayer> {
   void _wheel(PointerSignalEvent event) {
     if (event is! PointerScrollEvent) return;
     final name =
-        _editor.partAt(_at(event.localPosition)) ?? PlayerLookEditor.background;
+        _editor.partAt(
+          _at(event.localPosition),
+          travelling: _frame.travelling,
+        ) ??
+        PlayerLookEditor.background;
     GestureBinding.instance.pointerSignalResolver.register(
       event,
       (_) => _editor.zoom(name, math.exp(-event.scrollDelta.dy * .0016)),
@@ -217,6 +263,7 @@ class _LookEditLayerState extends State<LookEditLayer> {
       ..curve = _frame.curve;
     final scheme = Theme.of(context).colorScheme;
     final held = _editor.held != null;
+    final still = MaterialMotionScope.reduced(context);
     final motion = AppMotion.spatialFast(
       context,
       const AppMotionSpec(Duration(milliseconds: 220), Curves.easeOutCubic),
@@ -231,6 +278,11 @@ class _LookEditLayerState extends State<LookEditLayer> {
               ? context.l10n.lookSlotName(selected)
               : null,
           child: Listener(
+            onPointerDown: _touch,
+            onPointerUp: _release,
+            onPointerCancel: _release,
+            onPointerPanZoomStart: _touch,
+            onPointerPanZoomEnd: _release,
             onPointerSignal: _wheel,
             child: RawGestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -251,16 +303,13 @@ class _LookEditLayerState extends State<LookEditLayer> {
                       ),
                       (scale) => scale
                         ..onStart = ((details) => _start(details, page))
-                        ..onUpdate = ((details) => _update(details, page))
-                        ..onEnd = (_) {
-                          _pinching = false;
-                          if (_editor.held != null) _editor.letGo();
-                        },
+                        ..onUpdate = ((details) => _update(details, page)),
                     ),
               },
               child: TweenAnimationBuilder<_Mark>(
+                key: ValueKey(still),
                 tween: _MarkTween(end: mark),
-                duration: held ? Duration.zero : motion.duration,
+                duration: held || still ? Duration.zero : motion.duration,
                 curve: motion.curve,
                 builder: (context, now, _) => CustomPaint(
                   size: Size.infinite,

@@ -80,15 +80,29 @@ class _LookThemedState extends State<LookThemed> {
   ThemeData? _base;
   ColorScheme? _scheme;
   ThemeData? _theme;
+  (LookColor, ColorScheme, Color?, bool?, bool)? _colors;
 
   ThemeData _themeOf(ThemeData base, LookPicture? picture) {
+    // Moving a part or panning a background keeps the palette. A change
+    // in the light behind it can still switch the page to a different mode.
+    final dark = lookPageDark(widget.look, picture);
+    final behind = widget.look.background != null && picture != null;
+    final colors = (
+      widget.look.color,
+      widget.app,
+      picture?.color,
+      dark,
+      behind,
+    );
+    if (identical(base, _base) && colors == _colors) return _theme!;
+    _colors = colors;
     final scheme = lookScheme(
       widget.look.color,
       cover: base.colorScheme,
       app: widget.app,
       picture: picture?.color,
-      dark: lookPageDark(widget.look, picture),
-      behind: widget.look.background != null && picture != null,
+      dark: dark,
+      behind: behind,
     );
     if (!identical(base, _base) || scheme != _scheme) {
       _base = base;
@@ -158,6 +172,7 @@ class LookFrame {
     required this.items,
     required this.order,
     required this.shift,
+    this.travelling = const {},
     this.curve,
     this.times = true,
     this.letters = 1,
@@ -167,6 +182,10 @@ class LookFrame {
 
   /// Slots and sticker ids, with their full heights, on the stage's page.
   final Map<String, LookItem> items;
+
+  /// The visible positions of parts still on their way to [items]. A touch
+  /// reads this at pointer down without rebuilding the editor on every tick.
+  final Map<String, LookItem> travelling;
   final List<String> order;
 
   /// From the stage's page to the coordinates of the drawing.
@@ -226,16 +245,24 @@ class LookPlayer extends StatefulWidget {
 
 class _LookPlayerState extends State<LookPlayer> {
   LookStage? _stage;
+  Map<String, LookPartView>? _heldParts;
 
   @override
   void initState() {
     super.initState();
+    if (widget.held != null) _heldParts = {};
     _loadPictures();
   }
 
   @override
   void didUpdateWidget(LookPlayer old) {
     super.didUpdateWidget(old);
+    if (widget.held != old.held ||
+        widget.form != old.form ||
+        widget.editing != old.editing ||
+        widget.touches != old.touches) {
+      _heldParts = widget.held == null ? null : {};
+    }
     if (!setEquals(old.look.pictures, widget.look.pictures)) {
       _loadPictures();
     }
@@ -339,9 +366,11 @@ class _LookPlayerState extends State<LookPlayer> {
           );
     final line = items[LookSlot.line];
     final curve = line == null ? null : curveOn(line);
+    final travelling = widget.overlay == null ? null : <String, LookItem>{};
     final frame = LookFrame(
       stage: stage,
       items: items,
+      travelling: travelling ?? const {},
       order: layout.order,
       shift: shift,
       curve: curve,
@@ -371,6 +400,15 @@ class _LookPlayerState extends State<LookPlayer> {
       return LookPlaced(
         key: ValueKey(name),
         item: items[name],
+        onTravel: travelling == null
+            ? null
+            : (now) {
+                if (now == null) {
+                  travelling.remove(name);
+                } else {
+                  travelling[name] = now;
+                }
+              },
         shift: shift,
         jumps:
             jumps ||
@@ -423,7 +461,7 @@ class _LookPlayerState extends State<LookPlayer> {
                   pixels: stage.scale * MediaQuery.devicePixelRatioOf(context),
                   dial: dial,
                   curve: around ? curveOn(item) : null,
-                ),
+                )._duringHold(_heldParts),
               ),
         shade: _shade(name, items, layout, art, stickers),
         shadeBelow: switch (items[name]) {
@@ -752,6 +790,44 @@ class LookPartView extends StatelessWidget {
   final LookDialOn dial;
   final LookCurve? curve;
 
+  // LookPlaced still positions and turns each part every frame. During a
+  // hold the editor only changes geometry. Reuse the contents as long as
+  // their size, alignment and relation to other parts stay the same.
+  LookPartView _duringHold(Map<String, LookPartView>? held) {
+    if (held == null) return this;
+    final last = held[slot];
+    if (last != null &&
+        item.w == last.item.w &&
+        item.h == last.item.h &&
+        item.size == last.item.size &&
+        item.align == last.item.align &&
+        goal?.w == last.goal?.w &&
+        goal?.h == last.goal?.h &&
+        goal?.size == last.goal?.size &&
+        cover == last.cover &&
+        art == last.art &&
+        parts == last.parts &&
+        look.title == last.look.title &&
+        look.picture == last.look.picture &&
+        look.finishes == last.look.finishes &&
+        look.buttons == last.look.buttons &&
+        look.line == last.look.line &&
+        look.clock == last.look.clock &&
+        titleLines == last.titleLines &&
+        timeInTitle == last.timeInTitle &&
+        lyricInTitle == last.lyricInTitle &&
+        bareParts == last.bareParts &&
+        pixels == last.pixels &&
+        (slot != LookSlot.clock || side == last.side && dial == last.dial) &&
+        (slot != LookSlot.line ||
+            curve == last.curve &&
+                timeSide == last.timeSide &&
+                edges == last.edges)) {
+      return last;
+    }
+    return held[slot] = this;
+  }
+
   @override
   Widget build(BuildContext context) {
     final size = Size(item.w, item.h);
@@ -983,6 +1059,7 @@ class LookPlaced extends StatefulWidget {
     required this.shift,
     required this.jumps,
     required this.builder,
+    this.onTravel,
     this.shade = 0,
     this.shadeBelow = 0,
     this.outset = 0,
@@ -1001,16 +1078,17 @@ class LookPlaced extends StatefulWidget {
   final double outset;
   final Widget Function(BuildContext context, LookItem item) builder;
 
+  /// Keeps the editor's hit test on the moving part. Null at rest.
+  final ValueChanged<LookItem?>? onTravel;
+
   @override
   State<LookPlaced> createState() => _LookPlacedState();
 }
 
 class _LookPlacedState extends State<LookPlaced> with TickerProviderStateMixin {
   late final _move = AnimationController(vsync: this, value: 1);
-  late final _show = AnimationController(
-    vsync: this,
-    value: widget.item == null ? 0 : 1,
-  );
+  late final AnimationController _show;
+  bool _reduced = false;
   Curve _curve = Curves.linear;
   LookItem? _from;
   LookItem? _to;
@@ -1019,6 +1097,25 @@ class _LookPlacedState extends State<LookPlaced> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _to = widget.item;
+    _show = AnimationController(vsync: this, value: _to == null ? 0 : 1)
+      ..addStatusListener(_fadeEnded);
+  }
+
+  // FadeTransition handles every intermediate frame. Only the end of a
+  // fade out removes the part from the stack.
+  void _fadeEnded(AnimationStatus status) {
+    if (status == AnimationStatus.completed && widget.item == null) {
+      setState(() {});
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduced = MaterialMotionScope.reduced(context);
+    if (!_reduced) return;
+    if (_move.isAnimating) _move.stop();
+    if (_show.isAnimating) _show.value = widget.item == null ? 0 : 1;
   }
 
   LookItem get _now {
@@ -1044,12 +1141,12 @@ class _LookPlacedState extends State<LookPlaced> with TickerProviderStateMixin {
   void didUpdateWidget(LookPlaced old) {
     super.didUpdateWidget(old);
     final item = widget.item;
-    final fade = AppMotion.effects(
-      context,
-      const AppMotionSpec(Duration(milliseconds: 180), Curves.easeOut),
-    );
     if ((item == null) != (old.item == null)) {
-      if (fade.duration == Duration.zero) {
+      final fade = AppMotion.effects(
+        context,
+        const AppMotionSpec(Duration(milliseconds: 180), Curves.easeOut),
+      );
+      if (_reduced || fade.duration == Duration.zero) {
         _show.value = item == null ? 0 : 1;
       } else {
         _show.animateTo(
@@ -1059,15 +1156,19 @@ class _LookPlacedState extends State<LookPlaced> with TickerProviderStateMixin {
         );
       }
     }
-    if (item == null || item == _to) return;
+    if (item == null) return;
+    if (widget.jumps || _reduced || old.item == null) {
+      if (_move.isAnimating) _move.stop();
+      _from = null;
+      _to = item;
+      return;
+    }
+    if (item == _to) return;
     final motion = AppMotion.spatial(
       context,
       const AppMotionSpec(Duration(milliseconds: 420), Curves.easeOutCubic),
     );
-    if (widget.jumps ||
-        old.item == null ||
-        motion.duration == Duration.zero ||
-        MaterialMotionScope.reduced(context)) {
+    if (motion.duration == Duration.zero) {
       _move.stop();
       _from = null;
       _to = item;
@@ -1090,12 +1191,15 @@ class _LookPlacedState extends State<LookPlaced> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-    animation: Listenable.merge([_move, _show]),
+    animation: _move,
     builder: (context, _) {
       if (_to == null || widget.item == null && _show.value == 0) {
         return const Positioned(child: SizedBox());
       }
       final item = _now;
+      widget.onTravel?.call(
+        _move.isAnimating && widget.item != null ? item : null,
+      );
       Widget child = widget.builder(context, item);
       if (widget.shade > 0) {
         child = CustomPaint(
