@@ -558,26 +558,18 @@ Future<void> restoreListeningBackup(
   );
 });
 
-/// Adds [deltas] to the per-day totals in one transaction.
+/// How long a write of listening time waits for its small covers.
+const _thumbnailPatience = Duration(seconds: 2);
+
+/// Adds [deltas] to the per-day totals in one transaction, then the names of
+/// their covers. On iOS a cover cannot be drawn before the app is in front
+/// again, so a late one is stored when it comes.
 Future<void> writeListeningDeltas(
   Database db,
   List<ListeningDelta> deltas,
 ) async {
-  // Finish file work before acquiring SQLite's write lock.
-  final thumbnails = <String, String>{};
-  for (final delta in deltas) {
-    if (delta._thumbnail case final pending?) {
-      if (await pending case final name?) thumbnails[delta.track.key] = name;
-    }
-  }
   await db.transaction((transaction) async {
     final batch = transaction.batch();
-    for (final entry in thumbnails.entries) {
-      batch.rawInsert(
-        'INSERT OR REPLACE INTO listening_thumbnails (track_key, name) VALUES (?, ?)',
-        [entry.key, entry.value],
-      );
-    }
     for (final delta in deltas) {
       final artwork = durableCoverReference(delta.track.artwork);
       batch.rawInsert(
@@ -618,6 +610,35 @@ Future<void> writeListeningDeltas(
     }
     await batch.commit(noResult: true);
   });
+  final covers = [
+    for (final delta in deltas)
+      if (delta._thumbnail case final pending?)
+        _writeThumbnail(db, delta.track.key, pending),
+  ];
+  if (covers.isEmpty) return;
+  await Future.wait(
+    covers,
+  ).timeout(_thumbnailPatience, onTimeout: () => const []);
+}
+
+/// The time is already stored: a cover that fails must not count it twice.
+Future<void> _writeThumbnail(
+  Database db,
+  String trackKey,
+  Future<String?> pending,
+) async {
+  try {
+    final name = await pending;
+    if (name == null) return;
+    // The history may have been cleared since.
+    await db.rawInsert(
+      'INSERT OR REPLACE INTO listening_thumbnails (track_key, name) '
+      'SELECT ?, ? WHERE EXISTS (SELECT 1 FROM listening WHERE track_key = ?)',
+      [trackKey, name, trackKey],
+    );
+  } catch (error) {
+    _log.w('Could not keep a cover for the statistics: $error');
+  }
 }
 
 /// Builds one row per song in the date range, ordered by listening time unless

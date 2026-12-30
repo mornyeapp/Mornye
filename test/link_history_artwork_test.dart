@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -113,6 +114,16 @@ Future<Map<String, String?>> _covers(Database db) async => {
 Future<List<Map<String, Object?>>> _counts(Database db) => db.rawQuery(
   'SELECT day, track_key, milliseconds, plays FROM listening ORDER BY track_key',
 );
+
+class _LateCovers implements ListeningCoverStore {
+  final drawn = Completer<String?>();
+
+  @override
+  Future<String?> keep(String? reference, String? displayed) => drawn.future;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -310,6 +321,42 @@ void main() {
     expect(await store.lookup(row['name']! as String), isNotNull);
     expect((await _counts(desk.db)).single['milliseconds'], 32000);
     expect((await _counts(desk.db)).single['plays'], 1);
+  });
+
+  test('time is stored while a cover cannot be drawn yet', () async {
+    final desk = await _side('desk');
+    final covers = _LateCovers();
+    var seconds = 0;
+    final recorder = ListeningRecorder(
+      write: (rows) => writeListeningDeltas(desk.db, rows),
+      elapsed: () => Duration(seconds: seconds),
+      now: () => DateTime(2026, 12, 19, 12, 0, seconds),
+      covers: covers,
+    );
+    const song = ListeningTrack(
+      key: 'local',
+      title: 'One',
+      artist: 'Band',
+      album: 'Album',
+      artwork: 'cover.png',
+    );
+    recorder.update(song, playing: true);
+    seconds = 40;
+    // An iPhone draws nothing for an app in the background.
+    await recorder.flush().timeout(const Duration(seconds: 10));
+    expect((await _counts(desk.db)).single['milliseconds'], 40000);
+    expect(await desk.db.query('listening_thumbnails'), isEmpty);
+    covers.drawn.complete('late.png');
+    await pumpEventQueue();
+    for (var i = 0; i < 100; i++) {
+      if ((await desk.db.query('listening_thumbnails')).isNotEmpty) break;
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(
+      (await desk.db.query('listening_thumbnails')).single['name'],
+      'late.png',
+    );
+    expect((await _counts(desk.db)).single['milliseconds'], 40000);
   });
 
   test(
