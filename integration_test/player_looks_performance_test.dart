@@ -37,11 +37,12 @@ const _song = MediaItem(
 
 const _moveParts = bool.fromEnvironment('MORNYE_MOTION_EDIT');
 const _browsePictures = bool.fromEnvironment('MORNYE_MOTION_GALLERY');
+const _queueSize = int.fromEnvironment('MORNYE_MOTION_LOOK_QUEUE');
 
 /// Use the real chooser, textured previews and editor with temporary preferences.
 void main() {
   final binding = PerformanceTestBinding.ensureInitialized();
-  if (const bool.fromEnvironment('MORNYE_MOTION_TRACKS')) {
+  if (_queueSize > 0 || const bool.fromEnvironment('MORNYE_MOTION_TRACKS')) {
     testWidgets(
       'Change tracks in motion',
       (tester) => _changeSongs(tester, binding),
@@ -238,13 +239,13 @@ Future<void> _changeSongs(
     metadata.dispose();
     await folder.delete(recursive: true);
   });
-  final items = <MediaItem>[];
+  final samples = <MediaItem>[];
   for (final name in ['dawn', 'train', 'rain', 'snow']) {
     final data = await rootBundle.load('assets/player/$name.webp');
     final image = await File(
       '${folder.path}/$name.webp',
     ).writeAsBytes(Uint8List.sublistView(data));
-    items.add(
+    samples.add(
       MediaItem(
         id: name,
         title: 'Song $name',
@@ -254,8 +255,21 @@ Future<void> _changeSongs(
       ),
     );
   }
+  // The queue player starts well into a long list. Consecutive songs use
+  // the same four pictures as the single-cover players.
+  const queue = _queueSize > 0;
+  if (queue) expect(_queueSize, greaterThanOrEqualTo(16));
+  final items = queue
+      ? List.generate(
+          _queueSize,
+          (i) =>
+              samples[i % samples.length].copyWith(id: '$i', title: 'Song $i'),
+        )
+      : samples;
+  final start = queue ? items.length * 3 ~/ 4 : 0;
+  const designs = queue ? ['queue'] : ['ring', 'record', 'mixtape'];
   final theme = AppTheme.dark();
-  final view = ValueNotifier('ring');
+  final view = ValueNotifier(designs.first);
   addTearDown(view.dispose);
   await tester.pumpWidget(
     ProviderScope(
@@ -309,8 +323,8 @@ Future<void> _changeSongs(
     songs.add(items[index]);
   }
 
-  change(0);
-  for (final id in ['ring', 'record', 'mixtape']) {
+  change(start);
+  for (final id in designs) {
     view.value = id;
     await probe.wait(const Duration(milliseconds: 1100));
     await probe.measure(
@@ -318,7 +332,7 @@ Future<void> _changeSongs(
       () async {
         const sequence = [1, 2, 1, 3, 0];
         for (var i = 0; i < 50; i++) {
-          if (i % 10 == 0) change(sequence[i ~/ 10]);
+          if (i % 10 == 0) change(start + sequence[i ~/ 10]);
           position.update(token, Duration(milliseconds: 24000 + 16 * i));
           await probe.wait(const Duration(milliseconds: 16));
         }
@@ -326,14 +340,21 @@ Future<void> _changeSongs(
       },
       afterRun: () async {
         await probe.wait(const Duration(milliseconds: 600));
-        expect(find.text(items.first.title), findsOneWidget);
+        expect(find.text(items[start].title), findsOneWidget);
       },
       continuous: true,
     );
   }
   position.end(token);
   await tester.pumpWidget(const SizedBox.shrink());
-  await probe.finish(metadata: {'changes': 5, 'positions': 50});
+  await probe.finish(
+    metadata: {
+      'changes': 5,
+      'positions': 50,
+      if (queue) 'songs': items.length,
+      if (queue) 'initial_index': start,
+    },
+  );
 }
 
 const _count = 28;

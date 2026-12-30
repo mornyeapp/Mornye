@@ -3,12 +3,14 @@ import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:audio_service/audio_service.dart' show MediaItem;
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/player_look.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/look_layout.dart';
 import 'package:mornye/utils/look_text.dart';
@@ -50,12 +52,15 @@ class _LookQueueState extends ConsumerState<LookQueue>
     with SingleTickerProviderStateMixin {
   static const _gap = 3.0;
 
-  late final _open = AnimationController(vsync: this, value: 1);
+  late final _open = AnimationController(
+    vsync: SteadyStartTicks(this, smoothGaps: true),
+    value: 1,
+  );
   ScrollController? _scroll;
   List<MediaItem> _queue = const [];
   List<Duration> _before = const [];
   int _index = 0;
-  int? _last;
+  Map<int, double> _from = const {};
 
   bool get _phone => widget.form == LookForm.phone;
   double get _letters => LookTextScaler.of(context).letters;
@@ -71,48 +76,65 @@ class _LookQueueState extends ConsumerState<LookQueue>
   Set<LookPart> get _parts =>
       {...widget.look.page(widget.form).parts}..remove(LookPart.upNext);
 
-  double get _height => lookQueueHeight(widget.form, _parts, _letters);
-
   /// The open song stands two rows down, or higher at the top of the list.
   double _startOf(int index) => math.max(0, index - 2) * _step;
 
-  double _openness(int i) => i == _index
-      ? _open.value
-      : i == _last
-      ? 1 - _open.value
-      : 0;
+  // The extra height of one open song is shared between the rows in
+  // motion. A new skip takes over their present shares, even in reverse.
+  Map<int, double> _shares() {
+    final t = _open.value;
+    if (t == 1) return {_index: 1};
+    final shares = <int, double>{};
+    var remaining = 1.0;
+    for (final entry in _from.entries) {
+      if (entry.key == _index) continue;
+      final share = entry.value * (1 - t);
+      // Retire invisible remnants on a long run of skips.
+      if (share < .000001) continue;
+      shares[entry.key] = share;
+      remaining -= share;
+    }
+    shares[_index] = remaining.clamp(0.0, 1.0);
+    return shares;
+  }
 
   void _follow(List<MediaItem> queue, int index) {
-    if (!identical(queue, _queue)) {
+    final same = _before.length == queue.length + 1;
+    if (!identical(queue, _queue) || !same) {
       final before = <Duration>[];
       var sum = Duration.zero;
       for (final item in queue) {
         before.add(sum);
         sum += item.duration ?? Duration.zero;
       }
-      _before = before;
+      _before = before..add(sum);
+      _queue = queue;
     }
-    final same = _queue.length == queue.length;
-    _queue = queue;
-    if (index == _index) return;
-    final moved = same && _index < queue.length && _scroll != null;
-    _last = moved ? _index : null;
-    _index = index;
+    final moves =
+        LookStill.moves(context) && !MaterialMotionScope.reduced(context);
+    if (index == _index && (_open.isCompleted || (same && moves))) return;
     final motion = AppMotion.spatial(
       context,
       const AppMotionSpec(Duration(milliseconds: 440), Curves.easeOutCubic),
     );
-    if (!moved || motion.duration == Duration.zero) {
+    final animate =
+        same && moves && _scroll != null && motion.duration > Duration.zero;
+    _from = animate ? _shares() : const {};
+    _index = index;
+    if (animate) {
+      _open.duration = motion.duration;
+      unawaited(_open.forward(from: 0));
+    } else {
       _open.value = 1;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_scroll?.hasClients ?? false) _scroll!.jumpTo(_startOf(index));
-      });
-      return;
     }
-    _open.duration = motion.duration;
-    unawaited(_open.forward(from: 0));
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!(_scroll?.hasClients ?? false)) return;
+      if (!mounted || index != _index || !(_scroll?.hasClients ?? false)) {
+        return;
+      }
+      if (!animate) {
+        _scroll!.jumpTo(_startOf(index));
+        return;
+      }
       unawaited(
         _scroll!.animateTo(
           _startOf(index),
@@ -188,6 +210,42 @@ class _LookQueueState extends ConsumerState<LookQueue>
     );
     final tools = _tools(page, bottom);
     final last = songs.length - 1;
+    final parts = _parts;
+    final row = _row;
+    final height = lookQueueHeight(widget.form, parts, _letters);
+    final extra = height - row;
+    // Keep this delegate across frames. Only rows whose constraints
+    // change need their picture, buttons and corners laid out again.
+    final rows = SliverChildBuilderDelegate((context, i) {
+      final item = songs[i];
+      return Padding(
+        padding: const EdgeInsets.only(bottom: _gap),
+        child: LayoutBuilder(
+          builder: (context, box) => _QueueSong(
+            key: ValueKey((i, item.id)),
+            item: item,
+            look: look,
+            art: art,
+            cover: widget.cover,
+            parts: parts,
+            wide: !_phone,
+            touches: widget.touches,
+            open: (box.maxHeight - row) / extra,
+            current: i == _index,
+            row: row,
+            height: height,
+            items: items,
+            past: i < _index,
+            after: i > _index ? _before[i] - _before[_index] : null,
+            corners: BorderRadius.vertical(
+              top: Radius.circular(i == 0 ? 20 : 6),
+              bottom: Radius.circular(i == last ? 20 : 6),
+            ),
+            onTap: () => playback.jump(i - _index),
+          ),
+        ),
+      );
+    }, childCount: songs.length);
 
     final list = CustomScrollView(
       controller: _scroll,
@@ -201,44 +259,14 @@ class _LookQueueState extends ConsumerState<LookQueue>
             // The last song has room to open two rows down as well.
             math.max(
               bottom + (tools == null ? 24 : 96),
-              page.height - top - _step * math.min(2, last) - _height,
+              page.height - top - _step * math.min(2, last) - height,
             ),
           ),
           sliver: AnimatedBuilder(
             animation: _open,
-            builder: (context, _) => SliverVariedExtentList.builder(
-              itemCount: songs.length,
-              itemExtentBuilder: (i, _) => i > last
-                  ? null
-                  : lerpDouble(_row, _height, _openness(i))! + _gap,
-              itemBuilder: (context, i) => Padding(
-                padding: const EdgeInsets.only(bottom: _gap),
-                child: _QueueSong(
-                  key: ValueKey((i, songs[i].id)),
-                  item: songs[i],
-                  look: look,
-                  art: art,
-                  cover: widget.cover,
-                  parts: _parts,
-                  wide: !_phone,
-                  touches: widget.touches,
-                  open: _openness(i),
-                  current: i == _index,
-                  row: _row,
-                  height: _height,
-                  items: items,
-                  past: i < _index,
-                  // How long after this song [songs] at i starts.
-                  after: i > _index && i < _before.length
-                      ? _before[i] - _before[_index]
-                      : null,
-                  corners: BorderRadius.vertical(
-                    top: Radius.circular(i == 0 ? 20 : 6),
-                    bottom: Radius.circular(i == last ? 20 : 6),
-                  ),
-                  onTap: () => playback.jump(i - _index),
-                ),
-              ),
+            builder: (context, _) => _QueueSliver(
+              delegate: rows,
+              sizes: _RowSizes(songs.length, row + _gap, extra, _shares()),
             ),
           ),
         ),
@@ -359,7 +387,12 @@ class _LookQueueState extends ConsumerState<LookQueue>
                       // Two lines in a header of a set height.
                       child: MediaQuery.withClampedTextScaling(
                         maxScaleFactor: 1.25,
-                        child: _QueueEnds(left: last - _index),
+                        child: _QueueEnds(
+                          left: last - _index,
+                          rest: _index < last
+                              ? _before.last - _before[_index + 1]
+                              : Duration.zero,
+                        ),
                       ),
                     ),
                     ...header.trailing,
@@ -375,26 +408,148 @@ class _LookQueueState extends ConsumerState<LookQueue>
   }
 }
 
+/// At most one open song's worth of height is added to the regular
+/// rows, no matter how far into the queue the player is.
+class _RowSizes {
+  const _RowSizes(this.count, this.step, this.extra, this.shares);
+
+  final int count;
+  final double step;
+  final double extra;
+  final Map<int, double> shares;
+
+  double get total => count == 0 ? 0 : count * step + extra;
+
+  double? extent(int index, SliverLayoutDimensions _) =>
+      index >= count ? null : step + extra * (shares[index] ?? 0);
+
+  double start(int index) {
+    if (index >= count) return total;
+    var offset = index * step;
+    for (final entry in shares.entries) {
+      if (entry.key < index) offset += entry.value * extra;
+    }
+    return offset;
+  }
+
+  int indexAt(double offset) {
+    if (offset <= 0 || count == 0) return 0;
+    if (offset >= total) return count - 1;
+    // Even with thousands of songs only the few rows within one open
+    // song's height of the offset can straddle it. Include a row ending
+    // exactly on the boundary, like SliverVariedExtentList.
+    var low = math.max(0, ((offset - extra) / step).ceil() - 1);
+    var high = math.min(count - 1, (offset / step).floor());
+    while (low < high) {
+      final middle = (low + high) ~/ 2;
+      if (start(middle + 1) < offset) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    return low;
+  }
+}
+
+class _QueueSliver extends SliverVariedExtentList {
+  _QueueSliver({required super.delegate, required this.sizes})
+    : super(itemExtentBuilder: sizes.extent);
+
+  final _RowSizes sizes;
+
+  @override
+  _RenderQueueSliver createRenderObject(BuildContext context) =>
+      _RenderQueueSliver(
+        childManager: context as SliverMultiBoxAdaptorElement,
+        itemExtentBuilder: itemExtentBuilder,
+        sizes: sizes,
+      );
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderQueueSliver renderObject,
+  ) {
+    renderObject.sizes = sizes;
+    super.updateRenderObject(context, renderObject);
+  }
+}
+
+class _RenderQueueSliver extends RenderSliverVariedExtentList {
+  _RenderQueueSliver({
+    required super.childManager,
+    required super.itemExtentBuilder,
+    required this.sizes,
+  });
+
+  _RowSizes sizes;
+
+  @override
+  double indexToLayoutOffset(double itemExtent, int index) =>
+      sizes.start(index);
+
+  @override
+  int getMinChildIndexForScrollOffset(double scrollOffset, double itemExtent) =>
+      sizes.indexAt(scrollOffset);
+
+  @override
+  int getMaxChildIndexForScrollOffset(double scrollOffset, double itemExtent) =>
+      sizes.indexAt(scrollOffset);
+
+  @override
+  double computeMaxScrollOffset(
+    SliverConstraints constraints,
+    double itemExtent,
+  ) => sizes.total;
+
+  @override
+  double estimateMaxScrollOffset(
+    SliverConstraints constraints, {
+    int? firstIndex,
+    int? lastIndex,
+    double? leadingScrollOffset,
+    double? trailingScrollOffset,
+  }) => sizes.total;
+}
+
+// Scrubbing updates the clock at finger speed. Keep each label until its
+// displayed second (or minute) changes. Rounding the position itself would
+// be early for queues containing fractional song lengths.
+Widget _queueTime<T extends Object>(
+  LookPlayback playback,
+  T Function(Duration) value,
+  Text Function(T) label,
+) {
+  T? shown;
+  late Text text;
+  return ValueListenableBuilder(
+    valueListenable: playback.at,
+    builder: (context, at, _) {
+      final next = value(at);
+      if (shown != next) {
+        shown = next;
+        text = label(next);
+      }
+      return text;
+    },
+  );
+}
+
 /// How many songs follow, and when the last one ends.
 class _QueueEnds extends StatelessWidget {
-  const _QueueEnds({required this.left});
+  const _QueueEnds({required this.left, required this.rest});
 
   final int left;
+  final Duration rest;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final playback = LookPlayback.of(context);
     final theme = Theme.of(context);
-    var rest = Duration.zero;
-    for (final item
-        in playback.ref
-                .read(playQueueProvider)
-                .value
-                ?.skip(playback.index + 1) ??
-            const <MediaItem>[]) {
-      rest += item.duration ?? Duration.zero;
-    }
+    final material = MaterialLocalizations.of(context);
+    final use24Hours = MediaQuery.alwaysUse24HourFormatOf(context);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: LookHost.of(context)?.onQueue,
@@ -412,16 +567,15 @@ class _QueueEnds extends StatelessWidget {
               color: theme.colorScheme.onSurface,
             ),
           ),
-          ValueListenableBuilder(
-            valueListenable: playback.at,
-            builder: (context, at, _) {
-              final end = MaterialLocalizations.of(context).formatTimeOfDay(
-                TimeOfDay.fromDateTime(
-                  DateTime.now().add(rest + playback.duration - at),
-                ),
-                alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(
-                  context,
-                ),
+          _queueTime(
+            playback,
+            (at) => TimeOfDay.fromDateTime(
+              DateTime.now().add(rest + playback.duration - at),
+            ),
+            (time) {
+              final end = material.formatTimeOfDay(
+                time,
+                alwaysUse24HourFormat: use24Hours,
               );
               return Text(
                 left > 0
@@ -639,12 +793,11 @@ class _QueueSongState extends State<_QueueSong> {
       );
     }
     final l10n = context.l10n;
-    return ValueListenableBuilder(
-      valueListenable: LookPlayback.of(context).at,
-      builder: (context, at, _) => Text(
-        l10n.upNextStartsIn(formatClock(math.max(0, (after - at).inSeconds))),
-        style: style,
-      ),
+    return _queueTime(
+      LookPlayback.of(context),
+      (at) => math.max(0, (after - at).inSeconds),
+      (seconds) =>
+          Text(l10n.upNextStartsIn(formatClock(seconds)), style: style),
     );
   }
 
@@ -695,6 +848,8 @@ class _QueueSongState extends State<_QueueSong> {
         BorderRadius.circular(28),
         t,
       ),
+      // The row already interpolates the surface and corners.
+      animationDuration: Duration.zero,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: widget.current || !widget.touches ? null : widget.onTap,
