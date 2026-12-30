@@ -14,28 +14,10 @@ import 'package:mornye/widgets/slider_value_header.dart';
 /// Gain mode and pre-amp shown under the volume normalization switch. While
 /// the pre-amp is automatic its slider rests and shows what the Library's
 /// quietest song decides, and which song that is.
-class PlaybackNormalizationSettings extends ConsumerStatefulWidget {
+class PlaybackNormalizationSettings extends ConsumerWidget {
   const PlaybackNormalizationSettings({super.key, required this.enabled});
 
   final bool enabled;
-
-  @override
-  ConsumerState<PlaybackNormalizationSettings> createState() =>
-      _PlaybackNormalizationSettingsState();
-}
-
-class _PlaybackNormalizationSettingsState
-    extends ConsumerState<PlaybackNormalizationSettings> {
-  /// ReplayGain 2.0 reference loudness the gain tags are written against.
-  static const _referenceLufs = -18;
-
-  double? _preamp;
-
-  static String _number(double value) =>
-      value.toStringAsFixed(value == value.roundToDouble() ? 0 : 1);
-
-  static String _signed(double value) =>
-      value > 0 ? '+${_number(value)}' : _number(value);
 
   /// Why the automatic pre-amp is what it is, with [gains] null until the
   /// Library's tags were read.
@@ -64,7 +46,7 @@ class _PlaybackNormalizationSettingsState
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final mode = ref.watch(
       settingsProvider.select((s) => s.playbackNormalizationMode),
     );
@@ -73,8 +55,25 @@ class _PlaybackNormalizationSettingsState
     );
     final notifier = ref.read(settingsProvider.notifier);
     final l10n = context.l10n;
-
-    final settings = Padding(
+    final saved = ref.watch(
+      settingsProvider.select((s) => s.playbackNormalizationPreamp),
+    );
+    final boost =
+        !automatic &&
+        ref.watch(settingsProvider.select((s) => s.playbackNormalizationBoost));
+    final theme = Theme.of(context);
+    final control = _PreampControl(
+      value: saved.roundToDouble(),
+      enabled: enabled,
+      onCommit: automatic ? null : notifier.setPlaybackNormalizationPreamp,
+    );
+    Widget hint(String text) => Text(
+      text,
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+    return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -84,7 +83,7 @@ class _PlaybackNormalizationSettingsState
           const SizedBox(height: 8),
           SettingsSegmentedChoice<String>(
             selected: mode,
-            enabled: widget.enabled,
+            enabled: enabled,
             onChanged: notifier.setPlaybackNormalizationMode,
             options: [
               SettingsSegmentOption(
@@ -101,83 +100,122 @@ class _PlaybackNormalizationSettingsState
           if (automatic)
             ValueListenableBuilder(
               valueListenable: ref.watch(automaticPreampProvider),
-              builder: (context, state, _) {
+              // While the library is read, only the count changes.
+              child: control,
+              builder: (context, state, pending) {
                 final gains = mode == 'album'
                     ? state.gains?.album
                     : state.gains?.track;
-                return _preampRows(
-                  gains?.preampDb,
-                  _reason(l10n, gains, state.reading),
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (gains == null)
+                      pending!
+                    else
+                      _PreampControl(value: gains.preampDb, enabled: enabled),
+                    hint(_reason(l10n, gains, state.reading)),
+                  ],
                 );
               },
             )
-          else
-            _preampRows(null, null),
+          else ...[
+            control,
+            hint(
+              boost
+                  ? l10n.playbackNormalizationPreampHintBoost
+                  : l10n.playbackNormalizationPreampHint,
+            ),
+          ],
         ],
       ),
     );
-    return SliderHoldScope(child: settings);
+  }
+}
+
+/// Keep the finger's preview local to the slider and its value. Switching
+/// to automatic removes the manual control, including any unfinished drag.
+class _PreampControl extends StatefulWidget {
+  const _PreampControl({
+    required this.value,
+    required this.enabled,
+    this.onCommit,
+  });
+
+  final double value;
+  final bool enabled;
+  final ValueChanged<double>? onCommit;
+
+  @override
+  State<_PreampControl> createState() => _PreampControlState();
+}
+
+class _PreampControlState extends State<_PreampControl> {
+  /// ReplayGain 2.0 reference loudness the gain tags are written against.
+  static const _referenceLufs = -18;
+  double? _preview;
+
+  static String _number(double value) =>
+      value.toStringAsFixed(value == value.roundToDouble() ? 0 : 1);
+
+  static String _signed(double value) =>
+      value > 0 ? '+${_number(value)}' : _number(value);
+
+  bool get _adjustable => widget.enabled && widget.onCommit != null;
+
+  @override
+  void didUpdateWidget(_PreampControl oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_adjustable) _preview = null;
   }
 
-  /// The slider at [automatic], or at the listener's own value, over
-  /// [reason] or what the slider does.
-  Widget _preampRows(double? automatic, String? reason) {
-    final saved = ref.watch(
-      settingsProvider.select((s) => s.playbackNormalizationPreamp),
-    );
-    final boost = ref.watch(
-      settingsProvider.select((s) => s.playbackNormalizationBoost),
-    );
+  void _change(double value) {
+    if (!mounted || !_adjustable) return;
+    final next = value.roundToDouble();
+    if (next != (_preview ?? widget.value)) setState(() => _preview = next);
+  }
+
+  void _commit(double value) {
+    if (!mounted || !_adjustable) return;
+    widget.onCommit!(value);
+    setState(() => _preview = null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final preamp = automatic ?? (_preamp ?? saved).roundToDouble();
+    final preamp = _preview ?? widget.value;
     final value = l10n.playbackNormalizationPreampValue(
       _signed(preamp),
       _number(_referenceLufs + preamp),
     );
-    final adjustable = widget.enabled && reason == null;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (context.isMornye)
-          Text('${l10n.playbackNormalizationPreamp}: $value')
-        else
-          SliderValueHeader(
-            title: l10n.playbackNormalizationPreamp,
-            value: value,
-            enabled: widget.enabled,
+    return SliderHoldScope(
+      key: ValueKey(_adjustable),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (context.isMornye)
+            Text('${l10n.playbackNormalizationPreamp}: $value')
+          else
+            SliderValueHeader(
+              title: l10n.playbackNormalizationPreamp,
+              value: value,
+              enabled: widget.enabled,
+            ),
+          AppSlider(
+            value: preamp,
+            min: LibraryGain.lowestPreampDb,
+            max: 6,
+            divisions: 21,
+            detent: 0,
+            label: '${_signed(preamp)} dB',
+            semanticLabel: l10n.playbackNormalizationPreamp,
+            onChanged: _adjustable ? _change : null,
+            onChangeEnd: _adjustable ? _commit : null,
           ),
-        AppSlider(
-          value: preamp,
-          min: LibraryGain.lowestPreampDb,
-          max: 6,
-          divisions: 21,
-          detent: 0,
-          label: '${_signed(preamp)} dB',
-          semanticLabel: l10n.playbackNormalizationPreamp,
-          onChanged: adjustable
-              ? (value) => setState(() => _preamp = value)
-              : null,
-          onChangeEnd: adjustable
-              ? (value) {
-                  ref
-                      .read(settingsProvider.notifier)
-                      .setPlaybackNormalizationPreamp(value);
-                  setState(() => _preamp = null);
-                }
-              : null,
-        ),
-        Text(
-          reason ??
-              (boost
-                  ? l10n.playbackNormalizationPreampHintBoost
-                  : l10n.playbackNormalizationPreampHint),
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

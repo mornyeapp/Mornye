@@ -9,6 +9,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/automatic_preamp.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/playback_normalization_settings.dart';
+import 'package:mornye/widgets/settings_group.dart';
 
 void main() {
   Future<ProviderContainer> pump(
@@ -69,6 +70,65 @@ void main() {
     await tester.tap(find.text('Album').first);
     await tester.pump();
     expect(container.read(settingsProvider).playbackNormalizationMode, 'album');
+  });
+
+  testWidgets('the mode buttons stay put while dragging the pre-amp', (
+    tester,
+  ) async {
+    final container = await pump(tester);
+    final mode = find.byType(SettingsSegmentedChoice<String>);
+    final button = tester.widget(mode);
+    for (var i = 1; i <= 12; i++) {
+      tester.widget<AppSlider>(find.byType(AppSlider)).onChanged!(
+        -i.toDouble(),
+      );
+      await tester.pump(const Duration(microseconds: 8333));
+      expect(tester.widget(mode), same(button));
+      expect(tester.widget<AppSlider>(find.byType(AppSlider)).value, -i);
+    }
+    expect(container.read(settingsProvider).playbackNormalizationPreamp, 0);
+    tester.widget<AppSlider>(find.byType(AppSlider)).onChangeEnd!(-12);
+    await tester.pump();
+    expect(container.read(settingsProvider).playbackNormalizationPreamp, -12);
+  });
+
+  testWidgets('automatic mode drops an unfinished manual change', (
+    tester,
+  ) async {
+    final automatic = AutomaticPreamp();
+    final container = await pump(tester, automatic: automatic);
+    final settings = container.read(settingsProvider.notifier);
+    settings.setPlaybackNormalizationAutomatic(false);
+    await tester.pump();
+    AppSlider slider() => tester.widget<AppSlider>(find.byType(AppSlider));
+    final manual = slider();
+    manual.onChanged!(-12);
+    await tester.pump();
+    expect(slider().value, -12);
+    settings.setPlaybackNormalizationAutomatic(true);
+    await tester.pump();
+    expect(slider().onChanged, isNull);
+    expect(slider().value, -3);
+    manual.onChangeEnd!(-12);
+    await tester.pump();
+    expect(container.read(settingsProvider).playbackNormalizationPreamp, -3);
+    settings.setPlaybackNormalizationAutomatic(false);
+    await tester.pump();
+    expect(slider().value, -3);
+  });
+
+  testWidgets('reading another batch only changes the progress message', (
+    tester,
+  ) async {
+    final automatic = AutomaticPreamp();
+    await pump(tester, automatic: automatic);
+    final slider = tester.widget<AppSlider>(find.byType(AppSlider));
+    for (var i = 32; i <= 128; i += 32) {
+      automatic.showReading(i, 1200);
+      await tester.pump();
+      expect(find.textContaining('$i of 1,200'), findsOneWidget);
+      expect(tester.widget<AppSlider>(find.byType(AppSlider)), same(slider));
+    }
   });
 
   testWidgets('bit-perfect output disables the controls', (tester) async {
