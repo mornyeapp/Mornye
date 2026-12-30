@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mornye/models/player_look.dart';
 import 'package:mornye/utils/look_curve.dart';
-import 'package:mornye/widgets/progress_wave.dart';
 
 double _random(int song, int seed) {
   final value = math.sin(seed * 127.1 + (song % 9973) * 3.7) * 43758.5453;
@@ -34,14 +33,13 @@ class LookCurvePainter extends CustomPainter {
     required this.song,
     required this.strong,
     required this.quiet,
-    this.phase,
+    required this.phase,
   }) : super(
          repaint: Listenable.merge([
            place,
            hold,
            swell,
-           if (line == LookLine.wave || line == LookLine.sound)
-             PlayingPhase.wave,
+           if (line == LookLine.wave || line == LookLine.sound) phase,
          ]),
        );
 
@@ -54,11 +52,10 @@ class LookCurvePainter extends CustomPainter {
   final Color strong;
   final Color quiet;
 
-  /// How far its wave has moved, for one that is not on [PlayingPhase].
-  final double? phase;
+  final ValueListenable<double> phase;
 
   double get _unit => curve.unit;
-  double get _phase => (phase ?? PlayingPhase.wave.value) * math.pi * 2;
+  double get _phase => phase.value * math.pi * 2;
 
   double _mix(double from, double to) =>
       (from + (to - from) * hold.value) * _unit;
@@ -211,6 +208,7 @@ class LookCurvePainter extends CustomPainter {
   @override
   bool shouldRepaint(LookCurvePainter old) =>
       old.line != line ||
+      old.phase != phase ||
       old.curve != curve ||
       old.place != place ||
       old.song != song ||

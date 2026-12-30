@@ -285,7 +285,7 @@ class _LookTitleViewState extends State<LookTitleView> {
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: ValueListenableBuilder(
-                  valueListenable: playback.at,
+                  valueListenable: playback.second,
                   builder: (context, at, _) => Text(
                     '${formatClock(at.inSeconds)} / '
                     '${formatClock(playback.duration.inSeconds)}',

@@ -147,6 +147,7 @@ class _LookArtViewState extends ConsumerState<LookArtView>
   /// 1 for a song further on, -1 for one further back.
   int _way = 1;
   bool _spinning = false;
+  var _turn = LookPhase(LookSpin.turn);
   LookSeek? _seek;
   double _grip = 0;
   double _seekFrom = 0;
@@ -178,7 +179,8 @@ class _LookArtViewState extends ConsumerState<LookArtView>
       length: formatClock(playback.duration.inSeconds),
     );
     final song = playback.item?.id ?? '';
-    final moves = LookStill.moves(context) && !_still;
+    final live = LookStill.moves(context);
+    final moves = live && !_still;
     if (_song != null && song != _song) {
       _way = playback.index >= _index ? 1 : -1;
       if (moves) {
@@ -222,6 +224,8 @@ class _LookArtViewState extends ConsumerState<LookArtView>
           ) &&
           !ref.read(calmAnimationsProvider(MotionArea.player)),
     );
+    // A paused record can still be turned by hand.
+    _turn = _turn.moving(live && (_spinning || widget.touches));
   }
 
   void _spin(bool on) {
@@ -255,9 +259,9 @@ class _LookArtViewState extends ConsumerState<LookArtView>
   }
 
   Widget _turning(Widget child) => AnimatedBuilder(
-    animation: LookSpin.turn,
+    animation: _turn,
     builder: (context, child) =>
-        Transform.rotate(angle: LookSpin.turn.value, child: child),
+        Transform.rotate(angle: _turn.value, child: child),
     child: RepaintBoundary(child: child),
   );
 
@@ -329,7 +333,7 @@ class _LookArtViewState extends ConsumerState<LookArtView>
         finish: widget.look.finish(LookArt.tape),
         dye: face.dye,
         place: playback.place,
-        turn: LookSpin.turn,
+        turn: _turn,
         title: face.title,
         artist: face.artist,
         length: face.length,

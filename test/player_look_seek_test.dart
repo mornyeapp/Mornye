@@ -9,11 +9,17 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/player_look.dart';
 import 'package:mornye/models/player_look_ready.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/utils/look_curve.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
+import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_look/look_art.dart';
+import 'package:mornye/widgets/player_look/look_curve_painter.dart';
 import 'package:mornye/widgets/player_look/look_playback.dart';
 import 'package:mornye/widgets/player_look/look_timeline.dart';
+import 'package:mornye/widgets/progress_wave.dart';
 
 const _song = MediaItem(
   id: 'one',
@@ -45,7 +51,11 @@ class _Player {
   final view = ValueNotifier<Widget>(_line);
   late LookPlayback playback;
 
-  Future<void> open(WidgetTester tester, {bool shared = true}) async {
+  Future<void> open(
+    WidgetTester tester, {
+    bool shared = true,
+    bool playing = false,
+  }) async {
     addTearDown(() async {
       await songs.close();
       view.dispose();
@@ -59,6 +69,10 @@ class _Player {
             (ref, notifier) => songs.stream,
           ),
           playbackStateProvider.overrideWith((ref) => const Stream.empty()),
+          playbackPlayingProvider.overrideWith((ref) => playing),
+          calmAnimationsProvider(
+            MotionArea.player,
+          ).overrideWith((ref) => false),
         ],
         child: MaterialApp(
           theme: AppTheme.dark(),
@@ -117,6 +131,213 @@ class _Player {
 }
 
 void main() {
+  testWidgets('only the selected timeline listens to the moving wave', (
+    tester,
+  ) async {
+    final player = _Player();
+    const wave = LookTimeline(line: LookLine.wave, size: Size(300, 40));
+    player.view.value = const Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        LookStill(child: wave),
+        wave,
+        LookTimeline(line: LookLine.sound, size: Size(300, 40), sample: true),
+      ],
+    );
+    await player.open(tester, playing: true);
+    const tick = Duration(milliseconds: 34);
+    await tester.pump(const Duration(seconds: 1));
+    final painters = tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((paint) => paint.painter)
+        .whereType<LookLinePainter>()
+        .toList();
+    expect(painters, hasLength(3));
+    final paints = [0, 0, 0];
+    for (var i = 0; i < 3; i++) {
+      void mark() => paints[i]++;
+      painters[i].addListener(mark);
+      addTearDown(() => painters[i].removeListener(mark));
+    }
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(tick);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(paints[1], greaterThanOrEqualTo(11));
+    expect(paints, [0, paints[1], 0]);
+  });
+
+  testWidgets('only the selected disc rotates in the gallery', (tester) async {
+    final player = _Player()..showDisc();
+    final disc = player.view.value;
+    Widget gallery(bool first) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        LookStill(still: !first, child: disc),
+        LookStill(still: first, child: disc),
+      ],
+    );
+    player.view.value = gallery(false);
+    await player.open(tester, playing: true);
+    await tester.pump(const Duration(seconds: 1));
+    Offset corner(int index) =>
+        tester.getTopLeft(find.byType(PlayerArtwork).at(index));
+    Future<List<double>> travel() async {
+      final start = [corner(0), corner(1)];
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 34));
+      }
+      return [for (var i = 0; i < 2; i++) (corner(i) - start[i]).distance];
+    }
+
+    final before = await travel();
+    final resting = corner(0);
+    player.view.value = gallery(true);
+    await tester.pump();
+    final jump = (corner(0) - resting).distance;
+    final after = await travel();
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(before[1], greaterThan(1));
+    expect(after[0], greaterThan(1));
+    expect(before[0], lessThan(.01));
+    expect(after[1], lessThan(.01));
+    expect(jump, lessThan(.01));
+  });
+
+  testWidgets('a curved line can stop and rejoin without a jump', (
+    tester,
+  ) async {
+    const size = Size(288, 80);
+    final curve = LookCurve.straight(size);
+    final player = _Player();
+    Widget row({bool show = true, bool sample = false}) => TickerMode(
+      enabled: show,
+      child: LookTimeline(
+        line: LookLine.sound,
+        size: size,
+        curve: curve,
+        sample: sample,
+      ),
+    );
+    player.view.value = row();
+    await player.open(tester, playing: true);
+    await tester.pump(const Duration(seconds: 1));
+    LookCurvePainter current() => tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((paint) => paint.painter)
+        .whereType<LookCurvePainter>()
+        .single;
+    expect(PlayingPhase.wave.isRunning, isTrue);
+    player.view.value = row(show: false);
+    await tester.pump();
+    expect(PlayingPhase.wave.isRunning, isFalse);
+    final stopped = current().phase.value;
+    PlayingPhase.retain(turn: false);
+    try {
+      final before = PlayingPhase.wave.value;
+      await tester.pump(const Duration(milliseconds: 204));
+      expect(PlayingPhase.wave.value, isNot(before));
+      expect(current().phase.value, stopped);
+      player.view.value = row();
+      await tester.pump();
+      expect(current().phase.value, closeTo(stopped, .00001));
+    } finally {
+      PlayingPhase.release(turn: false);
+    }
+    expect(PlayingPhase.wave.isRunning, isTrue);
+    player.view.value = row(sample: true);
+    await tester.pump();
+    expect(PlayingPhase.wave.isRunning, isFalse);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  for (final (shape, view) in [
+    ('line', _line),
+    ('bar', const LookTimeline(line: LookLine.bar, size: Size(300, 80))),
+    (
+      'vertical line',
+      const LookTimeline(line: LookLine.wave, size: Size(32, 300)),
+    ),
+  ]) {
+    testWidgets('a moving $shape rebuilds the labels only on whole seconds', (
+      tester,
+    ) async {
+      final player = _Player();
+      player.view.value = view;
+      await player.open(tester);
+      final token = player.preview.begin(const Duration(seconds: 3));
+      await tester.pump(const Duration(seconds: 1));
+      final label = tester.element(find.text('0:03'));
+      var widget = label.widget;
+      var builds = 0;
+      var idleBuilds = 0;
+      final previous = debugOnRebuildDirtyWidget;
+      final controls = tester
+          .elementList(
+            find.descendant(
+              of: find.byType(LookTimeline),
+              matching: find.byType(AnimatedBuilder),
+            ),
+          )
+          .toSet();
+      debugOnRebuildDirtyWidget = (element, builtOnce) {
+        if (controls.contains(element)) idleBuilds++;
+        previous?.call(element, builtOnce);
+      };
+      addTearDown(() => debugOnRebuildDirtyWidget = previous);
+      final positions = <double>[];
+      for (var i = 1; i <= 12; i++) {
+        player.preview.update(token, Duration(milliseconds: 3000 + i * 50));
+        await tester.pump(const Duration(milliseconds: 8));
+        positions.add(player.playback.place.value);
+        if (!identical(widget, label.widget)) builds++;
+        widget = label.widget;
+      }
+      expect(positions.toSet(), hasLength(12));
+      expect(builds, 0);
+      expect(idleBuilds, 0);
+      expect(find.text('0:03'), findsOneWidget);
+      player.preview.update(token, const Duration(seconds: 4));
+      await tester.pump();
+      expect(find.text('0:04'), findsOneWidget);
+      expect(label.widget, isNot(same(widget)));
+      player.preview.end(token);
+      await tester.pump();
+    });
+  }
+
+  testWidgets('the vertical time follows the grip until it is released', (
+    tester,
+  ) async {
+    final player = _Player();
+    player.view.value = const LookTimeline(
+      line: LookLine.straight,
+      size: Size(36, 300),
+      times: false,
+    );
+    await player.open(tester);
+    final clock = find.descendant(
+      of: find.byType(LookTimeline),
+      matching: find.byType(Text),
+    );
+    expect(clock, findsNothing);
+    final middle = tester.getCenter(find.byType(LookTimeline));
+    final finger = await tester.startGesture(middle);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(tester.getCenter(clock).dy, closeTo(middle.dy, 1));
+    expect(find.text('1:30'), findsOneWidget);
+    await finger.moveBy(const Offset(0, 54));
+    await tester.pump();
+    expect(tester.getCenter(clock).dy, closeTo(middle.dy + 54, 1));
+    expect(find.text('1:30'), findsNothing);
+    await finger.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 360));
+    expect(clock, findsNothing);
+    expect(player.remote.seeks.single.inSeconds, greaterThan(90));
+  });
+
   testWidgets('a screen reader can still move the line by five seconds', (
     tester,
   ) async {

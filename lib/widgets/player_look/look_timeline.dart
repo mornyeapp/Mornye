@@ -88,7 +88,8 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
     });
   Curve _bendCurve = Curves.linear;
   LookCurve? _from;
-  bool _shown = false;
+  bool? _raised;
+  var _wave = LookPhase(PlayingPhase.wave);
   bool _waving = false;
   LookSeek? _seek;
 
@@ -130,7 +131,8 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
       context,
       const AppMotionSpec(Duration(milliseconds: 420), Curves.easeOutCubic),
     );
-    if (motion.duration == Duration.zero ||
+    if (!LookStill.moves(context) ||
+        motion.duration == Duration.zero ||
         MaterialMotionScope.reduced(context)) {
       return;
     }
@@ -145,13 +147,10 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
       widget.sample ? const AlwaysStoppedAnimation(.38) : playback.place;
 
   void _follow() {
-    if (widget.sample) {
-      _swell.value = 1;
-      return;
-    }
-    final playback = LookPlayback.of(context);
+    final live = LookStill.moves(context);
     final moves =
-        playback.playing &&
+        !widget.sample &&
+        LookPlayback.of(context).playing &&
         MaterialMotionScope.allows(
           context,
           MaterialMotionTier.mid,
@@ -160,21 +159,25 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
         !ref.read(calmAnimationsProvider(MotionArea.player));
     final waves =
         moves &&
-        LookStill.moves(context) &&
+        live &&
         (widget.line == LookLine.wave || widget.line == LookLine.sound);
+    _wave = _wave.moving(waves);
     if (waves != _waving) {
       _waving = waves;
       waves
           ? PlayingPhase.retain(turn: false)
           : PlayingPhase.release(turn: false);
     }
-    if (!_shown) {
-      // A new line, also a still picture of one, has its wave at once.
-      _shown = true;
-      _swell.value = moves ? 1 : 0;
-    } else {
-      _to(_swell, moves ? 1 : 0, 420);
+    final raised = widget.sample || moves;
+    final still = !live || MaterialMotionScope.reduced(context);
+    if (still && _bend.isAnimating) _bend.value = 1;
+    if (_raised == null || widget.sample || still) {
+      final value = raised ? 1.0 : 0.0;
+      if (_swell.isAnimating || _swell.value != value) _swell.value = value;
+    } else if (_raised != raised) {
+      _to(_swell, raised ? 1 : 0, 420);
     }
+    _raised = raised;
   }
 
   void _to(AnimationController controller, double value, int milliseconds) {
@@ -252,6 +255,7 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
               size: _standing ? Size(thick, length) : Size(length, thick),
               painter: LookLinePainter(
                 line: widget.line,
+                phase: _wave,
                 place: _placeIn(playback),
                 hold: _hold,
                 swell: _swell,
@@ -295,7 +299,7 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
   }) {
     final playback = LookPlayback.of(context);
     return ValueListenableBuilder(
-      valueListenable: playback.at,
+      valueListenable: playback.second,
       builder: (context, at, child) => Semantics(
         slider: true,
         label: context.l10n.playbackSeekBar,
@@ -408,6 +412,7 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
                       size: size,
                       painter: LookCurvePainter(
                         line: widget.line,
+                        phase: _wave,
                         curve: curve,
                         place: _placeIn(playback),
                         hold: _hold,
@@ -481,7 +486,7 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
       );
 
   Widget _at(TextStyle style) => ValueListenableBuilder(
-    valueListenable: LookPlayback.of(context).at,
+    valueListenable: LookPlayback.of(context).second,
     builder: (context, at, _) =>
         Text(_clock(at), style: style, maxLines: 1, softWrap: false),
   );
@@ -562,6 +567,22 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
       height * .42,
     );
     if (widget.line == LookLine.bar) {
+      Widget time(Color color) =>
+          Center(child: _at(_numbers(fontSize, FontWeight.w700, color)));
+      // The pointer moves between two whole seconds. Only change the
+      // label's ink when it crosses from one side of the pointer to the other.
+      late final insideTime = time(scheme.onPrimary);
+      late final outsideTime = time(scheme.onSecondaryContainer);
+      late final end = PositionedDirectional(
+        end: fontSize * .9,
+        top: 0,
+        bottom: 0,
+        child: Center(
+          child: _whole(
+            _numbers(fontSize, FontWeight.w600, scheme.onSecondaryContainer),
+          ),
+        ),
+      );
       return Stack(
         clipBehavior: Clip.none,
         children: [
@@ -587,33 +608,9 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
                               : at + 7 + fontSize * .7,
                           top: 0,
                           bottom: 0,
-                          child: Center(
-                            child: _at(
-                              _numbers(
-                                fontSize,
-                                FontWeight.w700,
-                                inside
-                                    ? scheme.onPrimary
-                                    : scheme.onSecondaryContainer,
-                              ),
-                            ),
-                          ),
+                          child: inside ? insideTime : outsideTime,
                         ),
-                        if (width - at > room * 2 + 70)
-                          PositionedDirectional(
-                            end: fontSize * .9,
-                            top: 0,
-                            bottom: 0,
-                            child: Center(
-                              child: _whole(
-                                _numbers(
-                                  fontSize,
-                                  FontWeight.w600,
-                                  scheme.onSecondaryContainer,
-                                ),
-                              ),
-                            ),
-                          ),
+                        if (width - at > room * 2 + 70) end,
                       ],
                     );
                   },
@@ -679,40 +676,45 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
         Positioned.fill(
           child: IgnorePointer(
             child: AnimatedBuilder(
-              animation: Listenable.merge([_hold, playback.place]),
-              builder: (context, _) {
-                if (_hold.value < .02) return const SizedBox();
-                final at = _edge + (height - _edge * 2) * playback.place.value;
-                final gap = _large ? width / 2 + 14 : 24.0;
-                return Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Positioned(
-                      left: widget.timeSide > 0 ? width / 2 + gap : null,
-                      right: widget.timeSide > 0 ? null : width / 2 + gap,
-                      top: at - 20,
-                      height: 40,
-                      child: Opacity(
-                        opacity: _hold.value.clamp(0, 1),
-                        child: DecoratedBox(
-                          decoration: ShapeDecoration(
-                            color: scheme.primary,
-                            shape: const StadiumBorder(),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 13),
-                            child: Center(
-                              child: _at(
-                                _numbers(20, FontWeight.w700, scheme.onPrimary),
-                              ),
-                            ),
-                          ),
+              animation: _hold,
+              builder: (context, child) =>
+                  _hold.value < .02 ? const SizedBox() : child!,
+              child: ValueListenableBuilder(
+                valueListenable: playback.place,
+                builder: (context, place, child) {
+                  final at = _edge + (height - _edge * 2) * place;
+                  final gap = _large ? width / 2 + 14 : 24.0;
+                  return Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned(
+                        left: widget.timeSide > 0 ? width / 2 + gap : null,
+                        right: widget.timeSide > 0 ? null : width / 2 + gap,
+                        top: at - 20,
+                        height: 40,
+                        child: child!,
+                      ),
+                    ],
+                  );
+                },
+                child: FadeTransition(
+                  opacity: _hold,
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: scheme.primary,
+                      shape: const StadiumBorder(),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 13),
+                      child: Center(
+                        child: _at(
+                          _numbers(20, FontWeight.w700, scheme.onPrimary),
                         ),
                       ),
                     ),
-                  ],
-                );
-              },
+                  ),
+                ),
+              ),
             ),
           ),
         ),
@@ -769,14 +771,13 @@ class LookLinePainter extends CustomPainter {
     required this.strong,
     required this.quiet,
     required this.rtl,
-    this.phase,
+    required this.phase,
   }) : super(
          repaint: Listenable.merge([
            place,
            hold,
            swell,
-           if (line == LookLine.wave || line == LookLine.sound)
-             PlayingPhase.wave,
+           if (line == LookLine.wave || line == LookLine.sound) phase,
          ]),
        );
 
@@ -797,14 +798,13 @@ class LookLinePainter extends CustomPainter {
   final Color quiet;
   final bool rtl;
 
-  /// How far its wave has moved, for one that is not on [PlayingPhase].
-  final double? phase;
+  final ValueListenable<double> phase;
 
   /// What it leaves free at both ends.
   static double edgeOf(LookLine line, {required bool large}) =>
       line == LookLine.bar && large ? 26 : 3;
 
-  double get _phase => (phase ?? PlayingPhase.wave.value) * math.pi * 2;
+  double get _phase => phase.value * math.pi * 2;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -973,6 +973,7 @@ class LookLinePainter extends CustomPainter {
   @override
   bool shouldRepaint(LookLinePainter old) =>
       old.line != line ||
+      old.phase != phase ||
       old.place != place ||
       old.standing != standing ||
       old.large != large ||

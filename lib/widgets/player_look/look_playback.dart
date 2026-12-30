@@ -31,6 +31,34 @@ class LookStill extends InheritedWidget {
   bool updateShouldNotify(LookStill old) => still != old.still;
 }
 
+/// A card can rest while the shared clock continues in another card.
+/// When selected again it starts at the angle where it last stopped.
+class LookPhase implements ValueListenable<double> {
+  const LookPhase(this._clock) : _offset = 0, _moving = true;
+  const LookPhase._(this._clock, this._offset, this._moving);
+
+  final ValueListenable<double> _clock;
+  final double _offset;
+  final bool _moving;
+
+  LookPhase moving(bool enabled) => enabled == _moving
+      ? this
+      : LookPhase._(_clock, enabled ? value - _clock.value : value, enabled);
+
+  @override
+  double get value => _moving ? _clock.value + _offset : _offset;
+
+  @override
+  void addListener(VoidCallback listener) {
+    if (_moving) _clock.addListener(listener);
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    if (_moving) _clock.removeListener(listener);
+  }
+}
+
 /// What the controls of a player do where the app itself does not run: on
 /// the page over the lock screen.
 abstract interface class LookRemote {
@@ -60,6 +88,7 @@ class LookPlayback {
     required this.seekPreview,
     required this.place,
     required this.at,
+    required this.second,
     required this.ref,
     this.remote,
     this.lines,
@@ -83,6 +112,9 @@ class LookPlayback {
   /// moves both.
   final ValueListenable<double> place;
   final ValueListenable<Duration> at;
+
+  /// Whole-second labels do not need every movement of the finger or lyrics.
+  final ValueListenable<Duration> second;
   final WidgetRef ref;
 
   /// Null in the app, which has the player itself.
@@ -232,6 +264,7 @@ class _LookPlaybackScopeState extends ConsumerState<LookPlaybackScope>
   late final _glide = PlaceGlide(this)..addListener(_draw);
   final _place = ValueNotifier<double>(0);
   final _at = ValueNotifier<Duration>(Duration.zero);
+  final _second = ValueNotifier<Duration>(Duration.zero);
   PlayerMetadataController? _ownMetadata;
   PlaybackSeekPreview? _ownPreview;
 
@@ -287,12 +320,20 @@ class _LookPlaybackScopeState extends ConsumerState<LookPlaybackScope>
     _glide.dispose();
     _place.dispose();
     _at.dispose();
+    _second.dispose();
     _ownMetadata?.dispose();
     _ownPreview?.dispose();
     super.dispose();
   }
 
   MediaItem? get _item => ref.read(currentMediaItemProvider).value;
+
+  void _time(Duration position) {
+    _at.value = position;
+    if (_second.value.inSeconds != position.inSeconds) {
+      _second.value = Duration(seconds: position.inSeconds);
+    }
+  }
 
   void _sync() {
     if (!mounted) return;
@@ -302,11 +343,11 @@ class _LookPlaybackScopeState extends ConsumerState<LookPlaybackScope>
     _glide.held = held != null;
     if (item == null) {
       _place.value = .34;
-      _at.value = _sampleLength * .34;
+      _time(_sampleLength * .34);
       return;
     }
     if (held != null) {
-      _at.value = held;
+      _time(held);
       _place.value = duration > Duration.zero
           ? (held.inMicroseconds / duration.inMicroseconds).clamp(0.0, 1.0)
           : 0;
@@ -319,7 +360,7 @@ class _LookPlaybackScopeState extends ConsumerState<LookPlaybackScope>
       position: position,
       duration: duration,
     );
-    _at.value = position;
+    _time(position);
     _draw();
   }
 
@@ -364,6 +405,7 @@ class _LookPlaybackScopeState extends ConsumerState<LookPlaybackScope>
         seekPreview: _preview,
         place: _place,
         at: _at,
+        second: _second,
         ref: ref,
         remote: widget.remote,
         lines: widget.lines,

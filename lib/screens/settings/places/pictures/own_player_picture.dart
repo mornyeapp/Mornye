@@ -989,7 +989,7 @@ class _Scene {
     if (item == null) return;
     final strong = kit.wordInk(_ink.primary);
     final quiet = kit.wordInk(_ink.secondaryContainer);
-    final phase = kit.now / .77 % 1;
+    final phase = AlwaysStoppedAnimation(kit.now / .77 % 1);
     const song = 7;
     _in(LookSlot.line, (size) {
       final canvas = kit.canvas;
