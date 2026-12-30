@@ -32,7 +32,7 @@ internal class SafFolderCovers(
         val parent = parents.remove(dir.uri.toString())
         if (own != null) {
             for (child in children) {
-                if (child.isDirectory) parents[child.doc.uri.toString()] = own
+                if (child.isDirectory) parents[child.uri.toString()] = own
             }
         }
         return own ?: parent?.takeIf {
@@ -42,13 +42,13 @@ internal class SafFolderCovers(
 
     fun fill(row: JSONObject, image: SafChildEntry?) {
         if (image == null || row.optString("coverPath", "").isNotEmpty()) return
-        thumbnails.computeIfAbsent("${image.doc.uri}|${image.lastModified}") {
+        thumbnails.computeIfAbsent("${image.uri}|${image.lastModified}") {
             lazy { thumbnail(image) }
         }.value?.let { row.put("coverPath", it) }
     }
 
     private fun thumbnail(image: SafChildEntry): String? = try {
-        context.contentResolver.openFileDescriptor(image.doc.uri, "r")?.use {
+        context.contentResolver.openFileDescriptor(image.uri, "r")?.use {
             coreBackend.cacheLibraryFolderCover("/proc/self/fd/${it.fd}")
         }
     } catch (error: Exception) {

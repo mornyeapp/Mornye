@@ -126,13 +126,17 @@ internal fun <T, R> runSafReadsInOrder(
     }
 }
 
-internal data class SafChildEntry(
-    val doc: DocumentFile,
+internal class SafChildEntry(
+    val uri: Uri,
     val name: String?,
     val isDirectory: Boolean,
     val lastModified: Long,
     val isFile: Boolean,
-)
+    document: Lazy<DocumentFile>,
+) {
+    /** Making one asks the package manager, so a scan makes them for folders only. */
+    val doc: DocumentFile by document
+}
 
 internal fun Context.listSafChildrenOrThrow(
     dir: DocumentFile,
@@ -202,8 +206,11 @@ private fun Context.querySafChildrenOrThrow(
                         dir.uri,
                         it.getString(documentIdIndex),
                     )
-                    val child = DocumentFile.fromTreeUri(this@querySafChildrenOrThrow, childUri)
-                        ?: throw IOException("Invalid SAF child URI: $childUri")
+                    val document = lazy {
+                        DocumentFile.fromTreeUri(this@querySafChildrenOrThrow, childUri)
+                            ?: throw IOException("Invalid SAF child URI: $childUri")
+                    }
+                    val child by document
                     val name = if (displayNameIndex >= 0 && !it.isNull(displayNameIndex)) {
                         it.getString(displayNameIndex)
                     } else {
@@ -233,7 +240,7 @@ private fun Context.querySafChildrenOrThrow(
                     } else {
                         try { child.lastModified() } catch (_: Exception) { 0L }
                     }
-                    add(SafChildEntry(child, name, isDirectory, lastModified, isFile))
+                    add(SafChildEntry(childUri, name, isDirectory, lastModified, isFile, document))
                 }
             }
         }

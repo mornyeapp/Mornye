@@ -32,7 +32,7 @@ internal suspend fun Context.handleListSafAudioFiles(call: MethodCall, result: M
                     pending.add(child.doc)
                 } else if (child.isFile && child.name?.substringAfterLast('.')?.lowercase() in extensions) {
                     check(found.size < 10000) { "Too many audio files selected" }
-                    found.add(mapOf("source" to child.doc.uri.toString(), "name" to child.name.orEmpty()))
+                    found.add(mapOf("source" to child.uri.toString(), "name" to child.name.orEmpty()))
                 }
             }
         }

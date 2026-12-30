@@ -61,7 +61,7 @@ internal fun Context.resolveSafFile(treeUriStr: String, relativeDir: String, fil
                     queue.add(child.doc to childPath)
                 } else if (child.isFile) {
                     if (child.name == safeFileName) {
-                        obj.put("uri", child.doc.uri.toString())
+                        obj.put("uri", child.uri.toString())
                         obj.put("relative_dir", path)
                         return obj.toString()
                     }
@@ -261,7 +261,7 @@ internal fun Context.inspectSafFiles(requestsJson: String): String {
                     resultsByKey[request.key] = result(
                         key = request.key,
                         status = "found",
-                        uri = direct.doc.uri.toString(),
+                        uri = direct.uri.toString(),
                         fileName = direct.name ?: directName,
                         relativeDir = request.relativeDir,
                     )
@@ -340,7 +340,7 @@ internal fun Context.inspectSafFiles(requestsJson: String): String {
                     result(
                         key = request.key,
                         status = "found",
-                        uri = match.first.doc.uri.toString(),
+                        uri = match.first.uri.toString(),
                         fileName = match.first.name ?: matchedName,
                         relativeDir = match.second,
                     )

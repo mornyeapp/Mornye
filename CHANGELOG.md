@@ -90,6 +90,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Signal path in the audio information**: While a song goes to a USB DAC past Android's mixer, the page no longer says *System mixer*.
 - **Italian sort menu**: *Release date*, newest and oldest, no longer have each other's names.
 - **Songs that do not say their length**: On Android, moving the timeline of such a song with the *Hi-Res* or *USB DAC, direct* output no longer sends it back to the start.
+- **Canceling a scan at once**: On Android, *Cancel* right after a scan of a slow folder begins now stops it instead of being forgotten.
 
 ## [5.6.1] - 2026-12-28
 
