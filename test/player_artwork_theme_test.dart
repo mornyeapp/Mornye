@@ -105,19 +105,25 @@ void main() {
       String? artUri,
       ThemeData theme, {
       bool reduceMotion = false,
+      bool systemReduceMotion = false,
+      bool animates = true,
       bool fadesSurfaceOnly = false,
       bool hidden = false,
       Widget child = const SizedBox(key: probe),
     }) => MaterialApp(
       theme: theme,
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
+        data: MediaQuery.of(context).copyWith(
+          disableAnimations: reduceMotion,
+          reduceMotion: systemReduceMotion,
+        ),
         child: child!,
       ),
       home: TickerMode(
         enabled: !hidden,
         child: PlayerArtworkTheme(
           artUri: artUri,
+          animates: animates,
           fadesSurfaceOnly: fadesSurfaceOnly,
           child: child,
         ),
@@ -559,6 +565,55 @@ void main() {
         await tester.pumpAndSettle();
         expect(background(tester), red.surface);
       });
+
+      for (final surface in [true, false]) {
+        final part = surface ? 'background' : 'scheme';
+        for (final stop in [
+          'hide',
+          'disable animations',
+          'reduce motion',
+          'static scope',
+        ]) {
+          testWidgets('settles a moving $part on $stop', (tester) async {
+            final theme = AppTheme.light();
+            palette.cached[_coverA] = red;
+            palette.cached[_coverB] = green;
+            Widget scope(String source, {bool stopNow = false}) => host(
+              source,
+              theme,
+              fadesSurfaceOnly: surface,
+              hidden: stopNow && stop == 'hide',
+              reduceMotion: stopNow && stop == 'disable animations',
+              systemReduceMotion: stopNow && stop == 'reduce motion',
+              animates: !(stopNow && stop == 'static scope'),
+              child: page,
+            );
+            Color value() =>
+                surface ? background(tester) : shown(tester).primary;
+            final start = surface ? red.surface : red.primary;
+            final end = surface ? green.surface : green.primary;
+
+            await tester.pumpWidget(scope(_coverA));
+            await tester.pumpWidget(scope(_coverB));
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 40));
+            expect(value(), isNot(start));
+            expect(value(), isNot(end));
+            await tester.pumpWidget(scope(_coverB, stopNow: true));
+            expect(value(), end);
+            await tester.pumpWidget(scope(_coverB));
+            await tester.pump(const Duration(milliseconds: 8));
+            expect(value(), end);
+            await tester.pumpWidget(scope(_coverA));
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 40));
+            expect(value(), isNot(start));
+            expect(value(), isNot(end));
+            await tester.pumpAndSettle();
+            expect(value(), start);
+          });
+        }
+      }
 
       testWidgets('reduced motion swaps the background with the scheme', (
         tester,

@@ -133,9 +133,9 @@ class _PlayerArtworkThemeState extends State<PlayerArtworkTheme>
   Animation<double>? _entrance;
   VoidCallback? _arrive;
 
-  /// Whether the scope showed when it last checked. A cover that changes
-  /// while it is hidden, or as it shows again, swaps without a transition.
-  bool _onScreen = false;
+  /// Whether the scope could move when it last checked. A cover that changes
+  /// while hidden, or as the scope shows again, swaps in one step.
+  bool _canAnimate = false;
 
   ThemeData? _base;
   ColorScheme? _scheme;
@@ -151,7 +151,16 @@ class _PlayerArtworkThemeState extends State<PlayerArtworkTheme>
   // Static song rows never move their scheme. Subscribing each one to
   // TickerMode would rebuild the whole visible list on every tab switch.
   void _readVisibility() {
-    _onScreen = widget.animates && TickerMode.valuesOf(context).enabled;
+    _canAnimate =
+        widget.animates &&
+        TickerMode.valuesOf(context).enabled &&
+        !MaterialMotionScope.reduced(context);
+    final controller = _controller;
+    if (!_canAnimate && controller != null && controller.isAnimating) {
+      // Muting the ticker alone would leave a half-tinted frame on return.
+      _from = null;
+      controller.value = 1;
+    }
   }
 
   @override
@@ -160,7 +169,7 @@ class _PlayerArtworkThemeState extends State<PlayerArtworkTheme>
     if (oldWidget.artUri != widget.artUri) {
       _sync();
     } else if (oldWidget.color != widget.color && _source == null) {
-      _moveTo(_plain, animate: _onScreen);
+      _moveTo(_plain, animate: _canAnimate);
     }
     if (oldWidget.animates != widget.animates) _readVisibility();
   }
@@ -179,7 +188,7 @@ class _PlayerArtworkThemeState extends State<PlayerArtworkTheme>
     if (source == _source && brightness == _brightness) return;
     // The first frame and a brightness change have no scheme worth keeping.
     final keepPrevious = brightness == _brightness;
-    final animate = keepPrevious && _onScreen;
+    final animate = keepPrevious && _canAnimate;
     _stopWaiting();
     _source = source;
     _brightness = brightness;
@@ -234,7 +243,7 @@ class _PlayerArtworkThemeState extends State<PlayerArtworkTheme>
   void _resolved(int generation, ColorScheme? scheme) {
     if (!mounted || generation != _generation || scheme == _artwork) return;
     if (_waits(() => _resolved(generation, scheme))) return;
-    setState(() => _moveTo(scheme, animate: _onScreen));
+    setState(() => _moveTo(scheme, animate: _canAnimate));
   }
 
   /// Whether [arrive] is held back until the page has come in. The new scheme
