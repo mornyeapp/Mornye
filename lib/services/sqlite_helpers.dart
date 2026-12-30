@@ -131,6 +131,9 @@ Future<Database> openAppDatabase(
       }
       config
         ..rawQuery('PRAGMA journal_mode = WAL')
+        // Android and Apple build SQLite to write zeros over every page it
+        // frees. Deleting 150 MB of keys wrote 160 MB.
+        ..rawQuery('PRAGMA secure_delete = FAST')
         ..execute('PRAGMA synchronous = NORMAL')
         ..execute('PRAGMA temp_store = MEMORY');
       await config.apply(noResult: true);

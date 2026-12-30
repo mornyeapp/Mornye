@@ -64,6 +64,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Less battery with a DAC**: On Android, the *Hi-Res*, *USB DAC* and *USB DAC, direct* outputs now wake the processor up to eight times less often while a song plays.
 - **Lighter custom players and mixer**: Shadows, glowing digits, blurred backgrounds and the marks in the mixer are now drawn once instead of on every frame while a song plays.
 - **Smoother tiles in Search on computers**: The blurred covers of the *Browse* tiles no longer blur again on every frame while you scroll.
+- **A much smaller Library database**: In a test with 5,400 songs it went from 175 MB to 21 MB. The first start after the update tidies it once, which takes about a second.
 
 ### Fixed
 
