@@ -70,23 +70,24 @@ pub fn artist_credit(credits: &[ArtistCredit]) -> String {
     output.trim().into()
 }
 
-pub fn album_artist(releases: &[Release], album_name: &str) -> String {
+/// The artist of the release named `album_name`, else of the first release
+/// that is no compilation: "Various Artists" fits only the album itself.
+fn album_artist<'a>(releases: impl Iterator<Item = &'a Release>, album_name: &str) -> String {
     let album = lowercase(album_name.trim());
-    if !album.is_empty() {
-        for release in releases {
-            if lowercase(release.title.trim()) == album {
-                let artist = artist_credit(release.artist_credit.as_deref().unwrap_or_default());
-                if !artist.is_empty() {
-                    return artist;
-                }
-            }
+    let mut other = String::new();
+    for release in releases {
+        let artist = artist_credit(release.artist_credit.as_deref().unwrap_or_default());
+        if artist.is_empty() {
+            continue;
+        }
+        if !album.is_empty() && lowercase(release.title.trim()) == album {
+            return artist;
+        }
+        if other.is_empty() && !artist.eq_ignore_ascii_case("various artists") {
+            other = artist;
         }
     }
-    releases
-        .iter()
-        .map(|release| artist_credit(release.artist_credit.as_deref().unwrap_or_default()))
-        .find(|artist| !artist.is_empty())
-        .unwrap_or_default()
+    other
 }
 
 impl Response {
@@ -106,12 +107,55 @@ impl Response {
     }
 
     pub fn album_artist(&self, isrc: &str, album: &str) -> Result<String, String> {
-        self.recordings
-            .as_deref()
-            .unwrap_or_default()
+        let releases = self
+            .recordings
             .iter()
-            .map(|recording| album_artist(recording.releases.as_deref().unwrap_or_default(), album))
-            .find(|artist| !artist.is_empty())
-            .ok_or_else(|| format!("no MusicBrainz album artist found for ISRC: {isrc}"))
+            .flatten()
+            .flat_map(|recording| recording.releases.iter().flatten());
+        let artist = album_artist(releases, album);
+        if artist.is_empty() {
+            Err(format!(
+                "no MusicBrainz album artist found for ISRC: {isrc}"
+            ))
+        } else {
+            Ok(artist)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_compilation_does_not_lend_its_artist_to_another_album() {
+        let release = |title: &str, artist: &str| Release {
+            title: title.into(),
+            artist_credit: Some(vec![ArtistCredit {
+                name: artist.into(),
+                joinphrase: String::new(),
+            }]),
+        };
+        let recording = |releases| Recording {
+            tags: None,
+            releases: Some(releases),
+        };
+        let response = Response {
+            recordings: Some(vec![
+                recording(vec![
+                    release("Best of Summer", "Various Artists"),
+                    release("Single", "Solo Artist"),
+                ]),
+                recording(vec![release("Album", "Example Band")]),
+            ]),
+        };
+        let artist = |album| response.album_artist("ISRC", album).unwrap();
+        assert_eq!(artist("album"), "Example Band");
+        assert_eq!(artist("Unknown"), "Solo Artist");
+        assert_eq!(artist("Best of Summer"), "Various Artists");
+        let compilation = Response {
+            recordings: Some(vec![recording(vec![release("Mix", "Various Artists")])]),
+        };
+        assert!(compilation.album_artist("ISRC", "Unknown").is_err());
     }
 }
