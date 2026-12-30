@@ -933,6 +933,69 @@ void main() {
     }
   });
 
+  testWidgets('the first downward pull folds the queue from contact', (
+    tester,
+  ) async {
+    await pumpQueuePlayer(tester, _player());
+    await openUpNext(tester);
+    final stage = upNextHost(tester).stage;
+    final finger = await tester.startGesture(tester.getCenter(_row('Four')));
+    await finger.moveBy(const Offset(0, 56));
+    await tester.pump();
+    expect(stage.fold, closeTo(1 - 56 / stage.travel, .002));
+    await finger.cancel();
+    await queueFrames(tester);
+    expect(stage.fold, 1);
+  });
+
+  testWidgets('a second finger cannot cancel the first downward pull', (
+    tester,
+  ) async {
+    await pumpQueuePlayer(tester, _player());
+    await openUpNext(tester);
+    final stage = upNextHost(tester).stage;
+    final start = tester.getCenter(_row('Four'));
+    final finger = await tester.startGesture(start);
+    await finger.moveBy(const Offset(0, 56));
+    await tester.pump();
+    final caught = stage.fold;
+    final second = await tester.startGesture(start);
+    await second.cancel();
+    await queueFrames(tester, 2);
+    expect(stage.pulling, isTrue);
+    expect(stage.fold, closeTo(caught, .001));
+    await finger.moveBy(const Offset(0, 260));
+    await tester.pump();
+    expect(stage.fold, lessThan(.5));
+    await finger.up();
+    await queueFrames(tester);
+    expect(stage.fold, 0);
+  });
+
+  for (final still in [false, true]) {
+    testWidgets('a cancelled downward pull keeps Up next (still $still)', (
+      tester,
+    ) async {
+      await pumpQueuePlayer(tester, _player(), still: still);
+      await openUpNext(tester);
+      final stage = upNextHost(tester).stage;
+      final finger = await tester.startGesture(tester.getCenter(_row('Four')));
+      await finger.moveBy(const Offset(0, 30));
+      await finger.moveBy(const Offset(0, 260));
+      await tester.pump();
+      expect(stage.pulling, isTrue);
+      if (!still) expect(stage.fold, lessThan(.5));
+      await finger.cancel();
+      await queueFrames(tester);
+      expect(stage.opened.value, isTrue);
+      expect(stage.covers.value, isTrue);
+      expect(stage.fold, 1);
+      await tester.tap(_key('up-next-close'));
+      await queueFrames(tester);
+      expect(stage.fold, 0);
+    });
+  }
+
   Future<void> back(
     WidgetTester tester,
     String method, [
@@ -953,6 +1016,60 @@ void main() {
     ),
     (_) {},
   );
+
+  testWidgets('Back catches an opening queue where it is drawn', (
+    tester,
+  ) async {
+    await pumpQueuePlayer(tester, _player());
+    final stage = upNextHost(tester).stage..open();
+    await queueFrames(tester, 6);
+    final caught = stage.fold;
+    expect(caught, inExclusiveRange(.1, .5));
+    await back(tester, 'startBackGesture');
+    await queueFrames(tester, 2);
+    expect(stage.fold, closeTo(caught, .001));
+    expect(stage.opened.value, isTrue);
+    await back(tester, 'updateBackGestureProgress', .7);
+    await tester.pump();
+    expect(stage.fold, inExclusiveRange(0, caught));
+    expect(stage.opened.value, isTrue);
+    await back(tester, 'updateBackGestureProgress', 0);
+    await tester.pump();
+    expect(stage.fold, closeTo(caught, .001));
+    await back(tester, 'cancelBackGesture');
+    await queueFrames(tester);
+    expect(stage.covers.value, isTrue);
+    expect(stage.fold, 1);
+  });
+
+  testWidgets('a late list drag cannot interrupt Back or release it twice', (
+    tester,
+  ) async {
+    await pumpQueuePlayer(tester, _player());
+    await openUpNext(tester);
+    final stage = upNextHost(tester).stage;
+    final finger = await tester.startGesture(tester.getCenter(_row('Four')));
+    final caught = stage.fold;
+    await back(tester, 'startBackGesture');
+    await back(tester, 'updateBackGestureProgress', .7);
+    await tester.pump();
+    final preview = stage.fold;
+    expect(preview, inExclusiveRange(0, caught));
+    await finger.moveBy(const Offset(0, 130));
+    await tester.pump();
+    expect(stage.fold, closeTo(preview, .001));
+    await finger.cancel();
+    await queueFrames(tester, 3);
+    expect(stage.fold, closeTo(preview, .001));
+    await back(tester, 'updateBackGestureProgress', .1);
+    await tester.pump();
+    expect(stage.fold, inExclusiveRange(preview, caught));
+    await back(tester, 'commitBackGesture');
+    await queueFrames(tester);
+    expect(stage.fold, 0);
+    expect(stage.covers.value, isFalse);
+    expect(find.byType(UpNextPage), findsNothing);
+  });
 
   testWidgets('the back gesture shows the player and may be taken back', (
     tester,

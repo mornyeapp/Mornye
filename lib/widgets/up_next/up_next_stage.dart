@@ -44,6 +44,7 @@ class UpNextStage extends ChangeNotifier {
   final _open = StageSpring(0, stiffness: 150, damping: .84);
   bool _pulling = false;
   double _pulled = 0;
+  double? _previewFrom;
   bool _disposed = false;
 
   /// Reduced motion: the two pages swap instead of folding.
@@ -106,6 +107,7 @@ class UpNextStage extends ChangeNotifier {
   /// Puts Up next away at once, as when the window turns.
   void reset() {
     _pulling = false;
+    _previewFrom = null;
     _open.jump(0);
     _publish();
   }
@@ -119,6 +121,7 @@ class UpNextStage extends ChangeNotifier {
 
   /// A finger moved by [delta], down being positive.
   void pull(double delta) {
+    if (_previewFrom != null) return;
     if (!_pulling) startPull();
     _pulled = (_pulled - delta / travel).clamp(-.05, 1.06);
     if (!still) _open.jump(_pulled.clamp(0.0, 1.06));
@@ -128,18 +131,25 @@ class UpNextStage extends ChangeNotifier {
 
   /// The finger let go at [velocity], in pixels a second, down positive.
   void release(double velocity) {
-    if (!_pulling) return;
+    if (!_pulling || _previewFrom != null) return;
     final speed = -velocity / travel;
     final opens = speed.abs() > 1 ? speed > 0 : _pulled > .5;
     if (opens) onSwipedOpen?.call();
     _settle(opens ? 1 : 0, speed.clamp(-6.0, 6.0));
   }
 
-  /// Android's back gesture shows a little of the player.
+  /// Cancelling a pull on the list returns it to the open queue.
+  void cancelListPull() {
+    if (_pulling && _previewFrom == null) open();
+  }
+
+  /// Android's back gesture can take over a spring partway through its
+  /// opening. Retracing the gesture should return to the same picture.
   void previewBack(double progress) {
     if (still) return;
+    final from = _previewFrom ??= _open.value;
     _pulling = true;
-    _pulled = 1 - .22 * progress;
+    _pulled = from * (1 - .22 * progress);
     _open.jump(_pulled);
     _publish();
     notifyListeners();
@@ -150,6 +160,7 @@ class UpNextStage extends ChangeNotifier {
   void _settle(double target, double velocity) {
     if (_disposed) return;
     _pulling = false;
+    _previewFrom = null;
     if (still) {
       _open.jump(target);
     } else {
@@ -162,7 +173,10 @@ class UpNextStage extends ChangeNotifier {
   }
 
   void _publish() {
-    opened.value = _pulling ? _pulled > .5 : _open.target == 1;
+    // A Back preview owns the queue's focus until the system commits it,
+    // even when the opening spring had not yet crossed halfway.
+    opened.value =
+        _previewFrom != null || (_pulling ? _pulled > .5 : _open.target == 1);
     awake.value = _pulling || _open.value > 0 || _open.target == 1;
     covers.value = !_pulling && _open.isResting && _open.value == 1;
   }
