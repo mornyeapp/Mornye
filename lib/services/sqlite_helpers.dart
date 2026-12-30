@@ -586,6 +586,14 @@ Future<void> loadRowsByColumn(
   }
 }
 
+/// [values] as the items of an SQL `IN` list. Bound parameters stop at 999 on
+/// older Android, and its SQLite has no JSON functions before Android 14.
+String sqlTextList(Iterable<String> values) => [
+  for (final value in values)
+    // SQLite reads a statement only up to its first NUL.
+    if (!value.contains('\u0000')) "'${value.replaceAll("'", "''")}'",
+].join(', ');
+
 Future<void> createPathKeyTable(DatabaseExecutor db, String table) async {
   await db.execute('''
     CREATE TABLE IF NOT EXISTS $table (

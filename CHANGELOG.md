@@ -68,6 +68,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **USB DAC, direct plays again**: On some phones since 5.6.0, *USB DAC, direct* paused every song after a second and said that the USB audio route changed. Mornye now finds by itself how much sound your phone and DAC take ahead of time, and picks the song up again if the DAC stops taking it.
 - **USB DAC on phones without the mode for it**: If Android on your phone has no bit-perfect mode for your DAC, *USB DAC* now says so and names the output that works without it.
 - **Listening time while the computer sleeps**: Hours of sleep or hibernation with a song open no longer count as listening.
+- **Artists on Android 13 and older**: The albums of an artist in the Library open again when *Artist grouping* also counts the artists of single songs.
 - **Loved songs that lost their mark**: A song now stays loved after its file moves or its tags change, and a song you loved in *Search* is also loved in your Library.
 - **Lossy songs saved as FLAC**: *Hi-Res Authenticity* now also recognizes songs that were Opus once, such as those from YouTube, and MP3 or AAC songs whose sample rate was changed, and says so when it cannot tell.
 - **Widgets on a new song**: The player widget no longer flashes a note before the cover of the next song appears.

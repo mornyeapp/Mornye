@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:mornye/services/cover_store.dart';
@@ -766,14 +765,11 @@ Future<ArtistPlays> readArtistPlays(DatabaseExecutor db, String artist) async {
         label,
   ];
   if (labels.isEmpty) return const {};
-  final rows = await db.rawQuery(
-    '''
+  final rows = await db.rawQuery('''
     SELECT title, album, SUM(plays) AS plays FROM listening
-    WHERE plays > 0 AND artist IN (SELECT value FROM json_each(?))
+    WHERE plays > 0 AND artist IN (${sqlite.sqlTextList(labels)})
     GROUP BY title, album
-    ''',
-    [jsonEncode(labels)],
-  );
+    ''');
   final plays = <(String, String), int>{};
   for (final row in rows) {
     final song = (

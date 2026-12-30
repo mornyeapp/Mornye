@@ -1,5 +1,4 @@
 import 'dart:collection';
-import 'dart:convert';
 
 import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/services/sqlite_helpers.dart' show libraryArtistLabelSql;
@@ -55,12 +54,14 @@ class LibraryArtistCounts {
 
   /// An album belongs to one album artist, so [albumOnly] groups can be
   /// counted; a track artist shares albums with others and needs their keys.
+  /// Android before 14 has no JSON functions, so the keys are joined with
+  /// commas. They only tell albums apart, so theirs may be replaced.
   static String _albumColumns(bool albumOnly) {
     // Songs without an album title are in no album.
     const key = "CASE WHEN album_key NOT LIKE '|%' THEN album_key END";
     return '''
       MAX(COALESCE(sort_added, 0)) AS sort_added,
-      ${albumOnly ? 'COUNT(DISTINCT $key) AS album_count' : 'json_group_array(DISTINCT $key) AS album_keys'},
+      ${albumOnly ? 'COUNT(DISTINCT $key) AS album_count' : "GROUP_CONCAT(DISTINCT REPLACE($key, ',', char(31))) AS album_keys"},
     ''';
   }
 
@@ -96,12 +97,9 @@ class LibraryArtistCounts {
       row['track_artist'] as String?,
       grouping: grouping,
     );
-    final keys = switch (row['album_keys']) {
-      final String json => [
-        for (final key in jsonDecode(json) as List) ?key as String?,
-      ],
-      _ => null,
-    };
+    final keys = row.containsKey('album_keys')
+        ? (row['album_keys'] as String?)?.split(',') ?? const <String>[]
+        : null;
     for (final MapEntry(:key, value: name) in credits.entries) {
       if (keys != null) (_albumKeys[key] ??= {}).addAll(keys);
       final artist = _artists[key];

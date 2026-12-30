@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show Platform;
 
 import 'package:sqflite/sqflite.dart';
 import 'package:mornye/models/library_artist_grouping.dart';
@@ -1068,6 +1069,7 @@ class LibraryQueueStore {
 
   /// Match a guest's releases, not every compilation with the same owner.
   /// Filtering by release key keeps the album card's full track count.
+  /// The keys come back as the values of an SQL list.
   Future<String> _artistAlbumKeys(
     QueueLibraryDbQuery request,
     String artist,
@@ -1094,24 +1096,22 @@ class LibraryQueueStore {
             ${folder == null ? '' : 'AND l.source_id = ?'}
         ''',
     ];
-    if (parts.isEmpty) return '[]';
+    if (parts.isEmpty) return '';
     final rows = await _db.rawQuery(parts.join(' UNION ALL '), [
       if (request.source != 'local') like,
       if (local) like,
       if (local) ?folder,
     ]);
-    return jsonEncode(
-      {
-        for (final row in rows)
-          if (row['album_key'] case final String key)
-            if (libraryArtistCredits(
-              row['album_artist'] as String?,
-              row['artist_name'] as String?,
-              grouping: LibraryArtistGrouping.track,
-            ).containsKey(artist))
-              key,
-      }.toList(),
-    );
+    return sqlite.sqlTextList({
+      for (final row in rows)
+        if (row['album_key'] case final String key)
+          if (libraryArtistCredits(
+            row['album_artist'] as String?,
+            row['artist_name'] as String?,
+            grouping: LibraryArtistGrouping.track,
+          ).containsKey(artist))
+            key,
+    });
   }
 
   /// Every album-artist key that credits someone other than itself, under
@@ -1141,15 +1141,13 @@ class LibraryQueueStore {
   ) {
     final column = alias == 'h' ? 'h.sort_album_artist' : 'l.album_artist_norm';
     if (_creditedAlbumKeys[request] case final keys?) {
-      final match = '$alias.album_key IN (SELECT value FROM json_each(?))';
-      args.add(keys);
+      final match = '$alias.album_key IN ($keys)';
       if (request.artistGrouping == LibraryArtistGrouping.track) {
         where.add(match);
         return;
       }
       final owners = _albumArtistOwnerKeys[request]!;
-      where.add('($match OR $column IN (SELECT value FROM json_each(?)))');
-      args.add(jsonEncode(owners));
+      where.add('($match OR $column IN (${sqlite.sqlTextList(owners)}))');
       return;
     }
     final owners =
@@ -1872,7 +1870,11 @@ class LibraryQueueStore {
       ''';
     }
     if (!mode.startsWith('favorite-')) return '';
-    if (alias == null || request.favoriteKeysJson == '[]') {
+    // The star sort is a computer's. A phone can only carry it over in its
+    // settings, and Android before 14 has no JSON functions.
+    if (alias == null ||
+        request.favoriteKeysJson == '[]' ||
+        Platform.isAndroid) {
       return ', 1 AS sort_favorite';
     }
     // Match UnifiedLibraryItem.collectionKey, including offline copies.

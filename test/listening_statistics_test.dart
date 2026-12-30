@@ -74,12 +74,14 @@ void main() {
     await add('First', 'Ana', 'Album', 2);
     await add('FIRST ', 'ANA', 'album', 3);
     await add('Duet', 'Bea feat. Ana', 'Hers', 4);
+    await add('Third', "Ana & The 9 O'Clocks", 'Album', 1);
     await add('Skipped', 'Ana', 'Album', 0);
     await add('Elsewhere', 'Anabel', 'Album', 9);
 
     expect(await readArtistPlays(database, 'ana'), {
       ('first', 'album'): 5,
       ('duet', 'hers'): 4,
+      ('third', 'album'): 1,
     });
     expect(await readArtistPlays(database, 'Nobody'), isEmpty);
     expect(await readArtistPlays(database, ' '), isEmpty);
