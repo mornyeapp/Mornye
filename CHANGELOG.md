@@ -61,6 +61,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Lyrics a step ahead**: In both styles, the next line of lyrics timed word by word now moves up just before it is sung instead of with its first word, and the lines below follow one after another.
 - **A shorter sort menu**: The Library's sort menu now names each order once; choose it again to turn it around.
 - **Dolby surround beside a USB DAC**: On Android, Dolby songs with more than two channels now go straight to the playback engine with spatial audio while a DAC or the hi-res player is set as the output.
+- **Less battery with a DAC**: On Android, the *Hi-Res*, *USB DAC* and *USB DAC, direct* outputs now wake the processor up to eight times less often while a song plays.
 
 ### Fixed
 

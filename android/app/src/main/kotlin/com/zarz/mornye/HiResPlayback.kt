@@ -202,7 +202,7 @@ internal class HiResPlayback(context: Context, private val emit: (Map<String, An
                 } else {
                     val bufferedMs = ((writtenFrames - playedFrames).coerceAtLeast(0L) * 1000L) /
                         pcm.rate.toLong().coerceAtLeast(1L)
-                    val delayMs = if (!pcm.ended && pending == null && bufferedMs > 80L) {
+                    val delayMs = if (!pcm.ended && bufferedMs > 80L) {
                         (bufferedMs / 4L).coerceIn(15L, 40L)
                     } else {
                         5L

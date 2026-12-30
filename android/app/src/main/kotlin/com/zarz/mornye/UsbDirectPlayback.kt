@@ -514,7 +514,7 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
                 } else {
                     val sampleRate = format?.sampleRate?.toLong()?.coerceAtLeast(1L) ?: 48000L
                     val bufferedMs = ((writtenFrames - frames).coerceAtLeast(0L) * 1000L) / sampleRate
-                    val delayMs = if (!ended && pending == null && bufferedMs > 80L) {
+                    val delayMs = if (!ended && bufferedMs > 80L) {
                         (bufferedMs / 4L).coerceIn(15L, 40L)
                     } else {
                         5L

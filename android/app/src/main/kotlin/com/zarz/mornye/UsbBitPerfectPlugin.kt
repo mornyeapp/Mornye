@@ -355,7 +355,8 @@ private class UsbPcmPlayback(context: Context, private val emit: (Map<String, An
                 val now = android.os.SystemClock.elapsedRealtime()
                 if (now >= nextRouteCheck) {
                     if (!verifiedRoute()) { suspendRoute(); return }
-                    nextRouteCheck = now + 250
+                    // The two listeners above report a change at once.
+                    nextRouteCheck = now + 1000
                 }
                 // Bounded nonblocking writes keep transport commands responsive
                 // even when a DAC stops consuming samples.
@@ -368,10 +369,18 @@ private class UsbPcmPlayback(context: Context, private val emit: (Map<String, An
                     if (buffer.hasRemaining()) break
                     pending = null
                 }
-                if (outputEnded && pending == null && headFrames() >= framesWritten) {
+                val playedFrames = headFrames()
+                if (outputEnded && pending == null && playedFrames >= framesWritten) {
                     pause()
                     emit(mapOf("token" to token, "event" to "complete"))
-                } else worker.postDelayed(this, 5)
+                } else {
+                    val bufferedMs = (framesWritten - playedFrames).coerceAtLeast(0L) * 1000L /
+                        rate.toLong().coerceAtLeast(1L)
+                    worker.postDelayed(
+                        this,
+                        if (!outputEnded && bufferedMs > 80L) (bufferedMs / 4L).coerceIn(15L, 40L) else 5L,
+                    )
+                }
             } catch (error: Exception) {
                 android.util.Log.w("UsbPcm", "PCM playback stopped", error)
                 suspendRoute()
