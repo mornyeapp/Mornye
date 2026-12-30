@@ -1,12 +1,15 @@
 import 'dart:math' as math;
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/providers/runtime_profile_provider.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 
 /// A light that runs down over the lyrics once, when the words of the song
 /// on show have been found. Lies over them and paints nothing at rest.
-class WordTimingLight extends StatefulWidget {
+class WordTimingLight extends ConsumerStatefulWidget {
   const WordTimingLight({
     super.key,
     required this.song,
@@ -22,57 +25,65 @@ class WordTimingLight extends StatefulWidget {
   final ColorScheme colors;
 
   @override
-  State<WordTimingLight> createState() => _WordTimingLightState();
+  ConsumerState<WordTimingLight> createState() => _WordTimingLightState();
 }
 
-class _WordTimingLightState extends State<WordTimingLight>
+class _WordTimingLightState extends ConsumerState<WordTimingLight>
     with SingleTickerProviderStateMixin {
-  late final _run = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1500),
-    value: 1,
-  );
+  AnimationController? _run;
 
   @override
   void didUpdateWidget(WordTimingLight oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.song, widget.song)) {
-      _run.value = 1;
-    } else if (widget.timed && !oldWidget.timed && _moves) {
-      _run.forward(from: 0);
+    if (!identical(oldWidget.song, widget.song) || !widget.timed) {
+      _run?.stop();
+    } else if (!oldWidget.timed) {
+      final run = _run ??= (AnimationController(vsync: this)
+        ..addStatusListener((status) {
+          if (status.isCompleted) setState(() {});
+        }));
+      run
+        ..duration = MotionPace.duration(const Duration(milliseconds: 1500))
+        ..forward(from: 0);
     }
   }
 
-  bool get _moves =>
-      TickerMode.valuesOf(context).enabled &&
-      !MediaQuery.disableAnimationsOf(context) &&
-      (context.isMornye ||
-          MaterialMotionScope.allows(
-            context,
-            MaterialMotionTier.mid,
-            MotionArea.lyrics,
-          ));
-
   @override
   void dispose() {
-    _run.dispose();
+    _run?.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: RepaintBoundary(
-      child: CustomPaint(
-        painter: _LightPainter(
-          _run,
-          // On a light page the ink of the lyrics would pass as a shadow.
-          widget.colors.brightness == Brightness.dark
-              ? widget.colors.onSurface
-              : widget.colors.primary.withValues(alpha: 0.7),
+  Widget build(BuildContext context) {
+    final run = _run;
+    if (run == null || !run.isAnimating) return const SizedBox.shrink();
+    if (!TickerMode.valuesOf(context).enabled ||
+        !MaterialMotionScope.allows(
+          context,
+          MaterialMotionTier.mid,
+          MotionArea.lyrics,
+        ) ||
+        (context.isMornye &&
+            ref.watch(calmAnimationsProvider(MotionArea.lyrics)))) {
+      // This is a one-time acknowledgement, even if the page reappears.
+      run.stop();
+      return const SizedBox.shrink();
+    }
+    return IgnorePointer(
+      child: RepaintBoundary(
+        child: CustomPaint(
+          painter: _LightPainter(
+            run,
+            // On a light page the ink of the lyrics would pass as a shadow.
+            widget.colors.brightness == Brightness.dark
+                ? widget.colors.onSurface
+                : widget.colors.primary.withValues(alpha: 0.7),
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _LightPainter extends CustomPainter {

@@ -1,35 +1,28 @@
 import 'dart:math' as math;
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/services/word_timing/word_times.dart';
+import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 
 /// A sentence under the voice that sings it: each word lights up while its
 /// bars do. Still and lit whole with reduced motion.
-class WordTimingPicture extends StatefulWidget {
+class WordTimingPicture extends ConsumerStatefulWidget {
   const WordTimingPicture({super.key, this.scale = 1});
 
   final double scale;
 
   @override
-  State<WordTimingPicture> createState() => _WordTimingPictureState();
+  ConsumerState<WordTimingPicture> createState() => _WordTimingPictureState();
 }
 
-class _WordTimingPictureState extends State<WordTimingPicture> {
+class _WordTimingPictureState extends ConsumerState<WordTimingPicture> {
   final _phase = DecorativePhase(const Duration(milliseconds: 5600));
   _Sentence? _sentence;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (TickerMode.valuesOf(context).enabled &&
-        !MediaQuery.disableAnimationsOf(context)) {
-      _phase.start();
-    } else {
-      _phase.stop();
-    }
-  }
 
   @override
   void dispose() {
@@ -50,12 +43,28 @@ class _WordTimingPictureState extends State<WordTimingPicture> {
     );
     final text = context.l10n.wordTimingSample;
     final direction = Directionality.of(context);
-    final still = MediaQuery.disableAnimationsOf(context);
+    final still =
+        !MaterialMotionScope.allows(
+          context,
+          MaterialMotionTier.mid,
+          MotionArea.pictures,
+        ) ||
+        (context.isMornye &&
+            ref.watch(calmAnimationsProvider(MotionArea.pictures)));
+    final runs = !still && TickerMode.valuesOf(context).enabled;
     return ExcludeSemantics(
       child: RepaintBoundary(
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final width = constraints.maxWidth;
+            final width = constraints.hasBoundedWidth
+                ? constraints.maxWidth
+                : MediaQuery.sizeOf(context).width;
+            if (runs && width > 0) {
+              _phase.start();
+            } else {
+              _phase.stop();
+            }
+            if (width <= 0) return const SizedBox.shrink();
             final key = (text, style, width, direction, scheme.onSurface);
             var sentence = _sentence;
             if (sentence == null || sentence.key != key) {
@@ -153,7 +162,7 @@ class _Sentence {
     final gap = parts.any((part) => part.endsWith(' '))
         ? size.fontSize! * 0.42
         : size.fontSize! * 0.06;
-    final rows = _rows(width, gap);
+    rows = _rows(width, gap);
     final line = words.isEmpty ? 0.0 : words.first.rest.height;
     final row = barRoom + 6 * scale + line;
     final between = 14 * scale;
@@ -188,6 +197,7 @@ class _Sentence {
   final TextDirection direction;
   final double scale;
   final words = <_Word>[];
+  late final List<List<_Word>> rows;
   late final double height;
 
   double get barRoom => 40 * scale;
@@ -268,6 +278,11 @@ class _PicturePainter extends CustomPainter {
           ? 1.0
           : ((sung - word.start) / (word.end - word.start)).clamp(0.0, 1.0);
       final lift = still ? 0.0 : _smooth(raw * 3) * (1 - fading);
+      // Let the bars settle over 90 ms instead of stepping down as the
+      // last one lights up. The next word still starts on the same beat.
+      final strength = still
+          ? 0.8
+          : 1 - 0.2 * _smooth((sung - word.end) / 0.024);
       final count = word.bars.length;
       final pitch = word.width / count;
       final base = word.place.dy - 6 * scale;
@@ -275,12 +290,15 @@ class _PicturePainter extends CustomPainter {
       for (var j = 0; j < count; j++) {
         final on = (raw * count - j).clamp(0.0, 1.0) * (1 - fading);
         final tall =
-            (5 + 33 * word.bars[j] * (0.78 + 0.26 * on * (raw < 1 ? 1 : 0.8))) *
-            scale;
+            (5 + 33 * word.bars[j] * (0.78 + 0.26 * on * strength)) * scale;
         final along = pitch * (j + 0.5);
         final x = word.place.dx + (rtl ? word.width - along : along);
         final half = math.max(0.0, (tall - stroke.strokeWidth) / 2);
-        stroke.color = Color.lerp(rest, lit, on)!;
+        stroke.color = on == 0
+            ? rest
+            : on == 1
+            ? lit
+            : Color.lerp(rest, lit, on)!;
         canvas.drawLine(
           Offset(x, middle - half),
           Offset(x, middle + half),
@@ -289,28 +307,45 @@ class _PicturePainter extends CustomPainter {
       }
       final place = word.place.translate(0, -2 * scale * lift);
       word.rest.paint(canvas, place);
-      if (raw <= 0 || fading >= 1) continue;
-      final box = place & word.rest.size;
-      final edge = box.width * raw;
-      canvas
-        ..save()
-        ..clipRect(
-          rtl
-              ? Rect.fromLTRB(box.right - edge, box.top, box.right, box.bottom)
-              : Rect.fromLTRB(box.left, box.top, box.left + edge, box.bottom),
-        );
-      if (fading > 0) {
-        canvas.saveLayer(
-          box,
-          Paint()..color = Color.fromRGBO(0, 0, 0, 1 - fading),
-        );
-        word.lit.paint(canvas, place);
-        canvas.restore();
-      } else {
-        word.lit.paint(canvas, place);
+      if (raw > 0 && fading == 0) _paintLit(canvas, word, place, rtl, raw);
+    }
+    if (fading <= 0 || fading >= 1) return;
+    // All words are fully lit by the fade. Group their opacity by row
+    // without including the bars or changing each word's clip.
+    final dy = -2 * scale * (1 - fading);
+    final fade = Paint()..color = Color.fromRGBO(0, 0, 0, 1 - fading);
+    for (final row in sentence.rows) {
+      if (row.isEmpty) continue;
+      var box = row.first.place & row.first.rest.size;
+      for (final word in row) {
+        box = box.expandToInclude(word.place & word.rest.size);
+      }
+      canvas.saveLayer(box.translate(0, dy), fade);
+      for (final word in row) {
+        _paintLit(canvas, word, word.place.translate(0, dy), rtl, 1);
       }
       canvas.restore();
     }
+  }
+
+  static void _paintLit(
+    Canvas canvas,
+    _Word word,
+    Offset place,
+    bool rtl,
+    double raw,
+  ) {
+    final box = place & word.rest.size;
+    final edge = box.width * raw;
+    canvas
+      ..save()
+      ..clipRect(
+        rtl
+            ? Rect.fromLTRB(box.right - edge, box.top, box.right, box.bottom)
+            : Rect.fromLTRB(box.left, box.top, box.left + edge, box.bottom),
+      );
+    word.lit.paint(canvas, place);
+    canvas.restore();
   }
 
   @override
