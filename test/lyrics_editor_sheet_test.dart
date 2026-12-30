@@ -517,6 +517,58 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('undoing just one of two edits keeps only the other change', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      '[00:01.00]<00:01.00>One\n[x-translated:1000:A]\n[00:02.00]Two',
+      desktop: true,
+      mornye: true,
+    );
+    final fields = find.byType(TextField);
+    final save = find.byKey(const ValueKey('lyrics-editor-save'));
+    bool enabled() => tester.widget<DesktopPushButton>(save).onPressed != null;
+    await tester.enterText(fields.first, 'Changed');
+    await tester.enterText(fields.last, 'Second');
+    await tester.pump();
+    expect(enabled(), isTrue);
+    await tester.enterText(fields.first, ' One ');
+    await tester.pump();
+    expect(enabled(), isTrue);
+    await tester.enterText(fields.last, 'Two');
+    await tester.pump();
+    expect(enabled(), isFalse);
+    await tester.enterText(fields.last, 'Last');
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(
+      saved.single,
+      '[00:01.00]<00:01.00>One\n[x-translated:1000:A]\n[00:02.00]Last',
+    );
+  });
+
+  testWidgets(
+    'pasting both original lines in one field restores a clean draft',
+    (tester) async {
+      await open(tester, 'One\nTwo', desktop: true, mornye: true);
+      final fields = find.byType(TextField);
+      final save = find.byKey(const ValueKey('lyrics-editor-save'));
+      bool enabled() =>
+          tester.widget<DesktopPushButton>(save).onPressed != null;
+      await tester.enterText(fields.first, '');
+      await tester.pump();
+      expect(enabled(), isTrue);
+      await tester.enterText(fields.last, 'One\nTwo');
+      await tester.pump();
+      expect(enabled(), isFalse);
+      await tester.enterText(fields.last, 'One\nOther');
+      await tester.pump();
+      expect(enabled(), isTrue);
+    },
+  );
+
   testWidgets('closing with changes asks before discarding them', (
     tester,
   ) async {

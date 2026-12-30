@@ -139,6 +139,8 @@ class _LyricsEditorSheetState extends ConsumerState<LyricsEditorSheet> {
       _track(_EditorLine(const LyricsDraftLine.blank())),
   ];
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
+  final _changedText = <_EditorLine>{};
+  bool _compareWholeDraft = false;
   int _selected = 0;
   bool _dirty = false;
   bool _saving = false;
@@ -169,7 +171,7 @@ class _LyricsEditorSheetState extends ConsumerState<LyricsEditorSheet> {
   }
 
   _EditorLine _track(_EditorLine line) {
-    line.onChanged = _markChanged;
+    line.onChanged = () => _textChanged(line);
     line.onFocus = () => _select(_lines.indexOf(line));
     return line;
   }
@@ -183,9 +185,35 @@ class _LyricsEditorSheetState extends ConsumerState<LyricsEditorSheet> {
     ],
   );
 
-  void _markChanged() {
+  void _textChanged(_EditorLine line) {
     if (!mounted) return;
-    final dirty = _draft.toLrc() != _originalLrc;
+    // Until line boundaries or times change, a keystroke only changes
+    // this line's output. A paste can join or split the original rows.
+    if (_compareWholeDraft || line.value.contains('\n')) {
+      _markChanged();
+      return;
+    }
+    final base = line.base;
+    final unchanged =
+        line.value.trim() == base.text ||
+        (base.content != null &&
+            LyricsDraft(lines: [line.draft]).toLrc() ==
+                LyricsDraft(lines: [base]).toLrc());
+    if (unchanged) {
+      _changedText.remove(line);
+    } else {
+      _changedText.add(line);
+    }
+    _setDirty(_changedText.isNotEmpty);
+  }
+
+  void _markChanged() {
+    _compareWholeDraft = true;
+    _changedText.clear();
+    _setDirty(_draft.toLrc() != _originalLrc);
+  }
+
+  void _setDirty(bool dirty) {
     if (dirty != _dirty) setState(() => _dirty = dirty);
   }
 
