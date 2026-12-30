@@ -251,6 +251,46 @@ void main() {
     expect(scroll.extentAfter, 0);
   });
 
+  for (final length in [40, 140]) {
+    testWidgets('following waits for a long drag to finish ($length)', (
+      tester,
+    ) async {
+      final lyrics = _timed(length);
+      final sung = ValueNotifier<SungLine?>((lyrics: lyrics, index: 21));
+      addTearDown(sung.dispose);
+      await tester.pumpWidget(
+        _view(FollowingWords(lyrics: lyrics, sung: sung, size: WordsSize.card)),
+      );
+      await tester.pumpAndSettle();
+      final area = find.byType(FollowingWords);
+      final scroll = tester
+          .state<ScrollableState>(
+            find.descendant(of: area, matching: find.byType(Scrollable)),
+          )
+          .position;
+      final start = scroll.pixels;
+      final finger = await tester.startGesture(tester.getCenter(area));
+      await finger.moveBy(const Offset(0, 40));
+      await tester.pump();
+      await finger.moveBy(const Offset(0, 32));
+      await tester.pump();
+      final held = scroll.pixels;
+      expect(held, lessThan(start));
+      sung.value = (lyrics: lyrics, index: 32);
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(scroll.pixels, held);
+
+      await finger.up();
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 2));
+      expect(scroll.pixels, held);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.text('Line 32')).dy, closeTo(84.2, 1));
+    });
+  }
+
   testWidgets('opening at the start does not measure the entire song', (
     tester,
   ) async {

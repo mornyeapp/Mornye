@@ -179,11 +179,15 @@ Future<void> playSongFrom(
   required Future<void> Function()? open,
   Duration? at,
 }) async {
-  final before = ref.read(mediaItemPlaybackUiProvider(row));
+  final playback = mediaItemPlaybackUiProvider(row);
+  final before = ref.read(playback);
   if (!before.isCurrent) {
     if (open == null) return;
     await open();
-    if (!ref.context.mounted) return;
+    // A missing file or a newer selection can leave a different song on.
+    if (at == null || !ref.context.mounted || !ref.read(playback).isCurrent) {
+      return;
+    }
   }
   final player = ref.read(musicPlayerControllerProvider);
   if (at != null) {
@@ -192,8 +196,11 @@ Future<void> playSongFrom(
     final place = at + Duration(milliseconds: offset);
     await player.seek(place < Duration.zero ? Duration.zero : place);
   }
-  if (before.isCurrent && !before.isPlaying) {
-    await player.togglePlayPause(false);
+  if (before.isCurrent && !before.isPlaying && ref.context.mounted) {
+    final now = ref.read(playback);
+    if (now.isCurrent && !now.isPlaying) {
+      await player.togglePlayPause(false);
+    }
   }
 }
 
@@ -467,9 +474,13 @@ class _FollowingWordsState extends State<FollowingWords> {
     super.dispose();
   }
 
-  void _pause() {
+  void _pause({bool scrolling = false}) {
     _glide = null;
     _held?.cancel();
+    if (scrolling) {
+      _held = null;
+      return;
+    }
     _held = Timer(_hold, () {
       _held = null;
       _follow();
@@ -482,6 +493,8 @@ class _FollowingWordsState extends State<FollowingWords> {
         _placing ||
         _held != null ||
         !_scroll.hasClients ||
+        (!_reset &&
+            _scroll.position.userScrollDirection != ScrollDirection.idle) ||
         !_scroll.position.hasContentDimensions) {
       return;
     }
@@ -559,7 +572,10 @@ class _FollowingWordsState extends State<FollowingWords> {
         : null,
     child: NotificationListener<UserScrollNotification>(
       onNotification: (notification) {
-        if (notification.direction != ScrollDirection.idle) _pause();
+        // Count the reading time from the end of the drag and its fling.
+        if (notification.depth == 0) {
+          _pause(scrolling: notification.direction != ScrollDirection.idle);
+        }
         return false;
       },
       child: ScrollConfiguration(
