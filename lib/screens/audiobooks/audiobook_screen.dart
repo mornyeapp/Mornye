@@ -66,10 +66,23 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
 
   /// Plays the book from file [partIndex] at [position], or from where
   /// listening stopped.
-  Future<void> _play({int? partIndex, Duration? position}) async {
+  Future<void> _play({
+    int? partIndex,
+    Duration? position,
+    bool paused = false,
+  }) async {
     final book = _book;
     if (book == null) return;
     try {
+      if (paused && partIndex != null) {
+        return await ref
+            .read(musicPlayerControllerProvider)
+            .loadPaused(
+              bookPlayables(book),
+              index: partIndex,
+              position: position ?? Duration.zero,
+            );
+      }
       if (partIndex != null && position == Duration.zero) {
         await _rewindPart(book, partIndex);
       }

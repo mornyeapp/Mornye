@@ -34,7 +34,7 @@ import 'package:mornye/widgets/spoken/spoken_parts.dart';
 /// Plays file [partIndex] of the book at [position], or from where its
 /// listening stopped.
 typedef PlayBookPart =
-    Future<void> Function({int? partIndex, Duration? position});
+    Future<void> Function({int? partIndex, Duration? position, bool paused});
 
 /// One audiobook in the Material style: the time it still takes beside its
 /// cover, the whole book on one line, then its chapters or its bookmarks.
@@ -206,9 +206,13 @@ class _AudiobookPageState extends ConsumerState<AudiobookPage> {
       }
       return;
     }
-    if (playingPart != null || (plays ?? false)) {
+    if (widget.playing || (plays ?? false)) {
       await widget.onPlay(partIndex: part, position: position);
       return;
+    }
+    // A paused player takes the other file and stays paused.
+    if (playingPart != null) {
+      await widget.onPlay(partIndex: part, position: position, paused: true);
     }
     // Nothing of the book plays: only its place moves.
     try {

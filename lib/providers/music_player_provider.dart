@@ -572,6 +572,19 @@ class MusicPlayerController {
     );
   }
 
+  /// Loads [items] at [position] of [index] on this device without a sound,
+  /// for a paused queue that moves on to another of its files.
+  Future<void> loadPaused(
+    List<PlayableMedia> items, {
+    required int index,
+    required Duration position,
+  }) async => (await ensureInitialized())?.setQueueAndPlay(
+    items,
+    initialIndex: index,
+    initialPosition: position,
+    startPaused: true,
+  );
+
   /// Plays [items], a mix of [kind], like [playAll]. While that queue plays
   /// here, how each of its songs goes counts for the mix.
   Future<void> playMix(

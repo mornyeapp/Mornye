@@ -127,6 +127,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Album artist**: A song that is also on a compilation no longer gets "Various Artists" as the artist of its own album.
 - **WAV and AIFF**: Songs without a title keep their volume level and genre when they are edited.
 - **Download Discography**: It now takes every release of the artist, also those you have not scrolled to, and so does selecting all.
+- **Audiobooks**: A paused book stays paused when you move it into another file.
 
 ## [5.6.1] - 2026-12-28
 

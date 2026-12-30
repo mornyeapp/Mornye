@@ -209,8 +209,17 @@ class _Player extends MusicPlayerController {
   final toggles = <bool>[];
   int skips = 0;
 
+  final paused = <({int index, Duration position})>[];
+
   @override
   Future<void> skipForward() async => skips++;
+
+  @override
+  Future<void> loadPaused(
+    List<PlayableMedia> items, {
+    required int index,
+    required Duration position,
+  }) async => paused.add((index: index, position: position));
 
   @override
   Future<void> seek(Duration position) async => seeks.add(position);
@@ -747,6 +756,30 @@ void _materialTests() {
     expect(harness.player.seeks.single.inSeconds, closeTo(30 * 60, 1));
     expect(harness.player.toggles, isEmpty);
     expect(harness.played, isEmpty);
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a paused book moves into another file without a sound', (
+    tester,
+  ) async {
+    final book = _book();
+    final harness = await _pump(
+      tester,
+      mornye: false,
+      book: book,
+      playingPart: 0,
+      position: const Duration(minutes: 5),
+    );
+    await tester.tapAt(tester.getCenter(find.byType(BookLine)));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(harness.played, isEmpty);
+    final loaded = harness.player.paused.single;
+    expect(loaded.index, 1);
+    expect(loaded.position.inSeconds, closeTo(15 * 60, 1));
+    // The place is kept too, for the next start of the app.
+    expect(harness.store.saved.single.mediaId, book.partMediaId(1));
+    expect(harness.store.saved.single.position, loaded.position);
     await tester.pump(const Duration(seconds: 10));
     await tester.pumpAndSettle();
   });
