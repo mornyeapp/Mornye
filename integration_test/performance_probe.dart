@@ -42,6 +42,31 @@ Map<String, Object> summarizeFrameBudget(
   };
 }
 
+/// How evenly the engine sampled *continuous* motion within one run. A
+/// short build and raster do not rule out a long wait for the next sample.
+/// This does not measure when the compositor presented the frames.
+Map<String, Object> summarizeFrameSpacing(
+  List<ui.FrameTiming> frames, {
+  required double refreshHz,
+}) {
+  final hz = refreshHz.isFinite && refreshHz > 0 ? refreshHz : 60.0;
+  final gaps = <int>[];
+  int? last;
+  for (final frame in frames) {
+    final now = frame.timestampInMicroseconds(ui.FramePhase.vsyncStart);
+    if (last != null && now > last) gaps.add(now - last);
+    last = now;
+  }
+  gaps.sort();
+  return {
+    'refresh_hz': hz,
+    'intervals': gaps.length,
+    'over_1_5_periods': gaps.where((us) => us > 1500000 / hz).length,
+    'p95_ms': gaps.isEmpty ? 0.0 : gaps[(gaps.length * .95).ceil() - 1] / 1000,
+    'max_ms': gaps.isEmpty ? 0.0 : gaps.last / 1000,
+  };
+}
+
 /// Live test bindings otherwise request another engine frame after every draw,
 /// even when the app is idle. Service only frames requested by the framework.
 class PerformanceTestBinding extends IntegrationTestWidgetsFlutterBinding {
@@ -108,6 +133,7 @@ class PerformanceProbe {
     Future<void> Function()? afterRun,
     int repetitions = 3,
     bool allowIdle = false,
+    bool continuous = false,
   }) async {
     assert(repetitions > 0);
     final runs = <Map<String, Object?>>[];
@@ -156,6 +182,11 @@ class PerformanceProbe {
           'rss_after_bytes': rssAfter,
           'rss_delta_bytes': rssAfter - rssBefore,
           ..._summarize(frames),
+          if (continuous)
+            'vsync_spacing': summarizeFrameSpacing(
+              frames,
+              refreshHz: tester.view.display.refreshRate,
+            ),
           'samples_us': [
             for (final frame in frames)
               [

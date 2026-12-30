@@ -161,6 +161,7 @@ void main() {
   final binding = PerformanceTestBinding.ensureInitialized();
   // Run the card round trips separately so they cannot warm the main probe.
   const pictures = bool.fromEnvironment('MORNYE_MOTION_PICTURES');
+  const generalFirst = bool.fromEnvironment('MORNYE_MOTION_GENERAL_FIRST');
   const requested = String.fromEnvironment(
     'MORNYE_MOTION_TIERS',
     defaultValue: 'mid',
@@ -319,7 +320,8 @@ void main() {
       binding.addTimingsCallback(record);
       try {
         if (pictures) {
-          for (final place in [SettingsPlace.lyrics, SettingsPlace.general]) {
+          const places = [SettingsPlace.lyrics, SettingsPlace.general];
+          for (final place in generalFirst ? places.reversed : places) {
             final tile = find.byWidgetPredicate(
               (widget) => widget is PlaceTileBox && widget.place == place,
             );
