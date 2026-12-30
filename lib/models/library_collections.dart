@@ -77,11 +77,19 @@ class CollectionTrackEntry {
   final Track track;
   final DateTime addedAt;
 
-  const CollectionTrackEntry({
+  CollectionTrackEntry({
     required this.key,
     required this.track,
     required this.addedAt,
   });
+
+  // The star and its sort order use the same spelling. Entries survive
+  // changes to other stars and carry their tags out of the loading worker.
+  // Playlists and the wishlist never need to compute them.
+  late final _lovedTags = (
+    isrc: normalizeIsrc(track.isrc),
+    name: _songName(track),
+  );
 
   Map<String, dynamic> toJson() => {
     'key': key,
@@ -99,36 +107,40 @@ String? _songName(Track track) {
   return '$title|$artist|${words(track.albumName)}';
 }
 
-/// Finds loved songs whose key is another one now: the file was moved or
+// Most names and codes have just one entry. Link any others in list order
+// without allocating a growable list for every name and every code.
+class _LovedMatch {
+  const _LovedMatch(this.entry, this.next);
+
+  final CollectionTrackEntry entry;
+  final _LovedMatch? next;
+}
+
+/// Finds loved songs whose key is another one now. The file was moved or
 /// tagged since, or the song was loved in a catalog and plays from a file.
 class _LovedSongs {
   _LovedSongs(List<CollectionTrackEntry> loved) {
-    for (final entry in loved) {
-      final isrc = normalizeIsrc(entry.track.isrc);
-      if (isrc.isNotEmpty) (_byIsrc[isrc] ??= []).add(entry);
-      if (_songName(entry.track) case final name?) {
-        (_byName[name] ??= []).add(entry);
-      }
+    for (final entry in loved.reversed) {
+      final (:isrc, :name) = entry._lovedTags;
+      if (isrc.isNotEmpty) _byIsrc[isrc] = _LovedMatch(entry, _byIsrc[isrc]);
+      if (name != null) _byName[name] = _LovedMatch(entry, _byName[name]);
     }
   }
 
-  // Built once for each list of loved songs, when a key alone finds none.
-  static final _built = Expando<_LovedSongs>('LibraryCollectionsState.loved');
-  static _LovedSongs of(List<CollectionTrackEntry> loved) =>
-      _built[loved] ??= _LovedSongs(loved);
-
-  final _byIsrc = <String, List<CollectionTrackEntry>>{};
-  final _byName = <String, List<CollectionTrackEntry>>{};
+  final _byIsrc = <String, _LovedMatch>{};
+  final _byName = <String, _LovedMatch>{};
 
   Iterable<CollectionTrackEntry> find(Track track) sync* {
     final isrc = normalizeIsrc(track.isrc);
-    if (isrc.isNotEmpty) yield* _byIsrc[isrc] ?? const [];
+    for (var hit = _byIsrc[isrc]; hit != null; hit = hit.next) {
+      yield hit.entry;
+    }
     final name = _songName(track);
     if (name == null) return;
-    for (final entry in _byName[name] ?? const <CollectionTrackEntry>[]) {
+    for (var hit = _byName[name]; hit != null; hit = hit.next) {
+      final entry = hit.entry;
       // Two ISRCs tell recordings apart before their names do.
-      final settled =
-          isrc.isNotEmpty && normalizeIsrc(entry.track.isrc).isNotEmpty;
+      final settled = isrc.isNotEmpty && entry._lovedTags.isrc.isNotEmpty;
       if (!settled && _sameRecording(entry.track, track)) yield entry;
     }
   }
@@ -383,6 +395,7 @@ class LibraryCollectionsState {
   final bool isLoaded;
   final Set<String> _wishlistKeys;
   final Set<String> _lovedKeys;
+  _LovedSongs? _matches;
   final Set<String> _favoriteArtistKeys;
   final Map<String, UserPlaylistCollection> _playlistsById;
   final Set<String> _allPlaylistTrackKeys;
@@ -400,7 +413,11 @@ class LibraryCollectionsState {
     Set<String>? allPlaylistTrackKeys,
   }) : _wishlistKeys =
            wishlistKeys ?? wishlist.map((entry) => entry.key).toSet(),
-       _lovedKeys = lovedKeys ?? loved.map((entry) => entry.key).toSet(),
+       _lovedKeys = lovedKeys is UnmodifiableSetView<String>
+           ? lovedKeys
+           : UnmodifiableSetView(
+               lovedKeys ?? loved.map((entry) => entry.key).toSet(),
+             ),
        _favoriteArtistKeys =
            favoriteArtistKeys ??
            favoriteArtists.map((entry) => entry.key).toSet(),
@@ -422,10 +439,19 @@ class LibraryCollectionsState {
     return _wishlistKeys.contains(key);
   }
 
+  /// Prepare alternate names on the snapshot worker before the first row
+  /// asks about a moved file. Smaller lists still build on first use.
+  void prepareLovedMatches() {
+    if (loved.isNotEmpty) _matches ??= _LovedSongs(loved);
+  }
+
+  Iterable<CollectionTrackEntry> _matchesOf(Track track) =>
+      (_matches ??= _LovedSongs(loved)).find(track);
+
   bool isLoved(Track track) =>
       _lovedKeys.isNotEmpty &&
       (_lovedKeys.contains(trackCollectionKey(track)) ||
-          _LovedSongs.of(loved).find(track).isNotEmpty);
+          _matchesOf(track).isNotEmpty);
 
   /// Every key [track] is loved under; none while it is not loved.
   Set<String> lovedKeysOf(Track track) {
@@ -433,7 +459,7 @@ class LibraryCollectionsState {
     final key = trackCollectionKey(track);
     return {
       if (_lovedKeys.contains(key)) key,
-      for (final entry in _LovedSongs.of(loved).find(track)) entry.key,
+      for (final entry in _matchesOf(track)) entry.key,
     };
   }
 
@@ -442,9 +468,9 @@ class LibraryCollectionsState {
   Set<String> get lovedSortKeys {
     final keys = {..._lovedKeys};
     for (final entry in loved) {
-      final isrc = normalizeIsrc(entry.track.isrc);
+      final (:isrc, :name) = entry._lovedTags;
       if (isrc.isNotEmpty) keys.add('isrc:$isrc');
-      if (_songName(entry.track) case final name?) {
+      if (name != null) {
         keys.add('untagged:$name');
         if (isrc.isEmpty) keys.add('tagged:$name');
       }
@@ -517,7 +543,7 @@ class LibraryCollectionsState {
       this.favoriteArtists,
     );
 
-    return LibraryCollectionsState(
+    final result = LibraryCollectionsState(
       wishlist: nextWishlist,
       loved: nextLoved,
       playlists: nextPlaylists,
@@ -535,10 +561,12 @@ class LibraryCollectionsState {
               ? _allPlaylistTrackKeys
               : null),
     );
+    if (keepLovedIndex) result._matches = _matches;
+    return result;
   }
 
-  /// Exposes the loved key set for incremental updates without rescanning.
-  Set<String> get lovedKeysView => UnmodifiableSetView(_lovedKeys);
+  /// The view stays identical across updates of other collections.
+  Set<String> get lovedKeysView => _lovedKeys;
 
   /// Exposes all playlist track keys for incremental updates.
   Set<String> get allPlaylistTrackKeysView =>

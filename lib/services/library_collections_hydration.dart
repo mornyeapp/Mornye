@@ -420,7 +420,8 @@ void _collectionHydrationWorker(_CollectionWorkerRequest request) async {
         Isolate.exit(request.result, [jsonEncode(exporter.finish())]);
       }
       if (request.mode == _CollectionWorkerMode.snapshot) {
-        Isolate.exit(request.result, [accumulator.finish()]);
+        final state = accumulator.finish()..prepareLovedMatches();
+        Isolate.exit(request.result, [state]);
       }
       final tracks = accumulator.wishlist.toList(growable: false);
       final keys = tracks.map((entry) => entry.key).toSet();

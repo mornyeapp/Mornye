@@ -1237,9 +1237,10 @@ final libraryCollectionsProvider =
 
 /// Encode once per change while a Songs list is ordered by its stars.
 final libraryFavoriteSortKeysProvider = Provider.autoDispose<String>((ref) {
-  final keys = ref.watch(
-    libraryCollectionsProvider.select((s) => s.lovedSortKeys),
+  ref.watch(
+    libraryCollectionsProvider.select((s) => (s.loved, s.lovedKeysView)),
   );
+  final keys = ref.read(libraryCollectionsProvider).lovedSortKeys;
   return jsonEncode(keys.toList(growable: false));
 });
 
