@@ -420,11 +420,26 @@ class SteadyStartTicks implements TickerProvider {
           }
         }
         if (smoothGaps && !trimmed) {
-          // Catch up by at most a third of each regular interval. A long
-          // pause or a new run clears the delay.
+          // Catch up by at most a third of each regular interval.
           if (step >= _pause) {
             faster?.reset();
-            pending = Duration.zero;
+            // One stall just after a regular tick can skip most of a cold
+            // opening. Bound the visible age as well as the time since the
+            // first tick. A second stall pays back at most a third of its
+            // interval. A resume or a gap of 200 ms clears all delay.
+            final live = !resumed && step < holdLimit;
+            if (live &&
+                late &&
+                onPace &&
+                previous < holdLimit &&
+                previous - lastRegular < _opening &&
+                previous - leftOut < _pause) {
+              pending = _defer(pending, step - stepLimit, _pause + _opening);
+            } else if (live && pending > _opening && pending > step ~/ 3) {
+              pending -= step ~/ 3;
+            } else {
+              pending = Duration.zero;
+            }
             lastRegular = Duration.zero;
             shortest = _pause;
           } else if (step <= stepLimit) {

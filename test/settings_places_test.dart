@@ -718,6 +718,9 @@ void main() {
       120,
       [33333, 25000, 33334, 33333, 50000, 16666, 8333],
     ),
+    // A long gap followed a regular frame. The card used to jump from
+    // 18% to 73% on the last tick.
+    (SettingsPlace.lyrics, 120, [16667, 33333, 58334, 33333, 8333, 116673]),
     (
       SettingsPlace.appearance,
       120,

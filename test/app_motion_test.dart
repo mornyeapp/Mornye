@@ -546,6 +546,56 @@ void main() {
       clock.dispose();
     });
 
+    testWidgets('a long hitch early in live motion pays back on later ticks', (
+      tester,
+    ) async {
+      tester.view.display.refreshRate = 120;
+      addTearDown(tester.view.display.resetRefreshRate);
+      final clock = AnimationController(
+        vsync: SteadyStartTicks(tester, smoothGaps: true),
+        duration: const Duration(seconds: 1),
+      );
+      const tick = Duration(microseconds: 8333);
+      for (final (background, repeated) in [
+        (false, false),
+        (false, true),
+        (true, false),
+      ]) {
+        clock.forward(from: 0);
+        await tester.pump();
+        for (var i = 0; i < 8; i++) {
+          await tester.pump(tick);
+        }
+        if (background) {
+          final lifecycle = tester.binding.handleAppLifecycleStateChanged;
+          lifecycle(AppLifecycleState.inactive);
+          lifecycle(AppLifecycleState.hidden);
+          lifecycle(AppLifecycleState.inactive);
+          lifecycle(AppLifecycleState.resumed);
+        }
+        final before = clock.value;
+        await tester.pump(tick * 14);
+        if (background) {
+          expect(clock.value, near(22 * tick.inMicroseconds / 1e6));
+          continue;
+        }
+        expect(clock.value - before, inInclusiveRange(.008, .01251));
+        if (repeated) {
+          final first = clock.value;
+          await tester.pump(tick * 14);
+          expect(clock.value - first, inInclusiveRange(.116, .156));
+        }
+        for (var i = 0; i < 40; i++) {
+          final previous = clock.value;
+          await tester.pump(tick);
+          expect(clock.value - previous, inInclusiveRange(.008, .0112));
+        }
+        final ticks = repeated ? 76 : 62;
+        expect(clock.value, near(ticks * tick.inMicroseconds / 1e6));
+      }
+      clock.dispose();
+    });
+
     testWidgets('cold gaps settle without penalizing a steady slow start', (
       tester,
     ) async {

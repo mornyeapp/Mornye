@@ -275,6 +275,36 @@ void main() {
     expect(find.byKey(_page), findsNothing);
   });
 
+  testWidgets('a cold card stays in reach across a long foreground hitch', (
+    tester,
+  ) async {
+    await _pump(tester);
+    tester.view.display.refreshRate = 120;
+    addTearDown(tester.view.display.resetRefreshRate);
+    await tester.tap(find.text('card 6'));
+    await tester.pump();
+    await tester.pump();
+    // Replay the first Lyrics visit at 120 Hz on a regular Material card.
+    // The longest gap came as the card approached its fastest motion.
+    for (final us in [16667, 33333, 58334, 33333]) {
+      await tester.pump(Duration(microseconds: us));
+    }
+    final before = _pageRect(tester).top;
+    const tick = Duration(microseconds: 8333);
+    await tester.pump(tick);
+    final start = _pageRect(tester).top;
+    final stride = before - start;
+    expect(stride, greaterThan(0));
+    await tester.pump(const Duration(microseconds: 116673));
+    final interrupted = _pageRect(tester);
+    expect(start - interrupted.top, inExclusiveRange(0, 2 * stride));
+    _navigator.currentState!.pop();
+    await tester.pump();
+    expect(_pageRect(tester), interrupted);
+    await tester.pumpAndSettle(tick);
+    expect(find.byKey(_page), findsNothing);
+  });
+
   testWidgets('Back during the opening keeps the current size and opacity', (
     tester,
   ) async {
