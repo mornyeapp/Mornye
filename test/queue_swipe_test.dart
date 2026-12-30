@@ -214,6 +214,84 @@ void main() {
   });
 
   group('threshold', () {
+    for (final sign in [-1.0, 1.0]) {
+      testWidgets('cancelling an armed pull ($sign) runs no action', (
+        tester,
+      ) async {
+        await pumpList(tester);
+        final at = tester.getTopLeft(song(0));
+        final finger = await tester.startGesture(tester.getCenter(song(0)));
+        await finger.moveBy(Offset(24 * sign, 0));
+        await finger.moveBy(Offset(165 * sign, 0));
+        await tester.pump();
+        expect(committedPulse(), isTrue);
+        await finger.cancel();
+        await tester.pumpAndSettle();
+        expect(queued, isEmpty);
+        expect(tester.getTopLeft(song(0)), at);
+        await slowDrag(tester, song(0), Offset(200 * sign, 0));
+        expect(queued, [sign > 0]);
+      });
+
+      testWidgets('a returning row ($sign) stays under a second finger', (
+        tester,
+      ) async {
+        await pumpList(tester);
+        final start = tester.getCenter(song(0));
+        final rest = tester.getTopLeft(song(0)).dx;
+        double offset() => (tester.getTopLeft(song(0)).dx - rest) * sign;
+
+        final first = await tester.startGesture(start);
+        await first.moveBy(Offset(24 * sign, 0));
+        await first.moveBy(Offset(260 * sign, 0));
+        await tester.pump();
+        await first.up();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 8));
+        expect(queued, [sign > 0]);
+        haptics.clear();
+        final again = await tester.startGesture(start);
+        await again.moveBy(Offset(-24 * sign, 0));
+        await tester.pump();
+        final held = offset();
+        expect(held, greaterThan(128));
+        await again.moveBy(Offset(-2 * sign, 0));
+        await tester.pump(const Duration(microseconds: 8333));
+        expect(offset(), inInclusiveRange(held - 2, held));
+        await again.up();
+        await tester.pumpAndSettle();
+        expect(offset(), closeTo(0, .001));
+        expect(queued, [sign > 0]);
+        expect(committedPulse(), isFalse);
+      });
+
+      testWidgets('a returning row ($sign) can be deliberately armed again', (
+        tester,
+      ) async {
+        await pumpList(tester);
+        final start = tester.getCenter(song(0));
+        final first = await tester.startGesture(start);
+        await first.moveBy(Offset(24 * sign, 0));
+        await first.moveBy(Offset(260 * sign, 0));
+        await tester.pump();
+        await first.up();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 8));
+        haptics.clear();
+        final again = await tester.startGesture(start);
+        await again.moveBy(Offset(-24 * sign, 0));
+        await again.moveBy(Offset(-160 * sign, 0));
+        await tester.pump();
+        expect(committedPulse(), isFalse);
+        await again.moveBy(Offset(100 * sign, 0));
+        await tester.pump();
+        await again.up();
+        await tester.pumpAndSettle();
+        expect(queued, [sign > 0, sign > 0]);
+        expect(committedPulse(), isTrue);
+      });
+    }
+
     testWidgets('a short drag does nothing', (tester) async {
       await pumpList(tester);
       await slowDrag(tester, song(0), const Offset(100, 0));
@@ -400,6 +478,26 @@ void main() {
         ),
       );
       return controller;
+    }
+
+    for (final delay in [12, 600]) {
+      testWidgets('a cancelled pull recovers the page after $delay ms', (
+        tester,
+      ) async {
+        final pages = await pumpPages(tester, songsPage: 1);
+        final finger = await tester.startGesture(tester.getCenter(song(0)));
+        await finger.moveBy(const Offset(-14, 0));
+        await finger.moveBy(const Offset(-210, 0));
+        await tester.pump();
+        await tester.pump(Duration(milliseconds: delay));
+        if (delay == 600) expect(pages.page, greaterThan(1.5));
+        await finger.cancel();
+        await tester.pumpAndSettle();
+        expect(queued, isEmpty);
+        expect(pages.page, 1);
+        await slowDrag(tester, song(0), const Offset(160, 0));
+        expect(queued, [true]);
+      });
     }
 
     testWidgets('a pull let go of runs the row\'s action', (tester) async {

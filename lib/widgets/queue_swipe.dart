@@ -220,6 +220,9 @@ class _QueueSwipeState extends State<QueueSwipe>
   // winning horizontal drag needs a ticker and a haptic clock.
   AnimationController? _offset;
   late final _haptic = SwipeProgressHaptic();
+  static const _resistance = 0.3;
+  // An action left exposed by a returning row is not a fresh swipe.
+  double _caughtSide = 0;
   double _drag = 0;
   double _width = 0;
   bool? _insidePager;
@@ -333,7 +336,7 @@ class _QueueSwipeState extends State<QueueSwipe>
     final distance = drag.abs();
     final travel = distance <= threshold
         ? distance
-        : threshold + (distance - threshold) * 0.3;
+        : threshold + (distance - threshold) * _resistance;
     return drag.sign * math.min(travel, _width / 2);
   }
 
@@ -377,7 +380,14 @@ class _QueueSwipeState extends State<QueueSwipe>
     }
     final controller = _offset!..stop();
     _width = context.size?.width ?? 0;
-    _drag = controller.value;
+    // Undo the resistance once. Applying it to the displayed offset again
+    // would jump toward rest on the first move after catching the spring.
+    final offset = controller.value;
+    final excess = offset.abs() - _threshold;
+    _caughtSide = excess >= 0 ? offset.sign : 0;
+    _drag = excess > 0
+        ? offset.sign * (_threshold + excess / _resistance)
+        : offset;
     _speed = 0;
     _movedAt = details.sourceTimeStamp;
   }
@@ -395,6 +405,10 @@ class _QueueSwipeState extends State<QueueSwipe>
     if (_drag != 0 && !_offers(_drag)) _drag = 0;
     _measureSpeed(details);
     _offset!.value = _visualOffset(_drag);
+    if (_caughtSide != 0) {
+      if (_drag * _caughtSide >= _threshold) return;
+      _caughtSide = 0;
+    }
     if (_drag.abs() >= QueueSwipe.pageDistance(_width)) {
       if (_pageBeyond(_drag) case final position?) {
         _haptic.letGo();
@@ -475,6 +489,10 @@ class _QueueSwipeState extends State<QueueSwipe>
   void _onEnd(DragEndDetails details) {
     final drag = _drag;
     final velocity = details.primaryVelocity ?? 0;
+    if (_caughtSide != 0) {
+      _settle(_rowVelocity(drag, velocity));
+      return;
+    }
     if (_turning) {
       _letPageGo(velocity);
       return;
@@ -506,7 +524,21 @@ class _QueueSwipeState extends State<QueueSwipe>
   double _rowVelocity(double drag, double velocity) {
     final distance = drag.abs();
     if (distance <= _threshold) return velocity;
-    return _visualOffset(drag).abs() < _width / 2 ? velocity * 0.3 : 0;
+    return _visualOffset(drag).abs() < _width / 2 ? velocity * _resistance : 0;
+  }
+
+  void _cancel() {
+    if (_turning) {
+      // Return even after passing the halfway point. A cancelled pointer
+      // carries no intention to turn the page.
+      if (_turned == 0) {
+        _page?.cancel();
+        _page = null;
+      }
+      _letPageGo(-_leftAt.sign * _turnVelocity);
+    } else {
+      _settle();
+    }
   }
 
   /// Returns the row to rest from the [velocity] it had when the finger let
@@ -519,6 +551,7 @@ class _QueueSwipeState extends State<QueueSwipe>
     final controller = _offset;
     if (controller == null || controller.isAnimating || !mounted) return;
     _haptic.reset();
+    _caughtSide = 0;
     _drag = 0;
     _springBack(velocity);
   }
@@ -526,7 +559,7 @@ class _QueueSwipeState extends State<QueueSwipe>
   void _springBack([double velocity = 0]) {
     final controller = _offset!;
     final offset = controller.value;
-    if (offset == 0 && velocity == 0) return;
+    if (offset == 0) return;
     if (MediaQuery.disableAnimationsOf(context)) {
       controller.value = 0;
       return;
@@ -535,7 +568,7 @@ class _QueueSwipeState extends State<QueueSwipe>
         ? MornyeMotion.standardSpring
         : MotionPace.spring(_returnSpring);
     final limit = math.sqrt(spring.stiffness / spring.mass) * offset.abs();
-    final start = velocity.sign == offset.sign || offset == 0
+    final start = velocity.sign == offset.sign
         ? velocity
         : velocity.clamp(-limit, limit);
     // The spring stops within half a pixel; land exactly on rest unless a
@@ -558,7 +591,8 @@ class _QueueSwipeState extends State<QueueSwipe>
   void _reset() {
     _stopping?.cancel();
     _haptic.reset();
-    if (_turning) _letPageGo(0);
+    if (_turning) _cancel();
+    _caughtSide = 0;
     _drag = 0;
     _offset?.value = 0;
   }
@@ -609,8 +643,14 @@ class _QueueSwipeState extends State<QueueSwipe>
                         ..allowTravel = _offers
                         ..onStart = _onStart
                         ..onUpdate = _onUpdate
-                        ..onEnd = _onEnd
-                        ..onCancel = _settle,
+                        ..onEnd = (details) {
+                          if (recognizer._cancelled) {
+                            _cancel();
+                          } else {
+                            _onEnd(details);
+                          }
+                        }
+                        ..onCancel = _cancel,
                     ),
               }
             : const {},
@@ -638,7 +678,7 @@ class _QueueSwipeState extends State<QueueSwipe>
   /// and where the row now starts, and names the action.
   Widget _strip(BuildContext context, double offset) {
     final playNext = _playsNext(offset);
-    final reached = _drag.abs() >= _threshold && !_flicking;
+    final reached = _caughtSide == 0 && _drag.abs() >= _threshold && !_flicking;
     final progress = (_drag.abs() / _threshold).clamp(0.0, 1.0);
     final fromLeft = offset > 0;
     final label = playNext
@@ -823,6 +863,7 @@ class SidewaysDragRecognizer extends HorizontalDragGestureRecognizer {
   bool Function(double dx)? allowTravel;
   final _origins = <int, Offset>{};
   Offset _travel = Offset.zero;
+  bool _cancelled = false;
 
   @override
   bool isPointerAllowed(PointerEvent event) =>
@@ -838,6 +879,8 @@ class SidewaysDragRecognizer extends HorizontalDragGestureRecognizer {
 
   @override
   void handleEvent(PointerEvent event) {
+    // Once accepted, Flutter reports even a cancelled pointer as onEnd.
+    _cancelled = event is PointerCancelEvent;
     if (event is PointerMoveEvent) {
       if (_origins[event.pointer] case final origin?) {
         _travel = event.position - origin;
