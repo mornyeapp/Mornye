@@ -62,6 +62,10 @@ typedef _CachedAlbum = ({
   List<Track> tracks,
   String? name,
   String? description,
+  String? artistId,
+  String? headerVideoUrl,
+  String? headerImageUrl,
+  List<String>? audioTraits,
 });
 
 class _AlbumCache {
@@ -195,12 +199,12 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
     } else {
       _tracks = cached?.tracks;
     }
-    _artistId = widget.artistId;
+    _artistId = widget.artistId ?? cached?.artistId;
     _albumType = _tracks?.firstOrNull?.albumType;
     _albumTotalTracks = _tracks?.firstOrNull?.totalTracks;
-    _headerVideoUrl = widget.headerVideoUrl;
-    _headerImageUrl = widget.headerImageUrl;
-    _audioTraits = widget.audioTraits ?? const [];
+    _headerVideoUrl = widget.headerVideoUrl ?? cached?.headerVideoUrl;
+    _headerImageUrl = widget.headerImageUrl ?? cached?.headerImageUrl;
+    _audioTraits = widget.audioTraits ?? cached?.audioTraits ?? const [];
 
     if (_tracks == null || _tracks!.isEmpty) {
       _fetchTracks();
@@ -318,6 +322,10 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       tracks: tracks,
       name: albumName,
       description: description,
+      artistId: artistId,
+      headerVideoUrl: normalizeOptionalString(headerVideo),
+      headerImageUrl: normalizeOptionalString(headerImage),
+      audioTraits: audioTraits,
     ));
 
     if (mounted) {
