@@ -303,23 +303,66 @@ class _LyricsFinderState extends ConsumerState<LyricsFinder> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (empty)
-              _noProviders(context)
-            else if (wide)
-              Flexible(child: _wide(context, choices))
-            else ...[
-              choices,
-              _status(context),
-              Flexible(child: _words(context, tall: true)),
-              _player(context),
-            ],
-            if (!empty && widget.replaces) _replaceNote(context),
+            Flexible(
+              child: empty
+                  ? SingleChildScrollView(
+                      primary: false,
+                      child: _noProviders(context),
+                    )
+                  : _answers(context, choices, wide: wide),
+            ),
             _footer(context, names),
           ],
         );
       },
     );
   }
+
+  // Keep the actions and the warning in view. Let a long translation
+  // scroll before it takes all the space away from the preview.
+  Widget _answers(BuildContext context, Widget choices, {required bool wide}) {
+    final body = wide ? _wide(context, choices) : _reading(choices);
+    if (!widget.replaces) return body;
+    return LayoutBuilder(
+      builder: (context, room) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Flexible(child: body),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: room.maxHeight / 2),
+            child: SingleChildScrollView(
+              primary: false,
+              child: _replaceNote(context),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _reading([Widget? chips]) => LayoutBuilder(
+    builder: (context, room) {
+      // Leave space for the status, its hint and two lines of the song.
+      // In a shorter window let the whole column scroll together.
+      final line = MediaQuery.textScalerOf(context).scale(22);
+      final controls = (chips == null ? 0 : 48) + (_listens ? 60 : 4);
+      final compact = room.maxHeight < controls + 4 * line + 12;
+      final column = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ?chips,
+          _status(context),
+          Flexible(child: _words(context, tall: chips != null)),
+          _player(context),
+        ],
+      );
+      return compact
+          ? SingleChildScrollView(primary: false, child: column)
+          : column;
+    },
+  );
 
   Map<String, String> get _extensionNames => {
     for (final extension in ref.watch(
@@ -381,17 +424,7 @@ class _LyricsFinderState extends ConsumerState<LyricsFinder> {
       children: [
         SizedBox(width: 232, child: choices),
         const SizedBox(width: 20),
-        Expanded(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _status(context),
-              Flexible(child: _words(context, tall: false)),
-              _player(context),
-            ],
-          ),
-        ),
+        Expanded(child: _reading()),
       ],
     ),
   );
@@ -758,6 +791,19 @@ class LyricsFinderFooter extends StatelessWidget {
         ),
       );
     }
+    final dismiss = context.isMornye
+        ? AppActionButton(
+            outlined: true,
+            glass: false,
+            onPressed: cancel,
+            icon: const SizedBox.shrink(),
+            label: Text(l10n.dialogCancel),
+          )
+        : ExpressiveButton(
+            text: true,
+            onPressed: cancel,
+            child: Text(l10n.dialogCancel),
+          );
     final take = AppActionButton(
       key: takeKey,
       onPressed: onTake,
@@ -766,29 +812,23 @@ class LyricsFinderFooter extends StatelessWidget {
     );
     return Padding(
       padding: EdgeInsets.fromLTRB(side, 12, side, 16),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          if (context.isMornye)
-            AppActionButton(
-              outlined: true,
-              glass: false,
-              onPressed: cancel,
-              icon: const SizedBox.shrink(),
-              label: Text(l10n.dialogCancel),
-            )
-          else
-            ExpressiveButton(
-              text: true,
-              onPressed: cancel,
-              child: Text(l10n.dialogCancel),
+      child: LayoutBuilder(
+        builder: (context, room) => Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            // Keep a large Cancel label from squeezing Save to one letter
+            // per line. A shorter label still takes just its own width.
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: room.maxWidth * .4),
+              child: dismiss,
             ),
-          const SizedBox(width: 8),
-          if (isDesktopPlatform)
-            Flexible(child: take)
-          else
-            Expanded(child: take),
-        ],
+            const SizedBox(width: 8),
+            if (isDesktopPlatform)
+              Flexible(child: take)
+            else
+              Expanded(child: take),
+          ],
+        ),
       ),
     );
   }

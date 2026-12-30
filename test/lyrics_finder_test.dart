@@ -400,6 +400,53 @@ void main() {
     });
   }
 
+  for (final (name, size, scale) in [
+    ('narrow split screen', const Size(360, 440), 1.0),
+    ('landscape phone', const Size(740, 360), 1.0),
+    ('phone with larger text', const Size(390, 620), 1.5),
+    ('phone at double text size', const Size(412, 780), 2.0),
+    ('small landscape window', const Size(652, 375), 1.3),
+    ('compact display', const Size(320, 480), 1.3),
+  ]) {
+    for (final mornye in [false, true]) {
+      final style = mornye ? 'Cupertino' : 'Material';
+      testWidgets('lyrics can be checked on a $name ($style)', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        tester.view.padding = const FakeViewPadding(bottom: 24);
+        tester.view.viewPadding = const FakeViewPadding(bottom: 24);
+        final answers = <FoundLyrics?>[];
+        await _open(
+          tester,
+          size: size,
+          mornye: mornye,
+          replaces: true,
+          onAnswer: answers.add,
+          load: () async => ['one', 'two'],
+          fetch: (provider) async => _timed('Line'),
+        );
+        expect(tester.takeException(), isNull);
+        expect(
+          tester.getRect(_take).bottom,
+          lessThanOrEqualTo(size.height - 24),
+        );
+        expect(_take.hitTestable(), findsOneWidget);
+        final warning = find.textContaining('replaces the lyrics');
+        expect(warning, findsOneWidget);
+        final firstPosition = tester.getRect(_take);
+        final preview = _words('Line');
+        await tester.ensureVisible(preview);
+        await tester.pumpAndSettle();
+        expect(preview.hitTestable(), findsOneWidget);
+        expect(tester.getRect(_take), firstPosition);
+        expect(answers, isEmpty);
+        await tester.tap(_take);
+        await tester.pumpAndSettle();
+        expect(answers.single!.text, '[00:01.00]Line');
+      });
+    }
+  }
+
   testWidgets('without lyrics there is nothing to save, but another try', (
     tester,
   ) async {
@@ -543,6 +590,42 @@ void main() {
 
   for (final mornye in [false, true]) {
     final style = mornye ? 'Cupertino' : 'Material';
+
+    testWidgets('a late list of providers leaves the footer above system bars '
+        '($style)', (tester) async {
+      const ratio = 2.625;
+      const insets = FakeViewPadding(top: 74, bottom: 63);
+      tester.view
+        ..physicalSize = const Size(1080, 2400)
+        ..devicePixelRatio = ratio
+        ..viewPadding = insets
+        ..padding = insets;
+      addTearDown(tester.view.reset);
+
+      final settings = _DelayedSettings();
+      final (_, saved) = await player(
+        tester,
+        mornye: mornye,
+        settings: settings,
+      );
+      await tester.tap(find.text('open'));
+      await tester.pump();
+      for (var i = 0; i < 22; i++) {
+        await tester.pump(const Duration(microseconds: 8333));
+      }
+      settings._ready.complete();
+      await tester.pumpAndSettle(const Duration(microseconds: 8333));
+      expect(_canTake(tester), isTrue);
+      expect(
+        tester.getRect(_take).bottom,
+        lessThanOrEqualTo((2400 - insets.bottom) / ratio),
+      );
+      expect(_take.hitTestable(), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.byType(LyricsFinder), findsNothing);
+      expect(saved, isEmpty);
+    });
 
     testWidgets('the playing song gets the chosen lyrics once they are saved '
         '($style)', (tester) async {
