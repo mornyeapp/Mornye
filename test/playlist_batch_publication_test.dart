@@ -109,6 +109,30 @@ void main() {
     nativeJobRunner: runner ?? stage,
   );
 
+  test('a failed staged append rolls back its link checkpoint', () async {
+    await live.execute('CREATE TABLE checkpoint(value TEXT)');
+    await live.execute(
+      "CREATE TRIGGER fail BEFORE INSERT ON playlist_tracks WHEN new.track_key='new-b' "
+      "BEGIN SELECT RAISE(ABORT,'write failed'); END",
+    );
+    await expectLater(
+      publishPlaylistBatch(
+        database: live,
+        playlistId: 'p',
+        updatedAt: 'new',
+        rowsPath: input,
+        expectedCount: 2,
+        temporaryDirectory: root,
+        nativeJobRunner: stage,
+        beforeWrite: (txn) =>
+            txn.execute("INSERT INTO checkpoint VALUES('new')"),
+      ),
+      throwsStateError,
+    );
+    expect(await live.rawQuery('SELECT * FROM checkpoint'), isEmpty);
+    expect(await live.rawQuery('SELECT * FROM published'), isEmpty);
+  });
+
   test(
     'publishes in order through live triggers and changes only target timestamp',
     () async {

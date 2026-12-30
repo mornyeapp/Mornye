@@ -91,6 +91,7 @@ import 'package:mornye/widgets/device_transfer_sheet.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/late_part.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
+import 'package:mornye/widgets/playlist_sync_dialog.dart';
 import 'package:mornye/widgets/preview_button.dart';
 import 'package:mornye/widgets/collection_suggestions_section.dart';
 import 'package:mornye/widgets/animation_utils.dart';
@@ -1304,6 +1305,14 @@ class _LibraryTracksFolderScreenState
     final customCoverPath = playlist?.coverImagePath;
     final isLovedMode = widget.mode == LibraryTracksFolderMode.loved;
     final isPlaylistMode = widget.mode == LibraryTracksFolderMode.playlist;
+    final linked =
+        isPlaylistMode &&
+        playlist != null &&
+        ref.watch(
+          externalPlaylistLinksProvider.select(
+            (value) => value.value?.containsKey(playlist.id) ?? false,
+          ),
+        );
     // The cover the Library shows stands in until the songs name theirs.
     final rawCoverUrl = isLovedMode
         ? null
@@ -1341,6 +1350,7 @@ class _LibraryTracksFolderScreenState
             entries,
             playlist,
             linkTransfers: linkTransfers,
+            linked: linked,
           )
         : null;
 
@@ -1806,6 +1816,7 @@ class _LibraryTracksFolderScreenState
     List<CollectionTrackEntry> entries,
     UserPlaylistCollection? playlist, {
     required bool linkTransfers,
+    required bool linked,
   }) {
     final isPlaylistMode = widget.mode == LibraryTracksFolderMode.playlist;
     final hasCustomCover = playlist?.coverImagePath?.isNotEmpty ?? false;
@@ -1866,6 +1877,14 @@ class _LibraryTracksFolderScreenState
             label: context.l10n.collectionPlaylistChangeCover,
             onSelected: _pickCoverImage,
           ),
+          if (playlist != null)
+            ContextMenuAction(
+              icon: linked ? Icons.sync : Icons.link,
+              label: linked
+                  ? context.l10n.playlistSyncManage
+                  : context.l10n.playlistSyncLink,
+              onSelected: () => showPlaylistSyncDialog(context, playlist.id),
+            ),
         ],
         if (_homePin(title, playlist) case final pin?)
           homePinMenuAction(context, ref, pin),

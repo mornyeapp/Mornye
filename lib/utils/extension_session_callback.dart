@@ -1,5 +1,16 @@
 typedef ExtensionSessionGrantCallback = ({String grant, String state});
 
+bool isExtensionVerificationRequired(Object error) {
+  final message = error.toString().toLowerCase();
+  return message.contains('verify_required') ||
+      message.contains('verification_required') ||
+      message.contains('verification required') ||
+      message.contains('needsverification') ||
+      message.contains('needs verification') ||
+      message.contains('session is not authenticated') ||
+      message.contains('signed session expired');
+}
+
 ExtensionSessionGrantCallback? parseExtensionSessionGrantCallback(String text) {
   final trimmed = text.trim();
   if (trimmed.isEmpty) return null;

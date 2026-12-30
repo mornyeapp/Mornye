@@ -67,6 +67,11 @@ class ExtensionAutoUpdateNotifier extends Notifier<ExtensionAutoUpdateNotice?> {
   Future<void>? _running;
   Completer<void>? _idleWaiter;
 
+  // Keep the last installation per extension so a request can detect a
+  // replacement even when it finished before the request failed.
+  final _installations = <String, Future<void>>{};
+  Future<void>? latestInstallation(String id) => _installations[id];
+
   /// Target versions already tried this session; a failed one is not
   /// retried until the store offers a newer version.
   final Set<String> _attemptedTargets = {};
@@ -151,9 +156,12 @@ class ExtensionAutoUpdateNotifier extends Notifier<ExtensionAutoUpdateNotice?> {
       if (candidate == null) continue;
       final target = extensionUpdateTarget(candidate);
       _attemptedTargets.add(target);
+      final installed = Completer<void>();
+      _installations[candidate.id] = installed.future;
       final success = await ref
           .read(repoProvider.notifier)
-          .updateExtensionToDefaultPaths(candidate.id, quiet: true);
+          .updateExtensionToDefaultPaths(candidate.id, quiet: true)
+          .whenComplete(installed.complete);
       if (success) {
         updated++;
         _log.i('Updated extension in the background: $target');

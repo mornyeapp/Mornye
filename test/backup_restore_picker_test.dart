@@ -103,6 +103,15 @@ class _Audiobooks extends AudiobooksNotifier {
       restored.add('audiobooks');
 }
 
+Future<Finder> _tapChooseBackupFile(WidgetTester tester) async {
+  final restore = find.text('Choose backup file');
+  await tester.scrollUntilVisible(restore, 300);
+  // The final scroll can move the row before its new position is painted.
+  await tester.pumpAndSettle();
+  await tester.tap(restore.hitTestable());
+  return restore;
+}
+
 void main() {
   testWidgets(
     'settings-only preset and empty selection update export controls',
@@ -176,9 +185,7 @@ void main() {
         ),
       ),
     );
-    final restore = find.text('Choose backup file');
-    await tester.scrollUntilVisible(restore, 300);
-    await tester.tap(restore);
+    await _tapChooseBackupFile(tester);
     await tester.pumpAndSettle();
     expect(picker.opened, isTrue);
     expect(find.byType(AlertDialog), findsNothing);
@@ -207,9 +214,7 @@ void main() {
         ),
       ),
     );
-    final restore = find.text('Choose backup file');
-    await tester.scrollUntilVisible(restore, 300);
-    await tester.tap(restore);
+    await _tapChooseBackupFile(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Restore'));
     await tester.pumpAndSettle();
@@ -267,9 +272,7 @@ void main() {
         ),
       );
       expect(find.text('Podcasts, audiobooks and live radio'), findsOneWidget);
-      final restore = find.text('Choose backup file');
-      await tester.scrollUntilVisible(restore, 300);
-      await tester.tap(restore);
+      await _tapChooseBackupFile(tester);
       await tester.pumpAndSettle();
       expect(find.text('2 followed shows'), findsOneWidget);
       expect(find.text('1 audiobook folder'), findsOneWidget);
@@ -299,9 +302,7 @@ void main() {
         ),
       ),
     );
-    final restore = find.text('Choose backup file');
-    await tester.scrollUntilVisible(restore, 300);
-    await tester.tap(restore);
+    await _tapChooseBackupFile(tester);
     await tester.pumpAndSettle();
     expect(find.text('This backup has nothing to restore.'), findsOneWidget);
     expect(find.text('Restore'), findsNothing);
@@ -328,9 +329,7 @@ void main() {
         ),
       ),
     );
-    final restore = find.text('Choose backup file');
-    await tester.scrollUntilVisible(restore, 300);
-    await tester.tap(restore);
+    final restore = await _tapChooseBackupFile(tester);
     await tester.pump();
     await tester.pump();
     expect(picker.opened, 1);
@@ -375,9 +374,7 @@ void main() {
         ),
       );
       Future<void> openSheet() async {
-        final restore = find.text('Choose backup file');
-        await tester.scrollUntilVisible(restore, 300);
-        await tester.tap(restore);
+        await _tapChooseBackupFile(tester);
         await tester.pumpAndSettle();
         await tester.tap(find.text('Restore'));
         await tester.pumpAndSettle();

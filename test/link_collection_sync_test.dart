@@ -98,7 +98,7 @@ void main() {
   tearDown(() => debugDesktopPlatformOverride = null);
 
   test(
-    'v2 databases with data migrate to v3 and seed one change per row',
+    'v2 databases with data migrate to v4 and seed one change per row',
     () async {
       final directory = await linkSyncTempDirectory();
       final path = '${directory.path}/library_collections.db';
@@ -170,7 +170,7 @@ void main() {
         path,
       );
       addTearDown(db.close);
-      expect((await db.rawQuery('PRAGMA user_version')).first.values.first, 3);
+      expect((await db.rawQuery('PRAGMA user_version')).first.values.first, 4);
       final store = LinkCollectionSyncStore(() async => db);
       final device = await store.deviceId();
       expect(device, hasLength(32));
@@ -237,6 +237,10 @@ void main() {
             expect(
               tables.map((row) => row['name']),
               isNot(contains('link_sync_changes')),
+            );
+            expect(
+              tables.map((row) => row['name']),
+              isNot(contains('external_playlist_links')),
             );
           } finally {
             await projected.close();

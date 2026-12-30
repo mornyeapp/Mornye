@@ -307,6 +307,11 @@ void main() {
         'update:ext-b:true',
       ]);
       expect(harness.notice?.count, 2);
+      await expectLater(
+        harness.notifier.latestInstallation('ext-a'),
+        completes,
+      );
+      expect(harness.notifier.latestInstallation('unrelated'), isNull);
       expect(harness.container.read(repoProvider).updatesAvailableCount, 0);
     });
 
