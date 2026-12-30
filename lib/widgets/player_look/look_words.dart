@@ -98,15 +98,32 @@ class _LookLyricClockState extends ConsumerState<LookLyricClock> {
   int _index = -1;
   Timer? _next;
   LookPlayback? _playback;
+  bool _live = false;
+  Duration? _visibleStart;
+  double _speed = 1;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final playback = LookPlayback.of(context);
-    if (_playback?.at != playback.at) {
+    final live = LookStill.moves(context);
+    if (_playback?.at != playback.at ||
+        _playback?.seekPreview != playback.seekPreview ||
+        _live != live) {
       _playback?.at.removeListener(_moved);
-      playback.at.addListener(_moved);
+      _playback?.seekPreview.removeListener(_moved);
+      if (live) {
+        playback.at.addListener(_moved);
+        // A hold can begin or end without changing the reported position.
+        playback.seekPreview.addListener(_moved);
+      }
     }
+    if (_playback?.item?.id != playback.item?.id ||
+        !identical(_playback?.lines, playback.lines) ||
+        _live != live) {
+      _visibleStart = null;
+    }
+    _live = live;
     _playback = playback;
   }
 
@@ -114,14 +131,46 @@ class _LookLyricClockState extends ConsumerState<LookLyricClock> {
   void dispose() {
     _next?.cancel();
     _playback?.at.removeListener(_moved);
+    _playback?.seekPreview.removeListener(_moved);
     super.dispose();
   }
 
-  Duration get _position => _playback!.at.value + _lead;
+  bool get _running =>
+      _live && _playback!.playing && _playback!.seekPreview.value == null;
+
+  Duration get _position {
+    final playback = _playback!;
+    final preview = playback.seekPreview.value;
+    if (preview != null) return preview;
+    // The value on the scope is sampled only twice a second. Between samples
+    // read the same advancing audio clock as the full lyrics view.
+    final now = _running
+        ? ref.read(playbackStateProvider).value?.position
+        : null;
+    return (now ?? playback.at.value) + _lead;
+  }
+
+  Duration _steady(Duration position) {
+    final shown = _visibleStart;
+    if (_running &&
+        shown != null &&
+        position < shown &&
+        shown - position < const Duration(milliseconds: 750)) {
+      // A slightly late report after a boundary must not revive the old line.
+      return shown;
+    }
+    return position;
+  }
 
   void _moved() {
-    if (!mounted) return;
-    if (LyricsParser.activeIndex(_lines, _position) != _index) {
+    if (!mounted || !_live) return;
+    final position = _position;
+    if (!_running) _visibleStart = null;
+    if (LyricsParser.activeIndex(_lines, _steady(position)) == _index) {
+      // A seek within the line still changes when its successor is due.
+      _wait(position);
+    } else {
+      _next?.cancel();
       // The place can be reported while a frame builds.
       if (SchedulerBinding.instance.schedulerPhase ==
           SchedulerPhase.persistentCallbacks) {
@@ -136,6 +185,7 @@ class _LookLyricClockState extends ConsumerState<LookLyricClock> {
 
   List<LyricLine> _timeline(ParsedLyrics lyrics, int offset) {
     if (identical(lyrics, _source) && offset == _offset) return _lines;
+    _visibleStart = null;
     _source = lyrics;
     _offset = offset;
     return _lines = lyrics.synced
@@ -150,35 +200,26 @@ class _LookLyricClockState extends ConsumerState<LookLyricClock> {
         : const [];
   }
 
-  void _wait() {
+  void _wait(Duration position) {
     _next?.cancel();
-    final playback = _playback!;
-    if (!playback.playing ||
-        playback.seekPreview.value != null ||
-        !LookStill.moves(context) ||
+    if (!_running ||
+        !_speed.isFinite ||
+        _speed <= 0 ||
         _index + 1 >= _lines.length) {
       return;
     }
-    final speed = ref.read(playbackStateProvider).value?.speed ?? 1;
-    if (!speed.isFinite || speed <= 0) return;
-    // Playback reports its place twice a second; between two reports the
-    // next line starts by the clock.
-    final wait = _lines[_index + 1].time - _position;
-    _next = Timer(
-      Duration(microseconds: math.max(0, wait.inMicroseconds ~/ speed)),
-      () {
-        if (!mounted) return;
-        final to = _index + 1;
-        setState(() => _early = to);
-      },
-    );
+    final wait = _lines[_index + 1].time - position;
+    final ms = (wait.inMicroseconds / (1000 * _speed)).ceil();
+    _next = Timer(Duration(milliseconds: math.max(1, ms)), _moved);
   }
-
-  /// A line started by the clock before playback reported it.
-  int? _early;
 
   @override
   Widget build(BuildContext context) {
+    if (_live && _playback!.playing) {
+      _speed = ref.watch(
+        playbackStateProvider.select((state) => state.value?.speed ?? 1.0),
+      );
+    }
     if (LookPlayback.of(context).lines case final lines?) {
       _lines = lines;
       return _shown(context, lines);
@@ -203,17 +244,12 @@ class _LookLyricClockState extends ConsumerState<LookLyricClock> {
   }
 
   Widget _shown(BuildContext context, List<LyricLine> lines) {
-    var position = _position;
-    var index = LyricsParser.activeIndex(lines, position);
-    final early = _early;
-    _early = null;
-    if (early == index + 1 && early! < lines.length) {
-      index = early;
-      position = lines[early].time;
-    }
-    _index = index;
-    _wait();
-    return widget.builder(context, lines, index, position);
+    final reported = _position;
+    final position = _steady(reported);
+    _index = LyricsParser.activeIndex(lines, position);
+    _visibleStart = _running && _index >= 0 ? lines[_index].time : null;
+    _wait(reported);
+    return widget.builder(context, lines, _index, position);
   }
 }
 
@@ -427,24 +463,44 @@ class _LyricLines extends StatefulWidget {
 }
 
 class _LyricLinesState extends State<_LyricLines> {
-  final _scroll = ScrollController();
+  final _scroll = ScrollController(keepScrollOffset: false);
   final _keys = <int, GlobalKey>{};
-  List<LyricLine>? _shown;
+  static const _forward = ValueKey('current and following lines');
+  Key _window = UniqueKey();
+  late int _first;
+
+  int get _index => math.max(0, widget.index);
 
   @override
   void initState() {
     super.initState();
+    _first = math.max(0, _index - 1);
     WidgetsBinding.instance.addPostFrameCallback((_) => _follow(jump: true));
   }
 
   @override
   void didUpdateWidget(_LyricLines old) {
     super.didUpdateWidget(old);
-    final other = !identical(_shown, widget.lines);
-    if (other) _keys.clear();
-    if (other || old.index != widget.index || old.size != widget.size) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _follow(jump: other));
+    final other = !identical(old.lines, widget.lines);
+    if (!other &&
+        old.index == widget.index &&
+        old.size == widget.size &&
+        old.large == widget.large) {
+      return;
     }
+    _keys.removeWhere((_, key) => key.currentContext == null);
+    // The same viewport glides in both directions for adjacent lines. For
+    // a distant seek start beside the target, without laying out the song
+    // from the beginning or racing through hundreds of intervening lines.
+    final jump = other || !_keys.containsKey(_index);
+    if (jump) _centerOn(math.max(0, _index - 1));
+    WidgetsBinding.instance.addPostFrameCallback((_) => _follow(jump: jump));
+  }
+
+  void _centerOn(int first) {
+    _first = first;
+    _window = UniqueKey();
+    _keys.clear();
   }
 
   @override
@@ -455,10 +511,13 @@ class _LyricLinesState extends State<_LyricLines> {
 
   void _follow({required bool jump}) {
     if (!mounted || !_scroll.hasClients) return;
-    _shown = widget.lines;
-    final index = math.max(0, widget.index);
+    final index = _index;
     final box = _keys[index]?.currentContext?.findRenderObject();
-    if (box is! RenderBox || !box.attached) return;
+    if (box is! RenderBox || !box.attached) {
+      // A wrapped previous line can be taller than the whole cache.
+      if (_first != index) setState(() => _centerOn(index));
+      return;
+    }
     final viewport = context.findRenderObject()! as RenderBox;
     // The line before stays in sight where there is room for it.
     final before = index == 0
@@ -471,12 +530,16 @@ class _LyricLinesState extends State<_LyricLines> {
         (_scroll.offset +
                 box.localToGlobal(Offset.zero, ancestor: viewport).dy -
                 before)
-            .clamp(0.0, _scroll.position.maxScrollExtent);
+            .clamp(
+              _scroll.position.minScrollExtent,
+              _scroll.position.maxScrollExtent,
+            );
     final motion = AppMotion.spatialSlow(
       context,
       const AppMotionSpec(Duration(milliseconds: 500), Curves.easeOutCubic),
     );
     if (jump ||
+        !LookStill.moves(context) ||
         motion.duration == Duration.zero ||
         MaterialMotionScope.reduced(context)) {
       _scroll.jumpTo(to);
@@ -504,41 +567,56 @@ class _LyricLinesState extends State<_LyricLines> {
       context,
       const AppMotionSpec(Duration(milliseconds: 260), Curves.easeOut),
     );
+    Widget row(int i) {
+      final line = widget.lines[i];
+      final text = line.text.trim();
+      return IndexedSemantics(
+        index: i,
+        child: GestureDetector(
+          key: _keys.putIfAbsent(i, GlobalKey.new),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => unawaited(playback.seek(line.time)),
+          child: Padding(
+            padding: EdgeInsets.only(bottom: fontSize * .55),
+            child: AnimatedOpacity(
+              opacity: i == _index ? 1 : .44,
+              duration: fade.duration,
+              curve: fade.curve,
+              child: Text(text.isEmpty ? '•••' : text, style: style),
+            ),
+          ),
+        ),
+      );
+    }
+
     return SizedBox.fromSize(
       size: widget.size,
       child: ScrollEdgeFade(
         size: fontSize * 1.4,
         fadeContent: true,
-        child: SingleChildScrollView(
+        child: CustomScrollView(
+          key: _window,
           controller: _scroll,
           physics: const NeverScrollableScrollPhysics(),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final (i, line) in widget.lines.indexed)
-                GestureDetector(
-                  key: _keys.putIfAbsent(i, GlobalKey.new),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => unawaited(playback.seek(line.time)),
-                  child: Padding(
-                    padding: EdgeInsets.only(bottom: fontSize * .55),
-                    child: AnimatedOpacity(
-                      opacity: i == math.max(0, widget.index) ? 1 : .44,
-                      duration: fade.duration,
-                      curve: fade.curve,
-                      child: SizedBox(
-                        width: widget.size.width,
-                        child: Text(
-                          line.text.trim().isEmpty ? '•••' : line.text.trim(),
-                          style: style,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              SizedBox(height: widget.size.height),
-            ],
-          ),
+          center: _forward,
+          semanticChildCount: widget.lines.length,
+          slivers: [
+            if (_first > 0)
+              SliverList.builder(
+                itemCount: _first,
+                addSemanticIndexes: false,
+                addAutomaticKeepAlives: false,
+                itemBuilder: (_, i) => row(_first - i - 1),
+              ),
+            SliverList.builder(
+              key: _forward,
+              itemCount: widget.lines.length - _first,
+              addSemanticIndexes: false,
+              addAutomaticKeepAlives: false,
+              itemBuilder: (_, i) => row(_first + i),
+            ),
+            SliverToBoxAdapter(child: SizedBox(height: widget.size.height)),
+          ],
         ),
       ),
     );
