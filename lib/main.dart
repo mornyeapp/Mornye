@@ -53,6 +53,7 @@ import 'package:mornye/services/activity_attachment.dart';
 import 'package:mornye/services/app_crash_service.dart';
 import 'package:mornye/services/app_icon_service.dart';
 import 'package:mornye/services/background_favorites.dart';
+import 'package:mornye/services/backend_network_watch.dart';
 import 'package:mornye/services/desktop_deep_links.dart';
 import 'package:mornye/services/desktop_diagnostics.dart';
 import 'package:mornye/services/desktop_library_watcher.dart';
@@ -784,6 +785,7 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _logRefreshRate();
+      BackendNetworkWatch.instance.start();
       unawaited(TrackArtworkFolder.instance.initialize());
       _verificationNotificationSubscription =
           PlatformBridge.verificationNotificationEvents().listen(
@@ -841,6 +843,7 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
     _verificationNotificationSubscription?.cancel();
     _extensionAuthCallbackSubscription?.cancel();
     unawaited(_deepLinks?.dispose());
+    BackendNetworkWatch.instance.stop();
     _desktopLibraryWatchSub?.close();
     _stationMovesSub?.close();
     _browserStartsUndo?.call();

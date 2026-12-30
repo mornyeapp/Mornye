@@ -56,6 +56,7 @@ impl Pool {
             .enable_http2()
             .wrap_connector(http);
         let client = Client::builder(TokioExecutor::new())
+            .timer(TokioTimer::new())
             .pool_timer(TokioTimer::new())
             .pool_idle_timeout(Duration::from_secs(60))
             .pool_max_idle_per_host(10)
@@ -64,6 +65,10 @@ impl Pool {
             // RTT. The 5 MiB connection window, and so peak buffering per
             // connection, stays hyper's default.
             .http2_initial_stream_window_size(4 << 20)
+            // A connection of a network that is gone answers nothing. Without
+            // this, each new request joins it and waits for its own timeout.
+            .http2_keep_alive_interval(Duration::from_secs(10))
+            .http2_keep_alive_timeout(Duration::from_secs(10))
             .build(Connector(connector));
         Self {
             client,
