@@ -9,11 +9,12 @@ typedef MixerGlyph = ({IconData icon, bool filled});
 /// The marks of the sliders. The app's icon font has the microphone and the
 /// note; the instruments are drawn, the same in both styles.
 class MixerMarks {
-  MixerMarks(BuildContext context)
+  MixerMarks(BuildContext context, this._scene)
     : _voice = mixerGlyph(context, Icons.mic),
       _music = mixerGlyph(context, Icons.music_note);
 
   final MixerGlyph _voice, _music;
+  final MixerScene _scene;
 
   void paint(
     Canvas canvas,
@@ -27,18 +28,29 @@ class MixerMarks {
   }) {
     if (color.a < 0.01) return;
     final scale = size / 24;
-    final bounds = Rect.fromCircle(center: center, radius: size);
-    // A mark's gaps and its line are cut out of it, whatever lies behind.
-    canvas.saveLayer(
-      bounds,
-      Paint()..color = Colors.black.withValues(alpha: color.a),
-    );
-    final solid = color.withValues(alpha: 1);
+    // Only cutouts need an offscreen layer. A plain font glyph takes
+    // the opacity directly.
+    final cut =
+        crossed > 0.01 ||
+        track != MixerTrack.vocals && track != MixerTrack.music;
+    if (cut) {
+      canvas.saveLayer(
+        Rect.fromCircle(center: center, radius: size),
+        Paint()..color = Colors.black.withValues(alpha: color.a),
+      );
+    }
+    final solid = cut ? color.withValues(alpha: 1) : color;
     switch (track) {
       case MixerTrack.vocals:
-        paintMixerGlyph(canvas, _voice, center, size, solid);
       case MixerTrack.music:
-        paintMixerGlyph(canvas, _music, center, size, solid);
+        paintMixerGlyph(
+          canvas,
+          _scene.caption(track, MixerCaption.mark),
+          track == MixerTrack.vocals ? _voice : _music,
+          center,
+          size,
+          solid,
+        );
       default:
         canvas
           ..save()
@@ -69,7 +81,7 @@ class MixerMarks {
         )
         ..drawLine(from, to, _line(2.1 * scale, solid));
     }
-    canvas.restore();
+    if (cut) canvas.restore();
   }
 
   static Paint _line(double width, Color color) => Paint()

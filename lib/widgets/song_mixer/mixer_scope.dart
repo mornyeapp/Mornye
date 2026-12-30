@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/services/song_parts.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mornye_player_background.dart'
@@ -82,6 +83,56 @@ class SongMixerScope extends StatelessWidget {
 
 class _InheritedMixer extends InheritedNotifier<SongMixerController> {
   const _InheritedMixer({required super.notifier, required super.child});
+}
+
+/// A drag changes the selected preset only at its ends, and leaves the
+/// spoken levels of the other sliders alone.
+class MixerLevelBuilder<T> extends StatefulWidget {
+  const MixerLevelBuilder({
+    super.key,
+    required this.select,
+    required this.builder,
+    this.child,
+  });
+
+  final T Function(SongLevels levels) select;
+  final ValueWidgetBuilder<T> builder;
+  final Widget? child;
+
+  @override
+  State<MixerLevelBuilder<T>> createState() => _MixerLevelBuilderState<T>();
+}
+
+class _MixerLevelBuilderState<T> extends State<MixerLevelBuilder<T>> {
+  late T _shown;
+
+  @override
+  void initState() {
+    super.initState();
+    _shown = widget.select(playbackSongLevels.value);
+    playbackSongLevels.addListener(_changed);
+  }
+
+  void _changed() {
+    final next = widget.select(playbackSongLevels.value);
+    if (next != _shown) setState(() => _shown = next);
+  }
+
+  @override
+  void didUpdateWidget(MixerLevelBuilder<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _shown = widget.select(playbackSongLevels.value);
+  }
+
+  @override
+  void dispose() {
+    playbackSongLevels.removeListener(_changed);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      widget.builder(context, _shown, widget.child);
 }
 
 /// Stands around a button that opens [mixer], which closes with the last one.

@@ -38,7 +38,7 @@ import 'package:mornye/widgets/song_mixer/song_parts_sheet.dart';
 
 /// The choices over the sliders, the sliders, and around them what of the
 /// player stays in reach. [open] runs from 0 to 1 as they come in.
-class SongMixerPane extends StatelessWidget {
+class SongMixerPane extends StatefulWidget {
   const SongMixerPane({
     super.key,
     required this.open,
@@ -94,8 +94,33 @@ class SongMixerPane extends StatelessWidget {
   }
 
   @override
+  State<SongMixerPane> createState() => _SongMixerPaneState();
+}
+
+/// Only the transforms, fades and travelling controls change on each tick.
+/// Keep the same children through a reversal. They still see changes to
+/// their own dependencies, including the language, direction and text size.
+class _MixerControls {
+  _MixerControls(this.style);
+
+  final MixerStyle style;
+  late final presets = _MixerPresets(style: style);
+  late final split = _MixerSplitButton(style: style);
+  late final wideSplit = _MixerSplitButton(style: style, wide: true);
+  late final named = SongMixerFaders(style: style);
+  late final plain = SongMixerFaders(style: style, showNames: false);
+}
+
+class _SongMixerPaneState extends State<SongMixerPane> {
+  _MixerControls? _controls;
+
+  @override
   Widget build(BuildContext context) {
+    final open = widget.open;
+    final colorScheme = widget.colorScheme;
     final style = MixerStyle.of(context, colorScheme);
+    if (_controls?.style != style) _controls = _MixerControls(style);
+    final controls = _controls!;
     final controller = SongMixerScope.maybeOf(context);
     final shown = mixerRamp(open, 0.42, 0.86);
     Widget arriving(Widget child, {double shift = 34, double? opacity}) =>
@@ -116,8 +141,8 @@ class SongMixerPane extends StatelessWidget {
         onPressed: controller?.close,
       ),
     );
-    final heading = this.heading;
-    final dock = this.dock;
+    final heading = widget.heading;
+    final dock = widget.dock;
     return IgnorePointer(
       ignoring: !(controller?.open ?? false),
       child: CallbackShortcuts(
@@ -129,15 +154,19 @@ class SongMixerPane extends StatelessWidget {
           child: LayoutBuilder(
             builder: (context, constraints) {
               // A slim side panel leaves its button to close the mixer.
-              final slim = isSlim(constraints.maxWidth);
+              final slim = SongMixerPane.isSlim(constraints.maxWidth);
+              const air = SongMixerPane._air;
+              const extra = SongMixerPane._splitRow;
               var height =
                   constraints.maxHeight -
-                  (dock == null ? 0 : SongMixerDock.rowHeight + _air);
-              final splitRow =
-                  slim && height - _splitRow >= _needed(context, names: true);
-              if (splitRow) height -= _splitRow;
-              final thumb = heading == null ? 0.0 : thumbFor(context, height);
-              final names = height - thumb >= _needed(context, names: true);
+                  (dock == null ? 0 : SongMixerDock.rowHeight + air);
+              final needed = SongMixerPane._needed(context, names: true);
+              final splitRow = slim && height - extra >= needed;
+              if (splitRow) height -= extra;
+              final thumb = heading == null
+                  ? 0.0
+                  : SongMixerPane.thumbFor(context, height);
+              final names = height - thumb >= needed;
               final theme = Theme.of(context).textTheme;
               // The rows over the sliders have one height at every text size.
               Widget row(Widget child) => MediaQuery.withClampedTextScaling(
@@ -148,7 +177,7 @@ class SongMixerPane extends StatelessWidget {
                 children: [
                   if (thumb > 0)
                     Padding(
-                      padding: const EdgeInsets.only(bottom: _air),
+                      padding: const EdgeInsets.only(bottom: air),
                       child: SizedBox(
                         height: thumb,
                         child: row(
@@ -199,14 +228,14 @@ class SongMixerPane extends StatelessWidget {
                     shift: 16,
                     opacity: mixerRamp(open, 0.45, 0.95),
                     SizedBox(
-                      height: _presets(context),
+                      height: SongMixerPane._presets(context),
                       child: Row(
                         crossAxisAlignment: context.isMornye
                             ? CrossAxisAlignment.center
                             : CrossAxisAlignment.start,
                         children: [
-                          Expanded(child: row(_MixerPresets(style: style))),
-                          if (!slim) _MixerSplitButton(style: style),
+                          Expanded(child: row(controls.presets)),
+                          if (!slim) controls.split,
                           if (thumb == 0 && dock == null && !slim) ...[
                             const SizedBox(width: 8),
                             done,
@@ -216,15 +245,12 @@ class SongMixerPane extends StatelessWidget {
                     ),
                   ),
                   Expanded(
-                    child: arriving(
-                      SongMixerFaders(style: style, showNames: names),
-                    ),
+                    child: arriving(names ? controls.named : controls.plain),
                   ),
-                  if (splitRow)
-                    arriving(row(_MixerSplitButton(style: style, wide: true))),
+                  if (splitRow) arriving(row(controls.wideSplit)),
                   if (dock != null)
                     Padding(
-                      padding: const EdgeInsets.only(top: _air),
+                      padding: const EdgeInsets.only(top: air),
                       child: SizedBox(
                         height: SongMixerDock.rowHeight,
                         child: Row(
@@ -267,10 +293,9 @@ class _MixerPresets extends StatelessWidget {
       l10n.songMixerVocalsOnly,
     ];
     void choose(int index) => playbackSongLevels.value = _choices[index];
-    return ValueListenableBuilder(
-      valueListenable: playbackSongLevels,
-      builder: (context, levels, _) {
-        final chosen = _choices.indexOf(levels);
+    return MixerLevelBuilder<int>(
+      select: _choices.indexOf,
+      builder: (context, chosen, _) {
         if (style.tiles) {
           return MornyeSegmentedControl(
             labels: labels,
@@ -469,6 +494,12 @@ class _SongMixerDockState extends State<SongMixerDock> {
   @override
   Widget build(BuildContext context) {
     if (SongMixerScope.maybeOf(context) == null) return widget.child;
+    late final play = _DockPlayButton(colorScheme: widget.colorScheme);
+    late final timeline = _DockTimeline(
+      mediaItem: widget.mediaItem,
+      seekPreview: widget.seekPreview,
+      colorScheme: widget.colorScheme,
+    );
     return SongMixerMotion(
       builder: (context, open) {
         _follow(open);
@@ -503,7 +534,7 @@ class _SongMixerDockState extends State<SongMixerDock> {
                 child: SongMixerPane(
                   open: open,
                   colorScheme: widget.colorScheme,
-                  dock: _row(open),
+                  dock: _row(open, play, timeline),
                 ),
               );
         if (widget.fill) {
@@ -518,25 +549,16 @@ class _SongMixerDockState extends State<SongMixerDock> {
     );
   }
 
-  Widget _row(double open) => Row(
+  Widget _row(double open, Widget play, Widget timeline) => Row(
     children: [
-      _travel(
-        SongMixerPartRole.play,
-        open,
-        const Size(64, 56),
-        _DockPlayButton(colorScheme: widget.colorScheme),
-      ),
+      _travel(SongMixerPartRole.play, open, const Size(64, 56), play),
       const SizedBox(width: 8),
       Expanded(
         child: _travel(
           SongMixerPartRole.seek,
           open,
           const Size(double.infinity, 48),
-          _DockTimeline(
-            mediaItem: widget.mediaItem,
-            seekPreview: widget.seekPreview,
-            colorScheme: widget.colorScheme,
-          ),
+          timeline,
         ),
       ),
     ],

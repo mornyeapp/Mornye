@@ -5,6 +5,8 @@ import 'package:clock/clock.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_3_expressive/material_3_expressive.dart'
+    show M3EButtonGroup;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -25,6 +27,7 @@ import 'package:mornye/widgets/desktop/desktop_inspector.dart';
 import 'package:mornye/widgets/desktop/desktop_now_playing.dart';
 import 'package:mornye/widgets/desktop/desktop_shortcuts.dart';
 import 'package:mornye/widgets/lyrics_options_button.dart';
+import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
 import 'package:mornye/widgets/song_mixer/mixer_faders.dart';
 import 'package:mornye/widgets/song_mixer/mixer_painter.dart';
@@ -388,6 +391,45 @@ void main() {
   });
 
   for (final mornye in [false, true]) {
+    testWidgets('only moving mixer parts rebuild, Cupertino $mornye', (
+      tester,
+    ) async {
+      await showPlayer(tester, mornye: mornye, lyrics: false);
+      await tester.tap(_button);
+      await pass(tester, 120);
+      expect(_mixer, findsOneWidget);
+      final previous = debugOnRebuildDirtyWidget;
+      var faders = 0;
+      var presets = 0;
+      debugOnRebuildDirtyWidget = (element, builtOnce) {
+        previous?.call(element, builtOnce);
+        final widget = element.widget;
+        if (widget is SongMixerFaders) faders++;
+        if ((widget is M3EButtonGroup || widget is MornyeSegmentedControl) &&
+            element.findAncestorWidgetOfExactType<SongMixerPane>() != null) {
+          presets++;
+        }
+      };
+      addTearDown(() => debugOnRebuildDirtyWidget = previous);
+      for (var frame = 0; frame < 20; frame++) {
+        await tester.pump(const Duration(microseconds: 8333));
+      }
+      final opening = (faders, presets);
+      await pass(tester, 1400);
+      final rect = tester.getRect(_vocals).deflate(4);
+      final finger = await tester.startGesture(rect.center);
+      await pass(tester, 450);
+      faders = presets = 0;
+      for (var frame = 1; frame <= 20; frame++) {
+        await finger.moveTo(rect.center + Offset(frame * 4, 0));
+        await tester.pump(const Duration(microseconds: 8333));
+      }
+      await finger.up();
+      expect(playbackSongLevels.value.vocals, greaterThan(.7));
+      expect([opening, (faders, presets)], [(0, 0), (0, 0)]);
+      await leave(tester);
+    });
+
     testWidgets('with the model every part has a slider'
         '${mornye ? ', Mornye style' : ''}', (tester) async {
       store.path = '/model';
@@ -561,6 +603,34 @@ void main() {
     expect(playbackSongLevelsArmed.value, isTrue);
     expect(asked, greaterThan(before));
     expect(_vocals, findsOneWidget);
+    await leave(tester);
+  });
+
+  testWidgets('covering the mixer rests its meter without losing the mix', (
+    tester,
+  ) async {
+    await showPlayer(tester);
+    await openMixer(tester);
+    await tester.tapAt(tester.getCenter(_vocals));
+    await pass(tester, 100);
+    final vocals = playbackSongLevels.value.vocals;
+    expect(vocals, lessThan(1));
+    final navigator = Navigator.of(tester.element(_mixer));
+    final page = navigator.push<void>(
+      MaterialPageRoute(builder: (_) => const SizedBox.expand()),
+    );
+    await pass(tester, 900);
+    final before = asked;
+    await pass(tester, 300);
+    expect(asked, before);
+    expect(playbackSongLevelsArmed.value, isFalse);
+    expect(playbackSongLevels.value.vocals, vocals);
+    navigator.pop();
+    await pass(tester, 900);
+    await page;
+    expect(asked, greaterThan(before));
+    expect(playbackSongLevelsArmed.value, isTrue);
+    expect(playbackSongLevels.value.vocals, vocals);
     await leave(tester);
   });
 

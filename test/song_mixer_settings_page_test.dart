@@ -10,6 +10,8 @@ import 'package:mornye/services/song_parts_model.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/decorative_phase.dart';
+import 'package:mornye/widgets/song_mixer/mixer_painter.dart';
 import 'package:mornye/widgets/song_mixer/mixer_picture.dart';
 
 import 'support/fixed_settings.dart';
@@ -21,6 +23,43 @@ void main() {
   late FakeSongPartsBench bench;
 
   tearDown(() => playbackSongPartsModel.value = null);
+
+  testWidgets('the preview rests offstage and under reduced motion', (
+    tester,
+  ) async {
+    addTearDown(DecorativePhase.debugResetClock);
+    Future<void> showPreview({bool visible = true, bool still = false}) =>
+        tester.pumpWidget(
+          MaterialApp(
+            home: TickerMode(
+              enabled: visible,
+              child: MediaQuery(
+                data: MediaQueryData(disableAnimations: still),
+                child: Center(
+                  child: MixerPicture(split: still, upright: false),
+                ),
+              ),
+            ),
+          ),
+        );
+    await showPreview();
+    expect(DecorativePhase.debugClockRunning, isTrue);
+    await showPreview(visible: false);
+    expect(DecorativePhase.debugClockRunning, isFalse);
+    await showPreview(still: true);
+    expect(DecorativePhase.debugClockRunning, isFalse);
+    final painter = tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((paint) => paint.painter)
+        .whereType<MixerPainter>()
+        .single;
+    expect(painter.scene.fanned, 1);
+    expect(painter.scene.settled, isTrue);
+    await showPreview();
+    expect(DecorativePhase.debugClockRunning, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(DecorativePhase.debugClockRunning, isFalse);
+  });
 
   Future<void> turn(WidgetTester tester) async {
     for (var i = 0; i < 12; i++) {

@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 
-import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/providers/song_mixer_provider.dart';
 import 'package:mornye/services/song_parts.dart';
+import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/song_mixer/mixer_marks.dart';
 import 'package:mornye/widgets/song_mixer/mixer_painter.dart';
 import 'package:mornye/widgets/song_mixer/mixer_rows.dart';
@@ -30,11 +30,10 @@ class MixerPicture extends StatefulWidget {
   State<MixerPicture> createState() => _MixerPictureState();
 }
 
-class _MixerPictureState extends State<MixerPicture>
-    with SingleTickerProviderStateMixin {
+class _MixerPictureState extends State<MixerPicture> {
   final _scene = MixerScene();
   final _sound = _MadeUpSong();
-  late final Ticker _ticker = createTicker(_tick);
+  late final _ticker = DecorativeFrameTicker(_tick);
   Duration _last = Duration.zero;
 
   @override
@@ -47,7 +46,10 @@ class _MixerPictureState extends State<MixerPicture>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _scene.still = MediaQuery.disableAnimationsOf(context);
-    if (!_ticker.isActive) {
+    if (_scene.still || !TickerMode.valuesOf(context).enabled) {
+      _ticker.stop();
+      _last = Duration.zero;
+    } else if (!_ticker.isActive) {
       _last = Duration.zero;
       _ticker.start();
     }
@@ -61,11 +63,6 @@ class _MixerPictureState extends State<MixerPicture>
   }
 
   void _tick(Duration elapsed) {
-    // Thirty steps a second are plenty for a picture.
-    if (elapsed - _last < const Duration(milliseconds: 30) &&
-        _last > Duration.zero) {
-      return;
-    }
     final seconds = (elapsed - _last).inMicroseconds / 1e6;
     _last = elapsed;
     _sound.time += seconds;
@@ -77,16 +74,6 @@ class _MixerPictureState extends State<MixerPicture>
         state: SongPartsState.ready,
         levels: _sound.levels(split: widget.split, still: _scene.still),
       );
-    if (_scene.still) _ticker.stop();
-  }
-
-  @override
-  void didUpdateWidget(MixerPicture old) {
-    super.didUpdateWidget(old);
-    if (!_ticker.isActive && old.split != widget.split) {
-      _last = Duration.zero;
-      _ticker.start();
-    }
   }
 
   @override
@@ -106,12 +93,13 @@ class _MixerPictureState extends State<MixerPicture>
                 ..rows = upright
                     ? null
                     : MixerRows(slider: Size(box.width, (box.height - 24) / 4));
+              if (_scene.still) _tick(Duration.zero);
               return CustomPaint(
                 painter: MixerPainter(
                   scene: _scene,
-                  sound: _sound,
+                  sound: () => _sound,
                   style: MixerStyle.of(context, Theme.of(context).colorScheme),
-                  marks: MixerMarks(context),
+                  marks: MixerMarks(context, _scene),
                   scaler: TextScaler.noScaling,
                   radius: upright ? 20 : 14,
                 ),

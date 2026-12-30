@@ -58,7 +58,7 @@ abstract interface class SongPartsSound {
 
 /// Asks the player how loud the parts are, and tells it to take the song
 /// apart, for as long as somebody [hold]s it.
-class SongPartsMeter implements SongPartsSound {
+class SongPartsMeter {
   SongPartsMeter(this._read, {@visibleForTesting Stopwatch? stopwatch})
     : _clock = (stopwatch ?? Stopwatch())..start();
 
@@ -93,13 +93,6 @@ class SongPartsMeter implements SongPartsSound {
     state.value = SongPartsState.off;
   }
 
-  /// Nobody can see the control, so the song need not be apart for it.
-  void pause() => _rest();
-
-  void resume() {
-    if (_holds > 0) _start();
-  }
-
   void _start() {
     if (_timer != null) return;
     playbackSongLevelsArmed.value = true;
@@ -117,10 +110,11 @@ class SongPartsMeter implements SongPartsSound {
 
   Future<void> _ask() async {
     if (_asking) return;
+    final run = _timer;
     _asking = true;
     try {
       final reading = await _read();
-      if (_disposed || _timer == null) return;
+      if (_disposed || _timer != run) return;
       state.value = reading.state;
       _joined = playbackSongPartsModel.value == null;
       _samples.add((
@@ -144,21 +138,48 @@ class SongPartsMeter implements SongPartsSound {
   static double _share(double loudness, double loud) =>
       (loudness / loud).clamp(0.0, 1.0);
 
+  /// For the duration of one synchronous paint. All four lines sample the
+  /// same instant, one pace behind so the next answer is already there.
+  SongPartsSound frame() =>
+      _MeterFrame(_samples, _clock.elapsedMicroseconds / 1e6 - 0.06, _joined);
+
+  @visibleForTesting
+  int get holds => _holds;
+
+  void dispose() {
+    _disposed = true;
+    if (_timer != null) _rest();
+    state.dispose();
+  }
+}
+
+/// A line visits adjacent points in time. Walk the samples with it instead
+/// of starting from the newest reading for every two pixels of every line.
+class _MeterFrame implements SongPartsSound {
+  _MeterFrame(this._samples, this._now, this._joined)
+    : _index = _samples.length - 1;
+
+  final List<({double at, List<double> parts})> _samples;
+  final double _now;
+  final bool _joined;
+  int _index;
+
   @override
   double loudness(SongPart part, [double ago = 0]) {
     if (_samples.isEmpty) return 0;
-    double of(({double at, List<double> parts}) sample) =>
-        sample.parts[part.index];
-    // One pace behind, so the next answer is already there.
-    final at = _clock.elapsedMicroseconds / 1e6 - ago - 0.06;
-    for (var i = _samples.length - 1; i > 0; i--) {
-      final before = _samples[i - 1];
-      if (before.at > at) continue;
-      final after = _samples[i];
-      final share = ((at - before.at) / (after.at - before.at)).clamp(0.0, 1.0);
-      return of(before) + (of(after) - of(before)) * share;
+    final at = _now - ago;
+    while (_index > 0 && _samples[_index].at > at) {
+      _index--;
     }
-    return of(_samples.first);
+    while (_index + 1 < _samples.length && _samples[_index + 1].at <= at) {
+      _index++;
+    }
+    final before = _samples[_index];
+    final value = before.parts[part.index];
+    if (at <= before.at || _index + 1 == _samples.length) return value;
+    final after = _samples[_index + 1];
+    final share = (at - before.at) / (after.at - before.at);
+    return value + (after.parts[part.index] - value) * share;
   }
 
   /// Without the drums alone, how suddenly the music got louder.
@@ -169,13 +190,4 @@ class SongPartsMeter implements SongPartsSound {
                 3.2)
             .clamp(0.0, 1.0)
       : loudness(SongPart.drums, ago);
-
-  @visibleForTesting
-  int get holds => _holds;
-
-  void dispose() {
-    _disposed = true;
-    if (_timer != null) _rest();
-    state.dispose();
-  }
 }

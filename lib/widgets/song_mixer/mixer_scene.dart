@@ -26,6 +26,8 @@ enum MixerTrack {
       split ? const [vocals, drums, bass, other] : const [vocals, music];
 }
 
+enum MixerCaption { name, level, bubble, message, mark }
+
 /// One part as it is drawn now.
 class MixerFader {
   final level = MixerSpring(1, 420, 1);
@@ -66,6 +68,21 @@ class MixerScene extends ChangeNotifier {
   static const _patience = 1.6;
 
   final _faders = {for (final part in SongPart.values) part: MixerFader()};
+  final _captions = <(MixerTrack?, MixerCaption), TextPainter>{};
+
+  /// A fixed set of slots. Changing a level replaces its old paragraph,
+  /// while the labels beside the moving lines keep their layout.
+  TextPainter caption(MixerTrack? track, MixerCaption role) =>
+      _captions.putIfAbsent((track, role), TextPainter.new);
+
+  @override
+  void dispose() {
+    for (final painter in _captions.values) {
+      painter.dispose();
+    }
+    super.dispose();
+  }
+
   final rise = MixerSpring(0, 170, 0.8);
   final cut = MixerSpring(0, 230, 0.66);
 
@@ -73,6 +90,13 @@ class MixerScene extends ChangeNotifier {
   final fan = MixerSpring(0, 230, 0.66);
   final alive = MixerSpring(0, 40, 1);
   final waiting = MixerSpring(0, 90, 1);
+  late final _springs = [
+    rise,
+    cut,
+    fan,
+    waiting,
+    for (final fader in _faders.values) ...fader.springs,
+  ];
 
   /// Without motion: everything stands where it ends.
   bool still = false;
@@ -241,23 +265,18 @@ class MixerScene extends ChangeNotifier {
       final fader = of(part);
       final level = levels.of(part);
       fader.lead(level);
+      if (still) fader.level.jump(level);
       fader.low.target = fader.level.value * block.height < _limitOf(part)
           ? 1
           : 0;
       fader.off.target = level < 0.02 ? 1 : 0;
     }
     var moving = false;
-    for (final spring in [
-      rise,
-      cut,
-      fan,
-      waiting,
-      for (final fader in _faders.values) ...fader.springs,
-    ]) {
+    for (final spring in _springs) {
       still ? spring.jump(spring.target) : spring.step(paced);
       moving |= !spring.resting;
     }
-    alive.step(seconds);
+    still ? alive.jump(alive.target) : alive.step(seconds);
     moving |= !alive.resting;
     settled = !moving && !(playing && !still) && (apart || cannot);
     notifyListeners();

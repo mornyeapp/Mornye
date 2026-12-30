@@ -14,6 +14,7 @@ import 'package:mornye/widgets/song_mixer/mixer_marks.dart';
 import 'package:mornye/widgets/song_mixer/mixer_painter.dart';
 import 'package:mornye/widgets/song_mixer/mixer_rows.dart';
 import 'package:mornye/widgets/song_mixer/mixer_scene.dart';
+import 'package:mornye/widgets/song_mixer/mixer_scope.dart';
 import 'package:mornye/widgets/song_mixer/mixer_style.dart';
 
 /// The song as one block that rises and comes apart into its parts, each a
@@ -47,17 +48,24 @@ class _SongMixerFadersState extends ConsumerState<SongMixerFaders>
   late final Ticker _ticker;
   late final AppLifecycleListener _lifecycle;
   Duration _last = Duration.zero;
+  bool _onStage = false;
+  bool _visible = false;
+  bool _hidden = false;
 
   @override
   void initState() {
     super.initState();
-    _meter = ref.read(songPartsMeterProvider)..hold();
+    _meter = ref.read(songPartsMeterProvider);
+    _hidden = switch (WidgetsBinding.instance.lifecycleState) {
+      AppLifecycleState.hidden || AppLifecycleState.paused => true,
+      _ => false,
+    };
     _lifecycle = AppLifecycleListener(
-      onHide: _meter.pause,
-      onShow: _meter.resume,
+      onHide: () => _setHidden(true),
+      onShow: () => _setHidden(false),
     );
     _meter.state.addListener(_wake);
-    _ticker = createTicker(_tick)..start();
+    _ticker = createTicker(_tick);
     playbackSongLevels.addListener(_wake);
     for (final node in _focus.values) {
       node.addListener(_wake);
@@ -71,7 +79,27 @@ class _SongMixerFadersState extends ConsumerState<SongMixerFaders>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _scene.still = MediaQuery.disableAnimationsOf(context);
+    _onStage = TickerMode.valuesOf(context).enabled;
+    _syncVisibility();
     _wake();
+  }
+
+  void _setHidden(bool hidden) {
+    _hidden = hidden;
+    _syncVisibility();
+  }
+
+  void _syncVisibility() {
+    final visible = _onStage && !_hidden;
+    if (visible == _visible) return;
+    _visible = visible;
+    if (visible) {
+      _meter.hold();
+      _wake();
+    } else {
+      _ticker.stop();
+      _meter.release();
+    }
   }
 
   @override
@@ -79,7 +107,7 @@ class _SongMixerFadersState extends ConsumerState<SongMixerFaders>
     _lifecycle.dispose();
     playbackSongLevels.removeListener(_wake);
     _meter.state.removeListener(_wake);
-    _meter.release();
+    if (_visible) _meter.release();
     _ticker.dispose();
     for (final node in _focus.values) {
       node.dispose();
@@ -89,7 +117,7 @@ class _SongMixerFadersState extends ConsumerState<SongMixerFaders>
   }
 
   void _wake() {
-    if (_ticker.isActive || !mounted) return;
+    if (!_visible || _ticker.isActive || !mounted) return;
     _last = Duration.zero;
     _ticker.start();
   }
@@ -200,10 +228,10 @@ class _SongMixerFadersState extends ConsumerState<SongMixerFaders>
                     child: CustomPaint(
                       painter: MixerPainter(
                         scene: _scene,
-                        sound: _meter,
+                        sound: _meter.frame,
                         focused: _focused,
                         style: widget.style,
-                        marks: MixerMarks(context),
+                        marks: MixerMarks(context, _scene),
                         labels: widget.showNames || !upright
                             ? labels
                             : const {},
@@ -363,10 +391,9 @@ class _FaderTargetState extends State<_FaderTarget> {
   String _percent(double level) => '${(level.clamp(0, 1) * 100).round()}%';
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: playbackSongLevels,
-    builder: (context, levels, child) {
-      final level = levels.of(widget.track.lead);
+  Widget build(BuildContext context) => MixerLevelBuilder<double>(
+    select: (levels) => levels.of(widget.track.lead),
+    builder: (context, level, child) {
       return Semantics(
         container: true,
         slider: true,

@@ -45,7 +45,7 @@ class MixerPainter extends CustomPainter {
 
   /// Null where the sliders stand upright.
   final MixerRows? _rows;
-  final SongPartsSound sound;
+  final SongPartsSound Function() sound;
   final MixerStyle style;
   final MixerMarks marks;
   final TextScaler scaler;
@@ -81,6 +81,8 @@ class MixerPainter extends CustomPainter {
 
   void _text(
     Canvas canvas,
+    MixerTrack? track,
+    MixerCaption role,
     String text,
     Offset center,
     TextStyle style,
@@ -94,17 +96,17 @@ class MixerPainter extends CustomPainter {
     bool starts = false,
   }) {
     if (color.a < 0.01 || maxWidth <= 0) return;
-    final painter = TextPainter(
-      text: TextSpan(
+    final painter = scene.caption(track, role)
+      ..text = TextSpan(
         text: text,
         style: style.copyWith(color: color),
-      ),
-      textAlign: TextAlign.center,
-      textDirection: scene.rtl ? TextDirection.rtl : TextDirection.ltr,
-      textScaler: scaled ? scaler : TextScaler.noScaling,
-      maxLines: shrunk == null ? 2 : 1,
-      ellipsis: '\u2026',
-    )..layout(maxWidth: shrunk == null ? maxWidth : double.infinity);
+      )
+      ..textAlign = TextAlign.center
+      ..textDirection = scene.rtl ? TextDirection.rtl : TextDirection.ltr
+      ..textScaler = scaled ? scaler : TextScaler.noScaling
+      ..maxLines = shrunk == null ? 2 : 1
+      ..ellipsis = '\u2026'
+      ..layout(maxWidth: shrunk == null ? maxWidth : double.infinity);
     final middle = Offset(
       !starts
           ? painter.width / 2
@@ -124,7 +126,6 @@ class MixerPainter extends CustomPainter {
       painter.paint(canvas, -middle);
       canvas.restore();
     }
-    painter.dispose();
   }
 
   @override
@@ -135,8 +136,9 @@ class MixerPainter extends CustomPainter {
     canvas.save();
     if (scene.turn case final turn?) canvas.transform(turn);
     _slabs().forEach((slab) => _paintSlab(canvas, slab));
+    final frame = sound();
     for (final part in SongPart.values) {
-      _paintLine(canvas, part);
+      _paintLine(canvas, part, frame);
     }
     final focus = focused?.call();
     if (focus != null) {
@@ -165,6 +167,8 @@ class MixerPainter extends CustomPainter {
     if (message case final message? when wait > 0.01) {
       _text(
         canvas,
+        null,
+        MixerCaption.message,
         message,
         // Where the marks will be: the line stops above it.
         rows == null
@@ -325,7 +329,7 @@ class MixerPainter extends CustomPainter {
 
   /// The sound of [part], from its mark to its handle: the voice as a wave,
   /// the drums as strokes, the bass as a plucked string, the rest a ripple.
-  void _paintLine(Canvas canvas, SongPart part) {
+  void _paintLine(Canvas canvas, SongPart part, SongPartsSound sound) {
     final rect = scene.rectOf(part);
     final rows = _rows;
     final from =
@@ -478,8 +482,10 @@ class MixerPainter extends CustomPainter {
         color.withValues(alpha: color.a * shown),
         crossed: off,
       );
-      void text(String text, double alpha) => _text(
+      void text(MixerCaption role, String text, double alpha) => _text(
         canvas,
+        track,
+        role,
         text,
         Offset(x(at + rows.toName), row.center.dy),
         rows.nameStyle,
@@ -489,8 +495,8 @@ class MixerPainter extends CustomPainter {
         starts: true,
       );
       if (rows.named) {
-        text(labels[track]!, (1 - 0.38 * off) * (1 - held));
-        text(_percent(fader), held);
+        text(MixerCaption.name, labels[track]!, (1 - 0.38 * off) * (1 - held));
+        if (held > 0) text(MixerCaption.level, _percent(fader), held);
       }
       canvas.restore();
     }
@@ -579,14 +585,19 @@ class MixerPainter extends CustomPainter {
     final off = 1 - 0.45 * fader.off.value.clamp(0.0, 1.0);
     _text(
       canvas,
+      track,
+      MixerCaption.name,
       label,
       center,
       nameStyle,
       color.withValues(alpha: off * shown * (1 - held)),
       shrunk: _nameScale,
     );
+    if (held <= 0) return;
     _text(
       canvas,
+      track,
+      MixerCaption.level,
       _percent(fader),
       center,
       nameStyle,
@@ -629,6 +640,8 @@ class MixerPainter extends CustomPainter {
     );
     _text(
       canvas,
+      track,
+      MixerCaption.bubble,
       _percent(fader),
       const Offset(0, -18),
       nameStyle.copyWith(fontSize: 16, height: 1.2),
@@ -640,9 +653,12 @@ class MixerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(MixerPainter old) =>
+      old.scene != scene ||
       old._rows != _rows ||
       old.style != style ||
       old.message != message ||
+      old.messageStyle != messageStyle ||
+      old.radius != radius ||
       old.scaler != scaler ||
       old.nameStyle != nameStyle ||
       !mapEquals(old.labels, labels);

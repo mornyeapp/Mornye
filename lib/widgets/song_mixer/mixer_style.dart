@@ -225,15 +225,16 @@ class MixerLevels {
 
 void paintMixerGlyph(
   Canvas canvas,
+  TextPainter painter,
   ({IconData icon, bool filled}) glyph,
   Offset center,
   double size,
   Color color,
 ) {
   final icon = glyph.icon;
-  final painter = TextPainter(
-    textDirection: TextDirection.ltr,
-    text: TextSpan(
+  painter
+    ..textDirection = TextDirection.ltr
+    ..text = TextSpan(
       text: String.fromCharCode(icon.codePoint),
       style: TextStyle(
         inherit: false,
@@ -246,10 +247,9 @@ void paintMixerGlyph(
           FontVariation('opsz', size.clamp(20, 48)),
         ],
       ),
-    ),
-  )..layout();
+    )
+    ..layout();
   painter.paint(canvas, center - Offset(painter.width / 2, painter.height / 2));
-  painter.dispose();
 }
 
 /// The voice as a line: how far it swings [along] the way from its mark.
