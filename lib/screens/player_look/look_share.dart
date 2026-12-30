@@ -106,8 +106,14 @@ Future<PlayerLook?> takeLookFile(
       }
       bytes = await picked.readAsBytes();
     }
-    final look = await PlayerLookFile.read(bytes);
-    if (look.isLock && !hasLockPlayer) throw _NotHere();
+    if (!context.mounted || !ref.context.mounted) return null;
+    final look = await PlayerLookFile.read(
+      bytes,
+      check: (look) {
+        if (look.isLock && !hasLockPlayer) throw _NotHere();
+      },
+    );
+    if (!context.mounted || !ref.context.mounted) return null;
     final looks = looksProviderOf(LookKind.of(look));
     return await ref.read(looks.notifier).take(look);
   } catch (error) {
@@ -149,6 +155,7 @@ class _ShareDialogState extends ConsumerState<_ShareDialog> {
   late final _by = TextEditingController(
     text: widget.look.by ?? ref.read(userProfileNameProvider),
   );
+  late bool _named = _name.text.trim().isNotEmpty;
   bool _writing = false;
 
   @override
@@ -159,8 +166,9 @@ class _ShareDialogState extends ConsumerState<_ShareDialog> {
   }
 
   Future<void> _write() async {
-    setState(() => _writing = true);
     final name = _name.text.trim();
+    if (_writing || name.isEmpty) return;
+    setState(() => _writing = true);
     try {
       final bytes = await PlayerLookFile.write(
         widget.look,
@@ -205,7 +213,10 @@ class _ShareDialogState extends ConsumerState<_ShareDialog> {
         controller: _name,
         label: l10n.networkConnectionName,
         inputFormatters: short,
-        onChanged: (_) => setState(() {}),
+        onChanged: (name) {
+          final named = name.trim().isNotEmpty;
+          if (_named != named) setState(() => _named = named);
+        },
       ),
       AppTextField(
         controller: _by,
@@ -263,7 +274,7 @@ class _ShareDialogState extends ConsumerState<_ShareDialog> {
           ),
           AppDialogAction(
             filled: true,
-            onPressed: _writing || _name.text.trim().isEmpty ? null : _write,
+            onPressed: _writing || !_named ? null : _write,
             child: _writing
                 ? const AppLoadingIndicator(size: 24)
                 : Text(

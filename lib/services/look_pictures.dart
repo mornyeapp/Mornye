@@ -25,6 +25,7 @@ class LookPicture {
   final ui.Color color;
 
   static const grid = 24;
+  static const _thumbnailLimit = 384;
 
   /// Its height for a width of 1.
   double get tall => image.height / image.width;
@@ -44,7 +45,7 @@ class LookPicture {
     Uint8List bytes, {
     bool thumbnail = false,
   }) async {
-    final image = await _decode(bytes, thumbnail ? 384 : largest);
+    final image = await _decode(bytes, thumbnail ? _thumbnailLimit : largest);
     try {
       return await _sample(image);
     } catch (_) {
@@ -59,20 +60,24 @@ class LookPicture {
     ui.Codec? codec;
     try {
       descriptor = await ui.ImageDescriptor.encoded(buffer);
-      final scale = math.min(
-        1.0,
-        limit / math.max(descriptor.width, descriptor.height),
-      );
-      codec = await descriptor.instantiateCodec(
-        targetWidth: math.max(1, (descriptor.width * scale).round()),
-        targetHeight: math.max(1, (descriptor.height * scale).round()),
-      );
+      codec = await _codec(descriptor, limit);
       return (await codec.getNextFrame()).image;
     } finally {
       codec?.dispose();
       descriptor?.dispose();
       buffer.dispose();
     }
+  }
+
+  static Future<ui.Codec> _codec(ui.ImageDescriptor descriptor, int limit) {
+    final scale = math.min(
+      1.0,
+      limit / math.max(descriptor.width, descriptor.height),
+    );
+    return descriptor.instantiateCodec(
+      targetWidth: math.max(1, (descriptor.width * scale).round()),
+      targetHeight: math.max(1, (descriptor.height * scale).round()),
+    );
   }
 
   static Future<LookPicture> _sample(ui.Image image) async {
@@ -127,17 +132,28 @@ class LookPicture {
   }
 
   /// Whether [bytes] are a picture of a size that a file made by
-  /// [LookPictures.copyToShare] can hold, by what its first bytes say.
-  static Future<bool> isShared(Uint8List bytes) async {
+  /// [LookPictures.copyToShare] can hold. For a new photo, check that its
+  /// pixels are readable using the same descriptor as its dimensions.
+  static Future<bool> isShared(
+    Uint8List bytes, {
+    bool checkPixels = false,
+  }) async {
     ui.ImmutableBuffer? buffer;
     ui.ImageDescriptor? descriptor;
+    ui.Codec? codec;
     try {
       buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
       descriptor = await ui.ImageDescriptor.encoded(buffer);
-      return math.max(descriptor.width, descriptor.height) <= largest;
+      if (math.max(descriptor.width, descriptor.height) > largest) return false;
+      if (checkPixels) {
+        codec = await _codec(descriptor, _thumbnailLimit);
+        (await codec.getNextFrame()).image.dispose();
+      }
+      return true;
     } catch (_) {
       return false;
     } finally {
+      codec?.dispose();
       descriptor?.dispose();
       buffer?.dispose();
     }
@@ -145,9 +161,7 @@ class LookPicture {
 
   /// Whether every part of [image] hides what is behind it.
   static Future<bool> _isSolid(ui.Image image) async {
-    final data = await image.toByteData(
-      format: ui.ImageByteFormat.rawStraightRgba,
-    );
+    final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
     if (data == null) return false;
     for (var i = 3; i < data.lengthInBytes; i += 4) {
       if (data.getUint8(i) < 250) return false;
@@ -368,9 +382,7 @@ class LookPictures extends ChangeNotifier {
     try {
       final directory = await _directory();
       await directory.create(recursive: true);
-      id = 'p${DateTime.now().microsecondsSinceEpoch}';
-      final file = File(p.join(directory.path, id));
-      await file.writeAsBytes(bytes, flush: true);
+      id = await _write(directory, bytes);
     } catch (_) {
       picture.image.dispose();
       rethrow;
@@ -381,25 +393,126 @@ class LookPictures extends ChangeNotifier {
     return id;
   }
 
-  /// [add], or the id of the same picture where it is here already. Only for
-  /// pictures out of [copyToShare].
-  Future<({String name, bool isNew})> addOnce(Uint8List bytes) async {
-    if (!await LookPicture.isShared(bytes)) {
-      throw const FormatException('No picture');
-    }
-    final directory = (await _directory()).path;
-    for (final id in await added()) {
-      final file = File(p.join(directory, id));
-      try {
-        if (await file.length() == bytes.length &&
-            listEquals(await file.readAsBytes(), bytes)) {
-          return (name: id, isNew: false);
-        }
-      } on FileSystemException catch (_) {
-        // Gone since it was listed.
+  Future<String> _write(Directory directory, Uint8List bytes) async {
+    final id = 'p${DateTime.now().microsecondsSinceEpoch}';
+    final file = File(p.join(directory.path, id));
+    final part = File('${file.path}.part');
+    await part.create(exclusive: true);
+    try {
+      if (await file.exists()) {
+        throw const FileSystemException('Picture already exists');
       }
+      await part.writeAsBytes(bytes, flush: true);
+      await part.rename(file.path);
+    } on FileSystemException {
+      try {
+        await part.delete();
+      } on FileSystemException catch (_) {}
+      rethrow;
     }
-    return (name: await add(bytes), isNew: true);
+    return id;
+  }
+
+  Future<void>? _importing;
+
+  /// Reads the directory once per player. A picture can occur in several
+  /// players or under several names in this one, but needs only one copy.
+  Future<Map<String, String>> addShared(Map<String, Uint8List> pictures) async {
+    if (pictures.isEmpty) return const {};
+    // A second file must not adopt a picture the first may still roll back.
+    final previous = _importing;
+    final done = Completer<void>();
+    _importing = done.future;
+    try {
+      if (previous != null) await previous;
+      return await _importPictures(pictures);
+    } finally {
+      if (identical(_importing, done.future)) _importing = null;
+      done.complete();
+    }
+  }
+
+  Future<Map<String, String>> _importPictures(
+    Map<String, Uint8List> pictures,
+  ) async {
+    final directory = await _directory();
+    await directory.create(recursive: true);
+    final existing = (await added()).iterator;
+    final sizes = <int, List<File>>{};
+    Future<String?> find(Uint8List bytes) async {
+      for (final file in sizes[bytes.length] ?? const <File>[]) {
+        if (await _matches(file, bytes)) return p.basename(file.path);
+      }
+      // Stop at the first match. The next picture continues where this one
+      // stopped, reusing the sizes of all files encountered so far.
+      while (existing.moveNext()) {
+        final file = File(p.join(directory.path, existing.current));
+        final int length;
+        try {
+          length = await file.length();
+        } on FileSystemException {
+          continue;
+        }
+        (sizes[length] ??= []).add(file);
+        if (length == bytes.length && await _matches(file, bytes)) {
+          return existing.current;
+        }
+      }
+      return null;
+    }
+
+    final names = <String, String>{};
+    final addedHere = <String>[];
+    try {
+      for (final MapEntry(key: key, value: bytes) in pictures.entries) {
+        if (bytes.length > largestFile) {
+          throw const FormatException('Too large');
+        }
+        final match = await find(bytes);
+        if (!await LookPicture.isShared(bytes, checkPixels: match == null)) {
+          throw const FormatException('No picture');
+        }
+        if (match != null) {
+          names[key] = match;
+          continue;
+        }
+        // A player may have stickers on several screens. Leave the full size
+        // pictures on disk until a screen actually needs them.
+        final id = await _write(directory, bytes);
+        addedHere.add(id);
+        names[key] = id;
+        (sizes[bytes.length] ??= []).insert(
+          0,
+          File(p.join(directory.path, id)),
+        );
+      }
+    } catch (_) {
+      for (final id in addedHere) {
+        await remove(id);
+      }
+      rethrow;
+    }
+    if (addedHere.isNotEmpty) notifyListeners();
+    return names;
+  }
+
+  /// Even two pictures of equal length must match byte for byte. Keep
+  /// comparison work and memory bounded by a file read, not a whole photo.
+  static Future<bool> _matches(File file, Uint8List bytes) async {
+    var offset = 0;
+    try {
+      await for (final part in file.openRead()) {
+        final end = offset + part.length;
+        if (end > bytes.length ||
+            !listEquals(part, Uint8List.sublistView(bytes, offset, end))) {
+          return false;
+        }
+        offset = end;
+      }
+      return offset == bytes.length;
+    } on FileSystemException {
+      return false;
+    }
   }
 
   /// The picture [id] as other people get it: written anew from what is
@@ -418,7 +531,9 @@ class LookPictures extends ChangeNotifier {
         data.offsetInBytes,
         data.lengthInBytes,
       );
-      if (!await LookPicture._isSolid(picture.image)) return png;
+      if (picture.cutOut || !await LookPicture._isSolid(picture.image)) {
+        return png;
+      }
       final jpeg = await _asJpeg(
         png,
         math.max(picture.image.width, picture.image.height),

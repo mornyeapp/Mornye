@@ -22,6 +22,7 @@ import 'package:mornye/services/look_pictures.dart';
 import 'package:mornye/services/player_look_file.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/player_look/look_player.dart';
 import 'package:mornye/widgets/player_look/look_preview.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
@@ -634,8 +635,30 @@ void main() {
         .widgetList<EditableText>(find.byType(EditableText))
         .toList();
     expect(name.controller.text, 'My Desk');
-    await tester.enterText(find.byWidget(name), 'Rainy desk');
-    await tester.enterText(find.byWidget(by), 'Kim');
+    final title = find.byType(EditableText).first;
+    final maker = find.byType(EditableText).last;
+    final picture = find.descendant(
+      of: find.byType(AppAlertDialog),
+      matching: find.byType(LookThumbnail),
+    );
+    final save = find.ancestor(
+      of: find.text('Save'),
+      matching: find.byType(AppDialogAction),
+    );
+    await tester.enterText(title, '   ');
+    await tester.pump();
+    expect(tester.widget<AppDialogAction>(save).onPressed, isNull);
+    await tester.enterText(title, 'R');
+    await tester.pump();
+    expect(tester.widget<AppDialogAction>(save).onPressed, isNotNull);
+    final shown = tester.widget<LookThumbnail>(picture);
+    for (final next in ['Ra', 'Rain', 'Rainy desk']) {
+      await tester.enterText(title, next);
+      await tester.pump();
+      expect(tester.widget<LookThumbnail>(picture), same(shown));
+    }
+    await tester.enterText(maker, 'Kim');
+    expect(by.controller.text, 'Kim');
     await tester.pump();
     await tester.tap(find.text('Save'));
     await settle(tester);

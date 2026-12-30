@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show Random;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -24,7 +25,37 @@ Future<Uint8List> _picture({int width = 60, bool cutOut = false}) async {
   );
   final image = await recorder.endRecording().toImage(width, 40);
   final data = await image.toByteData(format: ui.ImageByteFormat.png);
-  return data!.buffer.asUint8List();
+  image.dispose();
+  return Uint8List.sublistView(data!);
+}
+
+/// The image itself must still be large after camera notes are removed.
+Future<Uint8List> _detailedCutOut() async {
+  const width = 400;
+  final random = Random(42);
+  final pixels = Uint8List(width * width * 4);
+  for (var i = 0; i < pixels.length; i += 4) {
+    if (i < pixels.length ~/ 8) continue;
+    pixels[i] = random.nextInt(256);
+    pixels[i + 1] = random.nextInt(256);
+    pixels[i + 2] = random.nextInt(256);
+    pixels[i + 3] = 255;
+  }
+  final buffer = await ui.ImmutableBuffer.fromUint8List(pixels);
+  final descriptor = ui.ImageDescriptor.raw(
+    buffer,
+    width: width,
+    height: width,
+    pixelFormat: ui.PixelFormat.rgba8888,
+  );
+  final codec = await descriptor.instantiateCodec();
+  final image = (await codec.getNextFrame()).image;
+  final data = await image.toByteData(format: ui.ImageByteFormat.png);
+  image.dispose();
+  codec.dispose();
+  descriptor.dispose();
+  buffer.dispose();
+  return Uint8List.sublistView(data!);
 }
 
 /// [png] with a note in it, as a camera leaves the place of a photo.
@@ -41,6 +72,18 @@ Uint8List _withNote(Uint8List png, String note) {
     ...number(getCrc32(body)),
     ...png.sublist(at),
   ]);
+}
+
+class _CountingStore extends LookPictures {
+  _CountingStore(Directory folder) : super(directory: () async => folder);
+
+  int scans = 0;
+
+  @override
+  Future<List<String>> added() {
+    scans++;
+    return super.added();
+  }
 }
 
 void main() {
@@ -134,6 +177,109 @@ void main() {
     expect(await PlayerLookFile.read(bytes, pictures: theirs), read);
     expect(await theirs.added(), hasLength(2));
   });
+
+  test('an import scans once and only displays pictures on demand', () async {
+    final theirs = _CountingStore(folder);
+    final first = await _picture(width: 90);
+    final second = await _picture(width: 70);
+    final bytes = archive(
+      {
+        'mornyePlayer': 1,
+        'look': own(background: 'p1', sticker: 'p2').toJson(),
+      },
+      pictures: {'p1': first, 'p2': second},
+    );
+    final received = await PlayerLookFile.read(bytes, pictures: theirs);
+    expect(theirs.scans, 1);
+    final ids = received.pictures.where(LookPictures.isOwn).toList();
+    expect(ids, hasLength(2));
+    expect(ids.map((id) => theirs.peek(id)), everyElement(isNull));
+    // A newer, different file of the same size is not a match.
+    await File(
+      p.join(folder.path, 'p999'),
+    ).writeAsBytes(Uint8List(second.length));
+    theirs.scans = 0;
+    expect(await PlayerLookFile.read(bytes, pictures: theirs), received);
+    expect(theirs.scans, 1);
+    expect(await theirs.added(), hasLength(3));
+    expect((await theirs.load(ids.first))!.image.width, 90);
+  });
+
+  test('an unsupported player leaves the gallery untouched', () async {
+    final mine = _CountingStore(folder);
+    final bytes = archive(
+      {
+        'mornyePlayer': 1,
+        'look': own(background: 'p1', sticker: 'p1').toJson(),
+      },
+      pictures: {'p1': await _picture()},
+    );
+    await expectLater(
+      PlayerLookFile.read(
+        bytes,
+        pictures: mine,
+        check: (look) => throw UnsupportedError(look.id),
+      ),
+      throwsUnsupportedError,
+    );
+    expect(mine.scans, 0);
+    expect(folder.listSync(), isEmpty);
+  });
+
+  test(
+    'overlapping imports share one copy, even after a failed import',
+    () async {
+      final mine = store('mine');
+      final same = await _picture();
+      final previous = await mine.add(same);
+      final photo = await _picture(width: 110);
+      final imports = await Future.wait([
+        for (var i = 0; i < 2; i++) mine.addShared({'a': same, 'b': photo}),
+      ]);
+      expect(imports.first, imports.last);
+      expect(imports.first['a'], previous);
+      final newImage = await _picture(width: 130);
+      await expectLater(
+        mine.addShared({'a': same, 'b': newImage, 'c': Uint8List(4)}),
+        throwsFormatException,
+      );
+      final retry = await mine.addShared({'b': photo, 'a': same});
+      expect(retry, imports.first);
+      expect(await mine.added(), unorderedEquals(imports.first.values));
+    },
+  );
+
+  test(
+    'a large player keeps transparency and drops camera notes on its way back',
+    () async {
+      final source = store('original');
+      final destination = store('copy');
+      final detailed = _withNote(await _detailedCutOut(), 'Place of origin');
+      final file = archive(
+        {
+          'mornyePlayer': 1,
+          'look': own(background: 'p1', sticker: 'p2').toJson(),
+        },
+        pictures: {'p1': detailed, 'p2': detailed},
+      );
+      final read = await PlayerLookFile.read(file, pictures: source);
+      final [id] = read.pictures.where(LookPictures.isOwn).toList();
+      expect((await source.load(id))!.cutOut, isTrue);
+      final shared = await PlayerLookFile.write(
+        read,
+        name: 'Light',
+        by: '',
+        pictures: source,
+      );
+      expect(shared.length, lessThan(file.length));
+      expect(shared.length, greaterThan(256 * 1024));
+      expect(latin1.decode(shared), isNot(contains('Place of origin')));
+      final arrived = await PlayerLookFile.read(shared, pictures: destination);
+      final [copy] = arrived.pictures.where(LookPictures.isOwn).toList();
+      final picture = (await destination.load(copy))!;
+      expect((picture.image.width, picture.cutOut), (400, true));
+    },
+  );
 
   test('a photo leaves without what the camera wrote into it', () async {
     final mine = store('mine');

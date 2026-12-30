@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -24,7 +25,7 @@ abstract final class PlayerLookFile {
   /// What a file may hold at most.
   static const largest = 64 * 1024 * 1024;
 
-  /// The pictures read out of one, every one of which is kept in memory.
+  /// The pictures one player file may carry.
   static const _mostPictures = 60;
 
   static const _version = 1;
@@ -68,7 +69,8 @@ abstract final class PlayerLookFile {
   }) async {
     final store = pictures ?? LookPictures.instance;
     final names = <String, String>{};
-    final files = <ArchiveFile>[];
+    final files = <TransferableTypedData>[];
+    var length = 0;
     for (final id in look.pictures) {
       if (id.startsWith('asset:')) {
         names[id] = id;
@@ -76,9 +78,14 @@ abstract final class PlayerLookFile {
       }
       final bytes = await store.copyToShare(id);
       if (bytes == null) continue;
+      length += bytes.length;
+      if (length > largest) throw const FormatException('Too large');
       final name = 'p${files.length + 1}';
       names[id] = name;
-      files.add(_file('$_pictures$name', bytes));
+      files.add(TransferableTypedData.fromList([bytes]));
+    }
+    if (names.length > _mostPictures) {
+      throw const FormatException('Too many pictures');
     }
     final json = {
       'mornyePlayer': _version,
@@ -87,10 +94,22 @@ abstract final class PlayerLookFile {
         names,
       ).copyWith(number: 1, name: () => name, by: () => by).toJson(),
     };
-    final archive = Archive()
-      ..addFile(_file(_about, utf8.encode(jsonEncode(json))));
-    files.forEach(archive.addFile);
-    return ZipEncoder().encodeBytes(archive);
+    final about = utf8.encode(jsonEncode(json));
+    // A stored ZIP still computes a checksum over each photo and copies it
+    // into the output. Hand those bytes across once, as each photo arrives.
+    if (length < 256 * 1024) return _pack(about, files);
+    return Isolate.run(() => _pack(about, files), debugName: 'share-player');
+  }
+
+  static Uint8List _pack(Uint8List about, List<TransferableTypedData> files) {
+    final archive = Archive()..addFile(_file(_about, about));
+    for (final (index, photo) in files.indexed) {
+      final bytes = photo.materialize().asUint8List();
+      archive.addFile(_file('${_pictures}p${index + 1}', bytes));
+    }
+    final result = ZipEncoder().encodeBytes(archive);
+    if (result.length > largest) throw const FormatException('Too large');
+    return result;
   }
 
   static ArchiveFile _file(String name, List<int> bytes) =>
@@ -101,6 +120,7 @@ abstract final class PlayerLookFile {
   static Future<PlayerLook> read(
     Uint8List bytes, {
     LookPictures? pictures,
+    void Function(PlayerLook)? check,
   }) async {
     if (bytes.length > largest) throw const FormatException('Too large');
     final store = pictures ?? LookPictures.instance;
@@ -126,26 +146,23 @@ abstract final class PlayerLookFile {
       throw const PlayerLookTooNew();
     }
 
+    check?.call(look);
     final names = <String, String>{};
-    final added = <String>[];
-    try {
-      for (final id in look.pictures.take(_mostPictures)) {
-        if (id.startsWith('asset:')) {
-          // A newer app can come with more of them.
-          if (readyLookPictures.contains(id)) names[id] = id;
-          continue;
-        }
-        if (!LookPictures.isOwn(id)) throw const FormatException('No picture');
-        final (:name, :isNew) = await store.addOnce(content('$_pictures$id'));
-        names[id] = name;
-        if (isNew) added.add(name);
+    final incoming = <String, Uint8List>{};
+    var remaining = bytes.length;
+    for (final id in look.pictures.take(_mostPictures)) {
+      if (id.startsWith('asset:')) {
+        // A newer app can come with more of them.
+        if (readyLookPictures.contains(id)) names[id] = id;
+        continue;
       }
-    } catch (_) {
-      for (final id in added) {
-        await store.remove(id);
-      }
-      rethrow;
+      if (!LookPictures.isOwn(id)) throw const FormatException('No picture');
+      final data = content('$_pictures$id');
+      remaining -= data.length;
+      if (remaining < 0) throw const FormatException('Too large');
+      incoming[id] = data;
     }
+    names.addAll(await store.addShared(incoming));
     return _withPictures(look, names).copyWith(by: () => look.by ?? '');
   }
 
