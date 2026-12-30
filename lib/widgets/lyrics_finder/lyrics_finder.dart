@@ -238,6 +238,16 @@ class _LyricsFinderState extends ConsumerState<LyricsFinder> {
     prefer: widget.prefer,
   );
 
+  // Results that arrive later update their chip or row. Keep the song's
+  // scroll position, highlighted words and playback controls out of that work.
+  (List<String>?, int?, bool) _preview = (null, null, false);
+
+  void _answer() {
+    final shown = _search.shown;
+    final next = (_search.providers, shown, shown == null && _search.done);
+    if (_preview != next) setState(() => _preview = next);
+  }
+
   /// Whether the song can play here. Decided once, so the controls stay when
   /// the player moves on to its next song.
   late final bool _listens = switch (widget.song.row) {
@@ -250,6 +260,7 @@ class _LyricsFinderState extends ConsumerState<LyricsFinder> {
   @override
   void initState() {
     super.initState();
+    _search.addListener(_answer);
     unawaited(_search.start());
   }
 
@@ -264,13 +275,18 @@ class _LyricsFinderState extends ConsumerState<LyricsFinder> {
   double get _side => context.tokens.gapXl;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _search,
-    builder: (context, _) => LayoutBuilder(
+  Widget build(BuildContext context) {
+    final names = _extensionNames;
+    return LayoutBuilder(
       builder: (context, constraints) {
         final providers = _search.providers;
         final wide = constraints.maxWidth >= LyricsFinder.wideFrom;
         final empty = providers != null && providers.isEmpty;
+        final choices = ListenableBuilder(
+          listenable: _search,
+          builder: (context, _) =>
+              wide ? _list(context, names) : _chips(context, names),
+        );
         return Column(
           key: const ValueKey('lyrics-finder'),
           mainAxisSize: MainAxisSize.min,
@@ -279,23 +295,25 @@ class _LyricsFinderState extends ConsumerState<LyricsFinder> {
             if (empty)
               _noProviders(context)
             else if (wide)
-              Flexible(child: _wide(context, providers))
+              Flexible(child: _wide(context, choices))
             else ...[
-              _chips(context, providers),
+              choices,
               _status(context),
               Flexible(child: _words(context, tall: true)),
               _player(context),
             ],
             if (!empty && widget.replaces) _replaceNote(context),
-            _footer(context),
+            _footer(context, names),
           ],
         );
       },
-    ),
-  );
+    );
+  }
 
   Map<String, String> get _extensionNames => {
-    for (final extension in ref.watch(extensionProvider).extensions)
+    for (final extension in ref.watch(
+      extensionProvider.select((s) => s.extensions),
+    ))
       'extension:${extension.id.toLowerCase()}': extension.displayName,
   };
 
@@ -312,8 +330,8 @@ class _LyricsFinderState extends ConsumerState<LyricsFinder> {
   );
 
   /// Every provider keeps its place from the start, so an answer moves none.
-  Widget _chips(BuildContext context, List<String>? providers) {
-    final names = _extensionNames;
+  Widget _chips(BuildContext context, Map<String, String> names) {
+    final providers = _search.providers;
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       padding: EdgeInsets.symmetric(horizontal: _side),
@@ -345,12 +363,12 @@ class _LyricsFinderState extends ConsumerState<LyricsFinder> {
     );
   }
 
-  Widget _wide(BuildContext context, List<String>? providers) => Padding(
+  Widget _wide(BuildContext context, Widget choices) => Padding(
     padding: EdgeInsetsDirectional.only(start: _side, end: _side),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(width: 232, child: _list(context, providers)),
+        SizedBox(width: 232, child: choices),
         const SizedBox(width: 20),
         Expanded(
           child: Column(
@@ -367,9 +385,9 @@ class _LyricsFinderState extends ConsumerState<LyricsFinder> {
     ),
   );
 
-  Widget _list(BuildContext context, List<String>? providers) {
+  Widget _list(BuildContext context, Map<String, String> names) {
+    final providers = _search.providers;
     if (providers == null) return const SizedBox.shrink();
-    final names = _extensionNames;
     final rows = [
       for (final (index, provider) in providers.indexed)
         _row(
@@ -645,26 +663,27 @@ class _LyricsFinderState extends ConsumerState<LyricsFinder> {
     ),
   );
 
-  Widget _footer(BuildContext context) => LyricsFinderFooter(
-    label: widget.saves
-        ? context.l10n.lyricsPickerSave
-        : context.l10n.lyricsPickerUse,
-    saves: widget.saves,
-    onTake: switch ((_search.shown, _search.result)) {
-      (final shown?, final result?) => () {
-        final provider = _search.providers![shown];
-        SheetFlow.answer(
-          context,
-          FoundLyrics(
-            result,
-            provider: provider,
-            source: lyricsProviderDisplayName(provider, _extensionNames),
-          ),
-        );
-      },
-      _ => null,
-    },
-  );
+  Widget _footer(BuildContext context, Map<String, String> names) =>
+      LyricsFinderFooter(
+        label: widget.saves
+            ? context.l10n.lyricsPickerSave
+            : context.l10n.lyricsPickerUse,
+        saves: widget.saves,
+        onTake: switch ((_search.shown, _search.result)) {
+          (final shown?, final result?) => () {
+            final provider = _search.providers![shown];
+            SheetFlow.answer(
+              context,
+              FoundLyrics(
+                result,
+                provider: provider,
+                source: lyricsProviderDisplayName(provider, names),
+              ),
+            );
+          },
+          _ => null,
+        },
+      );
 }
 
 /// What [result] is and how long: "Synced · 42 lines".

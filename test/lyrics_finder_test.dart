@@ -129,6 +129,8 @@ void main() {
       'Third line',
     ]);
     expect(lyricsPreviewLines(lrc, limit: -1), hasLength(4));
+    expect(lyricsPreviewLines(lrc, limit: 0), isEmpty);
+    expect(lyricsPreviewLines('[ar:One]\rA\r\nB\nC', limit: 2), ['A', 'B']);
 
     // Singer marks and backing vocal groups stay out of the preview.
     const multiPerson =
@@ -158,6 +160,21 @@ void main() {
     final outage = LyricsProviderResult.fromBridge({'unavailable': true});
     expect(outage.kind, LyricsResultKind.unavailable);
     expect(outage.usable, isFalse);
+  });
+
+  test('a timing label without usable times keeps the plain preview', () {
+    const source = '[ar:Artist]\nFirst line\nSecond line';
+    final result = LyricsProviderResult.fromBridge({
+      'lyrics': source,
+      'sync_type': 'LINE_SYNCED',
+    });
+    expect(result.words!.synced, isFalse);
+    expect(result.words!.lines.map((line) => line.text), [
+      'First line',
+      'Second line',
+    ]);
+    expect(result.lineCount, 2);
+    expect(result.text, source);
   });
 
   group('the first lyrics on show', () {
@@ -245,6 +262,33 @@ void main() {
       });
       expect(missing.unreachable, isFalse);
     });
+  });
+
+  testWidgets('a late answer leaves the words already being read in place', (
+    tester,
+  ) async {
+    final slow = Completer<Map<String, dynamic>>();
+    await _open(
+      tester,
+      load: () async => ['extension:first', 'extension:second'],
+      fetch: (id) => id == 'extension:first'
+          ? Future.value(_timed('First answer'))
+          : slow.future,
+    );
+    final word = find.text('First answer');
+    final before = tester.widget<Text>(word);
+    final place = tester.getTopLeft(word);
+    slow.complete(_timed('Another answer'));
+    await tester.pump();
+    await tester.pump();
+    expect(tester.widget<Text>(word), same(before));
+    expect(tester.getTopLeft(word), place);
+
+    await tester.ensureVisible(_provider('extension:second'));
+    await tester.tap(_provider('extension:second'));
+    await _frames(tester);
+    expect(word, findsNothing);
+    expect(_words('Another answer'), findsOneWidget);
   });
 
   for (final (name, size, mornye, computer) in [

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:mornye/widgets/song_details/song_words.dart' show SongLyrics;
@@ -30,7 +31,7 @@ class LyricsProviderResult {
     if (result['instrumental'] == true) {
       return LyricsProviderResult(lyrics, LyricsResultKind.instrumental);
     }
-    if (lyricsPreviewLines(lyrics, limit: 1).isEmpty) return none;
+    if (_previewLines(lyrics).isEmpty) return none;
     final synced = result['sync_type'] == 'LINE_SYNCED';
     return LyricsProviderResult(
       lyrics,
@@ -57,12 +58,11 @@ class LyricsProviderResult {
       kind != LyricsResultKind.none && kind != LyricsResultKind.unavailable;
 
   /// The lines as the preview shows them; null when it has no words.
-  late final SongLyrics? words = SongLyrics.parse(
-    kind.timed ? lyrics : null,
-    lyricsPreviewLines(lyrics, limit: -1).join('\n'),
-  );
+  late final SongLyrics? words =
+      (kind.timed ? SongLyrics.parse(lyrics, null) : null) ??
+      SongLyrics.parse(null, _previewLines(lyrics).join('\n'));
 
-  late final int lineCount = lyricsPreviewLines(lyrics, limit: -1).length;
+  late final int lineCount = _previewLines(lyrics).length;
 
   /// What is written into a file. An instrumental answer without text is the
   /// tag that says so.
@@ -78,14 +78,17 @@ final _voice = RegExp(r'^v\d+:');
 /// singer marks or header tags such as `[ar:...]`. A negative [limit]
 /// returns every line.
 List<String> lyricsPreviewLines(String lyrics, {int limit = 3}) {
-  final lines = <String>[];
-  for (final raw in lyrics.split('\n')) {
+  final lines = _previewLines(lyrics);
+  return (limit < 0 ? lines : lines.take(limit)).toList();
+}
+
+// A provider check needs just the first word, and the batch shows two
+// lines. Leave the rest of the text untouched until it is actually shown.
+Iterable<String> _previewLines(String lyrics) sync* {
+  for (final raw in LineSplitter.split(lyrics)) {
     final text = raw.replaceAll(_tags, '').trim().replaceFirst(_voice, '');
-    if (text.isEmpty) continue;
-    lines.add(text);
-    if (limit >= 0 && lines.length >= limit) break;
+    if (text.isNotEmpty) yield text;
   }
-  return lines;
 }
 
 /// Lyrics a person looked over and chose.
