@@ -1,4 +1,17 @@
 <p align="center">
+<b>English</b> ·
+<a href="assets/readme/de/README.md">Deutsch</a> ·
+<a href="assets/readme/es/README.md">Español</a> ·
+<a href="assets/readme/fr/README.md">Français</a> ·
+<a href="assets/readme/id/README.md">Bahasa&nbsp;Indonesia</a> ·
+<a href="assets/readme/ja/README.md">日本語</a> ·
+<a href="assets/readme/ko/README.md">한국어</a> ·
+<a href="assets/readme/pt-BR/README.md">Português</a> ·
+<a href="assets/readme/ru/README.md">Русский</a> ·
+<a href="assets/readme/zh-CN/README.md">简体中文</a>
+</p>
+
+<p align="center">
 <a href="https://mornye.com"><picture>
   <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.webp">
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-phone-dark.webp">
@@ -99,7 +112,7 @@ file.
 
 #### Which download folder should I choose?
 
-On Android, **App Folder** saves to `Music/Mornye` by default. You can
+On Android, **Automatic folder** saves to `Music/Mornye`. You can
 instead pick any folder with the system folder picker. If Android later
 revokes access to that folder, select it again under
 **Settings > Files & Folders**.
@@ -107,9 +120,9 @@ revokes access to that folder, select it again under
 #### Why is downloading not working in my country?
 
 Some countries have restricted access to certain streaming service APIs. If
-downloads are failing, try a VPN to connect through a different region. For
-the Home feed only, **Settings > Extensions > Home feed country** shows
-another country's recommendations without a VPN.
+downloads are failing, try a VPN to connect through a different region. To
+see only another country's recommendations, use **Settings > Extensions >
+Search feed country**, no VPN needed.
 
 </details>
 
