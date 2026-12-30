@@ -4,9 +4,11 @@ import android.app.ActivityOptions
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.res.ColorStateList
 import android.content.res.Configuration
@@ -915,13 +917,14 @@ class PlayerWidgetProvider : AppWidgetProvider() {
 }
 
 /**
- * Moves the progress lines once a second while a song plays. Nothing is sent
- * while the screen is off, and the loop ends when playback stops or no
- * widget shows a progress line.
+ * Moves the progress lines once a second while a song plays. The loop ends
+ * when playback stops or no widget shows a progress line, and rests while the
+ * screen is off.
  */
 internal object PlayerWidgetProgress {
     private val main = Handler(Looper.getMainLooper())
     private val scheduled = AtomicBoolean(false)
+    private val waiting = AtomicBoolean(false)
     @Volatile private var app: Context? = null
 
     private val tick = Runnable {
@@ -941,8 +944,26 @@ internal object PlayerWidgetProgress {
         val context = app ?: return
         val state = PlayerWidgetBridge.latestState(context)
         if (!moving(state)) return
-        val lit = context.getSystemService(PowerManager::class.java)?.isInteractive != false
-        if (!lit || PlayerWidgetProvider.updateProgress(context, state)) sync(context, state)
+        if (context.getSystemService(PowerManager::class.java)?.isInteractive == false) {
+            waitForScreen(context)
+        } else if (PlayerWidgetProvider.updateProgress(context, state)) {
+            sync(context, state)
+        }
+    }
+
+    private fun waitForScreen(context: Context) {
+        if (!waiting.compareAndSet(false, true)) return
+        context.registerReceiver(object : BroadcastReceiver() {
+            override fun onReceive(received: Context, intent: Intent) {
+                context.unregisterReceiver(this)
+                waiting.set(false)
+                PlayerWidgetProvider.widgetExecutor.execute { step() }
+            }
+        }, IntentFilter(Intent.ACTION_SCREEN_ON))
+        // The screen may have come on in between.
+        if (context.getSystemService(PowerManager::class.java)?.isInteractive != false) {
+            PlayerWidgetBridge.latestState(context).let { sync(context, it) }
+        }
     }
 }
 
