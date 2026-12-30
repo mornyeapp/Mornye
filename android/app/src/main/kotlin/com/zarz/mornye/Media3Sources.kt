@@ -5,12 +5,16 @@ package com.zarz.mornye
 import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.ParserException
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.DataSpec
@@ -24,6 +28,7 @@ import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ExtractorsFactory
+import java.io.FileDescriptor
 import java.io.IOException
 
 /**
@@ -42,7 +47,11 @@ internal class DescriptorSource private constructor(
     private var retired = false
     private var closed = false
 
-    override fun createDataSource(): DataSource = Reader()
+    override fun createDataSource(): DataSource =
+        Reader(FileDescriptorDataSource(descriptor.fileDescriptor, 0, C.LENGTH_UNSET.toLong()))
+
+    /** Reads beside the player, whose own reader moves the offset of the descriptor. */
+    val beside = DataSource.Factory { Reader(PositionedDataSource(descriptor.fileDescriptor)) }
 
     /** The item left the playlist; close as soon as no reader is open. */
     fun retire() {
@@ -58,8 +67,7 @@ internal class DescriptorSource private constructor(
         runCatching { descriptor.close() }
     }
 
-    private inner class Reader : DataSource {
-        private val delegate = FileDescriptorDataSource(descriptor.fileDescriptor, 0, C.LENGTH_UNSET.toLong())
+    private inner class Reader(private val delegate: DataSource) : DataSource {
         private var counted = false
 
         override fun addTransferListener(transferListener: TransferListener) {
@@ -100,6 +108,59 @@ internal class DescriptorSource private constructor(
     companion object {
         /** Throws when [fd] is not an open descriptor of this process. */
         fun duplicate(fd: Int): DescriptorSource = DescriptorSource(ParcelFileDescriptor.fromFd(fd))
+    }
+}
+
+/** Reads a file at places of its own, without moving the offset of [descriptor]. */
+private class PositionedDataSource(private val descriptor: FileDescriptor) : BaseDataSource(false) {
+    private var uri: Uri? = null
+    private var position = 0L
+    private var remaining = 0L
+    private var opened = false
+
+    override fun open(dataSpec: DataSpec): Long {
+        transferInitializing(dataSpec)
+        uri = dataSpec.uri
+        position = dataSpec.position
+        val size = system { Os.fstat(descriptor).st_size }
+        if (position > size) throw DataSourceException(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
+        remaining = size - position
+        if (dataSpec.length != C.LENGTH_UNSET.toLong()) remaining = minOf(remaining, dataSpec.length)
+        opened = true
+        transferStarted(dataSpec)
+        return remaining
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        if (length == 0) return 0
+        if (remaining <= 0) return C.RESULT_END_OF_INPUT
+        val wanted = minOf(length.toLong(), remaining).toInt()
+        val count = system { Os.pread(descriptor, buffer, offset, wanted, position) }
+        if (count <= 0) return C.RESULT_END_OF_INPUT
+        position += count
+        remaining -= count
+        bytesTransferred(count)
+        return count
+    }
+
+    override fun getUri(): Uri? = uri
+
+    override fun close() {
+        uri = null
+        if (!opened) return
+        opened = false
+        transferEnded()
+    }
+
+    private inline fun <T> system(call: () -> T): T = try {
+        call()
+    } catch (error: ErrnoException) {
+        val missing = error.errno == OsConstants.ENOENT
+        throw DataSourceException(
+            error,
+            if (missing) PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND
+            else PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+        )
     }
 }
 
@@ -165,12 +226,26 @@ internal class Media3SourceFactory(context: Context) {
         }
     }
 
+    /** The same media once more, for a reader beside the player. */
+    fun buildBeside(kind: Media3SourceKind, descriptor: DescriptorSource?): MediaSource {
+        val item = MediaItem.Builder()
+        val policy = DefaultLoadErrorHandlingPolicy()
+        return when (kind) {
+            is Media3SourceKind.Descriptor ->
+                progressive(item.setUri("fd://${kind.fd}"), policy, data = requireNotNull(descriptor).beside)
+            is Media3SourceKind.File -> progressive(item.setUri(Uri.fromFile(java.io.File(kind.path))), policy)
+            is Media3SourceKind.Local -> progressive(item.setUri(kind.uri), policy)
+            is Media3SourceKind.Network -> progressive(item.setUri(kind.url), policy, networkExtractors)
+        }
+    }
+
     private fun progressive(
         item: MediaItem.Builder,
         policy: LoadErrorHandlingPolicy,
         factory: ExtractorsFactory = localExtractors,
+        data: DataSource.Factory = defaultData,
     ): MediaSource =
-        ProgressiveMediaSource.Factory(defaultData, factory)
+        ProgressiveMediaSource.Factory(data, factory)
             .setLoadErrorHandlingPolicy(policy)
             .createMediaSource(item.build())
 }

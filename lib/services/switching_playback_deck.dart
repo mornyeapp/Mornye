@@ -74,6 +74,27 @@ class DeckSource {
         );
 }
 
+/// Something else was asked of the deck while a handover ran.
+class _HandoverCancelled implements Exception {
+  const _HandoverCancelled();
+}
+
+class _Handover {
+  final _cancelled = Completer<Never>()..future.ignore();
+
+  void cancel() {
+    if (!_cancelled.isCompleted) {
+      _cancelled.completeError(const _HandoverCancelled());
+    }
+  }
+
+  /// [step]'s value, or an error at once when the handover is cancelled.
+  Future<T> run<T>(Future<T> step) {
+    if (_cancelled.isCompleted) step.ignore();
+    return Future.any([_cancelled.future, step]);
+  }
+}
+
 /// One deck for the music runtime that plays through a primary deck, or
 /// through an alternate deck created while a subclass wants it, and moves
 /// between the two. A deck taking over gets the volume, rate and position
@@ -123,6 +144,11 @@ abstract class SwitchingPlaybackDeck
   int _transportRevision = 0;
   int _stopRevision = 0;
   int _loadRevision = 0;
+
+  /// Counts what moves or halts the song, for a handover that follows it.
+  int _moves = 0;
+  _Handover? _handover;
+  Future<void> _handoverDone = Future.value();
   PlaybackDeckState? _requestedState;
   bool _disposed = false;
 
@@ -158,9 +184,17 @@ abstract class SwitchingPlaybackDeck
   /// The deck playing now, for checks that need the engine's own type.
   PlaybackDeck get activeDeck => _active;
 
+  /// Whether the primary deck plays now.
+  @protected
+  bool get playsOnPrimary => identical(_active, _primary);
+
   /// The current load, including a song that a native queue started.
   @protected
   DeckSource? get currentSource => _source;
+
+  /// Changes with every load and stop.
+  @protected
+  int get loadRevision => _loadRevision;
 
   /// A native output picker must follow the actual engine, even when a
   /// setting requests another one but the switch cannot be made.
@@ -193,6 +227,7 @@ abstract class SwitchingPlaybackDeck
   }
 
   Future<void> _queueSwitch({bool reload = false, DeckSource? source}) {
+    _handover?.cancel();
     _pendingSwitches++;
     final operation = _switching
         .then((_) => _switchTo(reload: reload, source: source))
@@ -268,10 +303,146 @@ abstract class SwitchingPlaybackDeck
     }
   }
 
+  /// How far apart, at most, the decks are when one takes over from another.
+  static const _handoverTolerance = Duration(milliseconds: 60);
+
+  /// Moves the song playing or paused to the alternate deck, which opens
+  /// [source], the same song. The primary plays on until the alternate has
+  /// caught up with it silently, so nothing is missing in between.
+  ///
+  /// False when the alternate cannot play it, null when nothing could be
+  /// tried or something else was asked meanwhile. The primary then keeps
+  /// the song.
+  @protected
+  Future<bool?> takeOver(DeckSource source) async {
+    if (_disposed ||
+        _handover != null ||
+        _pendingSwitches > 0 ||
+        !identical(_active, _primary)) {
+      return null;
+    }
+    final handover = _handover = _Handover();
+    final done = Completer<void>();
+    _handoverDone = done.future;
+    final previous = _active;
+    final target = _createAlternate();
+    try {
+      await handover.run(target.configureOutput());
+      await handover.run(target.setVolume(0));
+      await handover.run(target.setPlaybackRate(_rate));
+      await handover.run(source.loadOn(target));
+      final met = await _meet(handover, previous, target);
+      if (met != true) return met;
+      _handover = null;
+      _queueRevision++;
+      _source = source;
+      _alternate = target;
+      _attach(target);
+      _active = target;
+    } on _HandoverCancelled {
+      return null;
+    } catch (error) {
+      _log.w('$switchName could not take over: $error');
+      return false;
+    } finally {
+      if (!identical(_active, target)) {
+        await target.dispose().catchError(
+          (Object error) => _log.w('$switchName: $error'),
+        );
+        if (identical(_handover, handover)) _handover = null;
+      }
+      done.complete();
+    }
+    onActiveDeckChanged?.call();
+    if (target.tempoSupport != previous.tempoSupport) {
+      notifyPlaybackTempoSupportChanged();
+    }
+    if (_positionInterval case final interval?) {
+      target.startPositionUpdates(interval, wanted: _positionWanted);
+    }
+    await target.setVolume(_volume);
+    await previous.stop();
+    return true;
+  }
+
+  /// Brings [target], silent, to where [previous] is. Null when the song
+  /// ends first.
+  Future<bool?> _meet(
+    _Handover handover,
+    PlaybackDeck previous,
+    PlaybackDeck target,
+  ) async {
+    var lead = const Duration(milliseconds: 300);
+    var attempts = 0;
+    while (true) {
+      final moves = _moves;
+      final rate = _rate;
+      final state = previous.state;
+      if (state != PlaybackDeckState.playing &&
+          state != PlaybackDeckState.paused) {
+        return null;
+      }
+      final position = await handover.run(previous.getCurrentPosition());
+      final duration = await handover.run(previous.getDuration());
+      if (position == null) return null;
+      bool changed() =>
+          moves != _moves || rate != _rate || previous.state != state;
+      if (state == PlaybackDeckState.paused) {
+        await handover.run(target.seek(position));
+        await handover.run(target.pause());
+        if (changed()) continue;
+        return true;
+      }
+      if (duration != null &&
+          duration > Duration.zero &&
+          duration - position < const Duration(seconds: 4)) {
+        return null;
+      }
+      final start = position + lead;
+      await handover.run(target.setPlaybackRate(rate));
+      await handover.run(target.seek(start));
+      if (target.state != PlaybackDeckState.playing) {
+        await handover.run(target.resume());
+      }
+      final behind = await _behind(handover, previous, target, start);
+      if (changed()) continue;
+      if (behind == null) return false;
+      // An output that takes long to start does so every time.
+      if (behind.abs() <= _handoverTolerance || ++attempts == 4) return true;
+      lead += behind;
+      if (lead.isNegative) lead = Duration.zero;
+    }
+  }
+
+  /// How far [target] is behind [previous] once it moves on from [start];
+  /// null when it never does.
+  Future<Duration?> _behind(
+    _Handover handover,
+    PlaybackDeck previous,
+    PlaybackDeck target,
+    Duration start,
+  ) async {
+    final waiting = Stopwatch()..start();
+    while (waiting.elapsed < const Duration(seconds: 4)) {
+      await handover.run(
+        Future<void>.delayed(const Duration(milliseconds: 40)),
+      );
+      final (reached, heard) = await handover.run(
+        (target.getCurrentPosition(), previous.getCurrentPosition()).wait,
+      );
+      if (reached == null || heard == null) return null;
+      if (reached > start + const Duration(milliseconds: 100)) {
+        return heard - reached;
+      }
+    }
+    return null;
+  }
+
   /// Loads [source] on the deck it routes to, or on the active deck when
   /// the deck is picked before each source.
   @protected
   Future<void> loadSource(DeckSource source) async {
+    _handover?.cancel();
     _queueRevision++;
     _source = source;
     if (!routesEachSource) return source.loadOn(_active);
@@ -429,6 +600,7 @@ abstract class SwitchingPlaybackDeck
 
   @override
   Future<void> cancelPreparation() {
+    _handover?.cancel();
     _transportRevision++;
     _stopRevision++;
     _loadRevision++;
@@ -438,6 +610,7 @@ abstract class SwitchingPlaybackDeck
   @override
   Future<void> resume() async {
     final revision = ++_transportRevision;
+    _moves++;
     _requestedState = PlaybackDeckState.playing;
     await _switching;
     if (_disposed || revision != _transportRevision) return;
@@ -447,14 +620,20 @@ abstract class SwitchingPlaybackDeck
   @override
   Future<void> pause() {
     _transportRevision++;
+    _moves++;
     _requestedState = PlaybackDeckState.paused;
     return _active.pause();
   }
 
   @override
-  Future<void> seek(Duration position) => _active.seek(position);
+  Future<void> seek(Duration position) {
+    _moves++;
+    return _active.seek(position);
+  }
+
   @override
   Future<void> stop() {
+    _handover?.cancel();
     _queueRevision++;
     _transportRevision++;
     _stopRevision++;
@@ -477,6 +656,8 @@ abstract class SwitchingPlaybackDeck
     _disposed = true;
     onActiveDeckChanged = null;
     _trigger?.removeListener(_triggerChanged);
+    _handover?.cancel();
+    await _handoverDone;
     await _switching;
     for (final subscriptions in _subscriptions.values) {
       for (final subscription in subscriptions) {

@@ -674,7 +674,52 @@ class MusicPlayerHandler extends BaseAudioHandler
     if (_dependencies.isMacOS && deck is SwitchingPlaybackDeck) {
       deck.onActiveDeckChanged = () => _runtime.refreshAirPlayPlayer(this);
     }
-    return ClipPlaybackDeck(deck);
+    final player = ClipPlaybackDeck(deck);
+    if (deck is Media3EngineDeck) {
+      deck
+        ..openAgain = ((open) => _openForParts(player, open))
+        ..onActiveDeckChanged = _publishTempoSupport;
+    }
+    return player;
+  }
+
+  /// Lets [player] open the song it plays a second time, on the engine that
+  /// can take it apart. A song prepared to follow on the old engine goes,
+  /// and is prepared again for the new one.
+  Future<void> _openForParts(
+    PlaybackDeck player,
+    Future<void> Function(String? path) open,
+  ) async {
+    final generation = _playRequestGeneration;
+    final media = _current;
+    bool current() =>
+        !_disposed &&
+        !_cast.active &&
+        media != null &&
+        identical(player, _player) &&
+        _sourceReady &&
+        generation == _playRequestGeneration;
+    if (!current()) return;
+    if (!_autoMix.crossfading) {
+      await _cancelTransitions();
+      if (!current()) return;
+    }
+    var audio = media!;
+    if (isCueVirtualPath(audio.source)) {
+      final cue = await _cue.resolve(audio.source);
+      if (cue == null || !current()) return;
+      audio = _cueAudio(audio, cue);
+    }
+    final read = Object();
+    final lease = await _openPlaybackLease(audio, read);
+    try {
+      if (current()) await open(lease?.path);
+    } finally {
+      if (lease != null) {
+        safPlayerLyrics.release(read);
+        await PlatformBridge.closeContentUriPlaybackLease(lease.token);
+      }
+    }
   }
 
   /// Whether the current song is a CUE sheet track.
@@ -1722,11 +1767,21 @@ class MusicPlayerHandler extends BaseAudioHandler
           ? 1
           : playbackSpeed.value);
 
+  /// The deck that can take the song playing apart, if there is one: the
+  /// engine itself, or the deck that would move the song to such an engine.
+  SongPartsDeck? get _songPartsDeck {
+    final player = _player;
+    final deck = player is ClipPlaybackDeck ? player.inner : player;
+    if (deck is SongPartsDeck) return deck;
+    return switch (_activeDeck) {
+      final SongPartsDeck engine => engine,
+      _ => null,
+    };
+  }
+
   /// How far the deck playing now is with taking its song apart.
-  Future<SongPartsReading> readSongParts() async => switch (_activeDeck) {
-    final SongPartsDeck deck => deck.readSongParts(),
-    _ => SongPartsReading.off,
-  };
+  Future<SongPartsReading> readSongParts() async =>
+      await _songPartsDeck?.readSongParts() ?? SongPartsReading.off;
 
   /// Publishes [playbackTempoSupport], [playbackGainSupport] and
   /// [playbackTakesSongsApart] for the deck playing now.
@@ -1736,11 +1791,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     if (current != null && !identical(current, this)) return;
     playbackTempoSupport.value = _player.tempoSupport;
     playbackTakesSongsApart.value =
-        !_cast.active &&
-        switch (_activeDeck) {
-          final SongPartsDeck deck => deck.takesSongsApart,
-          _ => false,
-        };
+        !_cast.active && (_songPartsDeck?.takesSongsApart ?? false);
     playbackGainSupport.value = _cast.active || !_gainApplies
         ? PlaybackGainSupport.none
         : switch (_activeDeck) {

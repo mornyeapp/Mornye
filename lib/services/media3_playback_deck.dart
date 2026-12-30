@@ -9,6 +9,7 @@ import 'package:mornye/services/dolby_audio_file.dart';
 import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/playback_equalizer.dart';
+import 'package:mornye/services/song_parts.dart';
 import 'package:mornye/services/streaming/stream_relay.dart';
 import 'package:mornye/services/switching_playback_deck.dart';
 import 'package:mornye/services/usb_output.dart';
@@ -68,7 +69,7 @@ PlaybackDeckState? _eventState(Object? state) => switch (state) {
 /// The native player is created on first use. Each source owns a token, so
 /// a reply or event for an earlier one cannot affect the next song.
 class Media3PlaybackDeck extends ChannelPlaybackDeck
-    implements QueuedPlaybackDeck {
+    implements QueuedPlaybackDeck, SongPartsDeck {
   Media3PlaybackDeck({required super.playerId})
     : super(channel: _channel, log: _log) {
     playbackEqualizer.addListener(_equalizerChanged);
@@ -78,6 +79,9 @@ class Media3PlaybackDeck extends ChannelPlaybackDeck
     playbackOutputTuning.addListener(_outputTuningChanged);
     playbackSpeed.addListener(_parametersChanged);
     playbackPitch.addListener(_parametersChanged);
+    playbackSongLevels.addListener(_songPartsChanged);
+    playbackSongLevelsArmed.addListener(_songPartsChanged);
+    playbackSongPartsModel.addListener(_songPartsChanged);
   }
 
   static const _channel = MethodChannel('com.zarz.mornye/media3_player');
@@ -156,6 +160,8 @@ class Media3PlaybackDeck extends ChannelPlaybackDeck
     if (!playbackSpatialAudio.value) await _sendSpatialAudio();
     // Before the first source, whose output takes the format and buffer.
     await _sendOutputTuning();
+    // Before the first source, whose parts are then looked for at once.
+    await _sendSongParts();
     await _sendParameters();
   }
 
@@ -257,6 +263,70 @@ class Media3PlaybackDeck extends ChannelPlaybackDeck
       _log.w('Skip silence unavailable: ${error.code}');
     } on MissingPluginException {
       // An older native player: silence plays as before.
+    }
+  }
+
+  /// The order last sent; the native player starts with the whole song and
+  /// keeps an order for later sources.
+  SongPartsOrder _songPartsSent = (
+    levels: SongLevels.whole,
+    armed: false,
+    model: null,
+  );
+  bool _songPartsWriting = false;
+
+  /// False once the native player refused an order.
+  bool _songPartsTaken = true;
+
+  @override
+  bool get takesSongsApart => true;
+
+  void _songPartsChanged() => _whenCreated(_sendSongParts);
+
+  /// A slider moves faster than the player answers: only the latest levels
+  /// are sent once it has.
+  Future<void> _sendSongParts() async {
+    if (_songPartsWriting) return;
+    _songPartsWriting = true;
+    try {
+      while (!disposed) {
+        final order = currentSongPartsOrder();
+        if (order == _songPartsSent) return;
+        // A model alone changes nothing that plays.
+        if (order.levels == SongLevels.whole &&
+            !order.armed &&
+            _songPartsSent.levels == SongLevels.whole &&
+            !_songPartsSent.armed) {
+          return;
+        }
+        _songPartsSent = order;
+        await _channel
+            .invokeMethod<void>('setSongParts', {
+              'playerId': playerId,
+              ...songPartsArguments(order),
+            })
+            .timeout(const Duration(seconds: 5));
+        _songPartsTaken = true;
+      }
+    } catch (error) {
+      _songPartsTaken = false;
+      _log.w('Song parts unavailable: $error');
+    } finally {
+      _songPartsWriting = false;
+    }
+  }
+
+  @override
+  Future<SongPartsReading> readSongParts() async {
+    if (creation == null) return SongPartsReading.off;
+    const unavailable = SongPartsReading(SongPartsState.unavailable);
+    if (!_songPartsTaken) return unavailable;
+    try {
+      return SongPartsReading.fromReply(
+        await _channel.invokeMapMethod('getSongParts', {'playerId': playerId}),
+      );
+    } catch (_) {
+      return unavailable;
     }
   }
 
@@ -522,6 +592,9 @@ class Media3PlaybackDeck extends ChannelPlaybackDeck
     playbackOutputTuning.removeListener(_outputTuningChanged);
     playbackSpeed.removeListener(_parametersChanged);
     playbackPitch.removeListener(_parametersChanged);
+    playbackSongLevels.removeListener(_songPartsChanged);
+    playbackSongLevelsArmed.removeListener(_songPartsChanged);
+    playbackSongPartsModel.removeListener(_songPartsChanged);
     _equalizerTimer?.cancel();
     reportEqualizerError(playerId, null);
     _next = null;
@@ -562,14 +635,130 @@ class _MixerFile extends DeckSource {
 /// cannot reopen elsewhere safely: a SAF song plays from a descriptor lease
 /// that closes once it loaded, and Android may give that descriptor number
 /// to another file.
-class Media3EngineDeck extends SwitchingPlaybackDeck {
+///
+/// Only media3 can take a song apart. While the mixer needs that, songs play
+/// there, and the one playing moves over with [openAgain]'s help. Once it no
+/// longer does, the next song returns to its own engine.
+class Media3EngineDeck extends SwitchingPlaybackDeck implements SongPartsDeck {
   Media3EngineDeck({
     required PlaybackDeck audioplayers,
     required PlaybackDeck Function() createMedia3,
-  }) : super(primary: audioplayers, createAlternate: createMedia3);
+  }) : super(primary: audioplayers, createAlternate: createMedia3) {
+    _partsWanted = _needsParts;
+    playbackSongLevels.addListener(_partsChanged);
+    playbackSongLevelsArmed.addListener(_partsChanged);
+    playbackSongPartsModel.addListener(_partsChanged);
+  }
 
   final _codecHints = <String, String>{};
   final _softwareDecoderSources = Expando<bool>();
+
+  /// The songs media3 did not open for their parts.
+  final _refusedParts = Expando<bool>();
+  bool _partsWanted = false;
+  bool _moving = false;
+
+  /// Opens the song playing once more for media3: calls `open` with a fresh
+  /// path to it, or with null when the path it plays from still leads there.
+  /// Not calling it keeps the song where it is. The handler sets this: it
+  /// owns the file leases and what it prepared for the next song.
+  Future<void> Function(Future<void> Function(String? path) open)? openAgain;
+
+  static bool get _needsParts =>
+      playbackSongPartsModel.value != null &&
+      (playbackSongLevelsArmed.value ||
+          playbackSongLevels.value != SongLevels.whole);
+
+  /// Whether media3 could play [source] through the ordinary output.
+  bool _canTakeApart(DeckSource? source) =>
+      Media3PlaybackDeck.isAvailable &&
+      (source == null ||
+          !source.requiresDsd && media3CanFetch(source.location));
+
+  /// Whether [source] goes to media3 for its parts.
+  bool _takesForParts(DeckSource source) =>
+      _needsParts &&
+      !source.needsNativeOutput &&
+      _refusedParts[source] != true &&
+      _canTakeApart(source);
+
+  @override
+  bool get takesSongsApart =>
+      !isDirect && !needsSourceReload && _canTakeApart(currentSource);
+
+  @override
+  Future<SongPartsReading> readSongParts() async {
+    if (!takesSongsApart || !_needsParts) return SongPartsReading.off;
+    if (activeDeck case final SongPartsDeck deck when deck.takesSongsApart) {
+      return deck.readSongParts();
+    }
+    final source = currentSource;
+    return SongPartsReading(
+      source != null && (source is _MixerFile || _refusedParts[source] == true)
+          ? SongPartsState.unavailable
+          : SongPartsState.preparing,
+    );
+  }
+
+  void _partsChanged() {
+    final wanted = _needsParts;
+    if (wanted == _partsWanted) return;
+    _partsWanted = wanted;
+    if (wanted) unawaited(_moveForParts());
+  }
+
+  /// Hands the song playing over to media3 if its parts are asked for and
+  /// it plays elsewhere.
+  Future<void> _moveForParts() async {
+    final source = currentSource;
+    if (_moving ||
+        !_needsParts ||
+        source == null ||
+        source is _MixerFile ||
+        _refusedParts[source] == true ||
+        !playsOnPrimary ||
+        !takesSongsApart ||
+        (state != PlaybackDeckState.playing &&
+            state != PlaybackDeckState.paused)) {
+      return;
+    }
+    _moving = true;
+    try {
+      Future<void> open(String? path) async {
+        if (!identical(currentSource, source) || !_needsParts) return;
+        if (path == null && source.location.startsWith('/proc/self/fd/')) {
+          return;
+        }
+        final again = source.network
+            ? source
+            : DeckSource.file(path ?? source.location);
+        final moved = await takeOver(again);
+        if (moved == false) _refusedParts[source] = true;
+      }
+
+      final reopen = openAgain;
+      await (reopen == null ? open(null) : reopen(open));
+    } catch (error) {
+      _log.w('$switchName: $error');
+    } finally {
+      _moving = false;
+    }
+  }
+
+  @override
+  Future<void> resume() async {
+    await super.resume();
+    unawaited(_moveForParts());
+  }
+
+  @override
+  Future<void> dispose() {
+    playbackSongLevels.removeListener(_partsChanged);
+    playbackSongLevelsArmed.removeListener(_partsChanged);
+    playbackSongPartsModel.removeListener(_partsChanged);
+    openAgain = null;
+    return super.dispose();
+  }
 
   /// The channels of a Dolby song that has more than the direct outputs take.
   final _surroundSources = Expando<int>();
@@ -696,7 +885,7 @@ class Media3EngineDeck extends SwitchingPlaybackDeck {
   /// here. Any other song on media3 clears what the one before was refused for.
   @override
   Future<void> loadSource(DeckSource source) async {
-    await super.loadSource(source);
+    await _loadRefusable(source);
     if (source is _MixerFile ||
         !identical(currentSource, source) ||
         !wantsAlternate(source)) {
@@ -716,6 +905,26 @@ class Media3EngineDeck extends SwitchingPlaybackDeck {
     }
   }
 
+  /// A song only its parts brought to media3 plays on audioplayers when
+  /// media3 cannot open it.
+  Future<void> _loadRefusable(DeckSource source) async {
+    final load = super.loadSource(source);
+    final revision = loadRevision;
+    try {
+      await load;
+    } catch (error) {
+      if (playsOnPrimary ||
+          revision != loadRevision ||
+          !_takesForParts(source) ||
+          _wantsMedia3(source)) {
+        rethrow;
+      }
+      _log.w('$switchName could not take a song apart: $error');
+      _refusedParts[source] = true;
+      await super.loadSource(source);
+    }
+  }
+
   @override
   String get switchName => 'media3 engine';
 
@@ -731,6 +940,11 @@ class Media3EngineDeck extends SwitchingPlaybackDeck {
       return source.mixer == AndroidMixer.compatibility &&
           Media3PlaybackDeck.isAvailable;
     }
+    return _wantsMedia3(source) || (source != null && _takesForParts(source));
+  }
+
+  /// Whether [source] belongs on media3, its parts aside.
+  bool _wantsMedia3(DeckSource? source) {
     // Media3 hands surround to the spatializer; no direct output takes it.
     final surround = source != null && _surroundSources[source] != null;
     return (playbackMedia3Engine.value ||

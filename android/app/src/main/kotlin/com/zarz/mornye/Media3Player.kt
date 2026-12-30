@@ -19,8 +19,10 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.decoder.DecoderInputBuffer
 import androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer
 import androidx.media3.decoder.ffmpeg.FfmpegLibrary
 import androidx.media3.exoplayer.DecoderReuseEvaluation
@@ -35,6 +37,8 @@ import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.source.MediaSource
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -66,16 +70,20 @@ internal fun media3AudioRenderers(
     parametric: ParametricEqualizerDsp,
     clock: Media3PositionClock,
     tuning: Media3Tuning = Media3Tuning(),
+    mixers: SongMixers = SongMixers(),
     skipSilence: () -> Boolean,
 ) = RenderersFactory { handler, _, audioListener, _, _ ->
-    fun sink() = ParametricEqualizerSink(
-        DefaultAudioSink.Builder(context)
-            .setAudioProcessors(arrayOf(MixerRateProcessor(tuning)))
-            .setEnableFloatOutput(true)
-            .setEnableAudioOutputPlaybackParameters(true)
-            .setAudioTrackBufferSizeProvider(cappedSpeedBufferSize(tuning))
-            .build(),
-        parametric,
+    fun sink() = SongMixerSink(
+        ParametricEqualizerSink(
+            DefaultAudioSink.Builder(context)
+                .setAudioProcessors(arrayOf(MixerRateProcessor(tuning)))
+                .setEnableFloatOutput(true)
+                .setEnableAudioOutputPlaybackParameters(true)
+                .setAudioTrackBufferSizeProvider(cappedSpeedBufferSize(tuning, mixers))
+                .build(),
+            parametric,
+        ),
+        mixers,
     )
     val softwareSink = object : ForwardingAudioSink(sink()) {
         override fun getFormatSupport(format: Format): Int {
@@ -98,6 +106,22 @@ internal fun media3AudioRenderers(
         FfmpegAudioRenderer(handler, audioListener, softwareSink),
     )
 }
+
+/** A sink with no use for the first frames of a song: they need no decoding. */
+internal interface Media3SkippingSink {
+    fun skips(timeUs: Long, streamOffsetUs: Long): Boolean
+}
+
+/** The same decoders without an output, see [Media3SongReader]. */
+internal fun media3SilentRenderers(context: Context, tuning: Media3Tuning, sink: () -> AudioSink) =
+    RenderersFactory { handler, _, audioListener, _, _ ->
+        arrayOf<Renderer>(
+            Media3AudioRenderer(context, handler, audioListener, sink(), Media3PositionClock(), tuning) {
+                false
+            },
+            FfmpegAudioRenderer(handler, audioListener, sink()),
+        )
+    }
 
 /**
  * What the user set by hand for the `AudioTrack`, read on media3's playback
@@ -161,6 +185,11 @@ private class Media3AudioRenderer(
 ) : MediaCodecAudioRenderer(context, tuning.selector, handler, listener, sink) {
     /** The mode the running decoder was configured with; playback thread only. */
     private var decoding16Bit: Boolean? = null
+
+    private val skipping = sink as? Media3SkippingSink
+
+    override fun shouldSkipDecoderInputBuffer(buffer: DecoderInputBuffer): Boolean =
+        skipping?.skips(buffer.timeUs, streamOffsetUs) == true || super.shouldSkipDecoderInputBuffer(buffer)
 
     override fun getPositionUs(): Long {
         clock.readAtMs = SystemClock.elapsedRealtime()
@@ -235,10 +264,19 @@ private const val MAX_PLAYBACK_SPEED = 8f
 private const val MIN_PLAYBACK_PITCH = 0.25f
 private const val MAX_PLAYBACK_PITCH = 4f
 
-private fun cappedSpeedBufferSize(tuning: Media3Tuning) =
+/**
+ * The buffer while the parts of a song have sliders, which act before it: a
+ * short one lets them be heard soon.
+ */
+private const val MIXER_BUFFER_MS = 400
+
+private fun cappedSpeedBufferSize(tuning: Media3Tuning, mixers: SongMixers) =
     DefaultAudioSink.AudioTrackBufferSizeProvider { minBuffer, encoding, outputMode, frameSize, rate, bitrate, speed ->
         if (tuning.bufferMs > 0) {
             Media3Decoding.bufferBytes(tuning.bufferMs, rate, frameSize, minBuffer)
+        } else if (mixers.wanted && outputMode == DefaultAudioSink.OUTPUT_MODE_PCM) {
+            // `speed` is the highest one, not the one set.
+            Media3Decoding.bufferBytes(MIXER_BUFFER_MS, rate, frameSize, minBuffer)
         } else {
             DefaultAudioSink.AudioTrackBufferSizeProvider.DEFAULT.getBufferSizeInBytes(
                 minBuffer, encoding, outputMode, frameSize, rate, bitrate, speed.coerceAtMost(MAX_BUFFERED_SPEED),
@@ -272,8 +310,16 @@ internal class Media3Player(
     looper: Looper,
     private val emit: (Map<String, Any?>) -> Unit,
 ) : Player.Listener {
-    private class Item(val id: String, val descriptor: DescriptorSource?, val volume: Double?) {
+    private class Item(
+        val id: String,
+        val kind: Media3SourceKind,
+        val descriptor: DescriptorSource?,
+        val volume: Double?,
+    ) {
         var prepared = false
+
+        /** Where the player began to read it last, see [SongMixer.readFrom]. */
+        var readFromMs = 0L
 
         /** The queued item's load failed for good: a [PlaybackException] code. */
         var failedCode: Int? = null
@@ -310,11 +356,21 @@ internal class Media3Player(
     private val positionClock = Media3PositionClock()
     private val tuning = Media3Tuning()
 
+    /** What the mixer of drums, bass and vocals asks for, and its work per song. */
+    private var parts = PartsOrder()
+    private val mixers = SongMixers()
+
+    /** How much sound the open output holds, 0 without one. */
+    private var outputBufferMs = 0L
+
     /** When a seek or a song change last set the position outright. */
     private var positionSetAtMs = 0L
 
     init {
-        exo = ExoPlayer.Builder(appContext, media3AudioRenderers(appContext, parametric, positionClock, tuning) { skipSilence })
+        exo = ExoPlayer.Builder(
+            appContext,
+            media3AudioRenderers(appContext, parametric, positionClock, tuning, mixers) { skipSilence },
+        )
             .setLooper(looper)
             // The app owns focus (audio_session) and becoming-noisy handling.
             .setAudioAttributes(media3AudioAttributes(spatialAudio), false)
@@ -341,6 +397,7 @@ internal class Media3Player(
         sessionId = exo.audioSessionId
         exo.addListener(this)
         exo.addAnalyticsListener(OutputTrace())
+        exo.addAnalyticsListener(ReadingPlace())
     }
 
     /**
@@ -379,6 +436,9 @@ internal class Media3Player(
             updateEqualizerOutput { equalizer.opened(exo.audioSessionId) }
             underruns = 0
             val encoding = audioTrackConfig.encoding
+            val frameBytes = Integer.bitCount(audioTrackConfig.channelConfig) * (pcmBits(encoding) ?: 0) / 8
+            outputBufferMs = if (frameBytes == 0) 0L
+            else audioTrackConfig.bufferSize * 1000L / frameBytes / audioTrackConfig.sampleRate
             trace(
                 "output ${Media3Decoding.encodingName(pcmBits(encoding), encoding == C.ENCODING_PCM_FLOAT)} " +
                     "${audioTrackConfig.sampleRate} Hz, ${Integer.bitCount(audioTrackConfig.channelConfig)} ch, " +
@@ -390,6 +450,7 @@ internal class Media3Player(
             eventTime: AnalyticsListener.EventTime,
             audioTrackConfig: AudioSink.AudioTrackConfig,
         ) {
+            outputBufferMs = 0
             updateEqualizerOutput { equalizer.closed() }
         }
 
@@ -430,8 +491,7 @@ internal class Media3Player(
             "seek" -> {
                 val position = call.argument<Number>("positionMs")?.toLong()
                     ?: return invalid(result, "positionMs is required")
-                exo.seekTo(position.coerceAtLeast(0))
-                positionSetAtMs = SystemClock.elapsedRealtime()
+                seekTo(position.coerceAtLeast(0))
                 result.success(null)
             }
             "setVolume" -> {
@@ -482,6 +542,11 @@ internal class Media3Player(
                 setSpatialAudio(enabled)
                 result.success(null)
             }
+            "setSongParts" -> {
+                setSongParts(PartsOrder.parse { call.argument<Any>(it) })
+                result.success(null)
+            }
+            "getSongParts" -> result.success(songParts())
             "setEqualizer" -> {
                 val configuration = call.argument<Map<String, Any?>>("configuration")
                     ?: return invalid(result, "configuration is required")
@@ -505,6 +570,8 @@ internal class Media3Player(
         exo.removeListener(this)
         exo.release()
         retire(queue.clear())
+        syncMixers()
+        SongPartsModel.release(this)
     }
 
     private fun invalid(result: MethodChannel.Result, message: String) =
@@ -520,6 +587,7 @@ internal class Media3Player(
             exo.stop()
             exo.clearMediaItems()
             retire(queue.clear())
+            syncMixers()
             refreshState()
             result.error(
                 Media3Errors.SOURCE_ERROR,
@@ -537,6 +605,7 @@ internal class Media3Player(
         exo.playWhenReady = false
         exo.setMediaSource(source, true)
         retire(queue.replace(item))
+        syncMixers()
         pending = result
         exo.prepare()
     }
@@ -552,11 +621,105 @@ internal class Media3Player(
         if (enabled == spatialAudio) return
         spatialAudio = enabled
         exo.setAudioAttributes(media3AudioAttributes(enabled), false)
+        reopenOutput()
+    }
+
+    /** Decodes from the position heard again, into a new output. */
+    private fun reopenOutput() {
         val state = exo.playbackState
         if (queue.current != null && pending == null && state != Player.STATE_IDLE && state != Player.STATE_ENDED) {
-            exo.seekTo(positionMs())
-            positionSetAtMs = SystemClock.elapsedRealtime()
+            seekTo(positionMs())
         }
+    }
+
+    private fun seekTo(positionMs: Long) {
+        exo.seekTo(positionMs)
+        positionSetAtMs = SystemClock.elapsedRealtime()
+        currentMixer?.sought(positionMs)
+    }
+
+    private val currentMixer: SongMixer? get() = queue.current?.let { mixers.byItem[it.id] }
+
+    /** Notes where the player reads its songs from: estimated times depend on it. */
+    private inner class ReadingPlace : AnalyticsListener {
+        override fun onLoadStarted(
+            eventTime: AnalyticsListener.EventTime,
+            loadEventInfo: LoadEventInfo,
+            mediaLoadData: MediaLoadData,
+            retryCount: Int,
+        ) {
+            if (mediaLoadData.dataType != C.DATA_TYPE_MEDIA || eventTime.timeline.isEmpty) return
+            val window = eventTime.timeline.getWindow(eventTime.windowIndex, Timeline.Window())
+            val item = listOfNotNull(queue.current, queue.next).find { it.id == window.mediaItem.mediaId } ?: return
+            item.readFromMs = maxOf(0, mediaLoadData.mediaStartTimeMs)
+            mixers.byItem[item.id]?.readFrom(item.readFromMs)
+        }
+    }
+
+    /**
+     * The levels apply at once. Asking for the parts of the song playing
+     * also swaps a long output buffer, after a short pause, for one through
+     * which the sliders are heard soon.
+     */
+    private fun setSongParts(order: PartsOrder) {
+        val starts = order.wanted && !parts.wanted
+        parts = order
+        mixers.wanted = order.wanted
+        if (order.wanted) SongPartsModel.hold(this) else SongPartsModel.release(this)
+        val reopens = starts && tuning.bufferMs == 0 && outputBufferMs > 2 * MIXER_BUFFER_MS
+        if (reopens) reopenOutput()
+        syncMixers(reopens)
+    }
+
+    /** Gives the songs of the playlist their mixers, and ends those of songs that left. */
+    private fun syncMixers(jumped: Boolean = false) {
+        val current = queue.current
+        mixers.playing = current?.id?.takeIf { exo.playWhenReady }
+        val next = queue.next
+        if (parts.wanted) {
+            if (current != null) {
+                val created = mixerFor(current, if (current.prepared) positionMs() else 0)
+                if (jumped) created?.sought(positionMs())
+            }
+            // The next song begins once this one needs nothing more.
+            if (next != null && next.failedCode == null && currentMixer?.idle == true) mixerFor(next, 0)
+        }
+        for ((id, mixer) in mixers.byItem) {
+            if (id == current?.id || id == next?.id) {
+                mixer.set(parts)
+            } else {
+                mixers.byItem.remove(id)
+                mixer.close()
+            }
+        }
+    }
+
+    /** The new mixer of [item], null when it has one. */
+    private fun mixerFor(item: Item, positionMs: Long): SongMixer? {
+        if (mixers.byItem.containsKey(item.id)) return null
+        val source = Media3MixerSource(appContext, handler, tuning.compatibility) {
+            sources.buildBeside(item.kind, item.descriptor)
+        }
+        val mixer = SongMixer(source, positionMs, playing = { mixers.playing == item.id }) {
+            handler.post { if (!released) syncMixers() }
+        }
+        mixer.readFrom(item.readFromMs)
+        mixers.byItem[item.id] = mixer
+        return mixer
+    }
+
+    private fun songParts(): Map<String, Any?> {
+        val mixer = currentMixer
+        val state = when {
+            !parts.wanted -> SongMixer.State.OFF
+            else -> mixer?.state ?: SongMixer.State.PREPARING
+        }
+        val reply = mutableMapOf<String, Any?>("state" to state.label)
+        mixer?.loudness(positionMs())?.let { (drums, bass, vocals, other) ->
+            reply += mapOf("drums" to drums, "bass" to bass, "vocals" to vocals, "other" to other)
+                .mapValues { it.value.toDouble() }
+        }
+        return reply
     }
 
     /** media3's last refreshed position plus the time played since, see [Media3Position]. */
@@ -570,7 +733,10 @@ internal class Media3Player(
 
     private fun play() {
         stopped = false
-        if (exo.playbackState == Player.STATE_ENDED) exo.seekToDefaultPosition()
+        if (exo.playbackState == Player.STATE_ENDED) {
+            exo.seekToDefaultPosition()
+            currentMixer?.sought(0)
+        }
         exo.play()
         refreshState()
     }
@@ -579,6 +745,7 @@ internal class Media3Player(
         supersede()
         exo.pause()
         exo.seekTo(0)
+        currentMixer?.sought(0)
         stopped = true
         refreshState()
     }
@@ -588,6 +755,7 @@ internal class Media3Player(
         exo.stop()
         exo.clearMediaItems()
         retire(queue.clear())
+        syncMixers()
         stopped = true
         lastDurationMs = null
         refreshState()
@@ -600,12 +768,14 @@ internal class Media3Player(
         removeAfterCurrent()
         retire(requireNotNull(queue.queueNext(item)))
         exo.addMediaSource(source)
+        syncMixers()
         return true
     }
 
     private fun clearNext() {
         removeAfterCurrent()
         retire(queue.clearNext())
+        syncMixers()
     }
 
     private fun removeAfterCurrent() {
@@ -618,7 +788,7 @@ internal class Media3Player(
             val built = sources.build(kind, id) { error ->
                 handler.post { onLoadFailed(id, error) }
             }
-            Item(id, built.descriptor, volume) to built.source
+            Item(id, kind, built.descriptor, volume) to built.source
         } catch (error: Exception) {
             reportFailure("Could not open a ${kind.label} source", error)
             null
@@ -699,6 +869,10 @@ internal class Media3Player(
         emit(mapOf("event" to "duration", "durationMs" to duration))
     }
 
+    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        mixers.playing = queue.current?.id?.takeIf { playWhenReady }
+    }
+
     override fun onPlaybackStateChanged(playbackState: Int) {
         when (playbackState) {
             Player.STATE_BUFFERING -> equalizer.beginBuffering()
@@ -741,6 +915,7 @@ internal class Media3Player(
         exo.clearMediaItems()
         item.volume?.let(::applyVolume)
         lastDurationMs = null
+        syncMixers()
         emit(mapOf("event" to "transition"))
         emit(Media3Errors.errorEvent(PlaybackException.getErrorCodeName(requireNotNull(item.failedCode)), false))
     }
@@ -759,6 +934,7 @@ internal class Media3Player(
         item.prepared = true
         item.volume?.let(::applyVolume)
         lastDurationMs = null
+        syncMixers()
         emit(mapOf("event" to "transition"))
     }
 

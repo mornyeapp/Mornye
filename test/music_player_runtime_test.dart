@@ -1449,6 +1449,47 @@ void main() {
       )..configure(settings);
     }
 
+    test('the mixer moves a document to media3 through a new lease', () async {
+      addTearDown(() {
+        playbackSongLevelsArmed.value = false;
+        playbackSongPartsModel.value = null;
+      });
+      const uri = 'content://music/document/42';
+      var opens = 0;
+      final handler = await runtime(
+        openLease: (source) async {
+          expect(source, uri);
+          return ContentUriPlaybackLease(
+            path: '/proc/self/fd/${++opens + 6}',
+            token: 'lease-$opens',
+            displayName: 'Song.flac',
+          );
+        },
+      ).initialize();
+      await handler.setQueueAndPlay([
+        PlayableMedia.fromJson({...song.toJson(), 'source': uri})!,
+      ]);
+      expect((await handler.readSongParts()).state, SongPartsState.off);
+      await handler.seek(const Duration(seconds: 20));
+      await handler.pause();
+
+      playbackSongPartsModel.value = '/model';
+      playbackSongLevelsArmed.value = true;
+      expect((await handler.readSongParts()).state, SongPartsState.preparing);
+      await until(
+        () => alternates.isNotEmpty && alternates.single.volumes.length > 1,
+      );
+      expect(primary.sources, ['/proc/self/fd/7']);
+      expect(alternates.single.sources, ['/proc/self/fd/8']);
+      expect(alternates.single.position, const Duration(seconds: 20));
+      expect(alternates.single.volumes, [0, 1]);
+      expect(handler.playbackState.value.playing, isFalse);
+      expect(playbackTakesSongsApart.value, isTrue);
+      await handler.play();
+      expect(alternates.single.plays, 1);
+      expect(primary.plays, 1);
+    });
+
     test('a rejected mixer after Hi-Res falls back for one song', () async {
       final app = runtime(hiRes: true);
       final handler = await app.initialize();
