@@ -312,6 +312,11 @@ class MusicPlayerHandler extends BaseAudioHandler
   bool _reloadingAfterServerDied = false;
   Future<void>? _activePlayOperation;
   Future<void> _sourceChangeTail = Future<void>.value();
+
+  /// The seek the engine works on, completed to stop waiting for it, and
+  /// the latest one asked for: an earlier one still waiting is dropped.
+  Completer<void>? _pendingSeek;
+  int _seekRequest = 0;
   Future<void>? _usbRelease;
   Timer? _sleepTimer;
   Timer? _listeningTimer;
@@ -1186,8 +1191,27 @@ class MusicPlayerHandler extends BaseAudioHandler
   }
 
   Future<void> _cancelPreparation() {
+    _abandonSeek();
     _formats.cancelPreparation();
     return _player.cancelPreparation();
+  }
+
+  /// Seeks the player and answers whether it got there. A stream that is not
+  /// buffered may not report a seek for as long as the engine's timeout, so
+  /// [_abandonSeek] ends the wait instead of queueing transport behind it.
+  Future<bool> _seekPlayer(Duration position) async {
+    final abandoned = _pendingSeek = Completer<void>();
+    try {
+      await Future.any([_player.seek(position), abandoned.future]);
+    } finally {
+      if (identical(_pendingSeek, abandoned)) _pendingSeek = null;
+    }
+    return !abandoned.isCompleted;
+  }
+
+  void _abandonSeek() {
+    _pendingSeek?.complete();
+    _pendingSeek = null;
   }
 
   /// Drops a prepared AutoMix or gapless transition.
@@ -3469,7 +3493,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     }
     if (!_isCurrentPlayRequest(generation, media)) return path;
     if (position != null) {
-      await _player.seek(position);
+      await _seekPlayer(position);
       if (!_isCurrentPlayRequest(generation, media)) return path;
     }
     if (!startPaused) await _player.resume();
@@ -4409,9 +4433,16 @@ class MusicPlayerHandler extends BaseAudioHandler
     // A station plays live; there is nowhere to seek to.
     if (_currentKind.isLive) return;
     final generation = _playRequestGeneration;
+    final request = ++_seekRequest;
+    bool stale() =>
+        generation != _playRequestGeneration ||
+        request != _seekRequest ||
+        _disposed;
+    // This seek replaces one the engine has not finished.
+    _abandonSeek();
     await _autoMix.cancel();
     await _serializeSourceChange(() async {
-      if (generation != _playRequestGeneration || _disposed) return;
+      if (stale()) return;
       if (!_sourceReady) {
         // Restored sessions have no engine source yet. Retain the requested
         // position, including zero, for the first play instead of the old save.
@@ -4421,8 +4452,12 @@ class MusicPlayerHandler extends BaseAudioHandler
         await _persistSession(position: position);
         return;
       }
-      await _player.seek(position);
-      if (generation != _playRequestGeneration || _disposed) return;
+      try {
+        if (!await _seekPlayer(position) || stale()) return;
+      } on TimeoutException {
+        _log.w('Seek to ${position.inSeconds} s did not finish in time');
+        return;
+      }
       _broadcastPosition(position, force: true);
       _saveProgress(_current, position, chose: true);
     });

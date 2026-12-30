@@ -97,6 +97,73 @@ void main() {
   );
 
   test(
+    'Subsonic playback can seek with all six background connections busy',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final ready = Completer<void>();
+      final release = Completer<void>();
+      var background = 0;
+      server.listen((request) async {
+        request.response.headers.set('Content-Type', 'audio/ogg');
+        if (request.headers.value('range') == null) {
+          if (++background == 6) ready.complete();
+          await release.future;
+          request.response.add([1, 2, 3, 4]);
+        } else {
+          expect(request.headers.value('range'), 'bytes=2-3');
+          request.response.statusCode = 206;
+          request.response.headers.set('Content-Range', 'bytes 2-3/4');
+          request.response.contentLength = 2;
+          request.response.add([3, 4]);
+        }
+        await request.response.close();
+      });
+      final storage = NetworkStorageService(
+        read: () async => null,
+        write: (_) async {},
+      );
+      addTearDown(storage.dispose);
+      await storage.save(
+        NetworkConnection(
+          id: 'sub',
+          name: 'Navidrome',
+          protocol: NetworkProtocol.subsonic,
+          address: 'http://127.0.0.1:${server.port}/',
+          username: 'user',
+          password: 'password',
+        ),
+      );
+      final client = HttpClient();
+      addTearDown(() => client.close(force: true));
+      final source = NetworkStorageService.source(
+        'sub',
+        'subsonic/song/c29uZw.opus',
+      );
+      final url = Uri.parse(await storage.resolve(source, playback: true));
+      final other = Uri.parse(await storage.resolve(source));
+      Future<List<int>> read(Uri uri, [String? range]) async {
+        final request = await client.getUrl(uri);
+        if (range != null) request.headers.set('Range', range);
+        final response = await request.close();
+        return response.expand((chunk) => chunk).toList();
+      }
+
+      final pending = Future.wait([for (var i = 0; i < 6; i++) read(other)]);
+      try {
+        await ready.future.timeout(const Duration(seconds: 5));
+        expect(
+          await read(url, 'bytes=2-3').timeout(const Duration(seconds: 3)),
+          [3, 4],
+        );
+      } finally {
+        release.complete();
+        await pending;
+      }
+    },
+  );
+
+  test(
     'WebDAV listings and ranges reuse connections; saved credentials rotate the pool',
     () async {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);

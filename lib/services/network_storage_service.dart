@@ -798,9 +798,9 @@ class NetworkStorageService {
     }
   }
 
-  /// A loopback URL for [source]. The player gets its own SMB or WebDAV
-  /// connections and the selected Subsonic quality. Other reads get the
-  /// original file.
+  /// A loopback URL for [source]. The player gets its own SMB,
+  /// WebDAV or Subsonic connections and the selected Subsonic quality. Other
+  /// reads get the original file.
   Future<String> resolve(String source, {bool playback = false}) async {
     final (:host, :path) = _sourceParts(source);
     if (virtualFor(host) case final virtual?) {
@@ -968,7 +968,8 @@ class NetworkStorageService {
     NetworkConnection connection, {
     bool playback = false,
   }) {
-    // A player seek must not queue behind a full set of WebDAV tag reads.
+    // A player seek must not queue behind a full set of WebDAV tag reads or
+    // Subsonic covers and analysis reads.
     // Uploads retain their own scoped client and cancellation lifecycle.
     final key = (
       id: connection.id,
@@ -979,11 +980,20 @@ class NetworkStorageService {
       apiKey: connection.apiKey,
       certificate: connection.trustedCertificateSha256,
       onlyCertificate: connection.onlyTrustedCertificate,
-      playback: playback && connection.protocol == NetworkProtocol.webdav,
+      playback:
+          playback &&
+          const {
+            NetworkProtocol.webdav,
+            NetworkProtocol.subsonic,
+          }.contains(connection.protocol),
     );
     final client =
         _readClients.remove(key) ??
-        (_client(connection)..maxConnectionsPerHost = key.playback ? 2 : 6);
+        (_client(connection)
+          ..maxConnectionsPerHost =
+              key.playback && connection.protocol == NetworkProtocol.webdav
+              ? 2
+              : 6);
     while (_readClients.length >= 8) {
       _readClients.remove(_readClients.keys.first)!.close();
     }

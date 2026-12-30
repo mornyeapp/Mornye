@@ -103,6 +103,9 @@ class AudioNative {
   final clocks = <String, Stopwatch>{};
   final rates = <String, double>{};
   final ignoredSeeks = <String>{};
+
+  /// Players whose seeks never report completion, as a stalled stream.
+  final hangingSeeks = <String>{};
   final missingPositions = <String>{};
   final positionReplies = <String, Completer<int?>>{};
   final nextPlayers = <String, String>{};
@@ -178,6 +181,7 @@ class AudioNative {
               );
             }
           case 'seek':
+            if (hangingSeeks.contains(id)) return null;
             if (!ignoredSeeks.contains(id)) {
               positions[id] = args['position']! as int;
               clocks[id]?.reset();
