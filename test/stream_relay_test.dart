@@ -209,6 +209,65 @@ void main() {
     expect(titles, contains('One - First'));
   });
 
+  test(
+    'clears stream title to null on subsequent spot-block metadata',
+    () async {
+      final audio = List.generate(24, (i) => i + 1);
+      final server = await raw((socket, request, index, gone) async {
+        socket.add(
+          latin1.encode(
+            'ICY 200 OK\r\nicy-metaint: 8\r\nicy-name: Test FM\r\n'
+            'content-type: audio/mpeg\r\n\r\n',
+          ),
+        );
+        socket.add([
+          ...audio.sublist(0, 8),
+          ...icyBlock("StreamTitle='One - First';"),
+          ...audio.sublist(8, 16),
+          ...icyBlock(
+            'StreamTitle=\'- text="Spot Block End" '
+            'amgTrackId="9876543" length="00:00:00"\';',
+          ),
+          ...audio.sublist(16, 24),
+        ]);
+        await socket.flush();
+        await gone;
+      });
+      final url = await relay.openLive('radio:clear', stream(server.port));
+      final sawTitle = Completer<void>();
+      final cleared = Completer<void>();
+      final titles = <String?>[];
+      void listener() {
+        final info = relay.live.value;
+        titles.add(info?.title);
+        if (info?.title == 'One - First' && !sawTitle.isCompleted) {
+          sawTitle.complete();
+        } else if (sawTitle.isCompleted &&
+            info?.title == null &&
+            !cleared.isCompleted) {
+          cleared.complete();
+        }
+      }
+
+      relay.live.addListener(listener);
+      addTearDown(() => relay.live.removeListener(listener));
+
+      final response = await fetch(url);
+      expect(response.statusCode, 200);
+      expect(await take(response, audio.length), audio);
+      await cleared.future.timeout(const Duration(seconds: 5));
+      expect(
+        relay.live.value,
+        const LiveStreamInfo(
+          mediaId: 'radio:clear',
+          title: null,
+          station: 'Test FM',
+        ),
+      );
+      expect(titles, containsAllInOrder(['One - First', null]));
+    },
+  );
+
   test('reconnects when the upstream drops mid-stream', () async {
     final first = List.generate(100, (i) => i);
     final second = List.generate(100, (i) => 200 - i);
