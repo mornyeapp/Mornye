@@ -159,9 +159,7 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
     // The buttons stand from the first frame and answer once the file is read.
     final reading = contents.isLoading && !contents.hasValue;
     final ready = reading || tracks.isNotEmpty;
-    final findable =
-        reading ||
-        !contents.isLoading && !contents.hasError && tracks.length > 1;
+    final findable = reading || !contents.hasError && tracks.length > 1;
     // Where each shown song stands in [tracks], which it plays on through.
     final findRows = findable ? _findMatcher.rows(tracks, _find.query) : null;
     final shown = findRows?.length ?? tracks.length;
@@ -311,10 +309,10 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
       appBar: header,
       slivers: fadeLoadedState(
         context,
-        loading: contents.isLoading,
+        loading: reading,
         key: const ValueKey('folder-playlist-state'),
         [
-          if (contents.isLoading) ...[
+          if (reading) ...[
             if (album) countLine(''),
             SliverToBoxAdapter(
               child: album

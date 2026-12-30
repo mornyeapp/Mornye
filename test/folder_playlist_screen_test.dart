@@ -57,6 +57,13 @@ class _Queue implements MusicPlayerController {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _Revision extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void bump() => state++;
+}
+
 class _Collections extends LibraryCollectionsNotifier {
   final created = <String>[];
   final added = <String>[];
@@ -173,6 +180,55 @@ void main() {
     await tester.pumpAndSettle();
     expect([tester.getRect(play), tester.getRect(more)], places);
     expect(tester.getTopLeft(find.byType(TrackCard).first).dy, songs);
+  });
+
+  testWidgets('the songs stay while a changed Library is read again', (
+    tester,
+  ) async {
+    const file = FolderPlaylist(
+      LocalLibrarySource(id: 'disk', path: '/music', displayName: 'Disk'),
+      'set.m3u',
+      '/music/set.m3u',
+      {},
+    );
+    final contents = folderPlaylistContentsProvider((
+      sourceId: 'disk',
+      relativePath: 'set.m3u',
+    ));
+    final library = NotifierProvider<_Revision, int>(_Revision.new);
+    var read = Future<FolderPlaylistContents>.value((
+      tracks: [_song('a', 'First'), _song('b', 'Second')],
+      missing: 0,
+      ambiguous: 0,
+    ));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          contents.overrideWith((ref) {
+            ref.watch(library);
+            return read;
+          }),
+        ],
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: FolderPlaylistScreen(playlist: file),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final first = tester.getTopLeft(find.text('First'));
+
+    read = Completer<FolderPlaylistContents>().future;
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(FolderPlaylistScreen)),
+    );
+    container.read(library.notifier).bump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(container.read(contents).isLoading, isTrue);
+    expect(find.byType(AlbumTrackListSkeleton), findsNothing);
+    expect(tester.getTopLeft(find.text('First')), first);
   });
 
   Future<(_Queue, _Collections)> openMore(

@@ -9,10 +9,22 @@ final folderPlaylistsProvider = FutureProvider<List<FolderPlaylist>>((ref) {
   )) {
     return const [];
   }
-  final sources = ref.watch(
-    localLibraryProvider.select((state) => state.sources),
+  // Every Library change makes the list anew; only another folder or a new
+  // scan is worth walking them all again.
+  ref.watch(
+    localLibraryProvider.select(
+      (state) => [
+        for (final source in state.sources)
+          '${source.id}|${source.path}|${source.displayName}|'
+              '${source.bookmark}|${source.enabled}|${source.available}|'
+              '${source.lastScannedAt?.microsecondsSinceEpoch}',
+      ].join('\n'),
+    ),
   );
-  return discoverFolderPlaylists(sources, cancelled: () => !ref.mounted);
+  return discoverFolderPlaylists(
+    ref.read(localLibraryProvider).sources,
+    cancelled: () => !ref.mounted,
+  );
 });
 
 final folderPlaylistContentsProvider = FutureProvider.autoDispose

@@ -1,8 +1,13 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/models/download_history.dart';
+import 'package:mornye/models/settings.dart';
+import 'package:mornye/providers/folder_playlists_provider.dart';
+import 'package:mornye/providers/local_library_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/folder_playlists.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
@@ -10,7 +15,58 @@ import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show databaseFactoryFfi, sqfliteFfiInit;
 
+import 'support/fixed_settings.dart';
+
+class _Library extends LocalLibraryNotifier {
+  _Library(this.sources);
+
+  final List<LocalLibrarySource> sources;
+
+  @override
+  LocalLibraryState build() => LocalLibraryState(sources: sources);
+
+  void show(List<LocalLibrarySource> next) =>
+      state = state.copyWith(sources: next);
+}
+
 void main() {
+  test('only a changed or scanned folder is walked again', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final folder = await Directory.systemTemp.createTemp('folder-playlists-');
+    addTearDown(() => folder.delete(recursive: true));
+    await File('${folder.path}/one.m3u').writeAsString('');
+    LocalLibrarySource source({DateTime? scanned}) => LocalLibrarySource(
+      id: 'disk',
+      path: folder.path,
+      displayName: 'Disk',
+      lastScannedAt: scanned,
+    );
+    final container = ProviderContainer(
+      overrides: [
+        settingsProvider.overrideWith(
+          () => FixedSettingsNotifier(
+            const AppSettings(localLibraryEnabled: true),
+          ),
+        ),
+        localLibraryProvider.overrideWith(() => _Library([source()])),
+      ],
+    );
+    addTearDown(container.dispose);
+    Future<List<String>> found() async => [
+      for (final file in await container.read(folderPlaylistsProvider.future))
+        file.relativePath,
+    ]..sort();
+    container.listen(folderPlaylistsProvider, (_, _) {});
+    expect(await found(), ['one.m3u']);
+
+    await File('${folder.path}/two.m3u').writeAsString('');
+    final library = container.read(localLibraryProvider.notifier) as _Library;
+    library.show([source()]);
+    expect(await found(), ['one.m3u']);
+    library.show([source(scanned: DateTime(2026))]);
+    expect(await found(), ['one.m3u', 'two.m3u']);
+  });
+
   test(
     'opaque Android documents play in file order including an excluded download',
     () async {
