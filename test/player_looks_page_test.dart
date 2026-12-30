@@ -296,6 +296,8 @@ void main() {
       (tester) async {
         await open(tester, still: false, kind: kind);
         await settle(tester);
+        // The cover fades in for longer, and its end paints the card once.
+        await settle(tester);
         final first = preview(0);
         final centre = tester.getCenter(first);
         final scene = tester.renderObject(
