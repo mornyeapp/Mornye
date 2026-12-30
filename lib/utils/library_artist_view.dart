@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show mergeSort;
 import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/services/listening_statistics.dart' show ArtistPlays;
@@ -147,16 +148,18 @@ class LibraryArtistView {
 }
 
 /// The heading a name sorts under in a letter list: A to Z, or "#".
-String artistLetter(String name) {
-  final sorted = artistSortName(name);
+String artistLetter(String name) => _initial(artistSortName(name));
+
+String _initial(String sorted) {
   if (sorted.isEmpty) return '#';
   final letter = _plainLetter(sorted.runes.first);
   return letter ?? '#';
 }
 
 /// [name] in lower case without a leading "The".
-String artistSortName(String name) {
-  final key = libraryArtistKey(name);
+String artistSortName(String name) => _withoutArticle(libraryArtistKey(name));
+
+String _withoutArticle(String key) {
   return key.startsWith('the ') && key.length > 4 ? key.substring(4) : key;
 }
 
@@ -191,29 +194,62 @@ String? _plainLetter(int rune) {
   return null;
 }
 
-/// The Artists list by name: each letter with the entries under it, "#" last.
-List<(String letter, List<T> entries)> artistLetterSections<T>(
-  Iterable<T> entries,
-  String Function(T entry) nameOf,
-) {
-  final sorted = [
-    for (final entry in entries)
-      (artistSortName(nameOf(entry)), artistLetter(nameOf(entry)), entry),
-  ];
-  sorted.sort((a, b) {
-    if (a.$2 != b.$2) {
-      if (a.$2 == '#') return 1;
-      if (b.$2 == '#') return -1;
-      return a.$2.compareTo(b.$2);
+/// An alphabetical view of one collection. Filtering, choosing a row and
+/// resizing a pane can all reuse the same spelling and order.
+class ArtistLetterIndex<T> {
+  ArtistLetterIndex(Iterable<T> entries, String Function(T) nameOf) {
+    for (final entry in entries) {
+      final name = nameOf(entry);
+      final key = libraryArtistKey(name);
+      final sort = _withoutArticle(key);
+      _byName.putIfAbsent(name, () => entry);
+      _names.add((key: key, sort: sort, letter: _initial(sort), entry: entry));
     }
-    return a.$1.compareTo(b.$1);
-  });
-  final sections = <(String, List<T>)>[];
-  for (final (_, letter, entry) in sorted) {
-    if (sections.isEmpty || sections.last.$1 != letter) {
-      sections.add((letter, <T>[]));
-    }
-    sections.last.$2.add(entry);
+    mergeSort(
+      _names,
+      compare: (a, b) {
+        if (a.letter != b.letter) {
+          if (a.letter == '#') return 1;
+          if (b.letter == '#') return -1;
+          return a.letter.compareTo(b.letter);
+        }
+        return a.sort.compareTo(b.sort);
+      },
+    );
   }
-  return sections;
+
+  final _byName = <String, T>{};
+  final _names = <({String key, String sort, String letter, T entry})>[];
+
+  T? named(String name) => _byName[name];
+  T? get first => _names.firstOrNull?.entry;
+
+  /// Match the whole name, including "The", even though it sorts without it.
+  List<(String, List<T>)> sections(String query) {
+    final result = <(String, List<T>)>[];
+    for (final name in _names) {
+      if (query.isNotEmpty && !name.key.contains(query)) continue;
+      if (result.isEmpty || result.last.$1 != name.letter) {
+        result.add((name.letter, []));
+      }
+      result.last.$2.add(name.entry);
+    }
+    return result;
+  }
+
+  List<T> favorites(Set<String> names) => names.isEmpty
+      ? const []
+      : [
+          for (final name in _names)
+            if (names.contains(name.key)) name.entry,
+        ];
+
+  /// Keep alphabetical order on ties, and the search keys for later typing.
+  List<({String key, T entry})> ranked(Comparator<T> compare) {
+    final rows = [
+      for (final name in _names) (key: name.key, entry: name.entry),
+    ];
+    mergeSort(rows, compare: (a, b) => compare(a.entry, b.entry));
+    return rows;
+  }
 }

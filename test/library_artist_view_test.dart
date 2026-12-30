@@ -117,7 +117,7 @@ void main() {
     expect(artistLetter('2 Rivers'), '#');
     expect(artistLetter('東京'), '#');
 
-    final sections = artistLetterSections([
+    final index = ArtistLetterIndex<String>([
       '2 Rivers',
       'Mira',
       'The Lantern Club',
@@ -125,6 +125,19 @@ void main() {
       'Lowe',
       'eddy',
     ], (name) => name);
+    final sections = index.sections('');
+    expect(index.first, 'eddy');
+    expect(index.named('The Lantern Club'), 'The Lantern Club');
+    expect(index.sections('the').single.$2, ['The Lantern Club']);
+    expect(index.favorites({'lowe', 'émile'}), ['Émile', 'Lowe']);
+    expect(index.ranked((a, b) => 0).map((row) => row.entry), [
+      'eddy',
+      'Émile',
+      'The Lantern Club',
+      'Lowe',
+      'Mira',
+      '2 Rivers',
+    ]);
     expect(
       [for (final (letter, names) in sections) (letter, names.join('|'))],
       [
@@ -134,5 +147,17 @@ void main() {
         ('#', '2 Rivers'),
       ],
     );
+  });
+
+  test('artist search keys keep accents and ties keep the first entry', () {
+    final index = ArtistLetterIndex([
+      1,
+      2,
+      3,
+    ], (n) => n == 2 ? 'Emile' : 'E\u0301mile');
+    expect(index.named('E\u0301mile'), 1);
+    expect(index.sections('émi').single.$2, [1, 3]);
+    expect(index.sections('emi').single.$2, [2]);
+    expect(index.favorites({'émile'}), [1, 3]);
   });
 }

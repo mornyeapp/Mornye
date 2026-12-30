@@ -109,6 +109,8 @@ class _MornyeLibraryArtistsScreenState
 
   // The rows for the artists, search and order they were made from.
   (List<LibraryBrowseEntry>, String, String, Set<String>, _Form)? _rowsFrom;
+  late ArtistLetterIndex<LibraryBrowseEntry> _letters;
+  List<({String key, LibraryBrowseEntry entry})> _ranked = const [];
   List<_ListRow> _rows = const [];
   List<LibraryBrowseEntry> _favorites = const [];
   int _found = 0;
@@ -211,22 +213,33 @@ class _MornyeLibraryArtistsScreenState
         from.$5 == _form) {
       return;
     }
+    final changed = from == null || !identical(from.$1, entries);
+    if (changed) {
+      _letters = ArtistLetterIndex(entries, (entry) => entry.artist);
+    }
+    if (changed || from.$3 != sort) {
+      _ranked = switch (sort) {
+        'a-z' => const [],
+        'songs' => _letters.ranked(
+          (a, b) => b.trackCount.compareTo(a.trackCount),
+        ),
+        _ => _letters.ranked(
+          (a, b) => (b.addedAt?.millisecondsSinceEpoch ?? 0).compareTo(
+            a.addedAt?.millisecondsSinceEpoch ?? 0,
+          ),
+        ),
+      };
+    }
     _rowsFrom = (entries, query, sort, favorites, _form);
-    final found = query.isEmpty
-        ? entries
-        : [
-            for (final entry in entries)
-              if (libraryArtistKey(entry.artist).contains(query)) entry,
-          ];
-    _found = found.length;
-    final sections = artistLetterSections(found, (entry) => entry.artist);
-    final byName = [for (final (_, section) in sections) ...section];
-    _favorites = query.isNotEmpty
-        ? const []
-        : [
-            for (final entry in byName)
-              if (favorites.contains(libraryArtistKey(entry.artist))) entry,
-          ];
+    final sections = sort == 'a-z' ? _letters.sections(query) : null;
+    final matches = [
+      for (final row in _ranked)
+        if (query.isEmpty || row.key.contains(query)) row.entry,
+    ];
+    _found =
+        sections?.fold<int>(0, (n, section) => n + section.$2.length) ??
+        matches.length;
+    _favorites = query.isEmpty ? _letters.favorites(favorites) : const [];
     List<_ListRow> rowsOf(
       List<LibraryBrowseEntry> section, {
       bool favorite = false,
@@ -246,7 +259,7 @@ class _MornyeLibraryArtistsScreenState
         const _ListRow.heading(null),
         ...rowsOf(_favorites, favorite: true),
       ],
-      if (sort == 'a-z')
+      if (sections != null)
         for (final (letter, section) in sections) ...[
           _ListRow.heading(letter),
           ...rowsOf(section),
@@ -254,49 +267,22 @@ class _MornyeLibraryArtistsScreenState
       else ...[
         if (_form != _Form.pushed && _favorites.isNotEmpty)
           const _ListRow.heading(''),
-        ...rowsOf(_ordered(byName, sort)),
+        ...rowsOf(matches),
       ],
     ];
-  }
-
-  /// [byName] with the most songs or the newest music first.
-  static List<LibraryBrowseEntry> _ordered(
-    List<LibraryBrowseEntry> byName,
-    String sort,
-  ) {
-    final places = {for (final (index, entry) in byName.indexed) entry: index};
-    int rank(LibraryBrowseEntry a, LibraryBrowseEntry b) {
-      final first = sort == 'songs'
-          ? b.trackCount.compareTo(a.trackCount)
-          : (b.addedAt?.millisecondsSinceEpoch ?? 0).compareTo(
-              a.addedAt?.millisecondsSinceEpoch ?? 0,
-            );
-      return first != 0 ? first : places[a]!.compareTo(places[b]!);
-    }
-
-    return [...byName]..sort(rank);
   }
 
   /// The chosen row while the list still has it, else the first: All Artists
   /// on a computer, the first artist on a tablet.
   _Shown get _shownRow {
     final shown = _shown;
-    final artists = _rowsFrom?.$1 ?? const <LibraryBrowseEntry>[];
     if (shown != null &&
-        (shown.artist == null ||
-            artists.any((entry) => entry.artist == shown.artist))) {
+        (shown.artist == null || _letters.named(shown.artist!) != null)) {
       return shown;
     }
     if (isDesktopPlatform) return (artist: null, favorite: false);
-    final first = artistLetterSections(
-      artists,
-      (entry) => entry.artist,
-    ).firstOrNull?.$2.firstOrNull;
-    return (artist: first?.artist, favorite: false);
+    return (artist: _letters.first?.artist, favorite: false);
   }
-
-  LibraryBrowseEntry? _entryOf(String artist) =>
-      _rowsFrom?.$1.where((entry) => entry.artist == artist).firstOrNull;
 
   /// [focus] hands the keyboard over to the side that opens.
   void _setFull(bool full, {bool focus = true}) {
@@ -696,7 +682,7 @@ class _MornyeLibraryArtistsScreenState
       page = MornyeLibraryArtistPage(
         key: ValueKey(artist),
         artist: artist,
-        entry: _entryOf(artist),
+        entry: _letters.named(artist),
         pane: ArtistPane(
           // Over the list the page only ever has the whole pane.
           progress: over ? kAlwaysCompleteAnimation : _full,

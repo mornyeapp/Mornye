@@ -184,10 +184,31 @@ const _phone = Size(411, 923);
 const _tablet = Size(1067, 667);
 const _computer = Size(1300, 850);
 
+class _CountedArtist extends LibraryBrowseEntry {
+  _CountedArtist(String title)
+    : super(
+        source: 'local',
+        key: title,
+        name: title,
+        artist: title,
+        samplePath: '',
+        trackCount: 1,
+      );
+
+  int reads = 0;
+
+  @override
+  String get artist {
+    reads++;
+    return super.artist;
+  }
+}
+
 Future<(_Player, ProviderContainer)> _pump(
   WidgetTester tester,
   Size size, {
   List<String> favorites = const [],
+  List<LibraryBrowseEntry>? artists,
   bool played = true,
   Widget? home,
 }) async {
@@ -207,9 +228,9 @@ Future<(_Player, ProviderContainer)> _pump(
         downloadHistoryProvider.overrideWith(_History.new),
         libraryCollectionsProvider.overrideWith(() => _Collections(favorites)),
         libraryBrowsePageLoaderProvider.overrideWithValue(
-          (request) async => LibraryBrowsePage([
-            for (var i = 0; i < _names.length; i++) _artist(i),
-          ]),
+          (request) async => LibraryBrowsePage(
+            artists ?? [for (var i = 0; i < _names.length; i++) _artist(i)],
+          ),
         ),
         libraryArtistPictureProvider.overrideWith((ref, artist) async => null),
         libraryArtistSongsProvider.overrideWith(
@@ -332,6 +353,74 @@ void main() {
     expect(find.text('The Lantern Club'), findsNothing);
     expect(_list, findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('typing does not reread the whole artist list', (tester) async {
+    final names = [
+      for (var i = 0; i < 2500; i++) _CountedArtist('Music $i'),
+      _CountedArtist('The Lantern Club'),
+    ];
+    await _pump(tester, _phone, artists: names);
+    for (final artist in names) {
+      artist.reads = 0;
+    }
+    for (final query in ['lan', 'lantern', 'THE LANTERN']) {
+      await tester.enterText(find.byType(TextField), query);
+      await _settle(tester);
+      expect(find.text('The Lantern Club'), findsOneWidget);
+    }
+    final reads = names.fold<int>(0, (sum, entry) => sum + entry.reads);
+    // Reading visible rows is fine. Unmatched rows stay out of the work.
+    expect(reads, lessThan(100));
+  });
+
+  testWidgets('tablet resizing keeps the first artist without reordering', (
+    tester,
+  ) async {
+    final names = [
+      for (var i = 0; i < 2500; i++) _CountedArtist('Music $i'),
+      _CountedArtist('Aurora Lane'),
+    ];
+    await _pump(tester, _tablet, artists: names);
+    expect(_onPage('Aurora Lane'), findsWidgets);
+    for (final artist in names) {
+      artist.reads = 0;
+    }
+    for (var step = 1; step <= 8; step++) {
+      tester.view.physicalSize = Size(_tablet.width - step * 6, _tablet.height);
+      await tester.pump(const Duration(microseconds: 8333));
+    }
+    expect(_onPage('Aurora Lane'), findsWidgets);
+    final reads = names.fold<int>(0, (sum, entry) => sum + entry.reads);
+    expect(reads, lessThan(1000));
+  });
+
+  testWidgets('a new collection replaces the index while filtering', (
+    tester,
+  ) async {
+    final names = [_CountedArtist('Lantern Club'), _CountedArtist('Music')];
+    final (_, container) = await _pump(tester, _tablet, artists: names);
+    expect(_onPage('Lantern Club'), findsWidgets);
+    await tester.enterText(find.byType(TextField).first, 'Lan');
+    await _settle(tester);
+    expect(_row('Lantern Club'), findsOneWidget);
+    await _choose(tester, findByTooltip('Sort Results'), 'Most Songs');
+    expect(_row('Lantern Club'), findsOneWidget);
+    expect(_row('Music'), findsNothing);
+    names
+      ..clear()
+      ..add(_CountedArtist('Lane North'))
+      ..add(_CountedArtist('Music'));
+    container.invalidate(libraryBrowseProvider);
+    await _settle(tester);
+    expect(find.text('Lantern Club'), findsNothing);
+    expect(_onPage('Lane North'), findsWidgets);
+    expect(_row('Lane North'), findsOneWidget);
+    expect(_row('Music'), findsNothing);
+    await tester.enterText(find.byType(TextField).first, 'Music');
+    await _settle(tester);
+    expect(_row('Lane North'), findsNothing);
+    expect(_row('Music'), findsOneWidget);
   });
 
   testWidgets('the list orders by songs and by newest music, without letters', (
