@@ -115,6 +115,49 @@ extension CoverSchemeTones on ColorScheme {
       (brightness == Brightness.dark);
 }
 
+/// A single readback while the same cover supplies both the original colour
+/// and a theme. No pixels are kept here after the requests have finished.
+class _PaletteJob {
+  _PaletteJob(this.pixels);
+
+  final Future<_CoverPixels?> pixels;
+  Future<ColorScheme?>? scheme;
+}
+
+class _PaletteRead<T> {
+  late final Future<T?> result;
+  String? version;
+
+  bool supersededBy(String current) => version != null && version != current;
+}
+
+class _CoverPixels {
+  const _CoverPixels(this.bytes, {required this.straight});
+
+  final Uint8List bytes;
+  final bool straight;
+
+  Uint8List? get original => straight ? bytes : null;
+
+  /// Only a scheme needs premultiplied pixels. Most covers are opaque.
+  Uint8List get premultiplied {
+    if (!straight) return bytes;
+    for (var i = 3; i < bytes.length; i += 4) {
+      if (bytes[i] == 255) continue;
+      final result = Uint8List.fromList(bytes);
+      for (var j = i; j < bytes.length; j += 4) {
+        final alpha = bytes[j];
+        if (alpha == 255) continue;
+        for (var k = j - 3; k < j; k++) {
+          result[k] = (bytes[k] * alpha + 127) ~/ 255;
+        }
+      }
+      return result;
+    }
+    return bytes;
+  }
+}
+
 /// Colour scheme derived from cover art, used to theme detail-screen headers
 /// and the Material player surfaces (`PlayerArtworkTheme`).
 ///
@@ -128,7 +171,8 @@ class CoverPalette {
   /// otherwise keep every visited album's scheme alive.
   static final Map<String, ColorScheme> _cache = <String, ColorScheme>{};
   static final Map<String, Color> _sourceColors = {};
-  static final Map<String, Future<ColorScheme?>> _pending = {};
+  static final _pending = <String, _PaletteRead<ColorScheme>>{};
+  static final _jobs = <String, _PaletteJob>{};
   static final Map<String, String> _sourceKeys = {};
   static final List<String> _cacheOrder = <String>[];
   static const int _maxEntries = 32;
@@ -144,7 +188,7 @@ class CoverPalette {
   /// marks a decoded cover without opaque pixels or a failed pixel readback.
   static final Map<String, Color?> _coverColors = {};
   static final Map<String, String> _coverVersions = {};
-  static final Map<String, Future<Color?>> _pendingCoverColors = {};
+  static final _pendingCoverColors = <String, _PaletteRead<Color>>{};
 
   /// The neutral scheme of a near-grayscale cover, keyed by its cached tonal
   /// scheme so both leave the cache together.
@@ -233,33 +277,58 @@ class CoverPalette {
     return neutralGrayscale ? scheme.then(_neutralFor) : scheme;
   }
 
+  /// A file edit detected by another reader can retire a request while it
+  /// waits for the worker. Its completion must leave the new request alone.
+  static Future<T?> _read<T>(
+    Map<String, _PaletteRead<T>> pending,
+    String lookup,
+    String source,
+    Future<T?> Function(String version, String? previous) resolve,
+  ) {
+    final active = pending[lookup];
+    if (active != null) return active.result;
+    final read = pending[lookup] = _PaletteRead<T>();
+    Future<T?> run() async {
+      try {
+        final version = read.version = await _versionedSource(source);
+        final result = await resolve(version, _trackVersion(source, version));
+        return identical(pending[lookup], read) ? result : null;
+      } finally {
+        if (identical(pending[lookup], read)) pending.remove(lookup);
+      }
+    }
+
+    return read.result = run();
+  }
+
   static Future<ColorScheme?> _resolveTonal(
     String source,
     Brightness brightness,
   ) {
     final sourceKey = '$source|${brightness.name}';
-    return _pending.putIfAbsent(
-      sourceKey,
-      () =>
-          (() async {
-            final version = await _versionedSource(source);
-            final key = '$version|${brightness.name}';
-            final previous = _sourceKeys.remove(sourceKey);
-            final replaced = previous != null && previous != key;
-            if (!_seeds.containsKey(version) || replaced) {
-              await _evictSample(source, replaced: replaced);
-            }
-            _sourceKeys[sourceKey] = key;
-            while (_sourceKeys.length > _maxColours) {
-              _sourceKeys.remove(_sourceKeys.keys.first);
-            }
-            _trackVersion(source, version);
-            return _kept(source, brightness) ??
-                await _resolve(source, brightness, version);
-          })().whenComplete(() {
-            _pending.remove(sourceKey);
-          }),
-    );
+    return _read(_pending, sourceKey, source, (version, previous) async {
+      final key = '$version|${brightness.name}';
+      _sourceKeys.remove(sourceKey);
+      _sourceKeys[sourceKey] = key;
+      while (_sourceKeys.length > _maxColours) {
+        _sourceKeys.remove(_sourceKeys.keys.first);
+      }
+      final kept = _kept(source, brightness);
+      if (kept != null) return kept;
+      final job = _job(source, version, previous);
+      final running = job.scheme;
+      if (running != null) {
+        // The seed is the same in both themes. Only the tones differ.
+        await running;
+        return _kept(source, brightness);
+      }
+      try {
+        final scheme = job.scheme = _resolve(job, brightness, version);
+        return await scheme;
+      } finally {
+        _jobs.remove(version);
+      }
+    });
   }
 
   /// Resolves only [sourceColor], without generating a colour scheme, for
@@ -269,40 +338,42 @@ class CoverPalette {
       _resolveSourceColor(_source(source));
 
   static Future<Color?> _resolveSourceColor(String source) =>
-      _pendingCoverColors.putIfAbsent(
-        source,
-        () =>
-            (() async {
-              final version = await _versionedSource(source);
-              final previous = _trackVersion(source, version);
-              if (_coverColors.containsKey(version)) {
-                return _coverColors[version];
-              }
-              await _evictSample(
-                source,
-                replaced: previous != null && previous != version,
-              );
-              final sample = await _coverSample(source);
-              // Not stored: a cover that could not be read is read again.
-              if (sample == null) return null;
-              try {
-                final (_, straight) = await _readSample(
-                  sample,
-                  premultiplied: false,
-                );
-                return _storeSourceColor(version, _sourceColorOf(straight));
-              } catch (_) {
-                return null;
-              }
-            })().whenComplete(() {
-              _pendingCoverColors.remove(source);
-            }),
-      );
+      _read(_pendingCoverColors, source, source, (version, previous) async {
+        if (_coverColors.containsKey(version)) return _coverColors[version];
+        final job = _job(source, version, previous);
+        try {
+          // The source colour can be shown before quantization ends.
+          final pixels = await job.pixels;
+          if (pixels == null) return null;
+          return _storeSourceColor(version, _sourceColorOf(pixels.original));
+        } catch (_) {
+          return null;
+        } finally {
+          if (job.scheme == null) _jobs.remove(version);
+        }
+      });
 
   /// Records [version] as the current one of [source] and returns the
   /// previous one.
   static String? _trackVersion(String source, String version) {
-    final previous = _coverVersions.remove(source);
+    var previous = _coverVersions.remove(source);
+    if (previous != version) {
+      if (_pendingCoverColors[source]?.supersededBy(version) ?? false) {
+        _pendingCoverColors.remove(source);
+      }
+      // An edit retires both themes, including an inactive theme still in
+      // the small lookup cache when the shared version entry was evicted.
+      for (final brightness in Brightness.values) {
+        final lookup = '$source|${brightness.name}';
+        if (_pending[lookup]?.supersededBy(version) ?? false) {
+          _pending.remove(lookup);
+        }
+        final key = _sourceKeys[lookup];
+        if (key == null || key == '$version|${brightness.name}') continue;
+        previous ??= key.substring(0, key.lastIndexOf('|'));
+        _sourceKeys.remove(lookup);
+      }
+    }
     _coverVersions[source] = version;
     if (_coverVersions.length > _maxColours) {
       _coverVersions.remove(_coverVersions.keys.first);
@@ -338,19 +409,36 @@ class CoverPalette {
     }
   }
 
-  static Future<ColorScheme?> _resolve(
+  static _PaletteJob _job(String source, String version, String? previous) =>
+      _jobs.putIfAbsent(
+        version,
+        () => _PaletteJob(_pixels(source, version, previous)),
+      );
+
+  static Future<_CoverPixels?> _pixels(
     String source,
+    String version,
+    String? previous,
+  ) async {
+    // Reuse a sample only while we still know the file it came from.
+    if (previous != version) {
+      await _evictSample(source, replaced: previous != null);
+    }
+    final sample = await _coverSample(source);
+    if (sample == null) return null;
+    return _readSample(sample);
+  }
+
+  static Future<ColorScheme?> _resolve(
+    _PaletteJob job,
     Brightness brightness,
     String version,
   ) async {
-    final sample = await _coverSample(source);
-    if (sample == null) return null;
-
     try {
-      final (premultiplied, straight) = await _readSample(
-        sample,
-        premultiplied: true,
-      );
+      final pixels = await job.pixels;
+      if (pixels == null) return null;
+      final premultiplied = pixels.premultiplied;
+      final straight = pixels.original;
       List<List<int>>? colors;
       try {
         final response = await PlatformBridge.runNativeDataJob({
@@ -423,14 +511,10 @@ class CoverPalette {
     return await file.exists() ? _sample(FileImage(file)) : null;
   }
 
-  /// Decodes [sample] and reads back its straight RGBA pixels, or null when
-  /// that readback fails, and with [premultiplied] also Flutter's
-  /// image-to-palette canvas for the quantizer.
-  static Future<(Uint8List?, Uint8List?)> _readSample(
-    ImageProvider sample, {
-    required bool premultiplied,
-  }) {
-    final result = Completer<(Uint8List?, Uint8List?)>();
+  /// Read straight RGBA once for both consumers. A host that cannot supply
+  /// it can still return the raw pixels needed by the quantizer.
+  static Future<_CoverPixels> _readSample(ImageProvider sample) {
+    final result = Completer<_CoverPixels>();
     // A decode can finish after Android has hidden the surface. Release the
     // image and resolve it again on return, without caching a failed colour.
     bool deferIfHidden() {
@@ -438,7 +522,7 @@ class CoverPalette {
       void resume() {
         if (!RasterSnapshots.ready) return;
         RasterSnapshots.readiness.removeListener(resume);
-        result.complete(_readSample(sample, premultiplied: premultiplied));
+        result.complete(_readSample(sample));
       }
 
       RasterSnapshots.readiness.addListener(resume);
@@ -470,50 +554,19 @@ class CoverPalette {
           } catch (_) {
             // The scheme does not depend on the source colour.
           }
-          if (straight == null && deferIfHidden()) return;
-          if (!premultiplied) {
-            result.complete((null, straight));
-            return;
-          }
           if (straight != null) {
-            // Premultiplied from the one straight readback, avoiding a second
-            // GPU sync; an opaque cover's buffer is the same either way.
-            var hasTransparency = false;
-            for (var i = 3; i < straight.length; i += 4) {
-              if (straight[i] != 255) {
-                hasTransparency = true;
-                break;
-              }
-            }
-            if (!hasTransparency) {
-              result.complete((straight, straight));
-              return;
-            }
-            final premul = Uint8List(straight.length);
-            for (var i = 0; i + 3 < straight.length; i += 4) {
-              final a = straight[i + 3];
-              if (a == 255) {
-                premul[i] = straight[i];
-                premul[i + 1] = straight[i + 1];
-                premul[i + 2] = straight[i + 2];
-                premul[i + 3] = 255;
-              } else if (a > 0) {
-                premul[i] = (straight[i] * a + 127) ~/ 255;
-                premul[i + 1] = (straight[i + 1] * a + 127) ~/ 255;
-                premul[i + 2] = (straight[i + 2] * a + 127) ~/ 255;
-                premul[i + 3] = a;
-              }
-            }
-            result.complete((premul, straight));
+            result.complete(_CoverPixels(straight, straight: true));
             return;
           }
-          // Fallback only if straight readback failed on the host renderer.
+          if (deferIfHidden()) return;
           final data = await source.toByteData();
           if (data == null) throw StateError('Palette readback failed');
-          result.complete((
-            data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-            straight,
-          ));
+          result.complete(
+            _CoverPixels(
+              data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+              straight: false,
+            ),
+          );
         } catch (error, stack) {
           result.completeError(error, stack);
         } finally {
