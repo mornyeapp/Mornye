@@ -4,6 +4,7 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/routes/now_playing_route.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 
@@ -262,6 +263,17 @@ class PlayerMorphFrame {
     );
   }
 
+  // Several parts use the title's position in the same frame. Resolve each
+  // bend once, including the small steps of a finger turning the drag back.
+  static const _ease = MotionCubic(Curves.easeInOut);
+
+  double _step(double from, double to) => _ease.transform(
+    ((grown - from * _tuckBy) / ((to - from) * _tuckBy)).clamp(0.0, 1.0),
+  );
+
+  late final _down = _step(0, .6);
+  late final _across = _step(.3, 1);
+
   /// Where the title [part] at [place] is drawn, and how large: beside the
   /// cover as in the mini player, then under it as it grows.
   ({double left, double top, double scale}) _titleSpot(
@@ -305,26 +317,23 @@ class PlayerMorphFrame {
     final cover = _coverBox(coverPlace);
     // From beside the cover to under it over the first part of the way:
     // down past its edge first, then across under it.
-    double step(double from, double to) => Curves.easeInOut.transform(
-      ((grown - from * _tuckBy) / ((to - from) * _tuckBy)).clamp(0.0, 1.0),
-    );
     final beside = cover.box.top + start.top + lineUp - slot.top;
     final gap = place.top - _floor(coverPlace);
     final below = cover.floor + lerpDouble(_coverLift, gap, grown)!;
     final aside = rtl
         ? cover.box.left - (slot.left - start.right)
         : cover.box.right + (start.left - slot.right);
-    final side = lerpDouble(aside, edge, step(0.3, 1))!;
+    final side = lerpDouble(aside, edge, _across)!;
     return (
       left: rtl ? side - width : side,
-      top: lerpDouble(beside, below, step(0, 0.6))!,
+      top: lerpDouble(beside, below, _down)!,
       scale: scale,
     );
   }
 
   /// How far the artist has come from the mini player's line to its own:
   /// early, to clear the place a title's second line fades in at.
-  late final double _artistStep = Curves.easeInOut.transform(
+  late final double _artistStep = _ease.transform(
     (grown / 0.4).clamp(0.0, 1.0),
   );
 

@@ -959,6 +959,62 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the title turns smoothly around the cover on a slow drag', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2424);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final routes = _Routes();
+    await tester.pumpWidget(_app(routes, square: false));
+    await _arrive(tester);
+    final mini = tester.getRect(find.byType(MiniPlayer));
+    await tester.tapAt(Offset(mini.left + 120, mini.center.dy));
+    await tester.pumpAndSettle();
+    final route = routes.last! as NowPlayingRoute;
+    final title = find.descendant(
+      of: find.byType(NowPlayingScreen),
+      matching: find.text(_title),
+    );
+    final gesture = await tester.startGesture(const Offset(180, 180));
+    const step = Duration(microseconds: 8333);
+    await gesture.moveBy(const Offset(0, 30));
+    await tester.pump(step);
+
+    // Move by one physical pixel at a time through both bends in the path.
+    for (final start in [.18, .085]) {
+      final frame = route.morphFrame!;
+      final open = playerMorphHandOver + start * (1 - playerMorphHandOver);
+      await gesture.moveBy(
+        Offset(0, (frame.open - open) * frame.from.card.top),
+      );
+      await tester.pump(step);
+      final first = _firstBaseline(tester, title);
+      var before = first;
+      final steps = <Offset>[];
+      for (var i = 0; i < 36; i++) {
+        await gesture.moveBy(const Offset(0, 1 / 3));
+        await tester.pump(step);
+        final at = _firstBaseline(tester, title);
+        steps.add(at - before);
+        before = at;
+      }
+      expect((before - first).distance, greaterThan(5));
+      for (var i = 1; i < steps.length; i++) {
+        expect((steps[i] - steps[i - 1]).distance, lessThan(.05));
+      }
+      await gesture.moveBy(const Offset(0, -12));
+      await tester.pump(step);
+      expect(
+        _firstBaseline(tester, title),
+        offsetMoreOrLessEquals(first, epsilon: .01),
+      );
+    }
+    await gesture.cancel();
+    await tester.pumpAndSettle();
+    expect(route.isCurrent, isTrue);
+  });
+
   testWidgets('a phone player dragged down shrinks part by part under the '
       'finger, as it grew, and carries on from where it is let go', (
     tester,
