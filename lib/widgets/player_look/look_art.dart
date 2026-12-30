@@ -13,6 +13,7 @@ import 'package:mornye/theme/look_colors.dart';
 import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
+import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_look/look_art_painters.dart';
 import 'package:mornye/widgets/player_look/look_near_hit.dart';
@@ -59,6 +60,7 @@ class _SpinAngle extends ChangeNotifier implements ValueListenable<double> {
 @immutable
 class _Face {
   const _Face({
+    required this.song,
     required this.uri,
     required this.dye,
     required this.title,
@@ -66,6 +68,7 @@ class _Face {
     required this.length,
   });
 
+  final String song;
   final String? uri;
   final LookDye dye;
   final String title;
@@ -130,18 +133,23 @@ class LookArtView extends ConsumerStatefulWidget {
 
 class _LookArtViewState extends ConsumerState<LookArtView>
     with TickerProviderStateMixin {
-  late final _change = AnimationController(vsync: this, value: 1)
-    ..addStatusListener((status) {
-      if (status == AnimationStatus.completed && _old != null && mounted) {
-        setState(() => _old = null);
-      }
-    });
+  AnimationController? _flip;
+  AnimationController get _change => _flip ??=
+      AnimationController(
+        vsync: SteadyStartTicks(this, smoothGaps: true),
+        value: 1,
+      )..addStatusListener((status) {
+        if (status == AnimationStatus.completed && _old != null && mounted) {
+          setState(() => _old = null);
+        }
+      });
 
   /// 1 while the arm is on the record and the record out of its sleeve.
-  late final _on = AnimationController(vsync: this);
+  AnimationController? _lift;
+  AnimationController get _on => _lift ??= AnimationController(vsync: this);
+  double? _target;
   _Face? _now;
   _Face? _old;
-  String? _song;
   int _index = 0;
 
   /// 1 for a song further on, -1 for one further back.
@@ -167,40 +175,62 @@ class _LookArtViewState extends ConsumerState<LookArtView>
 
   bool get _still => MaterialMotionScope.reduced(context);
 
+  AppMotionSpec get _slide => AppMotionSpec(
+    AppMotion.spatialSlow(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 650), Curves.easeInOut),
+    ).duration,
+    Curves.easeInOut,
+  );
+
   void _follow() {
     final playback = LookPlayback.of(context);
     final picture = widget.look.picture;
     final own = picture == null ? null : LookPictures.instance.peek(picture);
+    final song = playback.item?.id ?? '';
     final face = _Face(
+      song: song,
       uri: playback.artUri,
       dye: LookDye.of(own?.color ?? widget.cover.primary),
       title: playback.title,
       artist: playback.artist,
       length: formatClock(playback.duration.inSeconds),
     );
-    final song = playback.item?.id ?? '';
     final live = LookStill.moves(context);
     final moves = live && !_still;
-    if (_song != null && song != _song) {
+    final flips = widget.art == LookArt.record || widget.art == LookArt.tape;
+    if (_old != null && (!moves || !flips)) {
+      _change.stop();
+      _old = null;
+    }
+    if (_now != null && song != _now!.song) {
       _way = playback.index >= _index ? 1 : -1;
-      if (moves) {
+      // The cassette changes face edge-on, and a record under its sleeve.
+      // Until then just replace the unseen side. After the middle, fold
+      // back from the current angle instead of opening all the way first.
+      if (moves &&
+          flips &&
+          (_old == null || _old!.song == song || _change.value > .5)) {
+        final start = _old == null ? 0.0 : 1 - _change.value;
         _old = _now;
-        final motion = AppMotion.spatialSlow(
-          context,
-          const AppMotionSpec(Duration(milliseconds: 650), Curves.easeInOut),
-        );
         _change
-          ..duration = motion.duration
-          ..forward(from: 0);
+          ..duration = _slide.duration
+          ..forward(from: start);
       }
     }
-    _song = song;
     _index = playback.index;
     _now = face;
     final on = playback.playing ? 1.0 : 0.0;
-    if (_still) {
-      _on.value = on;
-    } else if (moves) {
+    final lifts = widget.art == LookArt.record || widget.art == LookArt.deck;
+    if (!moves || !lifts) {
+      _target = null;
+      if (lifts && _still && (_on.isAnimating || _on.value != on)) {
+        _on.value = on;
+      } else {
+        _lift?.stop();
+      }
+    } else if (!_onArm && _target != on) {
+      _target = on;
       // One beside the middle starts to play when it gets there.
       final motion = AppMotion.spatialSlow(
         context,
@@ -237,18 +267,19 @@ class _LookArtViewState extends ConsumerState<LookArtView>
   @override
   void dispose() {
     _spin(false);
-    _change.dispose();
-    _on.dispose();
+    _flip?.dispose();
+    _lift?.dispose();
     super.dispose();
   }
 
   // The cover, or the picture people put in its place.
-  Widget _picture(_Face face, double side) {
+  Widget _picture(_Face face, double side, {AppMotionSpec? fade}) {
     final id = widget.look.picture;
     if (id != null) return LookOwnCover(id: id);
     final width = side * MediaQuery.devicePixelRatioOf(context);
     return PlayerArtwork(
       artUri: face.uri,
+      crossfade: fade,
       colorScheme: Theme.of(context).colorScheme,
       // One decode serves every size a player is shown in.
       cacheWidth: width > PlayerArtwork.miniCacheWidth
@@ -391,15 +422,23 @@ class _LookArtViewState extends ConsumerState<LookArtView>
     final sleeve = side * .8;
     final disc = sleeve * .955;
     final radius = math.min(widget.radius, side * .02);
+    final before = _old;
+    final after = _now!;
+    late final first = _vinyl(before!, disc, .345);
+    late final last = _vinyl(after, disc, .345);
+    final cover = _picture(
+      after,
+      sleeve,
+      fade: LookStill.moves(context) ? _slide : null,
+    );
     return AnimatedBuilder(
       animation: Listenable.merge([_on, _change]),
       builder: (context, _) {
-        final t = _old == null ? 1.0 : _moved;
+        final t = before == null ? 1.0 : _moved;
         final away = 1 - (2 * t - 1).abs();
         final out =
             (.14 + .86 * _on.value) *
             (1 - Curves.easeInOut.transform((away * 1.5).clamp(0, 1)));
-        final face = t > .5 ? _now! : _old!;
         final middle = sleeve / 2 + (side - disc / 2 - sleeve / 2) * out;
         return SizedBox(
           width: side,
@@ -410,7 +449,7 @@ class _LookArtViewState extends ConsumerState<LookArtView>
               Positioned(
                 left: middle - disc / 2,
                 top: (sleeve - disc) / 2,
-                child: _vinyl(face, disc, .345),
+                child: t > .5 ? last : first,
               ),
               // The sleeve darkens the record right beside it, not the page.
               Positioned(
@@ -464,8 +503,7 @@ class _LookArtViewState extends ConsumerState<LookArtView>
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
-                          if (_old != null) _picture(_old!, sleeve),
-                          Opacity(opacity: t, child: _picture(_now!, sleeve)),
+                          cover,
                           const CustomPaint(painter: LookSleevePainter()),
                         ],
                       ),
@@ -481,28 +519,17 @@ class _LookArtViewState extends ConsumerState<LookArtView>
   }
 
   /// Both songs while one gives way to the other, [reach] apart.
-  Widget _passing(double reach, Widget Function(_Face face) build) =>
-      AnimatedBuilder(
-        animation: _change,
-        builder: (context, _) {
-          final t = _old == null ? 1.0 : _moved;
-          Widget at(_Face face, double shift) => Opacity(
-            opacity: (1 - shift.abs() * 1.25).clamp(0, 1),
-            child: Transform.translate(
-              offset: Offset(shift * reach * _way, 0),
-              child: build(face),
-            ),
-          );
-          return Stack(
-            clipBehavior: Clip.none,
-            alignment: Alignment.center,
-            children: [
-              if (_old != null && t < .8) at(_old!, -t),
-              at(_now!, 1 - t),
-            ],
-          );
-        },
-      );
+  Widget _passing(double reach, Widget child) {
+    return StepSwap.passing(
+      value: _now!.song,
+      step: _way,
+      distance: reach,
+      motion: _slide,
+      fade: 1.25,
+      moving: LookStill.moves(context),
+      child: child,
+    );
+  }
 
   Widget _deck(double side) {
     final playback = LookPlayback.of(context);
@@ -517,7 +544,7 @@ class _LookArtViewState extends ConsumerState<LookArtView>
             bottom: 0,
             width: disc,
             height: disc,
-            child: _passing(side * 1.2, (face) => _vinyl(face, disc, .36)),
+            child: _passing(side * 1.2, _vinyl(_now!, disc, .36)),
           ),
           Positioned.fill(
             child: CustomPaint(
@@ -533,17 +560,20 @@ class _LookArtViewState extends ConsumerState<LookArtView>
     );
   }
 
-  Widget _flipping(double side) => AnimatedBuilder(
-    animation: _change,
-    builder: (context, _) {
-      final t = _old == null ? 1.0 : _moved;
-      final open = math.cos(math.pi * t).abs().clamp(.02, 1.0);
-      return Transform.scale(
-        scaleX: open,
-        child: _tape(t > .5 ? _now! : _old!, side),
-      );
-    },
-  );
+  Widget _flipping(double side) {
+    final before = _old;
+    final after = _now!;
+    late final first = _tape(before!, side);
+    late final last = _tape(after, side);
+    return AnimatedBuilder(
+      animation: _change,
+      builder: (context, _) {
+        final t = before == null ? 1.0 : _moved;
+        final open = math.cos(math.pi * t).abs().clamp(.02, 1.0);
+        return Transform.scale(scaleX: open, child: t > .5 ? last : first);
+      },
+    );
+  }
 
   // ---- a finger on the disc or the arm
 
@@ -560,11 +590,11 @@ class _LookArtViewState extends ConsumerState<LookArtView>
   void _start(DragStartDetails details, Size size) {
     final playback = LookPlayback.of(context);
     final at = details.localPosition;
-    _onArm = widget.art == LookArt.deck && _nearArm(at, size);
+    _seek = playback.beginSeek();
+    _onArm = _seek != null && widget.art == LookArt.deck && _nearArm(at, size);
     _grip = (at - _middle(size)).direction;
     _seekFrom = playback.at.value.inMilliseconds / 1000;
-    _seek = playback.beginSeek();
-    if (_onArm && _seek != null) {
+    if (_onArm) {
       _on.animateTo(1, duration: const Duration(milliseconds: 160));
     }
   }
@@ -592,8 +622,11 @@ class _LookArtViewState extends ConsumerState<LookArtView>
     if (seek == null) return;
     _seek = null;
     unawaited(seek.finish(keep: keep));
-    if (_onArm && mounted && !LookPlayback.of(context).playing) {
-      _on.animateTo(0, duration: const Duration(milliseconds: 500));
+    if (_onArm && mounted) {
+      _target = LookPlayback.of(context).playing ? 1 : 0;
+      if (_target == 0) {
+        _on.animateTo(0, duration: const Duration(milliseconds: 500));
+      }
     }
     _onArm = false;
   }
@@ -640,11 +673,9 @@ class _LookArtViewState extends ConsumerState<LookArtView>
       LookArt.record => _record(side),
       LookArt.deck => _deck(side),
       LookArt.disc => Center(
-        child: _passing(side * .7, (face) => _vinyl(face, side * .98, .36)),
+        child: _passing(side * .7, _vinyl(_now!, side * .98, .36)),
       ),
-      LookArt.cd => Center(
-        child: _passing(side * 1.2, (face) => _cd(face, side * .98)),
-      ),
+      LookArt.cd => Center(child: _passing(side * 1.2, _cd(_now!, side * .98))),
       LookArt.tape => _flipping(side),
       LookArt.words => LookWords(
         middle: widget.look.finish(LookArt.words) == LookFinish.wordsMiddle,

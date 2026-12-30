@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
@@ -40,6 +41,13 @@ const _browsePictures = bool.fromEnvironment('MORNYE_MOTION_GALLERY');
 /// Use the real chooser, textured previews and editor with temporary preferences.
 void main() {
   final binding = PerformanceTestBinding.ensureInitialized();
+  if (const bool.fromEnvironment('MORNYE_MOTION_TRACKS')) {
+    testWidgets(
+      'Change tracks in motion',
+      (tester) => _changeSongs(tester, binding),
+    );
+    return;
+  }
   for (final kind in LookKind.values) {
     if (_browsePictures && kind != LookKind.player) continue;
     testWidgets('Swipe and edit ${kind.name} previews', (tester) async {
@@ -208,6 +216,124 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await probe.finish(metadata: {'line_count': lines.length});
   });
+}
+
+/// Change the song again while the disc, sleeve or cassette is between
+/// tracks. All artwork is local and the player reports synthetic positions.
+Future<void> _changeSongs(
+  WidgetTester tester,
+  PerformanceTestBinding binding,
+) async {
+  SharedPreferences.setMockInitialValues({});
+  final probe = PerformanceProbe(binding, tester, suite: 'look_tracks');
+  final folder = await Directory.systemTemp.createTemp('look_tracks');
+  final metadata = PlayerMetadataController();
+  final songs = StreamController<MediaItem>.broadcast(sync: true);
+  final selected = ValueNotifier(0);
+  final position = PlaybackSeekPreview();
+  addTearDown(() async {
+    await songs.close();
+    selected.dispose();
+    position.dispose();
+    metadata.dispose();
+    await folder.delete(recursive: true);
+  });
+  final items = <MediaItem>[];
+  for (final name in ['dawn', 'train', 'rain', 'snow']) {
+    final data = await rootBundle.load('assets/player/$name.webp');
+    final image = await File(
+      '${folder.path}/$name.webp',
+    ).writeAsBytes(Uint8List.sublistView(data));
+    items.add(
+      MediaItem(
+        id: name,
+        title: 'Song $name',
+        artist: 'An artist',
+        artUri: image.uri,
+        duration: _song.duration,
+      ),
+    );
+  }
+  final theme = AppTheme.dark();
+  final view = ValueNotifier('ring');
+  addTearDown(view.dispose);
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        settingsProvider.overrideWith(FixedSettingsNotifier.new),
+        currentMediaItemProvider.overrideWithBuild(
+          (ref, notifier) => songs.stream,
+        ),
+        playbackStateProvider.overrideWith((ref) => const Stream.empty()),
+        playbackPlayingProvider.overrideWith((ref) => true),
+        playQueueProvider.overrideWith((ref) => Stream.value(items)),
+        systemVolumeProvider.overrideWith((ref) => Stream.value(.5)),
+      ],
+      child: MaterialApp(
+        theme: theme,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: ValueListenableBuilder(
+            valueListenable: selected,
+            builder: (_, index, child) => LookPlaybackScope(
+              metadata: metadata,
+              seekPreview: position,
+              next: const [],
+              index: index,
+              child: child!,
+            ),
+            child: ValueListenableBuilder(
+              valueListenable: view,
+              builder: (_, id, _) => Center(
+                child: AspectRatio(
+                  aspectRatio: LookPreview.aspectOf(LookForm.phone),
+                  child: LookPreview(
+                    look: LookKind.player.ready.firstWhere(
+                      (look) => look.id == id,
+                    ),
+                    form: LookForm.phone,
+                    app: theme.colorScheme,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  final token = position.begin(Duration.zero);
+  void change(int index) {
+    selected.value = index;
+    songs.add(items[index]);
+  }
+
+  change(0);
+  for (final id in ['ring', 'record', 'mixtape']) {
+    view.value = id;
+    await probe.wait(const Duration(milliseconds: 1100));
+    await probe.measure(
+      id,
+      () async {
+        const sequence = [1, 2, 1, 3, 0];
+        for (var i = 0; i < 50; i++) {
+          if (i % 10 == 0) change(sequence[i ~/ 10]);
+          position.update(token, Duration(milliseconds: 24000 + 16 * i));
+          await probe.wait(const Duration(milliseconds: 16));
+        }
+        await probe.wait(const Duration(milliseconds: 260));
+      },
+      afterRun: () async {
+        await probe.wait(const Duration(milliseconds: 600));
+        expect(find.text(items.first.title), findsOneWidget);
+      },
+      continuous: true,
+    );
+  }
+  position.end(token);
+  await tester.pumpWidget(const SizedBox.shrink());
+  await probe.finish(metadata: {'changes': 5, 'positions': 50});
 }
 
 const _count = 28;

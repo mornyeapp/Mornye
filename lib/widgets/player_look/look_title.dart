@@ -9,6 +9,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/utils/look_text.dart';
 import 'package:mornye/utils/string_utils.dart';
+import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/widgets/player_look/look_controls.dart';
 import 'package:mornye/widgets/player_look/look_playback.dart';
 import 'package:mornye/widgets/player_look/look_words.dart';
@@ -115,8 +116,7 @@ class _LookTitleViewState extends State<LookTitleView> {
     super.didChangeDependencies();
     final playback = LookPlayback.of(context);
     final song = playback.item?.id;
-    if (song == _song) return;
-    _way = playback.index >= _index ? 1 : -1;
+    if (song != _song) _way = playback.index >= _index ? 1 : -1;
     _song = song;
     _index = playback.index;
   }
@@ -191,7 +191,6 @@ class _LookTitleViewState extends State<LookTitleView> {
       _ => TextAlign.center,
     };
     final host = LookHost.of(context);
-    final song = ValueKey(playback.item?.id);
     return LookTextScale(
       child: OverflowBox(
         alignment: align,
@@ -207,44 +206,15 @@ class _LookTitleViewState extends State<LookTitleView> {
             _ => CrossAxisAlignment.center,
           },
           children: [
-            AnimatedSwitcher(
-              duration: motion.duration,
-              switchInCurve: motion.curve,
-              switchOutCurve: motion.leaving,
-              layoutBuilder: (current, previous) => Stack(
-                alignment: align,
-                clipBehavior: Clip.none,
-                children: [
-                  for (final child in previous)
-                    Positioned(
-                      key: child.key,
-                      left: 0,
-                      right: 0,
-                      top: 0,
-                      child: ExcludeSemantics(child: child),
-                    ),
-                  ?current,
-                ],
-              ),
-              transitionBuilder: (child, animation) => AnimatedBuilder(
-                animation: animation,
-                child: child,
-                builder: (context, inner) {
-                  final away = 1 - animation.value;
-                  return Opacity(
-                    opacity: (1 - away * 1.6).clamp(0, 1),
-                    child: Transform.translate(
-                      offset: Offset(
-                        away * 60 * (child.key == song ? _way : -_way),
-                        0,
-                      ),
-                      child: inner,
-                    ),
-                  );
-                },
-              ),
+            StepSwap.passing(
+              value: playback.item?.id,
+              alignment: align,
+              step: _way,
+              distance: 60,
+              motion: motion,
+              fade: 1.6,
+              moving: LookStill.moves(context),
               child: SizedBox(
-                key: song,
                 width: widget.width,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
