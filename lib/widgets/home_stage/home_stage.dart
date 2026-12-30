@@ -389,6 +389,7 @@ class _HomeStageState extends State<HomeStage>
     _sync();
     if (!listEquals(before, _live)) {
       _drag = null;
+      _caught = false;
       _aim();
       _run(rebuilding: true);
     }
@@ -664,12 +665,49 @@ class _HomeStageState extends State<HomeStage>
 
   double get _perPicture => math.min(_stage.frontWidth + StageForm.gap, 430);
 
+  /// Adjacent pictures trade their share of the front on the same spring
+  /// as their edges. Pick up that position even while a turn is settling.
+  /// A new pick, a hover or a longer turn can put the edges off this path.
+  /// In that case keep the short catch-up instead of snapping them into line.
+  double? _positionUnderFinger() {
+    final live = _live;
+    if (_stage.slots.length != live.length) return null;
+    if (_hovered == null &&
+        _stage.play.isResting &&
+        live.every(
+          (slot) =>
+              slot.start.isResting &&
+              slot.width.isResting &&
+              slot.front.isResting,
+        )) {
+      return _dragFrom.toDouble();
+    }
+    var along = _dragFrom.toDouble();
+    for (var i = 0; i < live.length; i++) {
+      along += (i - _dragFrom) * live[i].front.value;
+    }
+    along = along.clamp(0.0, live.length - 1.0);
+    final form = _stage.form;
+    final places = form.places(along, live.length, _stage.width);
+    for (var i = 0; i < live.length; i++) {
+      final place = places[i];
+      final slot = live[i];
+      if ((slot.start.value - place.start).abs() > .1 ||
+          (slot.width.value - place.width).abs() > .1) {
+        return null;
+      }
+    }
+    final end = form.frontEnd(along, live.length, _stage.width);
+    return (_stage.play.value - end).abs() <= .1 ? along : null;
+  }
+
   void _dragStart(DragStartDetails details) {
     final live = _live;
     if (live.length < 2) return;
     _dragFrom = _indexOfFront(live);
-    _caught = false;
-    setState(() => _drag = _dragFrom.toDouble());
+    final along = _positionUnderFinger();
+    _caught = along != null;
+    setState(() => _drag = along ?? _dragFrom.toDouble());
   }
 
   void _dragUpdate(DragUpdateDetails details) {
@@ -879,10 +917,11 @@ class _HomeStageState extends State<HomeStage>
         onPointerPanZoomEnd: (_) => _held--,
         onPointerCancel: (_) {
           _held--;
-          _cancelDrag();
+          if (_held == 0) _cancelDrag();
         },
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
+          dragStartBehavior: DragStartBehavior.down,
           // A computer's pointer clicks; its touch screen and trackpad swipe.
           supportedDevices: isDesktopPlatform
               ? const {

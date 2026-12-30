@@ -184,7 +184,7 @@ class StageForm {
     final to = math.min(from + 1, count - 1);
     final share = along - from;
     final here = _at(from, count, width, hovered);
-    if (share < 0.001 || from == to) return here;
+    if (share == 0 || from == to) return here;
     final next = _at(to, count, width, hovered);
     for (var i = 0; i < count; i++) {
       if (here[i] == next[i]) continue;

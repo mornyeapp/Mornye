@@ -479,6 +479,100 @@ void main() {
       semantics.dispose();
     });
 
+    for (final direction in TextDirection.values) {
+      testWidgets(
+        'a slow swipe follows every change of direction in $direction',
+        (tester) async {
+          const width = 400.0;
+          const count = 5;
+          const frame = Duration(microseconds: 8333);
+          final asked = await _open(
+            tester,
+            direction: direction,
+            count: count,
+            width: width,
+          );
+          final form = StageForm.of(width);
+          final travel = form.frontWidth(width, count) + StageForm.gap;
+          final bounds = tester.getRect(find.byType(HomeStage));
+          final rtl = direction == TextDirection.rtl;
+          final hand = await tester.startGesture(bounds.center);
+          var distance = 0.0;
+          for (final delta in [40.0, 1.0, 1.0, -1.0, -1.0, -39.8, .1, 4.0]) {
+            await hand.moveBy(Offset(rtl ? delta : -delta, 0));
+            await tester.pump(frame);
+            distance += delta;
+            final edge = rtl
+                ? bounds.right - tester.getTopRight(_picture(1)).dx
+                : tester.getTopLeft(_picture(1)).dx - bounds.left;
+            expect(
+              edge,
+              closeTo(travel - distance, .01),
+              reason: 'at $distance',
+            );
+          }
+          await hand.cancel();
+          await pumpFrames(tester, 40);
+          expect(asked.fronts, ['0']);
+        },
+      );
+    }
+
+    testWidgets('a second swipe can take a settling picture back at once', (
+      tester,
+    ) async {
+      const frame = Duration(microseconds: 8333);
+      final asked = await _open(tester);
+      final bounds = tester.getRect(find.byType(HomeStage));
+      final first = await tester.startGesture(bounds.center);
+      await first.moveBy(const Offset(-45, 0));
+      await tester.pump(frame);
+      await first.moveBy(const Offset(-177, 0));
+      await pumpFrames(tester, 4);
+      await first.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
+      final left = tester.getTopLeft(_picture(1)).dx;
+      expect(left, inExclusiveRange(32, 155));
+      final next = await tester.startGesture(
+        bounds.topLeft + const Offset(20, 60),
+      );
+      await next.moveBy(const Offset(32, 0));
+      await tester.pump(frame);
+      expect(tester.getTopLeft(_picture(1)).dx, closeTo(left + 32, .05));
+      await next.moveBy(const Offset(165, 0));
+      await tester.pump(frame);
+      await next.up();
+      await pumpFrames(tester, 40);
+      await tester.tap(findByTooltip('Play'));
+      expect(asked.played, ['0']);
+    });
+
+    testWidgets('cancelling a second touch preserves the first swipe', (
+      tester,
+    ) async {
+      const frame = Duration(microseconds: 8333);
+      final asked = await _open(tester);
+      final bounds = tester.getRect(find.byType(HomeStage));
+      final first = await tester.startGesture(
+        bounds.centerRight - const Offset(90, 0),
+      );
+      await first.moveBy(const Offset(-39, 0));
+      await tester.pump(frame);
+      final edge = tester.getTopLeft(_picture(1)).dx;
+      final second = await tester.startGesture(
+        bounds.centerLeft + const Offset(20, 0),
+      );
+      await second.cancel();
+      await first.moveBy(const Offset(-145, 0));
+      await tester.pump(frame);
+      expect(tester.getTopLeft(_picture(1)).dx, closeTo(edge - 145, .01));
+      await first.up();
+      await pumpFrames(tester, 40);
+      await tester.tap(findByTooltip('Play'));
+      expect(asked.played, ['1']);
+    });
+
     testWidgets('a cancelled swipe restores the picture Play acts on', (
       tester,
     ) async {
