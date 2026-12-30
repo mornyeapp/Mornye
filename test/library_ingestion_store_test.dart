@@ -77,6 +77,32 @@ void main() {
     expect(await tempTables(), isEmpty);
   });
 
+  test('two paths with the same short id both stay', () async {
+    Map<String, dynamic> song(String name) =>
+        nativeLibraryTrack('lib_1a2b', path: '/music/$name.flac');
+    Future<Map<String, String>> stored() async => {
+      for (final row in await database.rawQuery(
+        "SELECT id, file_path FROM library WHERE id LIKE 'lib%'",
+      ))
+        row['file_path'] as String: row['id'] as String,
+    };
+    await store.upsertBatchExcludingHistory([song('a')], sourceId: 'source');
+    await store.upsertBatchExcludingHistory([song('b')], sourceId: 'source');
+    final ids = await stored();
+    expect(ids.keys, {'/music/a.flac', '/music/b.flac'});
+    expect(ids['/music/a.flac'], 'lib_1a2b');
+    expect(ids.values.toSet(), hasLength(2));
+
+    await store.upsertBatchExcludingHistory([song('b')], sourceId: 'source');
+    expect(await stored(), ids);
+    await store.replaceSourceStream(
+      'source',
+      Stream.fromIterable([song('a'), song('b')]),
+      batchSize: 1,
+    );
+    expect(await stored(), ids);
+  });
+
   test('a scan dates new files and keeps the date of known ones', () async {
     Future<Map<String, int>> added() async => {
       for (final row in await database.rawQuery(

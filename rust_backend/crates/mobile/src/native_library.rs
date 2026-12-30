@@ -8,6 +8,7 @@ use crate::manager::ExtensionManager;
 use chrono::Utc;
 use rusqlite::{Connection, OpenFlags, TransactionBehavior, params, params_from_iter};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File, OpenOptions},
     io::{BufRead, BufReader, BufWriter, Read, Write},
@@ -474,6 +475,30 @@ fn sql_value(value: &Value) -> Result<rusqlite::types::Value, String> {
     }
 }
 
+/// A scan by path makes ids from a 32-bit hash. In a very large Library two
+/// songs can get the same one; the later song then takes a longer id, not the
+/// row. The tracks of a CUE sheet keep theirs when their path is spelled anew.
+fn separate_id(row: &mut Value, taken: &mut rusqlite::Statement<'_>) -> Result<(), String> {
+    let (Some(id), Some(path)) = (row["id"].as_str(), row["filePath"].as_str()) else {
+        return Ok(());
+    };
+    let short = id.strip_prefix("lib_").is_some_and(|hash| {
+        (1..=8).contains(&hash.len()) && hash.bytes().all(|byte| byte.is_ascii_hexdigit())
+    });
+    if !short || path.contains("#track") {
+        return Ok(());
+    }
+    let used: bool = taken
+        .query_row([id, path], |row| row.get(0))
+        .map_err(|e| error("look for a repeated Library id", e))?;
+    if used {
+        let hash = Sha256::digest(path.as_bytes());
+        let hash: String = hash[..16].iter().map(|b| format!("{b:02x}")).collect();
+        row["id"] = format!("lib_{hash}").into();
+    }
+    Ok(())
+}
+
 fn import(request: &Value, delta: Option<&Value>, check: Check<'_>) -> Result<Value, String> {
     let mut db = open(request, true)?;
     source_current(&db, request)?;
@@ -528,17 +553,22 @@ fn import(request: &Value, delta: Option<&Value>, check: Check<'_>) -> Result<Va
             let mut insert_key_stmt = transaction
                 .prepare_cached("INSERT OR IGNORE INTO native_library_keys VALUES (?, ?)")
                 .map_err(|e| error("prepare staged keys", e))?;
+            let mut taken_stmt = transaction
+                .prepare_cached("SELECT EXISTS(SELECT 1 FROM library WHERE id=?1 AND file_path<>?2) OR EXISTS(SELECT 1 FROM native_library_stage WHERE id=?1 AND file_path<>?2)")
+                .map_err(|e| error("prepare repeated ids", e))?;
             for mut row in rows.drain(..) {
                 check()?;
                 // One corrupt row is reported and skipped. It must not discard the
                 // rest of an otherwise valid scan; the swap below keeps the file's
                 // previous entry, as it does for a platform read error.
-                let encoded = if delta.is_some() {
+                let canonical = if delta.is_some() {
                     canonicalize_incremental_row(&mut row)
-                        .and_then(|()| encode_sql_row(&mut row, source, &scan_columns, &mut fields))
                 } else {
-                    encode_sql_row(&mut row, source, &scan_columns, &mut fields)
+                    Ok(())
                 };
+                let encoded = canonical
+                    .and_then(|()| separate_id(&mut row, &mut taken_stmt))
+                    .and_then(|()| encode_sql_row(&mut row, source, &scan_columns, &mut fields));
                 if let Err(message) = encoded {
                     invalid += 1;
                     let path = row["filePath"].as_str().unwrap_or("<no path>");

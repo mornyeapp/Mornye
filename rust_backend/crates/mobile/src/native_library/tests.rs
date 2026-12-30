@@ -110,6 +110,22 @@ fn track(id: &str, path: &str) -> Value {
 }
 
 #[test]
+fn two_paths_with_the_same_short_id_both_stay() {
+    let fixture = Fixture::new();
+    let rows = |first: &str, second: &str| [track("lib_1a2b", first), track("lib_1a2b", second)];
+    let (a, b) = ("/music/a.flac", "/music/b.flac");
+    fixture.scan(&rows(a, b), 2, 0, &|| Ok(())).unwrap();
+    let ids = fixture.ids();
+    assert_eq!(ids.len(), 2);
+    // Another scan finds each song under the id it has, in any order.
+    fixture.scan(&rows(b, a), 2, 0, &|| Ok(())).unwrap();
+    assert_eq!(fixture.ids().len(), 2);
+    let sheet = rows("/music/a.cue#track1", "/music/a.cue#track01");
+    fixture.scan(&sheet, 2, 0, &|| Ok(())).unwrap();
+    assert_eq!(fixture.ids(), ["lib_1a2b"]);
+}
+
+#[test]
 fn nas_full_import_keeps_m4a_beside_downloaded_flac() {
     let fixture = Fixture::new();
     let flac = "network://nas/Album/Song.flac";
