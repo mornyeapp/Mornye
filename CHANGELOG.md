@@ -15,125 +15,51 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Added
 
-- **Mix the song yourself**: *Vocals and instruments* in the menu beside the lyrics sets how loud the singer, the drums, the bass and the rest play, on fast phones, tablets and computers, after a download of about 80 MB. The sliders run sideways, or up and down if you choose so in its settings. iPhone, iPad and Mac can turn the singer or the music down without it (iOS 18 or macOS 15 and later).
-- **Put your own player together**: In the Material style, *Player design* in the player's menu offers twelve ready players for phones, tablets and computers, such as a turntable, a cassette, a clear record on a rainy window or half a page that leaves the app in use.
-- **Change every part of it**: Choose the cover, the timeline, the buttons, the title and the colors, then drag any part anywhere, make it larger or turn it. The text follows the size set on your device.
-- **A timeline of any shape**: The timeline can go around the record, run half around it, follow the edge of the cover or stand upright, and you can still drag it to seek.
-- **Your own pictures on the player**: Add a picture as the background, on the record or as a sticker, and write a few words of your own. Backups keep your pictures too.
-- **Put your own lock screen together**: In the Material style, the lock screen player on Android and the idle screen on computers now come in eleven looks, such as a record right under the time, a flip clock with a cassette or your own picture behind a thin clock, and you can change every part of them. Hold the lock screen, or open *Look* in its settings.
-- **Share the player or the lock screen you made**: Save it as a file with its pictures and your name, send it to a friend, and they use it right after opening the file. Where a photo was taken is never in it.
-- **Lyrics word by word**: For lyrics that only light up whole lines, Mornye can now listen to the song on your device and find when each word is sung; choose *Word by word* in the lyrics menu, which downloads the song's language once (about 30 to 40 MB).
-- **Widgets and lock screen in the Cupertino style**: The widgets, the lock screen player on Android and the idle screen on computers now have a look of their own in the Cupertino style; the widgets have one *Play* or *Pause* button, and larger ones a list you can play from.
-- **Your own accent color**: In the Material style, turn off *Dynamic Color* in *Settings > Appearance* and pick any color with a slider or by its code, such as #1DB954 or 29, 185, 84; black and white is there too.
-- **Four palettes**: *Calm*, *Vibrant*, *Expressive* and *Faithful* decide how the colors of the whole app grow out of your accent color, from soft shades to as close to it as possible.
-- **Choose your animations**: Mornye leaves out some animations on slower devices. In *Settings > Appearance*, *Animations* can now turn on all of them anyway, or only the parts you pick, such as the player or the lyrics.
-- **Stereo Dolby on a USB DAC**: With *USB DAC* as the output on Android 14 or later, stereo AC-4 and E-AC-3 songs now reach the DAC without the system's resampling, if your phone can decode them.
-- **Date added and date modified**: The Library can now sort songs and albums by either date, and songs you add from now on keep the day they came in after a rescan or a change to their tags.
-- **Love several songs at once**: Pick songs in the Library, an album or a playlist and choose *Add to Loved* in the bar or the right-click menu.
-- **Queued songs play first**: Turn it on under *Queue* in the playback settings, and *Add to queue* plays songs right after the current one, in the order you add them, before the rest of the list.
-- **Every song equally loud, without clipping**: Turn on *Automatic pre-amp* under *Volume normalization*, and the quietest song in your Library sets how far all the others are turned down.
-- **Loved in the sidebar**: On computers, and on tablets in the Cupertino style, *Loved* now has a row of its own beside your playlists.
-- **Take a song out of your statistics**: Right-click or hold a song in *Listening statistics* and choose *Remove from statistics* to delete its time in the days shown.
-- **Pause when the computer sleeps**: Turn it on under *Automatic playback* in the settings, and a song no longer plays on when your computer wakes up.
-- **UPC in folder and file names**: *Custom Folder Structure* and the filename formats now have a *{upc}* tag for the barcode of the release, which keeps a deluxe edition and the standard one apart.
+- **Mix the song yourself**: *Vocals and instruments* in the menu beside the lyrics sets how loud the singer, drums, bass and the rest play, after a download of about 80 MB.
+- **Put your own player together**: Start from one of twelve designs in the Material style, then move, resize or replace any part.
+- **Put your own lock screen together**: Eleven looks for Android and for the idle screen on computers, and you can share the player or lock screen you made as a file.
+- **Lyrics word by word**: Where lyrics only light up whole lines, Mornye can find on your device when each word is sung.
+- **Your own colors**: Pick any accent color in the Material style, and one of four palettes that decide how strong it looks.
+- **Choose your animations**: Turn on all of them on a slower device, or only the parts you like.
+- **Date added and date modified**: Two new ways to sort songs and albums in the Library.
+- **Queued songs play first**: A new switch plays the songs you add right after the current one, in the order you add them.
+- **Automatic pre-amp**: The quietest song in your Library sets the volume, so all songs sound equally loud without clipping.
+- **Stereo Dolby on a USB DAC**: AC-4 and E-AC-3 reach the DAC without resampling on Android 14 or later, if your phone can decode them.
+- **Library or online album**: From a song you can now open its album in your Library or the online one.
+- **Small additions**: Love several songs at once, *Loved* in the sidebar, *Remove from statistics*, *Pause when the computer sleeps* and a *{upc}* tag for file names.
 
 ### Improved
 
-- **See the lyrics before they are saved**: *Find lyrics* and *Search online* now show the words first, so you can play the song to check the timing or choose another result; nothing goes into the file until you press *Save lyrics*. For several songs you get a list to look through.
-- **The Mornye style is now called Cupertino**: Mornye is the name of the app, so the style beside *Material* in *Settings > Appearance* has a name of its own; your choice stays as it is.
-- **Previous, play and next on every wide widget**: On Android, the player widget four cells wide and one cell high now has all three buttons in *Covers*, *Detailed* and *Classic*, on phones with small cells too, and covers on larger *Detailed* and *Classic* widgets are sharper.
-- **Songs in the Cupertino style**: On phones and tablets, *Songs* in the Library is now a calm list with sorting and filters in menus and letters down the side to jump; hold a song to lift it and see what you can do with it.
-- **Picking several songs in the Cupertino style**: The bars themselves now turn into the actions, with a bin beside them, and computers get one slim line instead of a panel.
-- **New artist pages in the Cupertino style**: On phones, tablets and computers, *Artists* in the Library lists every artist by letter with your favorites first, and an artist opens as a full page with their picture, newest album, most played songs and albums.
-- **Listening statistics in the Cupertino style**: The page is now one chart that shows which artists filled each day; pick a day or an artist to see its time and songs, or drag sideways for the days before.
-- **Identify Song in the Cupertino style**: The microphone in *Search* now opens a small sheet, or a panel under the button on tablets and computers. Bars follow the music, then the song's cover takes their place with *Play* or *Search* under it.
-- **Songs identified sooner**: In both styles, *Identify Song* now looks for the song after three seconds of music, then again after five.
-- **The Cupertino style answers your finger**: On phones and tablets, the timeline and the volume bar swell while you hold them and stretch like rubber past the end, rows and covers light up or dim the moment you touch them, play, pause and the star bounce as they change, and the cover springs forward when the music starts. The bars, switches, tabs and the star give a light tick.
-- **A tidier Cupertino style**: On phones and tablets, every page of the Cupertino style now shares the same edges, round buttons, faint arrows and line icons. The title stays in the middle of the bar as you scroll, empty and error pages look alike, the choices on a sheet stand out from it, and *Storage & Cache*, *Local Library* and *About* follow the other settings.
-- **Song details and the tag editor in the Cupertino style**: On phones and tablets, a song's facts now stand in groups with each value at the end of its row, the page no longer shines through the tag editor, notes in Settings are quiet text instead of pink cards, and *Appearance*, *Download*, *Logs*, *Donate* and the lists you put in order follow the other settings. In those lists a swipe now scrolls; hold a row or its handle to move it.
-- **White labels on buttons in the Cupertino style**: In dark mode, words and symbols on blue, purple, pink and red buttons are now white instead of black.
-- **A soft blur behind every top bar**: In both styles, on phones, tablets and computers, what you scroll now blurs behind the title and the buttons instead of ending at a solid bar. Where a device leaves the blur out, *Always use blur effects* in *Settings > Appearance* turns it on.
-- **Smoother glass in the Cupertino style**: On phones, words behind the tab bar and the mini player now fade into a soft blur instead of a fine pattern of repeated letters.
-- **The timeline and volume bar in the Cupertino style**: On phones and tablets, dragging moves the song or the volume from where it is, wherever on the bar you start, so a stray touch no longer jumps to another part or turns the music up; a quick tap still jumps there.
-- **The Cupertino style on tablets**: The tabs now stand at the top of the page, and a button turns them into a sidebar with your pins, Library, playlists and profile. Covers are larger, while bars and buttons no longer take more room than they need.
-- **The player on tablets**: In the Cupertino style, the mini player now also has shuffle, repeat, lyrics, *Up next* and the menu of the song. With the tablet on its side, the full player shows a large cover beside the lyrics or the queue, with its buttons in the corners of the screen, and lyrics are larger to read from further away.
-- **The cover stays beside the lyrics**: In the Material style, on a tablet on its side or an open foldable, the cover now moves over the title and the buttons when you open the lyrics, instead of going away.
-- **Settings on tablets**: In the Cupertino style, the list of subjects now stays beside the page you open.
-- **Albums and playlists on tablets**: In the Cupertino style, the title and the buttons stand beside the cover, so the songs start higher on the page.
-- **Lyrics a step ahead**: In both styles, the next line of lyrics timed word by word now moves up just before it is sung instead of with its first word, and the lines below follow one after another.
-- **A shorter sort menu**: The Library's sort menu now names each order once; choose it again to turn it around.
-- **Dolby surround beside a USB DAC**: On Android, Dolby songs with more than two channels now go straight to the playback engine with spatial audio while a DAC or the hi-res player is set as the output.
-- **Less battery with a DAC**: On Android, the *Hi-Res*, *USB DAC* and *USB DAC, direct* outputs now wake the processor up to eight times less often while a song plays.
-- **Lighter custom players and mixer**: Shadows, glowing digits, blurred backgrounds and the marks in the mixer are now drawn once instead of on every frame while a song plays.
-- **Smoother tiles in Search on computers**: The blurred covers of the *Browse* tiles no longer blur again on every frame while you scroll.
-- **A much smaller Library database**: In a test with 5,400 songs it went from 175 MB to 21 MB. The first start after the update tidies it once, which takes about a second.
-- **Leftover download parts removed**: Parts of downloads that were cut off when the app closed no longer stay on your storage.
-- **Mornye Link uses less battery**: While your computer is off or you are away from home, the phone looks for it only now and then, and it sends its song list at most once a minute while downloads finish.
-- **Loved, Wishlist and playlists**: marking many songs is quicker, and the buttons of the selection bar no longer come and go with each mark.
-- **Playlist files in music folders**: Your folders are searched for them only after a scan, not at every change in the Library, and an open one no longer jumps meanwhile.
-- **Link**: The song list of a phone reaches the computer without waiting for its web covers.
+- **The Mornye style is now called Cupertino**: It has a layout of its own for tablets, widgets and a lock screen, and new pages for songs, artists, *Listening statistics* and *Identify Song*.
+- **A much smaller Library database**: In a test with 5,400 songs it went from 175 MB to 21 MB, and the app opens faster.
+- **Smoother to touch**: Pages, covers, sliders and lists follow your finger, also when you stop halfway or turn back.
+- **Lyrics**: The next line moves up just before it is sung, and *Find lyrics* shows the words before you save them.
+- **A soft blur behind the top bars**: In both styles, instead of a solid bar.
+- **Previous, play and next on every wide widget**: On Android, also on phones with small cells.
+- **The cover stays beside the lyrics**: On tablets in the Material style.
+- **Songs identified sooner**: *Identify Song* looks for a match after three seconds.
+- **Less battery**: While you use a DAC, and while Mornye Link looks for your computer.
 
 ### Fixed
 
-- **Very large covers stay sharp in FLAC**: Covers up to 16.7 MB, the most a FLAC file can hold, are now saved untouched, and a larger one is saved in the best quality that fits instead of shrinking to a few MB.
-- **USB DAC, direct plays again**: On some phones since 5.6.0, *USB DAC, direct* paused every song after a second and said that the USB audio route changed. Mornye now finds by itself how much sound your phone and DAC take ahead of time, and picks the song up again if the DAC stops taking it.
-- **The song plays on while its lyrics are saved**: On Android, saving lyrics found for the song that is playing could stop it. They now show at once and go into the file when the song ends.
-- **Edit the song that is playing**: On Android, saving its details, cover or volume level could make it jump or stop. It now plays on.
-- **USB DAC on phones without the mode for it**: If Android on your phone has no bit-perfect mode for your DAC, *USB DAC* now says so and names the output that works without it.
-- **Listening time while the computer sleeps**: Hours of sleep or hibernation with a song open no longer count as listening.
-- **Artists on Android 13 and older**: The albums of an artist in the Library open again when *Artist grouping* also counts the artists of single songs.
-- **Loved songs that lost their mark**: A song now stays loved after its file moves or its tags change, and a song you loved in *Search* is also loved in your Library.
-- **Songs without ReplayGain tags**: With *Volume normalization* on, these songs and songs from your network now follow the pre-amp too, instead of playing louder than the rest.
-- **Lossy songs saved as FLAC**: *Hi-Res Authenticity* now also recognizes songs that were Opus once, such as those from YouTube, and MP3 or AAC songs whose sample rate was changed, and says so when it cannot tell.
-- **Widgets on a new song**: The player widget no longer flashes a note before the cover of the next song appears.
-- **App icon with Mornye Link**: On Android, a new app icon now also appears while the phone is paired with a computer or shares its music, and Link stays connected.
-- **A line on the lock screen player**: No dark line shows across the clock or the cover any more while you open and close the lyrics.
-- **Lock screen player after an update**: When the app was updated while its player was on the lock screen, the player now shows again on the next lock.
-- **Lyrics after a start from headphones**: On Android, a song you start from your headphones or the car while Mornye is closed now shows the lyrics from the *.lrc* file beside it.
-- **Lyrics that lit up too early**: In the Cupertino style, the next line of lyrics timed word by word no longer flashes for a moment as it moves up, most of all in fast songs.
-- **The title on its way to the queue**: In the Material style on phones, the title and artist no longer darken for a moment while you open and close *Up next* in the player.
-- **The artist on the way to the player**: In the Material style on phones, the artist no longer fades out and back in while the player opens from the mini player or closes into it, and the title's letters change smoothly.
-- **Joined buttons on a TV**: On Android TV, the remote now moves on from rows of joined buttons such as *System*, *Light* and *Dark* instead of getting stuck there.
-- **Covers on Discord sooner**: *Discord Rich Presence* now shows a song's cover as soon as it is found, most often together with the title, instead of up to 15 seconds later.
-- **The quality label in the middle**: In the player, a label such as *Lossless* stands in the middle between the two times again.
-- **Drag handles that always answer**: In every list you can put in order, dragging from the edge of the handle now moves the row instead of scrolling the page.
-- **Lyrics follow the text size**: When you change the text size of your device, open lyrics now change with it at once.
-- **Headings in the Cupertino style**: On Android, Windows and Linux, the letters of larger headings no longer stand too far apart.
-- **Albums without a name**: The Library calls them *Unknown Album* now instead of leaving the title empty.
-- **Signal path in the audio information**: While a song goes to a USB DAC past Android's mixer, the page no longer says *System mixer*.
-- **Italian sort menu**: *Release date*, newest and oldest, no longer have each other's names.
-- **Songs that do not say their length**: On Android, moving the timeline of such a song with the *Hi-Res* or *USB DAC, direct* output no longer sends it back to the start.
-- **Canceling a scan at once**: On Android, *Cancel* right after a scan of a slow folder begins now stops it instead of being forgotten.
-- **Songs opened from other apps no longer pile up**: On Android, Mornye keeps a copy of each song you open from another app; copies older than two weeks that no queue, playlist or *Loved* needs are now deleted.
-- **A title that stayed dim**: In the Cupertino style, tapping the title in the player no longer leaves it dimmed when there is no album or artist to open, as with radio.
-- **Songs cut short on a full SD card**: Writing tags or a download into a folder you chose now checks the free space first and writes again after an error, so the song is not left incomplete.
-- **Downloads that finish together**: A download that fails at the last step no longer leaves a song in your folder that the Library then lists as finished, and album ReplayGain waits for a song that is just starting.
-- **Podcast downloads and the queue after an update on iPhone**: Updating the app no longer makes it forget downloaded episodes or the songs of the last queue.
-- **Podcasts that came back**: A show you stop following while it refreshes now stays away.
-- **Autoplay follows your changing taste**: What you liked long ago now counts less with time, also when you listen every day.
-- **Casting podcasts**: Episodes whose link does not name a file type can now be cast.
-- **Playlists**: an open playlist keeps its songs on show while Mornye Link syncs, instead of going back to its placeholder.
-- **Artists from extensions**: the page no longer loads twice, shows the artist's releases and can be opened offline again.
-- **Online albums**: the moving cover and the quality marks stay when you open the same album again.
-- **Extension store**: installing an extension from a file updates the store and the update badge at once.
-- **Tags**: editing an MP3 or AIFF, or writing its loudness, keeps the fields Mornye does not show, such as tempo, key and gapless data.
-- **Tags**: comments no longer show technical iTunes values, and older M4A files show their genre.
-- **Lyrics**: a live or longer version no longer takes the timing of the studio version from LRCLIB.
-- **Library**: a folder that may not be opened no longer stops the whole scan, and the recycle bin of a drive is left out.
-- **CUE sheets**: a sheet beside an album with one file for each song no longer adds the songs a second time.
-- **Library**: in very large libraries on computers and iPhone, two songs can no longer take each other's place.
-- **Network**: search, lyrics and covers no longer wait on a dead connection after a change between Wi-Fi, mobile data and a VPN.
-- **Linux**: the window keeps its size and place after the mini player was opened from a maximized window.
-- **Mac**: closing the window to the menu bar while it is in full screen leaves full screen first, so no empty screen stays behind.
-- **Extensions**: Cancelling one download no longer fails the others that wait for the same sign-in, and a lost connection is no longer shown as a refused extension.
-- **Finding songs**: A moment without a connection is no longer remembered for up to half an hour as "not found".
-- **Album artist**: A song that is also on a compilation no longer gets "Various Artists" as the artist of its own album.
-- **WAV and AIFF**: Songs without a title keep their volume level and genre when they are edited.
-- **Download Discography**: It now takes every release of the artist, also those you have not scrolled to, and so does selecting all.
-- **Audiobooks**: A paused book stays paused when you move it into another file.
-- **Albums on computers**: The Cupertino page goes on past the first 40 albums in a very large window.
-- **Covers**: Playlist covers no longer blink when the Library changes, and long lists of downloads on large screens show all their covers.
-- **WAV and AIFF downloads on Android**: They no longer end in ".wav.wav", and automatic conversion takes them too.
+- **USB DAC, direct**: It no longer pauses every song after a second on some phones.
+- **Songs that stopped by themselves**: On Android, a song now plays on when its tags or lyrics are saved, when you unlock the phone and when the hi-res output fails.
+- **Crash on some OPPO phones**: On Android 12 to 15, the progress notification could close Mornye soon after it opened.
+- **Seeking**: Opus songs from Navidrome and other servers no longer freeze the player.
+- **Loved songs**: They stay loved after a file moves or its tags change.
+- **Covers in FLAC**: Covers up to 16.7 MB are saved untouched.
+- **Downloads**: A full SD card or an error at the last step no longer leaves broken songs, and Opus, WAV and AIFF files get the right name.
+- **Download Discography**: It takes every release of the artist, not only those you scrolled to.
+- **Library**: Songs no longer show twice on Android, files on a NAS keep their place, accented names in old tags are readable, and a locked folder no longer stops the scan.
+- **Artists on Android 13 and older**: Their albums open again.
+- **Extensions**: Canceling one download no longer fails others that wait for the same sign-in.
+- **Connection changes**: Search, lyrics and covers no longer hang after a change between Wi-Fi and mobile data.
+- **Hi-Res Authenticity**: It recognizes songs that were Opus or a resampled MP3 before, and says when it cannot tell.
+- **Mornye Link**: It keeps to your streaming quality, and a new app icon also appears while a phone is paired.
+- **Podcasts, audiobooks and radio**: Shows you left stay away, a paused book stays paused, and more episodes can be cast.
+- **iPhone**: An update no longer forgets downloaded episodes or the last queue, and there is a file without widgets for people whose SideStore refuses the normal one.
+- **Tags**: Editing an MP3, WAV or AIFF keeps the fields Mornye does not show.
+- **Computers**: Sleep no longer counts as listening time, and covers appear on Discord sooner.
 
 ## [5.6.1] - 2026-12-28
 
