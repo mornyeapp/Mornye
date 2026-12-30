@@ -875,6 +875,15 @@
   "usbOutputCancelled": "USB preparation was cancelled. Select a track to try again.",
   "usbBitPerfectNoDevice": "No USB DAC connected. Using normal audio output.",
   "usbBitPerfectFallback": "This device or audio format does not support bit-perfect output. Using normal playback.",
+  "usbMixerUnavailable": "On this device, Android offers no bit-perfect mode for this DAC. Using normal playback. \"{option}\" works without it.",
+  "@usbMixerUnavailable": {
+    "description": "Status under the USB DAC output on Android when the system lists no bit-perfect mixer for the connected DAC; {option} is the name of the direct USB output",
+    "placeholders": {
+      "option": {
+        "type": "String"
+      }
+    }
+  },
   "usbBitPerfectRouteChanged": "The USB audio route changed. Playback paused; select a track to reconnect.",
   "usbFormatUnsupported": "This song's format ({format}) cannot be sent directly to the DAC yet. Using normal playback.",
   "@usbFormatUnsupported": {
@@ -21845,7 +21854,7 @@
   "@outputUsbTransfers": {
     "description": "Title: how much audio the USB bus holds ahead of time"
   },
-  "outputUsbTransfersHint": "Handed over ahead of time. Raise it if the sound crackles.",
+  "outputUsbTransfersHint": "Handed over ahead of time. Automatic adjusts itself to your phone and DAC.",
   "@outputUsbTransfersHint": {
     "description": "Under Audio on the USB bus"
   },

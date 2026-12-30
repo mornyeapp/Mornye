@@ -1,11 +1,12 @@
 //! All raw libusb pointers belong to one thread. Transfer buffers remain at
 //! stable addresses until callbacks complete, including cancellation on drop.
 use super::{
-    UsbHardwareVolume, UsbOutputFormat,
+    UsbDelivery, UsbHardwareVolume, UsbOutputFormat,
     descriptors::{self, Alternate, Endpoint, PacketClock},
-    framing::{BASE_TRANSFERS, MAX_PACKETS, TRANSFER_MS, TransferWindow},
+    framing::{BASE_TRANSFERS, MAX_PACKETS, TransferWindow},
     losses::{self, Completions, Losses, Outcome},
     pcm_boundary::{Boundary, Stop},
+    queue_fit::QueueFit,
     settle,
     volume::{self, Volume},
 };
@@ -18,6 +19,10 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// A phone's controller gave up one second after the start, plus the time it
+/// takes to notice.
+const TOO_DEEP_WITHIN: Duration = Duration::from_secs(5);
+
 #[derive(Default)]
 struct State {
     bytes: VecDeque<u8>,
@@ -28,8 +33,7 @@ struct State {
     flush: u64,
     flushed: u64,
     flushed_frames: u64,
-    lost: u64,
-    queue_drains: u64,
+    delivery: UsbDelivery,
     error: Option<String>,
     volume: UsbHardwareVolume,
     volume_requests: VecDeque<VolumeRequest>,
@@ -59,17 +63,12 @@ impl Output {
         dsd: bool,
         dop: bool,
         queue_ms: u32,
-        transfer_ms: u32,
+        fit: QueueFit,
     ) -> Result<Self, String> {
         let queue_ms = if queue_ms == 0 {
             descriptors::QUEUE_MS
         } else {
             queue_ms
-        };
-        let transfer_ms = if transfer_ms == 0 {
-            TRANSFER_MS
-        } else {
-            transfer_ms
         };
         let device = descriptors::parse(&raw)?;
         let candidates = descriptors::formats(&device, rate, channels, bits, dsd, dop);
@@ -91,7 +90,7 @@ impl Output {
                 }
                 // SAF/device descriptors are opened by Android and stay owned by
                 // Kotlin until this worker has joined. No device discovery/root.
-                let result = Session::open(fd, candidates, &raw, transfer_ms);
+                let result = Session::open(fd, candidates, &raw, fit);
                 match result {
                     Ok(mut session) => {
                         state.0.lock().unwrap().volume = session
@@ -206,11 +205,8 @@ impl Output {
         }
         Ok(s.frames)
     }
-    pub fn lost_transfers(&self) -> u64 {
-        self.shared.0.lock().unwrap().lost
-    }
-    pub fn queue_drains(&self) -> u64 {
-        self.shared.0.lock().unwrap().queue_drains
+    pub fn delivery(&self) -> UsbDelivery {
+        self.shared.0.lock().unwrap().delivery.clone()
     }
     pub fn close(&self, restore_db: Option<f64>) -> Result<(), String> {
         {
@@ -384,7 +380,7 @@ struct Session {
     bus_speed: i32,
     high_speed: bool,
     interval: u32,
-    transfer_ms: u32,
+    fit: QueueFit,
     #[allow(clippy::vec_box)] // libusb user_data must survive Vec moves/reallocation.
     slots: Vec<Box<Slot>>,
     feedback_slot: Option<Box<Slot>>,
@@ -408,7 +404,7 @@ impl Session {
         fd: i32,
         candidates: Vec<(Alternate, UsbOutputFormat)>,
         raw: &[u8],
-        transfer_ms: u32,
+        fit: QueueFit,
     ) -> Result<Self, String> {
         let mut s = Self {
             context: ptr::null_mut(),
@@ -420,7 +416,7 @@ impl Session {
             bus_speed: 0,
             high_speed: false,
             interval: 0,
-            transfer_ms,
+            fit,
             slots: vec![],
             feedback_slot: None,
             format: candidates[0].1.clone(),
@@ -446,10 +442,14 @@ impl Session {
                 s.release();
                 continue;
             }
-            let window = s.window();
-            for _ in 0..window.slots {
+            if s.feedback.is_some() {
+                s.fit.follow_feedback();
+            }
+            // Room for the deepest queue this can get while it plays.
+            let deepest = TransferWindow::new(s.interval, s.feedback.is_some(), s.fit.deepest_ms());
+            for _ in 0..deepest.slots {
                 s.slots
-                    .push(Slot::new(window.packets, s.endpoint.max_packet)?);
+                    .push(Slot::new(deepest.packets, s.endpoint.max_packet)?);
             }
             if let Some(ep) = &s.feedback {
                 s.feedback_slot = Some(Slot::new(1, ep.max_packet)?);
@@ -666,7 +666,28 @@ impl Session {
         settled
     }
     fn window(&self) -> TransferWindow {
-        TransferWindow::new(self.interval, self.feedback.is_some(), self.transfer_ms)
+        TransferWindow::new(self.interval, self.feedback.is_some(), self.fit.depth_ms())
+    }
+    /// Sets the stream up again after the DAC stopped taking audio, as opening
+    /// it for the next song would. The volume is not touched. Returns the
+    /// music frames that were on the bus: they are over.
+    fn restart(&mut self) -> Result<u64, String> {
+        if !self.drain() {
+            return Err("USB cancellation timed out".into());
+        }
+        let mut frames = 0;
+        for slot in &mut self.slots {
+            if slot.submitted {
+                frames += slot.music_frames;
+            }
+            slot.music_frames = 0;
+            slot.submitted = false;
+        }
+        if let Some(slot) = &mut self.feedback_slot {
+            slot.submitted = false;
+        }
+        self.configure(self.alternate.clone(), self.format.clone())?;
+        Ok(frames)
     }
     fn run(&mut self, shared: &Shared) -> Result<(), String> {
         let frame = self.format.subslot as usize * self.format.channels as usize;
@@ -677,8 +698,13 @@ impl Session {
         let mut boundary = Boundary::default();
         let mut stop = None;
         let mut last_feedback = Instant::now();
+        let mut begun = last_feedback;
         let mut started = false;
         let mut losses = Losses::default();
+        // The most transfers on the bus since the last start.
+        let mut deepest = 0;
+        shared.0.lock().unwrap().delivery.queue_ms = self.fit.depth_ms();
+        shared.0.lock().unwrap().delivery.queue_limit_ms = self.fit.limit_ms();
         let restore_db = loop {
             self.events()?;
             let mut s = shared.0.lock().unwrap();
@@ -752,6 +778,7 @@ impl Session {
                 boundary = Boundary::default();
                 stop = None;
                 started = false;
+                deepest = 0;
                 losses.sent();
                 shared.1.notify_all();
             }
@@ -761,8 +788,10 @@ impl Session {
             }
             if !started {
                 last_feedback = Instant::now();
+                begun = last_feedback;
                 started = true;
             }
+            let mut trouble = None;
             if let (Some(ep), Some(slot)) = (&self.feedback, &mut self.feedback_slot) {
                 if !slot.pending {
                     if slot.submitted {
@@ -781,7 +810,10 @@ impl Session {
                         .map_err(usb_error)?;
                 }
                 if last_feedback.elapsed() > Duration::from_secs(2) {
-                    return Err("USB feedback stopped or invalid".into());
+                    // Packets keep the last rate, as in the kernel's own audio
+                    // driver: a slow drift is a click, not the end of the song.
+                    s.delivery.trouble = Some("USB feedback stopped or invalid".into());
+                    last_feedback = Instant::now();
                 }
             }
             // Account for every completion even when the window shrinks and
@@ -802,19 +834,25 @@ impl Session {
                     slot.submitted = false;
                 }
             }
-            s.lost += completed.lost;
+            s.delivery.lost_transfers += completed.lost;
+            if losses.silent(in_flight > 0 && !completed.any, Instant::now()) {
+                trouble = Some("USB audio transfers stopped coming back".to_owned());
+            }
             if losses.stalled(completed, &mut window, Instant::now) {
-                return Err("USB audio transfer failed".into());
+                trouble = Some("USB audio transfer failed".to_owned());
             }
             // A delayed worker can find every transfer completed successfully
             // with more music ready to send. Exclude startup and the song tail.
+            let mut deepen = false;
             if in_flight == 0 && completed_music && !s.bytes.is_empty() {
-                s.queue_drains += 1;
+                s.delivery.queue_drains += 1;
+                deepen = stop.is_none() && self.fit.ran_dry();
             }
+            let interrupted = deepen || trouble.is_some();
             let mut packet_lengths = [0usize; MAX_PACKETS];
             let lengths = &mut packet_lengths[..window.packets];
             for slot in self.slots.iter_mut().filter(|slot| !slot.pending) {
-                if stop.as_ref().is_some_and(|tail| !tail.needs_transfer()) {
+                if interrupted || stop.as_ref().is_some_and(|tail| !tail.needs_transfer()) {
                     break;
                 }
                 let Some((total, next_clock)) =
@@ -858,7 +896,11 @@ impl Session {
                         window.restrict();
                         break;
                     }
-                    return Err(usb_error(code));
+                    if code == usb::constants::LIBUSB_ERROR_NO_DEVICE {
+                        return Err(usb_error(code));
+                    }
+                    trouble = Some(usb_error(code));
+                    break;
                 }
                 if let Some(tail) = &mut stop {
                     tail.submitted();
@@ -869,7 +911,45 @@ impl Session {
                 clock = next_clock;
                 slot.music_frames = (consumed / frame) as u64;
                 in_flight += 1;
+                deepest = deepest.max(in_flight);
             }
+            if !deepen && trouble.is_none() {
+                continue;
+            }
+            // A deeper queue needs a fresh start as well: more packets than
+            // before on a running stream stopped the same controller.
+            let failed = trouble.is_some();
+            let cause = trouble.unwrap_or_else(|| "USB queue ran dry".into());
+            if failed {
+                if !losses.restart(Instant::now()) {
+                    return Err(cause);
+                }
+                // A queue that is too deep stops soon after a start, or again
+                // and again. A single stop later on is a loose cable.
+                if deepest > BASE_TRANSFERS
+                    && (begun.elapsed() < TOO_DEEP_WITHIN || s.delivery.restarts > 0)
+                {
+                    self.fit.stopped();
+                }
+                s.delivery.restarts += 1;
+            }
+            s.delivery.queue_ms = self.fit.depth_ms();
+            s.delivery.queue_limit_ms = self.fit.limit_ms();
+            s.delivery.trouble = Some(cause.clone());
+            drop(s);
+            let frames = self
+                .restart()
+                .map_err(|error| format!("{cause}; {error}"))?;
+            shared.0.lock().unwrap().frames += frames;
+            // From silence again. A stop that was under way has nothing left
+            // on the bus to wait for.
+            window = self.window();
+            clock = PacketClock::new(self.format.sample_rate, self.interval);
+            marker = 0x05;
+            boundary = Boundary::default();
+            stop = None;
+            started = false;
+            deepest = 0;
         };
         if !self.drain() {
             return Err("USB cancellation timed out".into());

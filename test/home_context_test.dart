@@ -214,6 +214,8 @@ void main() {
         ('active', true),
         ('route_changed', false),
         ('ready', false),
+        ('active', true),
+        ('mixer_unavailable', false),
       ]) {
         on = homeUsbHiResOutput(
           on,

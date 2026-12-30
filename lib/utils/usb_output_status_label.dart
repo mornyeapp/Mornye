@@ -20,6 +20,9 @@ String usbOutputStatusLabel(
   'permission_denied' => l10n.usbPermissionDenied,
   'permission_declined' => l10n.usbPermissionDeclined,
   'no_usb' => l10n.usbBitPerfectNoDevice,
+  'mixer_unavailable' => l10n.usbMixerUnavailable(l10n.outputUsbDirect),
+  'route_changed' when status.detail != null =>
+    '${l10n.usbBitPerfectRouteChanged} (${status.detail})',
   'route_changed' => l10n.usbBitPerfectRouteChanged,
   'idle' => l10n.usbBitPerfectPending,
   'format_unsupported' => switch (_sourceFormat(status)) {

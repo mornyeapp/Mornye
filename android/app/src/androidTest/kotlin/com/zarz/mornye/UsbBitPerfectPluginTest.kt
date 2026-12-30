@@ -39,7 +39,7 @@ class UsbBitPerfectPluginTest {
                     9, 5, 1, 0x0d, 0xc0.toByte(), 0, 1, 0, 0,
                 )
                 assertThrows(Exception::class.java) {
-                    UsbDirectOutput.open(fd.fd, descriptors, 48000u, 2u, 16u, false, false, 0u, 0u)
+                    UsbDirectOutput.open(fd.fd, descriptors, 48000u, 2u, 16u, false, false, 0u, 0u, 0u, 0u)
                 }
                 assertEquals(64L, fd.statSize)
             }

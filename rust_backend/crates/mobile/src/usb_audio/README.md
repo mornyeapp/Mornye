@@ -11,13 +11,29 @@ opt-in under Settings > Playback > Hi-res and bit-perfect audio.
   connection. Permission denial and absent hardware leave PCM on normal output.
 - One Rust worker owns libusb, its claimed interfaces, and the isochronous
   transfers. The decoded audio queue holds 1.5 seconds (minimum 256 KiB).
-  To cover brief scheduling delays, the worker can schedule up to 32 ms of
-  audio on the bus. Only complete transfers of music extend the original
-  four transfers. The transport applies no resampling or gain.
+  To cover brief scheduling delays, the worker keeps more than its original
+  four transfers on the bus, extended by complete transfers of music only.
+  The transport applies no resampling or gain.
+- `queue_fit.rs` decides how much audio that is. A DAC nothing is known about
+  starts at 28 ms. A queue that ran dry with music waiting goes one step
+  deeper (16, 24, 28, 64 ms); one that stopped the phone's USB controller goes
+  below that depth and never back to it. The app keeps both findings for each
+  DAC. A length the user picked only changes when the controller stops. With an
+  explicit feedback endpoint the queue never goes past 28 ms on its own.
+- Exactly 256 packets on the bus are never scheduled. On a phone with
+  Android 17 and a high-speed DAC that count stopped every transfer after one
+  second at 44.1, 96 and 384 kHz, while 128 to 224, 288, 320, 512 and 1024
+  packets all played.
+- With nothing coming back from the bus for 250 ms, or only failed transfers for
+  500 ms, the worker cancels them, sets the interface up again and plays on
+  after the lost piece, up to three times within 30 seconds. A changed depth
+  starts the same way: more packets on a running stream stopped the same
+  controller.
 - With an explicit feedback endpoint, the window starts at four transfers
   and grows by one per steady reading. A failed reading or rate correction
   over 1% after expansion brings it back to four for the rest of that run.
-  Already submitted audio plays out. Pause and seek reset the window.
+  Already submitted audio plays out. Pause and seek reset the window. Without
+  a valid reading for two seconds the packets keep the last rate.
 - UAC1 fixed rates are verified from descriptors; variable UAC1/UAC2 rates are
   read back from the endpoint/clock. Implicit feedback, ambiguous clocks, and
   multiple configurations fail closed. Endpoint capacities bound packet sizes.
@@ -27,9 +43,9 @@ opt-in under Settings > Playback > Hi-res and bit-perfect audio.
   the next flush, with or without a feedback endpoint. Pending transfers
   finish in place, without cancellation or replay. Each affected transfer
   counts once in `lost_transfers`. The output still stops on disconnect
-  or after one continuous second without a complete packet in the failed
-  transfers. A partially delivered transfer still counts as a loss but
-  resets the timeout, as does a clean completion in the same event poll.
+  or when the restarts above do not help. A partially delivered transfer
+  still counts as a loss but resets the timeout, as does a clean completion
+  in the same event poll.
 - `queue_drains` counts refills where every transfer had completed with music
   still waiting. It can flag scheduling pressure even with zero lost transfers.
   It does not measure the audible duration of a gap.

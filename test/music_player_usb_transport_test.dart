@@ -42,6 +42,7 @@ void main() {
       String? reason,
       int? count,
       int? queueDrains,
+      Map<String, Object> more = const {},
     }) => native.messenger.handlePlatformMessage(
       events.name,
       const StandardMethodCodec().encodeSuccessEnvelope({
@@ -50,6 +51,7 @@ void main() {
         'reason': ?reason,
         'count': ?count,
         'queueDrains': ?queueDrains,
+        ...more,
       }),
       (_) {},
     );
@@ -866,6 +868,53 @@ void main() {
         expect(directUsbHandover.holds, isTrue);
       },
     );
+
+    test('a restarted USB queue is logged and the song plays on', () async {
+      final logging = LogBuffer.loggingEnabled;
+      LogBuffer.loggingEnabled = true;
+      addTearDown(() => LogBuffer.loggingEnabled = logging);
+      await deck.setFileSource(
+        '/one.flac',
+        preferBitPerfect: true,
+        directUsb: true,
+      );
+      await deck.resume();
+      await event(
+        'dropouts',
+        count: 8,
+        queueDrains: 0,
+        more: {'restarts': 1, 'queueMs': 28, 'trouble': 'transfers stopped'},
+      );
+      await pumpEventQueue();
+      final entry = LogBuffer().entries.lastWhere(
+        (e) => e.tag == 'AudioOutput',
+      );
+      expect(
+        entry.message,
+        contains('restarts=1, queue=28 ms (transfers stopped)'),
+      );
+      expect(deck.state, PlaybackDeckState.playing);
+    });
+
+    test('a pause of the USB driver says why and keeps saying it', () async {
+      await deck.setFileSource(
+        '/one.flac',
+        preferBitPerfect: true,
+        directUsb: true,
+      );
+      await deck.resume();
+      await event(
+        'paused',
+        reason: 'route_changed',
+        more: {'detail': 'USB device disconnected'},
+      );
+      await _until(() => deck.state == PlaybackDeckState.paused);
+      final status = usbAudioStatus.value;
+      expect(status.detail, 'USB device disconnected');
+      await event('paused', reason: 'route_changed');
+      await pumpEventQueue();
+      expect(usbAudioStatus.value, same(status));
+    });
 
     test('unverified route falls back before starting USB audio', () async {
       failResume = true;

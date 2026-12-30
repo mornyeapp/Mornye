@@ -259,7 +259,8 @@ private class UsbPcmPlayback(context: Context, private val emit: (Map<String, An
         val supported = manager.getSupportedMixerAttributes(usb).filter {
             it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT
         }
-        if (supported.isEmpty()) throw Unavailable("unsupported")
+        // The phone's own choice for this DAC: no song or setting changes it.
+        if (supported.isEmpty()) throw Unavailable("mixer_unavailable")
         // Stereo Dolby reaches the DAC as decoded PCM, past the system's
         // resampling. More channels are refused: they are for the spatializer.
         val pcm = UsbPcmSource(path, UsbDirectFormats.DOLBY_DECODE,

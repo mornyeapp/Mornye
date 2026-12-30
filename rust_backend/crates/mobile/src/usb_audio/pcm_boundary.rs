@@ -217,9 +217,10 @@ mod tests {
             }
             assert_eq!(pending, 0);
             assert_eq!(sent, 3);
+            // Each of the window's transfers carries 4 ms.
             assert_eq!(
                 now - start,
-                Duration::from_millis(u64::from(window_ms) + 12)
+                Duration::from_millis(window.slots as u64 * 4 + 12)
             );
         }
     }

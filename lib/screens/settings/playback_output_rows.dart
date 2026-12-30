@@ -421,7 +421,7 @@ extension _OutputPart on _PlaybackSettingsPageState {
     title: context.l10n.outputUsbTransfers,
     hint: context.l10n.outputUsbTransfersHint,
     value: _tuning.usbTransferMs,
-    labels: _milliseconds(OutputTuning.usbTransfers, 32),
+    labels: _milliseconds(OutputTuning.usbTransfers),
     onChanged: (value) => _tune(_tuning.copyWith(usbTransferMs: value)),
   );
 

@@ -10,6 +10,8 @@ mod framing;
 mod losses;
 #[cfg(any(test, target_os = "android"))]
 mod pcm_boundary;
+#[cfg(any(test, target_os = "android"))]
+mod queue_fit;
 mod resample;
 #[cfg(any(test, target_os = "android"))]
 mod settle;
@@ -57,6 +59,25 @@ pub struct UsbHardwareVolume {
     pub restore_limit_db: f64,
 }
 
+/// How the audio got through to the DAC since the output opened.
+#[derive(uniffi::Record, Clone, Default)]
+pub struct UsbDelivery {
+    /// Transfers the host skipped or failed in part, each a short gap.
+    pub lost_transfers: u64,
+    /// Refills where all transfers had completed despite queued music. This
+    /// indicates scheduling pressure even when no packet failed.
+    pub queue_drains: u64,
+    /// How often the stream was set up again after it stopped taking audio.
+    pub restarts: u64,
+    /// The audio kept on the bus now, which follows the drains and restarts.
+    pub queue_ms: u32,
+    /// The least that stopped this phone's USB controller, or zero. The
+    /// caller keeps both for the next song on the same DAC.
+    pub queue_limit_ms: u32,
+    /// What went wrong last without ending the song.
+    pub trouble: Option<String>,
+}
+
 #[derive(uniffi::Object)]
 pub struct UsbDirectOutput {
     #[cfg(target_os = "android")]
@@ -67,7 +88,8 @@ pub struct UsbDirectOutput {
 impl UsbDirectOutput {
     /// The caller retains its UsbDeviceConnection until shutdown() completes.
     /// `queue_ms` and `transfer_ms` are the audio kept in the app and on the
-    /// bus; zero leaves either to the driver.
+    /// bus; zero leaves either to the driver, which then starts from the
+    /// `learned_transfer_ms` and `transfer_limit_ms` of an earlier song.
     #[uniffi::constructor]
     #[allow(clippy::too_many_arguments)]
     pub fn open(
@@ -80,6 +102,8 @@ impl UsbDirectOutput {
         allow_dop: bool,
         queue_ms: u32,
         transfer_ms: u32,
+        learned_transfer_ms: u32,
+        transfer_limit_ms: u32,
     ) -> Result<Arc<Self>, UsbAudioError> {
         #[cfg(target_os = "android")]
         {
@@ -92,7 +116,7 @@ impl UsbDirectOutput {
                 dsd,
                 allow_dop,
                 queue_ms,
-                transfer_ms,
+                queue_fit::QueueFit::new(transfer_ms, learned_transfer_ms, transfer_limit_ms),
             )?;
             Ok(Arc::new(Self { output }))
         }
@@ -108,6 +132,8 @@ impl UsbDirectOutput {
                 allow_dop,
                 queue_ms,
                 transfer_ms,
+                learned_transfer_ms,
+                transfer_limit_ms,
             );
             Err("Direct USB audio requires Android".to_string().into())
         }
@@ -163,20 +189,9 @@ impl UsbDirectOutput {
         unreachable!("Android-only constructor")
     }
 
-    /// Counts transfers the host skipped or failed in part since opening,
-    /// each heard as a short gap.
-    pub fn lost_transfers(&self) -> u64 {
+    pub fn delivery(&self) -> UsbDelivery {
         #[cfg(target_os = "android")]
-        return self.output.lost_transfers();
-        #[cfg(not(target_os = "android"))]
-        unreachable!("Android-only constructor")
-    }
-
-    /// Counts refills where all transfers had completed despite queued music.
-    /// This indicates scheduling pressure even when no packet failed.
-    pub fn queue_drains(&self) -> u64 {
-        #[cfg(target_os = "android")]
-        return self.output.queue_drains();
+        return self.output.delivery();
         #[cfg(not(target_os = "android"))]
         unreachable!("Android-only constructor")
     }

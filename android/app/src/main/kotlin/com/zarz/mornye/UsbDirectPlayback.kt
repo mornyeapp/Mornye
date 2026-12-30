@@ -15,6 +15,7 @@ import android.os.HandlerThread
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import com.mornye.backend.UsbDelivery
 import com.mornye.backend.UsbDirectOutput
 import com.mornye.backend.UsbOutputFormat
 import com.mornye.backend.UsbHardwareVolume
@@ -58,10 +59,14 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
     private var baseUs = 0L
     private var durationUs = 0L
     private var writtenFrames = 0L
-    // USB delivery counters last sent to the app log.
-    private var reportedLost = 0L
-    private var reportedDrains = 0L
+    // What the driver last reported to the app log.
+    private var reported: UsbDelivery? = null
     private var deliveryReadAt = 0L
+    // How much audio each DAC takes on this phone's bus, found while playing
+    // and kept, so that a stop or a gap happens once and not in every song.
+    private val queues = context.getSharedPreferences("usb_direct_queue", Context.MODE_PRIVATE)
+    private var queueKey: String? = null
+    private var queueChosen = false
     private var pausedPositionUs = 0L
     private var needsSeek = false
     private var allowFixedVolume = false
@@ -319,12 +324,15 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
                 val playedRates = deviceRates.getOrPut(request.device.deviceId) { mutableMapOf() }
                 val rates = if (isDsd) listOf(rate) else UsbDirectFormats.outputRates(rate, maxRate, playedRates[rate])
                 var deviceRefusals = 0
+                queueKey = request.device.declineKey()
+                queueChosen = tuning.usbTransferMs > 0
                 rates@ for (outRate in rates) {
                     for ((outChannels, outBits) in attempts) {
                         try {
                             opened = UsbDirectOutput.open(usb.fileDescriptor, descriptors, outRate.toUInt(),
                                 outChannels.toUByte(), outBits.toUByte(), isDsd, allowDop,
-                                tuning.usbQueueMs.toUInt(), tuning.usbTransferMs.toUInt())
+                                tuning.usbQueueMs.toUInt(), tuning.usbTransferMs.toUInt(),
+                                queues.getInt("$queueKey.ms", 0).toUInt(), queues.getInt("$queueKey.limit", 0).toUInt())
                             requestedBits = outBits
                             upmixMono = outChannels != channels
                             break@rates
@@ -346,8 +354,7 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
                 // The first refusal names the format the song asked for.
                 val audio = opened ?: throw requireNotNull(refused)
                 output = audio
-                reportedLost = 0
-                reportedDrains = 0
+                reported = null
                 deliveryReadAt = 0
                 format = audio.format()
                 val outputRate = audio.format().sampleRate
@@ -526,12 +533,31 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
         val now = SystemClock.elapsedRealtime()
         if (now - deliveryReadAt < 2000) return
         deliveryReadAt = now
-        val lost = audio.lostTransfers().toLong()
-        val drains = audio.queueDrains().toLong()
-        if (lost == reportedLost && drains == reportedDrains) return
-        reportedLost = lost
-        reportedDrains = drains
-        emit(mapOf("token" to token, "event" to "dropouts", "count" to lost, "queueDrains" to drains))
+        val delivery = audio.delivery()
+        if (delivery == reported) return
+        val first = reported == null
+        reported = delivery
+        rememberQueue(delivery)
+        // A song that has just started well has nothing to tell.
+        if (first && delivery.lostTransfers == 0uL && delivery.queueDrains == 0uL && delivery.trouble == null) return
+        emit(buildMap {
+            put("token", token)
+            put("event", "dropouts")
+            put("count", delivery.lostTransfers.toLong())
+            put("queueDrains", delivery.queueDrains.toLong())
+            put("restarts", delivery.restarts.toLong())
+            put("queueMs", delivery.queueMs.toInt())
+            delivery.trouble?.let { put("trouble", it) }
+        })
+    }
+
+    /** A length the user picked says nothing about the best one, only a limit does. */
+    private fun rememberQueue(delivery: UsbDelivery) {
+        val key = queueKey ?: return
+        queues.edit().apply {
+            if (!queueChosen) putInt("$key.ms", delivery.queueMs.toInt())
+            putInt("$key.limit", delivery.queueLimitMs.toInt())
+        }.apply()
     }
 
     private fun positionUs(): Long {
@@ -595,6 +621,8 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
         // Stop the libusb worker before Android closes its file descriptor.
         // A failed transfer must still release both owners of the device.
         output?.let { audio ->
+            // A song shorter than the next report still counts.
+            runCatching { rememberQueue(audio.delivery()) }
             val restore = if (flushed && !failed && originalDb != null) {
                 runCatching {
                     val now = audio.volume()

@@ -2,13 +2,24 @@
 //! silence, as in the kernel's own audio driver, not the end of the song.
 
 use super::framing::TransferWindow;
-use std::time::{Duration, Instant};
+use std::{
+    collections::VecDeque,
+    time::{Duration, Instant},
+};
 
 /// libusb's transfer and packet status for a device that left.
 pub const NO_DEVICE: i32 = 5;
 
-/// With nothing getting through for this long the DAC is taken as lost.
-pub const LIMIT: Duration = Duration::from_secs(1);
+/// With nothing getting through for this long the stream is set up again.
+pub const LIMIT: Duration = Duration::from_millis(500);
+
+/// A transfer comes back every few milliseconds at any depth. This long
+/// without one, and the controller has stopped working through the queue.
+pub const SILENCE: Duration = Duration::from_millis(250);
+
+/// After this many tries within [`RESTART_SPAN`] the DAC is taken as lost.
+const RESTARTS: usize = 3;
+const RESTART_SPAN: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
@@ -53,6 +64,8 @@ pub fn outcome(transfer: i32, packets: impl Iterator<Item = (i32, bool)>) -> Out
 #[derive(Default)]
 pub struct Completions {
     pub lost: u64,
+    /// Whether any slot came back, whole or not.
+    pub any: bool,
     delivered: bool,
 }
 
@@ -61,6 +74,7 @@ impl Completions {
         if result == Outcome::Gone {
             return Err("USB device disconnected");
         }
+        self.any = true;
         self.delivered |= matches!(result, Outcome::Sent | Outcome::Partial);
         self.lost += u64::from(matches!(result, Outcome::Lost | Outcome::Partial));
         Ok(())
@@ -71,11 +85,34 @@ impl Completions {
 #[derive(Default)]
 pub struct Losses {
     since: Option<Instant>,
+    waiting: Option<Instant>,
+    restarts: VecDeque<Instant>,
 }
 
 impl Losses {
     pub fn sent(&mut self) {
         self.since = None;
+        self.waiting = None;
+    }
+
+    /// Whether audio sits on the bus and none of it has come back in a while.
+    pub fn silent(&mut self, waiting: bool, now: Instant) -> bool {
+        if !waiting {
+            self.waiting = None;
+            return false;
+        }
+        now.duration_since(*self.waiting.get_or_insert(now)) >= SILENCE
+    }
+
+    /// Whether to set the stream up once more. Tries a while back, followed
+    /// by music, no longer count.
+    pub fn restart(&mut self, now: Instant) -> bool {
+        self.sent();
+        self.restarts
+            .retain(|then| now.duration_since(*then) < RESTART_SPAN);
+        let worth_it = self.restarts.len() < RESTARTS;
+        self.restarts.push_back(now);
+        worth_it
     }
 
     /// Restrict the queue on the first loss. Read the clock only for a poll
@@ -105,8 +142,7 @@ impl Losses {
 mod tests {
     use super::*;
     use crate::usb_audio::{
-        descriptors::PacketClock,
-        framing::{BASE_TRANSFERS, TRANSFER_MS},
+        descriptors::PacketClock, framing::BASE_TRANSFERS, queue_fit::START_MS,
     };
 
     fn poll(results: &[Outcome]) -> Completions {
@@ -161,8 +197,8 @@ mod tests {
             window.plan(pending, 4096, 4, &clock, &mut [0; 4]).is_some()
         };
         // A loss can also arrive before the first steady feedback reading.
-        for (feedback, depth) in [(false, 8), (true, 8), (true, 4)] {
-            let mut window = TransferWindow::new(1000, feedback, TRANSFER_MS);
+        for (feedback, depth) in [(false, 7), (true, 7), (true, 4)] {
+            let mut window = TransferWindow::new(1000, feedback, START_MS);
             for _ in BASE_TRANSFERS..depth {
                 window.feedback(true);
             }
@@ -185,7 +221,7 @@ mod tests {
     fn repeated_short_transfers_with_audio_do_not_look_like_a_disconnect() {
         let start = Instant::now();
         let mut losses = Losses::default();
-        let mut window = TransferWindow::new(125, false, TRANSFER_MS);
+        let mut window = TransferWindow::new(125, false, START_MS);
         for i in 0..1000 {
             // One of the 32 high-speed packets in each 4 ms transfer was lost.
             let result = outcome(0, (0..32).map(|packet| (0, packet != i % 32)));
@@ -201,7 +237,7 @@ mod tests {
         use Outcome::{Lost, Partial, Sent};
         let start = Instant::now();
         for results in [[Lost, Sent], [Sent, Lost], [Lost, Partial], [Partial, Lost]] {
-            let mut window = TransferWindow::new(125, true, TRANSFER_MS);
+            let mut window = TransferWindow::new(125, true, START_MS);
             let mut losses = Losses::default();
             assert!(!losses.stalled(poll(&[Lost]), &mut window, || start));
             let batch = poll(&results);
@@ -213,20 +249,45 @@ mod tests {
     }
 
     #[test]
-    fn only_an_unbroken_second_of_losses_gives_up() {
+    fn only_an_unbroken_half_second_of_losses_counts_as_stalled() {
         let start = Instant::now();
         let mut losses = Losses::default();
-        let mut window = TransferWindow::new(125, true, TRANSFER_MS);
+        let mut window = TransferWindow::new(125, true, START_MS);
         let mut stalled = |ms, outcomes: &[Outcome]| {
             losses.stalled(poll(outcomes), &mut window, || {
                 start + Duration::from_millis(ms)
             })
         };
         assert!(!stalled(0, &[Outcome::Lost]));
-        assert!(!stalled(900, &[Outcome::Lost]));
-        assert!(!stalled(1000, &[Outcome::Sent]));
-        assert!(!stalled(1100, &[Outcome::Lost]));
-        assert!(!stalled(2000, &[]));
-        assert!(stalled(2100, &[Outcome::Lost]));
+        assert!(!stalled(400, &[Outcome::Lost]));
+        assert!(!stalled(500, &[Outcome::Sent]));
+        assert!(!stalled(600, &[Outcome::Lost]));
+        assert!(!stalled(1050, &[]));
+        assert!(stalled(1100, &[Outcome::Lost]));
+    }
+
+    #[test]
+    fn a_queue_that_stops_coming_back_is_noticed_and_an_empty_one_is_not() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let mut losses = Losses::default();
+        assert!(!losses.silent(true, at(0)));
+        assert!(!losses.silent(true, at(200)));
+        // One transfer came back, or none was out: the wait starts over.
+        assert!(!losses.silent(false, at(240)));
+        assert!(!losses.silent(true, at(260)));
+        assert!(!losses.silent(true, at(500)));
+        assert!(losses.silent(true, at(510)));
+    }
+
+    #[test]
+    fn three_restarts_in_half_a_minute_are_worth_it_and_older_ones_are_forgotten() {
+        let start = Instant::now();
+        let at = |s| start + Duration::from_secs(s);
+        let mut losses = Losses::default();
+        assert!((0..3).all(|s| losses.restart(at(s))));
+        assert!(!losses.restart(at(3)));
+        // Music played for a while in between.
+        assert!(losses.restart(at(60)));
     }
 }

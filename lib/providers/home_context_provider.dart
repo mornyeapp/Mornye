@@ -52,6 +52,7 @@ const _usbOutputLost = {
   'route_changed',
   'no_usb',
   'unsupported',
+  'mixer_unavailable',
   'permission_denied',
   'permission_declined',
   'dac_unsupported',

@@ -2,13 +2,13 @@ use super::{UsbOutputFormat, descriptors::PacketClock};
 
 pub const MAX_PACKETS: usize = 32;
 pub const BASE_TRANSFERS: usize = 4;
-/// Audio scheduled on the bus unless the user picks another amount.
-pub const TRANSFER_MS: u32 = 32;
-/// The most a user can pick.
-const MAX_TRANSFER_MS: u32 = 128;
+/// Exactly this many packets on the bus stopped a phone's USB controller for
+/// good. Fewer and more both played.
+const STOPPING_PACKETS: usize = 256;
 
 /// Audio already scheduled on the bus keeps playing when the worker runs late.
 /// Keep the 4 ms transfer cadence and bound the whole window to `window_ms`.
+/// How long that is, is up to [`QueueFit`](super::queue_fit::QueueFit).
 pub struct TransferWindow {
     pub packets: usize,
     pub slots: usize,
@@ -18,11 +18,14 @@ pub struct TransferWindow {
 
 impl TransferWindow {
     pub fn new(interval_us: u32, feedback: bool, window_ms: u32) -> Self {
-        let packets = (4000 / interval_us).clamp(1, MAX_PACKETS as u32);
-        let window_us = window_ms.min(MAX_TRANSFER_MS) * 1000;
-        let slots = ((window_us / (interval_us * packets)) as usize).max(BASE_TRANSFERS);
+        let packets = (4000 / interval_us).clamp(1, MAX_PACKETS as u32) as usize;
+        let transfer_us = interval_us * packets as u32;
+        let mut slots = ((window_ms * 1000 / transfer_us) as usize).max(BASE_TRANSFERS);
+        if slots * packets == STOPPING_PACKETS {
+            slots -= 1;
+        }
         Self {
-            packets: packets as usize,
+            packets,
             slots,
             target: if feedback { BASE_TRANSFERS } else { slots },
             can_grow: feedback,
@@ -101,18 +104,18 @@ pub fn finish_transfer(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::usb_audio::descriptors::packet_timing;
+    use crate::usb_audio::{descriptors::packet_timing, queue_fit::START_MS};
 
     #[test]
     fn queued_transfers_cover_a_24_ms_stall_at_every_supported_interval() {
         for speed in 2..=6 {
             for interval in 1..=4 {
                 let us = packet_timing(speed, interval).unwrap().interval_us;
-                let window = TransferWindow::new(us, false, TRANSFER_MS);
+                let window = TransferWindow::new(us, false, START_MS);
                 assert!((1..=MAX_PACKETS).contains(&window.packets));
-                assert!((BASE_TRANSFERS..=8).contains(&window.slots));
+                assert!((BASE_TRANSFERS..=7).contains(&window.slots));
                 let duration = window.packets * us as usize;
-                assert_eq!(window.slots * duration, 32_000);
+                assert!((28_000..=32_000).contains(&(window.slots * duration)));
                 // The worker may be delayed just before a completion.
                 assert!((window.target - 1) * duration >= 24_000);
             }
@@ -121,7 +124,7 @@ mod tests {
 
     #[test]
     fn a_chosen_window_schedules_that_much_audio_and_never_less_than_the_base() {
-        for (chosen, scheduled) in [(16, 16), (64, 64), (128, 128), (0, 16), (9000, 128)] {
+        for (chosen, scheduled) in [(16, 16), (24, 24), (28, 28), (0, 16)] {
             for us in [125, 250, 500, 1000] {
                 let window = TransferWindow::new(us, false, chosen);
                 let ms = window.slots * window.packets * us as usize / 1000;
@@ -139,9 +142,22 @@ mod tests {
     }
 
     #[test]
+    fn the_count_that_stops_a_controller_is_never_queued() {
+        for us in [125, 250, 500, 1000] {
+            for ms in 0..=128 {
+                let window = TransferWindow::new(us, false, ms);
+                assert_ne!(window.slots * window.packets, STOPPING_PACKETS);
+            }
+        }
+        // One transfer less, not a different length altogether.
+        let window = TransferWindow::new(125, false, 32);
+        assert_eq!((window.slots, window.packets), (7, 32));
+    }
+
+    #[test]
     fn feedback_expands_gradually_and_a_large_correction_drains_the_reserve() {
         let mut clock = PacketClock::new(48000, 125);
-        let mut window = TransferWindow::new(125, true, TRANSFER_MS);
+        let mut window = TransferWindow::new(125, true, START_MS);
         let mut update = |value: u32, window: &mut TransferWindow| {
             let valid = clock.feedback(&value.to_le_bytes(), true, 125);
             window.feedback(valid && clock.feedback_near_nominal());
@@ -149,7 +165,7 @@ mod tests {
         };
         assert_eq!(window.target, 4);
         assert!(!update(0, &mut window));
-        for expected in [5, 6, 7, 8, 8] {
+        for expected in [5, 6, 7, 7] {
             assert!(update(6 << 16, &mut window));
             assert_eq!(window.target, expected);
         }
@@ -163,7 +179,7 @@ mod tests {
 
     #[test]
     fn a_short_source_never_pads_the_reserve_or_advances_the_packet_clock() {
-        let window = TransferWindow::new(1000, false, TRANSFER_MS);
+        let window = TransferWindow::new(1000, false, START_MS);
         let mut clock = PacketClock::new(44100, 1000);
         let mut lengths = [0; 4];
         let mut submit = |pending, queued| {

@@ -139,6 +139,7 @@ class UsbAudioStatus {
     this.sourceBitDepth,
     this.channels,
     this.outputSampleRate,
+    this.detail,
   });
 
   /// A native reply that did not start the output. Keeps the specific
@@ -189,6 +190,10 @@ class UsbAudioStatus {
   /// The rate sent to the DAC when it refused the song's own [sampleRate]
   /// and the song is converted: the chain is not bit-perfect. Null otherwise.
   final int? outputSampleRate;
+
+  /// What the driver said when it ended the song, in English, so that a
+  /// screenshot already tells what happened.
+  final String? detail;
 }
 
 final AudioContext _musicAudioContext = AudioContext(
@@ -1116,19 +1121,27 @@ class AudioplayersPlaybackDeck implements PlaybackDeck, SongPartsDeck {
           _states.addError(_hiResFailure());
           return;
         }
-        // A source that stopped decoding is not a lost USB route. Constant
-        // values keep a repeated report from notifying listeners again.
+        // A source that stopped decoding is not a lost USB route.
         _pauseLostRoute(
           event['reason'] == 'decode_failed'
               ? const UsbAudioStatus(reason: 'decode_failed')
-              : const UsbAudioStatus(reason: 'route_changed'),
+              : UsbAudioStatus(
+                  reason: 'route_changed',
+                  detail: event['detail'] as String?,
+                ),
         );
       case 'dropouts':
         // A late refill can leave the bus empty even if every packet arrived.
         final drains = event['queueDrains'];
+        final restarts = event['restarts'];
+        final queueMs = event['queueMs'];
+        final trouble = event['trouble'];
         _log.w(
           'Native output: ${event['count'] ?? 0} USB transfers lost so far'
-          '${drains is int ? ', USB queue drains=$drains' : ''}',
+          '${drains is int ? ', USB queue drains=$drains' : ''}'
+          '${restarts is int ? ', restarts=$restarts' : ''}'
+          '${queueMs is int ? ', queue=$queueMs ms' : ''}'
+          '${trouble is String ? ' ($trouble)' : ''}',
         );
       case 'complete':
         _timer?.cancel();
@@ -1203,9 +1216,11 @@ class AudioplayersPlaybackDeck implements PlaybackDeck, SongPartsDeck {
 
   void _pauseLostRoute(UsbAudioStatus status) {
     _releaseUsbVolume();
+    // A repeated report keeps the first one, which knows the cause.
+    final known = _routeLost && usbAudioStatus.value.reason == status.reason;
     _routeLost = true;
     _setState(PlaybackDeckState.paused);
-    usbAudioStatus.value = status;
+    if (!known) usbAudioStatus.value = status;
   }
 
   @override
