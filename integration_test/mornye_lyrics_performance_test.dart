@@ -16,6 +16,25 @@ import 'performance_probe.dart';
 
 final _lyrics = _timedLyrics(lineMilliseconds: 2000);
 final _fastLyrics = _timedLyrics(lineMilliseconds: 300);
+final _backingLyrics = ParsedLyrics(
+  synced: true,
+  wordSynced: false,
+  plainText: '',
+  lines: [
+    for (var i = 0; i < 200; i++) ...[
+      LyricLine(
+        time: Duration(seconds: 2 * i),
+        text: 'Lead $i',
+      ),
+      LyricLine(
+        time: Duration(milliseconds: 2000 * i + 200),
+        end: Duration(milliseconds: 2000 * i + 1400),
+        text: 'Response $i',
+        isBackground: true,
+      ),
+    ],
+  ],
+);
 
 ParsedLyrics _timedLyrics({required int lineMilliseconds}) => ParsedLyrics(
   synced: true,
@@ -63,7 +82,7 @@ void runLyricsPerformanceTests({required bool mornye}) {
     final playback = StreamController<PlaybackState>.broadcast();
     final seek = ValueNotifier<Duration?>(null);
     final active = ValueNotifier(true);
-    final fastPhrases = ValueNotifier(false);
+    final phrases = ValueNotifier(_lyrics);
     final elapsed = Stopwatch();
     Timer? timer;
     void report(bool playing) => playback.add(
@@ -94,7 +113,7 @@ void runLyricsPerformanceTests({required bool mornye}) {
       await playback.close();
       seek.dispose();
       active.dispose();
-      fastPhrases.dispose();
+      phrases.dispose();
     });
     final theme = mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark();
     await tester.pumpWidget(
@@ -112,10 +131,10 @@ void runLyricsPerformanceTests({required bool mornye}) {
             body: SafeArea(
               child: ValueListenableBuilder<bool>(
                 valueListenable: active,
-                builder: (_, value, _) => ValueListenableBuilder<bool>(
-                  valueListenable: fastPhrases,
-                  builder: (_, fast, _) => SyncedLyricsView(
-                    lyrics: fast ? _fastLyrics : _lyrics,
+                builder: (_, value, _) => ValueListenableBuilder<ParsedLyrics>(
+                  valueListenable: phrases,
+                  builder: (_, lyrics, _) => SyncedLyricsView(
+                    lyrics: lyrics,
                     seekPreview: seek,
                     colorScheme: theme.colorScheme,
                     isActive: value,
@@ -165,6 +184,52 @@ void runLyricsPerformanceTests({required bool mornye}) {
     }
 
     await tester.runAsync(() => probe.wait(const Duration(milliseconds: 100)));
+    if (mornye && const bool.fromEnvironment('MORNYE_MOTION_SEEK')) {
+      final traces = <List<List<num>>>[];
+      for (final backing in [false, true]) {
+        await probe.measure(
+          backing ? 'seek_with_backing' : 'seek_word_timed',
+          beforeRun: () async {
+            phrases.value = backing ? _backingLyrics : _lyrics;
+            seek.value = const Duration(seconds: 40);
+            report(false);
+            await probe.wait(const Duration(milliseconds: 900));
+          },
+          warmup: () async {},
+          continuous: true,
+          () async {
+            final scroll = position();
+            final trace = <List<num>>[];
+            // One new target for every rendered frame. Sample after layout
+            // so this detects a stalled list even when frame times look good.
+            for (final direction in [1, -1]) {
+              for (var step = 0; step < 36; step++) {
+                final line = direction > 0 ? 24 + step * 4 : 150 - step * 4;
+                seek.value = Duration(seconds: line * 2);
+                await binding.endOfFrame.timeout(const Duration(seconds: 3));
+                trace.add([
+                  binding.currentSystemFrameTimeStamp.inMicroseconds,
+                  line,
+                  scroll.pixels,
+                ]);
+              }
+            }
+            traces.add(trace);
+          },
+        );
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      await probe.finish(
+        metadata: {
+          'scope':
+              'One slider preview per frame, forward then backward '
+              'over 200 leads. Word timing followed by backing vocals.',
+          'columns': ['vsync_us', 'target_line', 'offset_px'],
+          'seek_traces': traces,
+        },
+      );
+      return;
+    }
     await probe.measure('lyrics_word_highlight_and_line_progression', () async {
       await reset();
       final before = position().pixels;
@@ -209,7 +274,7 @@ void runLyricsPerformanceTests({required bool mornye}) {
       }
     });
     await probe.measure('lyrics_fast_phrase_scroll', () async {
-      fastPhrases.value = true;
+      phrases.value = _fastLyrics;
       await reset();
       final before = position().pixels;
       start();

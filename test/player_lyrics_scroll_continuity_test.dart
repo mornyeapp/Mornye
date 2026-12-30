@@ -23,7 +23,12 @@ Future<
     ScrollPosition scroll,
   })
 >
-_materialLines(WidgetTester tester) async {
+_lyricLines(
+  WidgetTester tester, {
+  bool mornye = false,
+  bool backing = false,
+  int count = 40,
+}) async {
   tester.view.physicalSize = const Size(412, 892);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -31,12 +36,14 @@ _materialLines(WidgetTester tester) async {
   final preview = ValueNotifier<Duration?>(null);
   addTearDown(playback.close);
   addTearDown(preview.dispose);
-  final theme = AppTheme.dark();
+  final theme = mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark();
   await tester.pumpWidget(
     ProviderScope(
       overrides: [playbackStateProvider.overrideWith((ref) => playback.stream)],
       child: MaterialApp(
         theme: theme,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
           body: SyncedLyricsView(
             lyrics: ParsedLyrics(
@@ -44,11 +51,19 @@ _materialLines(WidgetTester tester) async {
               wordSynced: false,
               plainText: '',
               lines: [
-                for (var i = 0; i < 40; i++)
+                for (var i = 0; i < count; i++) ...[
                   LyricLine(
                     time: Duration(seconds: i),
                     text: 'Line $i',
                   ),
+                  if (backing)
+                    LyricLine(
+                      time: Duration(milliseconds: i * 1000 + 200),
+                      end: Duration(milliseconds: i * 1000 + 750),
+                      text: 'Response $i',
+                      isBackground: true,
+                    ),
+                ],
               ],
             ),
             seekPreview: preview,
@@ -79,7 +94,7 @@ void main() {
   testWidgets('Material lyric scrubbing follows a new line every frame', (
     tester,
   ) async {
-    final panel = await _materialLines(tester);
+    final panel = await _lyricLines(tester);
     final scroll = panel.scroll;
     final center = tester.getCenter(find.text('Line 8')).dy;
     final step = tester.getCenter(find.text('Line 9')).dy - center;
@@ -107,7 +122,7 @@ void main() {
     testWidgets('Material lyric scrubbing at 120 Hz moves $way beyond cache', (
       tester,
     ) async {
-      final panel = await _materialLines(tester);
+      final panel = await _lyricLines(tester);
       final center = tester.getCenter(find.text('Line 8')).dy;
       final start = direction == 1 ? 8 : 35;
       panel.preview.value = Duration(seconds: start);
@@ -141,10 +156,221 @@ void main() {
     });
   }
 
+  for (final (hz, backing) in [(60, false), (120, false), (120, true)]) {
+    testWidgets(
+      'a moving lyric preview reverses at $hz Hz in Cupertino (backing: $backing)',
+      (tester) async {
+        tester.view.display.refreshRate = hz.toDouble();
+        addTearDown(tester.view.display.resetRefreshRate);
+        final frame = Duration(microseconds: (1000000 / hz).round());
+        final panel = await _lyricLines(tester, mornye: true, backing: backing);
+        final scroll = panel.scroll;
+        final start = scroll.pixels;
+        final focus = tester.getTopLeft(find.text('Line 8')).dy;
+        for (final direction in [1, -1]) {
+          for (var i = 0; i < 10; i++) {
+            final line = direction > 0 ? 10 + i * 3 : 10 - i;
+            final previous = scroll.pixels;
+            panel.preview.value = Duration(seconds: line);
+            await tester.pump(frame);
+            // The frame already in progress can finish in the old direction.
+            if (i == 0) continue;
+            expect(
+              (scroll.pixels - previous) * direction,
+              greaterThan(0),
+              reason: 'The list froze while moving to line $line',
+            );
+          }
+        }
+        await tester.pumpAndSettle();
+        expect(scroll.pixels, lessThan(start));
+        expect(tester.getTopLeft(find.text('Line 1')).dy, closeTo(focus, .5));
+        panel.preview.value = const Duration(seconds: 8);
+        await tester.pumpAndSettle();
+        expect(scroll.pixels, closeTo(start, .5));
+        expect(tester.getTopLeft(find.text('Line 8')).dy, closeTo(focus, .5));
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
+
+  testWidgets('a far lyric preview reaches the last lead as backing opens', (
+    tester,
+  ) async {
+    final panel = await _lyricLines(tester, mornye: true, backing: true);
+    final focus = tester.getTopLeft(find.text('Line 8')).dy;
+    for (final target in [39, 0, 38, 1]) {
+      panel.preview.value = Duration(seconds: target);
+      await tester.pump();
+      for (var i = 0; i < 20; i++) {
+        final before = panel.scroll.pixels;
+        await tester.pump(const Duration(microseconds: 8333));
+        expect(
+          panel.scroll.pixels,
+          target > 1 ? greaterThan(before) : lessThan(before),
+          reason: 'Moving to $target at frame $i',
+        );
+      }
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(find.text('Line $target')).dy,
+        closeTo(focus, .5),
+      );
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a drag takes over a lyric preview while backing unfolds', (
+    tester,
+  ) async {
+    final panel = await _lyricLines(tester, mornye: true, backing: true);
+    final focus = tester.getTopLeft(find.text('Line 8')).dy;
+    panel.preview.value = const Duration(seconds: 39);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 48));
+    final at = tester.getCenter(find.byType(Scrollable));
+    final drag = await tester.startGesture(at);
+    await drag.moveBy(const Offset(0, -36));
+    await tester.pump();
+    await drag.moveBy(const Offset(0, -36));
+    await tester.pump();
+    // Track a real row next to the finger as the total scroll range grows.
+    final finger = at.dy - 72;
+    final anchor = Iterable.generate(40, (i) => find.text('Line $i'))
+        .where((line) => line.evaluate().isNotEmpty)
+        .reduce(
+          (a, b) =>
+              (tester.getCenter(a).dy - finger).abs() <
+                  (tester.getCenter(b).dy - finger).abs()
+              ? a
+              : b,
+        );
+    final held = tester.getTopLeft(anchor).dy;
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.getTopLeft(anchor).dy, closeTo(held, .5));
+    await drag.moveBy(const Offset(0, 24));
+    await tester.pump();
+    expect(tester.getTopLeft(anchor).dy, closeTo(held + 24, .5));
+    await drag.up();
+    panel.preview.value = const Duration(seconds: 6);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('Line 6')).dy, closeTo(focus, .5));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a long opening scrub stays on the last lead as rows measure', (
+    tester,
+  ) async {
+    final panel = await _lyricLines(
+      tester,
+      mornye: true,
+      backing: true,
+      count: 480,
+    );
+    final focus = tester.getTopLeft(find.text('Line 8')).dy;
+    panel.preview.value = const Duration(seconds: 479);
+    await tester.pump();
+    for (var frame = 0; frame < 100; frame++) {
+      await tester.pump(const Duration(microseconds: 8333));
+      if (frame > 55) {
+        expect(
+          tester.getTopLeft(find.text('Line 479')).dy,
+          closeTo(focus, .5),
+          reason: 'The focus moved at frame $frame',
+        );
+      }
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  for (final mornye in [false, true]) {
+    final style = mornye ? 'Cupertino' : 'Material';
+    testWidgets('$style leaves a manual lyric drag alone when motion stops', (
+      tester,
+    ) async {
+      final panel = await _lyricLines(tester, mornye: mornye);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(Scrollable)),
+      );
+      await gesture.moveBy(const Offset(0, -48));
+      await tester.pump();
+      await gesture.moveBy(const Offset(0, -64));
+      await tester.pump();
+      final held = panel.scroll.pixels;
+      final dispatcher = tester.binding.platformDispatcher;
+      addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+      dispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(panel.scroll.pixels, closeTo(held, .5));
+      await gesture.moveBy(const Offset(0, 24));
+      await tester.pump();
+      expect(panel.scroll.pixels, closeTo(held - 24, .5));
+      await gesture.up();
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('$style stops a lyric seek when motion is disabled', (
+      tester,
+    ) async {
+      final panel = await _lyricLines(tester, mornye: mornye);
+      final focus = tester.getTopLeft(find.text('Line 8')).dy;
+      panel.preview.value = const Duration(seconds: 12);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
+      final dispatcher = tester.binding.platformDispatcher;
+      addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+      dispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      await tester.pump();
+      await tester.pump();
+      final stopped = panel.scroll.pixels;
+      expect(tester.getTopLeft(find.text('Line 12')).dy, closeTo(focus, .5));
+      await tester.pumpAndSettle();
+      expect(panel.scroll.pixels, closeTo(stopped, .01));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  testWidgets('Material follows a continuous preview past opening echoes', (
+    tester,
+  ) async {
+    final panel = await _lyricLines(tester, backing: true);
+    final center = tester.getCenter(find.text('Line 8')).dy;
+    for (final direction in [1, -1]) {
+      var previous = 0.0;
+      for (var i = 0; i < 10; i++) {
+        final target = direction > 0 ? 9 + i : 10 - i;
+        panel.preview.value = Duration(seconds: target);
+        await tester.pump(const Duration(microseconds: 8333));
+        final visible = Iterable.generate(
+          40,
+          (i) => i,
+        ).where((i) => find.text('Line $i').evaluate().isNotEmpty);
+        double y(int i) => tester.getCenter(find.text('Line $i')).dy;
+        final first = visible.firstWhere((i) => y(i) >= center);
+        final position =
+            first - (y(first) - center) / (y(first) - y(first - 1));
+        if (i > 0) {
+          expect(
+            (position - previous) * direction,
+            greaterThan(0),
+            reason: 'At $i moving to $target from $previous to $position',
+          );
+        }
+        previous = position;
+      }
+    }
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(find.text('Line 1')).dy, closeTo(center, .5));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('Material lyric drag takes over the stagger in place', (
     tester,
   ) async {
-    final panel = await _materialLines(tester);
+    final panel = await _lyricLines(tester);
     panel.report(9);
     // Deliver the stream event before laying out and starting the row clock.
     await tester.idle();
