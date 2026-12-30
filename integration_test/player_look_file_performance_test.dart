@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -11,6 +12,17 @@ import 'package:mornye/services/player_look_file.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 
 import 'performance_probe.dart';
+
+const _packOnly = bool.fromEnvironment('MORNYE_MOTION_PACK_ONLY');
+
+/// Exercise the archive writer separately from the platform PNG encoder.
+/// Several different photo ids can contain copies of the same bytes.
+class _ReadyPhotos extends LookPictures {
+  final encoded = <String, Uint8List>{};
+
+  @override
+  Future<Uint8List> copyToShare(String id) async => encoded[id]!;
+}
 
 /// Keep the real share indicator turning during packaging and re-import.
 void main() {
@@ -29,7 +41,7 @@ void main() {
     }
 
     final desk = readyPlayerLooks.firstWhere((look) => look.id == 'desk');
-    final look = desk
+    PlayerLook withPhotos(Iterable<String> ids) => desk
         .copyWith(id: 'desk-1', base: 'desk')
         .withPage(
           LookForm.phone,
@@ -55,6 +67,54 @@ void main() {
     );
     await probe.wait(const Duration(milliseconds: 450));
     late Uint8List packed;
+    if (_packOnly) {
+      final photos = _ReadyPhotos();
+      final copies = [for (final id in ids) (await mine.copyToShare(id))!];
+      final sizes = <String, int>{};
+      final delays = <String, List<int>>{};
+      final writes = <String, List<int>>{};
+      for (final count in [6, 36, 54]) {
+        for (var i = 0; i < count; i++) {
+          photos.encoded['p${i + 1}'] = copies[i % copies.length];
+        }
+        final look = withPhotos(photos.encoded.keys);
+        final name = 'zip_$count';
+        await probe.measure(name, () async {
+          await binding.endOfFrame;
+          // Time a queued UI event as well as the whole write. A blocked
+          // message loop between two builds is invisible to buildDuration.
+          final tick = Completer<int>();
+          final watch = Stopwatch()..start();
+          Timer.run(() => tick.complete(watch.elapsedMicroseconds));
+          packed = await PlayerLookFile.write(
+            look,
+            name: 'Desk',
+            by: '',
+            pictures: photos,
+          );
+          (writes[name] ??= []).add(watch.elapsedMicroseconds);
+          (delays[name] ??= []).add(await tick.future);
+          // Retain both sides of a long synchronous write.
+          await binding.endOfFrame;
+          await binding.endOfFrame;
+        }, continuous: true);
+        sizes[name] = packed.length;
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      await probe.finish(
+        metadata: {
+          'zip_sizes': sizes,
+          // The first pair is the unmeasured warmup of each scenario.
+          'zip_write_us': writes,
+          'zip_ui_wait_us': delays,
+        },
+      );
+      photos.dispose();
+      mine.dispose();
+      other.dispose();
+      return;
+    }
+    final look = withPhotos(ids);
     await probe.measure('pack', () async {
       await binding.endOfFrame;
       packed = await PlayerLookFile.write(

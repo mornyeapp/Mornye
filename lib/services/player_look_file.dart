@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -69,7 +68,7 @@ abstract final class PlayerLookFile {
   }) async {
     final store = pictures ?? LookPictures.instance;
     final names = <String, String>{};
-    final files = <TransferableTypedData>[];
+    final files = <ArchiveFile>[];
     var length = 0;
     for (final id in look.pictures) {
       if (id.startsWith('asset:')) {
@@ -82,7 +81,7 @@ abstract final class PlayerLookFile {
       if (length > largest) throw const FormatException('Too large');
       final name = 'p${files.length + 1}';
       names[id] = name;
-      files.add(TransferableTypedData.fromList([bytes]));
+      files.add(_file('$_pictures$name', bytes));
     }
     if (names.length > _mostPictures) {
       throw const FormatException('Too many pictures');
@@ -95,19 +94,24 @@ abstract final class PlayerLookFile {
       ).copyWith(number: 1, name: () => name, by: () => by).toJson(),
     };
     final about = utf8.encode(jsonEncode(json));
-    // A stored ZIP still computes a checksum over each photo and copies it
-    // into the output. Hand those bytes across once, as each photo arrives.
-    if (length < 256 * 1024) return _pack(about, files);
-    return Isolate.run(() => _pack(about, files), debugName: 'share-player');
-  }
-
-  static Uint8List _pack(Uint8List about, List<TransferableTypedData> files) {
-    final archive = Archive()..addFile(_file(_about, about));
-    for (final (index, photo) in files.indexed) {
-      final bytes = photo.materialize().asUint8List();
-      archive.addFile(_file('${_pictures}p${index + 1}', bytes));
+    // Stored entries have short, known names. Leave room for both sets of
+    // headers so the buffer can take each picture directly, in one copy.
+    final output = OutputMemoryStream(
+      size: length + about.length + 192 * (files.length + 1) + 22,
+    );
+    final encoder = ZipEncoder()..startEncode(output);
+    final slice = Stopwatch()..start();
+    encoder.add(_file(_about, about));
+    for (final file in files) {
+      // Let input and frames through between photos, including on slow phones.
+      if (slice.elapsedMicroseconds >= 1500) {
+        await Future<void>.delayed(Duration.zero);
+        slice.reset();
+      }
+      encoder.add(file);
     }
-    final result = ZipEncoder().encodeBytes(archive);
+    encoder.endEncode();
+    final result = output.getBytes();
     if (result.length > largest) throw const FormatException('Too large');
     return result;
   }
