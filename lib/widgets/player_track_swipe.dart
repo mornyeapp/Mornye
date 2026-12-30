@@ -2,12 +2,12 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/player_drag_region.dart';
+import 'package:mornye/widgets/repainting_slide_transition.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
 import 'package:mornye/widgets/swipe_commit_haptic.dart';
@@ -57,11 +57,20 @@ class PlayerTrackSwipe extends StatefulWidget {
   State<PlayerTrackSwipe> createState() => _PlayerTrackSwipeState();
 }
 
+class _Neighbor {
+  const _Neighbor(this.item, this.side);
+
+  final MediaItem item;
+  final double side;
+}
+
 class _PlayerTrackSwipeState extends State<PlayerTrackSwipe>
     with SingleTickerProviderStateMixin {
   static const _titleGap = 32.0;
 
-  late final _offset = AnimationController.unbounded(vsync: this);
+  late final _offset = AnimationController.unbounded(vsync: this)
+    ..addListener(_syncNeighbor);
+  final _visible = ValueNotifier<_Neighbor?>(null);
   double _width = 240;
   double get _pageExtent => _width + _titleGap;
   double _drag = 0;
@@ -74,6 +83,22 @@ class _PlayerTrackSwipeState extends State<PlayerTrackSwipe>
     if (widget.currentIndex < 0) return null;
     final at = widget.currentIndex + (direction < 0 ? 1 : -1);
     return at >= 0 && at < widget.queue.length ? widget.queue[at] : null;
+  }
+
+  // The transform follows every pointer and spring tick. Only the side
+  // and the identity of the adjacent item affect which labels to build.
+  void _syncNeighbor() {
+    final side = _offset.value.sign;
+    // The released title can be on its way back because it left the
+    // queue. Keep it in place until it slides out of sight.
+    if (side != 0 && _dragOwner == null) return;
+    final item = side == 0 || _follows ? null : _neighbor(side);
+    final shown = _visible.value;
+    if (item == null) {
+      _visible.value = null;
+    } else if (shown?.side != side || !identical(shown?.item, item)) {
+      _visible.value = _Neighbor(item, side);
+    }
   }
 
   @override
@@ -89,8 +114,25 @@ class _PlayerTrackSwipeState extends State<PlayerTrackSwipe>
       _travel = 0;
       _haptic.update(false);
       _reset();
-    } else if (moved || !listEquals(oldWidget.queue, widget.queue)) {
+    } else if (moved || (changed && !_follows)) {
       _reset();
+    } else if (!_follows && _offset.value != 0) {
+      final item = _neighbor(_offset.value);
+      final before = _visible.value?.item;
+      final removed = _dragOwner != null && before != null && item == null;
+      if (removed || (_settling && !identical(before, item))) {
+        // Revoke this gesture without snapping to the new queue or
+        // committing a different occurrence after release.
+        _generation++;
+        _dragOwner = null;
+        _settling = false;
+        _haptic.update(false);
+        unawaited(_settle(0, 0));
+      } else if (_dragOwner != null) {
+        _syncNeighbor();
+        // The end of the queue resisted the drag until a neighbor arrived.
+        if (before == null && item != null) _drag = _offset.value;
+      }
     }
   }
 
@@ -378,6 +420,7 @@ class _PlayerTrackSwipeState extends State<PlayerTrackSwipe>
     _generation++;
     _holdTimer?.cancel();
     _offset.dispose();
+    _visible.dispose();
     super.dispose();
   }
 
@@ -467,45 +510,36 @@ class PlayerTrackSwipeTitles extends StatelessWidget {
         builder: (context, constraints) {
           final width = constraints.maxWidth;
           state._width = width > 0 ? width : 1;
-          MediaItem? cachedNeighbor;
-          double? cachedDirection;
-          Widget? neighborTitle;
+          final distance = state._follows
+              ? state._offset.drive(
+                  Animatable<double>.fromCallback((_) => state._offsetFor(id)),
+                )
+              : state._offset;
           return ClipRect(
-            child: AnimatedBuilder(
-              animation: state._offset,
-              child: title,
-              builder: (context, child) {
-                final offset = state._offsetFor(id);
-                final next = state._neighbor(offset);
-                if (offset != 0 && next != null) {
-                  if (!identical(next, cachedNeighbor) ||
-                      offset.sign != cachedDirection) {
-                    cachedNeighbor = next;
-                    cachedDirection = offset.sign;
-                    neighborTitle = builder(next);
-                  }
-                }
-                return Stack(
+            child: RepaintingTranslation(
+              direction: AxisDirection.right,
+              distance: distance,
+              child: ValueListenableBuilder(
+                valueListenable: state._visible,
+                child: title,
+                builder: (context, next, child) => Stack(
                   clipBehavior: Clip.none,
                   children: [
-                    Transform.translate(
-                      offset: Offset(offset, 0),
-                      child: child,
-                    ),
-                    if (offset != 0 && next != null)
+                    child!,
+                    if (next != null)
                       Positioned(
-                        left: offset - state._pageExtent * offset.sign,
+                        left: -state._pageExtent * next.side,
                         top: 0,
                         width: width,
                         child: ExcludeSemantics(
                           child: IgnorePointer(
-                            child: ClipRect(child: neighborTitle),
+                            child: ClipRect(child: builder(next.item)),
                           ),
                         ),
                       ),
                   ],
-                );
-              },
+                ),
+              ),
             ),
           );
         },
