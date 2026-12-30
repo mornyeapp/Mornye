@@ -10,6 +10,8 @@ import android.webkit.MimeTypeMap
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 import java.util.UUID
 import java.util.concurrent.Executors
 
@@ -22,6 +24,11 @@ internal object AudioOpenBridge {
     private var ready = false
     private val pending = ArrayDeque<List<Map<String, String>>>()
     private const val CONSUMED = "com.zarz.mornye.audio_open_consumed"
+    // PlayerLookFile.largest in Dart.
+    private const val LARGEST_PLAYER = 64L * 1024 * 1024
+    private val audioExtensions = setOf(
+        "flac", "alac", "wav", "aiff", "aif", "opus", "ogg", "mp3", "aac", "m4a",
+    )
 
     fun attach(value: BinaryMessenger) {
         if (messenger === value) return
@@ -81,6 +88,18 @@ internal object AudioOpenBridge {
         return mime == "application/octet-stream" || uri.path.orEmpty().endsWith(".mornyeplayer", ignoreCase = true)
     }
 
+    private fun copy(source: InputStream, target: OutputStream, limit: Long) {
+        val buffer = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val count = source.read(buffer)
+            if (count < 0) return
+            total += count
+            check(total <= limit) { "The file is too large for a player" }
+            target.write(buffer, 0, count)
+        }
+    }
+
     private fun importAudio(context: Context, uri: Uri, mime: String): Map<String, String> {
         val directory = File(context.cacheDir, "open_audio/${UUID.randomUUID()}")
         var name = uri.lastPathSegment?.substringAfterLast('/').orEmpty()
@@ -104,7 +123,11 @@ internal object AudioOpenBridge {
             check(directory.mkdirs()) { "Could not create audio import directory" }
             val input = context.contentResolver.openInputStream(uri)
                 ?: error("The audio document is unavailable")
-            input.use { source -> target.outputStream().use { source.copyTo(it) } }
+            // Any file at all can arrive under the type of a player.
+            val limit = if (mime == "application/octet-stream" &&
+                target.extension.lowercase() !in audioExtensions
+            ) LARGEST_PLAYER else Long.MAX_VALUE
+            input.use { source -> target.outputStream().use { copy(source, it, limit) } }
         } catch (error: Exception) {
             target.delete()
             android.util.Log.w("Mornye", "Could not import audio document", error)

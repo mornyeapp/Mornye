@@ -44,8 +44,11 @@ void main() {
   test(
     'dismiss archives the full session without keeping an active player',
     () async {
+      expect(await store.mentions('/first.flac'), isTrue);
       await store.archive(media);
       expect(await db.query('playback_session'), isEmpty);
+      expect(await store.mentions('/first.flac'), isTrue);
+      expect(await store.mentions('/third.flac'), isFalse);
       expect(await store.preview(), {'media': media, 'positionMs': 23000});
       expect(await store.session(), {
         'version': 2,

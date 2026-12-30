@@ -588,6 +588,9 @@ class AppStateDatabase {
   Future<void> clearPreviousQueue() async =>
       PlaybackResumeStore(await database).clearPreviousQueue();
 
+  Future<bool> queuesMention(String text) async =>
+      PlaybackResumeStore(await database).mentions(text);
+
   Future<void> relocatePlaybackSource(
     String previous,
     String replacement,

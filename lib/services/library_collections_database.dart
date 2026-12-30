@@ -787,6 +787,23 @@ class LibraryCollectionsDatabase {
   // Media browsers read bounded lists straight from SQLite: the snapshot's
   // native job needs the backend channel an Activity registers.
 
+  /// Whether a song kept in Loved, a playlist or the wishlist names [text].
+  Future<bool> mentions(String text) async {
+    final db = await database;
+    for (final table in const [
+      _tableLoved,
+      _tablePlaylistTracks,
+      _tableWishlist,
+    ]) {
+      final rows = await db.rawQuery(
+        'SELECT 1 FROM $table WHERE instr(track_json, ?) > 0 LIMIT 1',
+        [text],
+      );
+      if (rows.isNotEmpty) return true;
+    }
+    return false;
+  }
+
   /// Loved songs, the most recently loved first.
   Future<List<Track>> loadLovedTracks({int limit = 500}) async => _decodeTracks(
     await (await database).rawQuery(

@@ -91,6 +91,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Italian sort menu**: *Release date*, newest and oldest, no longer have each other's names.
 - **Songs that do not say their length**: On Android, moving the timeline of such a song with the *Hi-Res* or *USB DAC, direct* output no longer sends it back to the start.
 - **Canceling a scan at once**: On Android, *Cancel* right after a scan of a slow folder begins now stops it instead of being forgotten.
+- **Songs opened from other apps no longer pile up**: On Android, Mornye keeps a copy of each song you open from another app; copies older than two weeks that no queue, playlist or *Loved* needs are now deleted.
 
 ## [5.6.1] - 2026-12-28
 

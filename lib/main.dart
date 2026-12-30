@@ -36,6 +36,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/providers/user_profile_provider.dart';
 import 'package:mornye/services/notification_service.dart';
+import 'package:mornye/services/opened_audio_cache.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/runtime_profile.dart';
 import 'package:mornye/services/share_intent_service.dart';
@@ -1093,6 +1094,10 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
       ]);
     } catch (e) {
       debugPrint('Failed to initialize app services: $e');
+    }
+    if (Platform.isAndroid) {
+      await Future<void>.delayed(const Duration(seconds: 40));
+      await deleteOldOpenedAudio();
     }
   }
 

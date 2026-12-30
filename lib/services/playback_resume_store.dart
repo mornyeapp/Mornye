@@ -101,6 +101,18 @@ class PlaybackResumeStore {
     };
   }
 
+  /// Whether the queue that plays or one kept here names [text].
+  Future<bool> mentions(String text) async {
+    for (final table in ['playback_session', _table, previousTable]) {
+      final rows = await database.rawQuery(
+        'SELECT 1 FROM $table WHERE instr(media_json, ?) > 0 LIMIT 1',
+        [text],
+      );
+      if (rows.isNotEmpty) return true;
+    }
+    return false;
+  }
+
   Future<void> clear() => database.delete(_table);
 
   Future<void> clearPreviousQueue() => database.delete(previousTable);
