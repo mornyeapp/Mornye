@@ -15,6 +15,10 @@ class PlaybackSeekPreview extends ChangeNotifier
   /// Changes even when a song ends before a pending tap wins its gesture.
   int get trackGeneration => _trackGeneration;
 
+  /// An older control must never commit another finger's preview.
+  Duration? positionFor(Object session) =>
+      !_disposed && identical(session, _session) ? _value : null;
+
   Object begin(Duration position) {
     final session = Object();
     _session = session;

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -16,6 +17,7 @@ import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_look/look_art_painters.dart';
 import 'package:mornye/widgets/player_look/look_near_hit.dart';
 import 'package:mornye/widgets/player_look/look_playback.dart';
+import 'package:mornye/widgets/player_look/look_seek_drag.dart';
 import 'package:mornye/widgets/player_look/look_words.dart';
 
 /// The turn every disc and reel shares, so a player that opens goes on where
@@ -145,7 +147,7 @@ class _LookArtViewState extends ConsumerState<LookArtView>
   /// 1 for a song further on, -1 for one further back.
   int _way = 1;
   bool _spinning = false;
-  Object? _seek;
+  LookSeek? _seek;
   double _grip = 0;
   double _seekFrom = 0;
   bool _onArm = false;
@@ -558,18 +560,18 @@ class _LookArtViewState extends ConsumerState<LookArtView>
     _grip = (at - _middle(size)).direction;
     _seekFrom = playback.at.value.inMilliseconds / 1000;
     _seek = playback.beginSeek();
-    if (_onArm) _on.animateTo(1, duration: const Duration(milliseconds: 160));
+    if (_onArm && _seek != null) {
+      _on.animateTo(1, duration: const Duration(milliseconds: 160));
+    }
   }
 
   void _drag(DragUpdateDetails details, Size size) {
     final playback = LookPlayback.of(context);
     final seconds = playback.duration.inMilliseconds / 1000;
-    if (_seek == null || seconds <= 0) return;
+    final seek = _seek;
+    if (seek == null || seconds <= 0) return;
     if (_onArm) {
-      playback.seekTo(
-        _seek,
-        LookArm.placeOf(details.localPosition / size.width),
-      );
+      seek.move(LookArm.placeOf(details.localPosition / size.width));
       return;
     }
     final angle = (details.localPosition - _middle(size)).direction;
@@ -578,14 +580,15 @@ class _LookArtViewState extends ConsumerState<LookArtView>
     LookSpin.turnBy(turned);
     // One turn is 18 seconds of the song.
     _seekFrom = (_seekFrom + turned / (math.pi * 2) * 18).clamp(0, seconds);
-    playback.seekTo(_seek, _seekFrom / seconds);
+    seek.move(_seekFrom / seconds);
   }
 
-  void _end({required bool keep}) {
-    final playback = LookPlayback.of(context);
-    playback.endSeek(_seek, keep: keep);
+  void _end(bool keep) {
+    final seek = _seek;
+    if (seek == null) return;
     _seek = null;
-    if (_onArm && !playback.playing) {
+    unawaited(seek.finish(keep: keep));
+    if (_onArm && mounted && !LookPlayback.of(context).playing) {
       _on.animateTo(0, duration: const Duration(milliseconds: 500));
     }
     _onArm = false;
@@ -604,17 +607,15 @@ class _LookArtViewState extends ConsumerState<LookArtView>
               TapGestureRecognizer.new,
               (tap) => tap.onTap = playback.toggle,
             ),
-        PanGestureRecognizer:
-            GestureRecognizerFactoryWithHandlers<PanGestureRecognizer>(
-              PanGestureRecognizer.new,
-              (pan) => pan
-                // Ahead of the page's own drags, which close the player.
-                ..gestureSettings = const DeviceGestureSettings(touchSlop: 7)
-                ..onStart = ((details) => _start(details, size))
-                ..onUpdate = ((details) => _drag(details, size))
-                ..onEnd = ((_) => _end(keep: true))
-                ..onCancel = (() => _end(keep: false)),
-            ),
+        LookSeekDrag: GestureRecognizerFactoryWithHandlers<LookSeekDrag>(
+          LookSeekDrag.new,
+          (pan) => pan
+            // Ahead of the page's own drags, which close the player.
+            ..gestureSettings = const DeviceGestureSettings(touchSlop: 7)
+            ..onStart = ((details) => _start(details, size))
+            ..onUpdate = ((details) => _drag(details, size))
+            ..finish = _end,
+        ),
       },
       child: child,
     );

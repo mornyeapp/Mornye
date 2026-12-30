@@ -131,28 +131,41 @@ class LookPlayback {
         : remote!.repeat(mode);
   }
 
-  Object? beginSeek() => item == null ? null : seekPreview.begin(at.value);
-
-  void seekTo(Object? session, double place) {
-    if (session == null) return;
-    seekPreview.update(session, duration * place.clamp(0.0, 1.0));
-  }
-
-  Future<void> endSeek(Object? session, {bool keep = true}) async {
-    final target = seekPreview.value;
-    if (session == null) return;
-    // The song may have ended under the finger.
-    if (keep &&
-        target != null &&
-        ref.context.mounted &&
-        ref.read(currentMediaItemProvider).value?.id == item?.id) {
-      await seek(target);
-    }
-    seekPreview.end(session);
-  }
+  LookSeek? beginSeek() =>
+      item == null || duration <= Duration.zero ? null : LookSeek._(this);
 
   static LookPlayback of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_LookPlaybackData>()!.playback;
+}
+
+/// A line, record or arm keeps the song and preview it took hold of.
+class LookSeek {
+  LookSeek._(this._player)
+    : _token = _player.seekPreview.begin(_player.at.value);
+
+  final LookPlayback _player;
+  final Object _token;
+
+  void move(double place) => _player.seekPreview.update(
+    _token,
+    _player.duration * place.clamp(0.0, 1.0),
+  );
+
+  Future<void> finish({bool keep = true}) async {
+    final preview = _player.seekPreview;
+    final target = preview.positionFor(_token);
+    if (target == null) return;
+    try {
+      final ref = _player.ref;
+      if (keep &&
+          ref.context.mounted &&
+          ref.read(currentMediaItemProvider).value?.id == _player.item?.id) {
+        await _player.seek(target);
+      }
+    } finally {
+      preview.end(_token);
+    }
+  }
 }
 
 class _LookPlaybackData extends InheritedWidget {
@@ -173,6 +186,7 @@ class _LookPlaybackData extends InheritedWidget {
         !identical(before.lines, playback.lines) ||
         before.loved != playback.loved ||
         !identical(before.metadata, playback.metadata) ||
+        !identical(before.remote, playback.remote) ||
         !identical(before.seekPreview, playback.seekPreview);
   }
 }
@@ -232,10 +246,11 @@ class _LookPlaybackScopeState extends ConsumerState<LookPlaybackScope>
   void initState() {
     super.initState();
     _preview.addListener(_sync);
-    if (widget.metadata != null) return;
     ref.listenManual(currentMediaItemProvider, (previous, next) {
       if (previous?.value?.id == next.value?.id) return;
+      // The lock screen supplies its metadata but uses our own preview.
       _ownPreview?.reset();
+      if (widget.metadata != null) return;
       unawaited(
         _metadata.load(
           mediaKindOf(next.value).isSong ? next.value : null,

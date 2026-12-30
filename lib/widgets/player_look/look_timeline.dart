@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,6 +16,7 @@ import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/player_look/look_curve_painter.dart';
 import 'package:mornye/widgets/player_look/look_near_hit.dart';
 import 'package:mornye/widgets/player_look/look_playback.dart';
+import 'package:mornye/widgets/player_look/look_seek_drag.dart';
 import 'package:mornye/widgets/progress_wave.dart';
 
 String _clock(Duration at) => formatClock(at.inSeconds);
@@ -90,7 +90,7 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
   LookCurve? _from;
   bool _shown = false;
   bool _waving = false;
-  Object? _seek;
+  LookSeek? _seek;
 
   bool get _standing => widget.size.height > widget.size.width;
   double get _thick => _standing ? widget.size.width : widget.size.height;
@@ -210,32 +210,27 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
   }
 
   void _down(double place) {
-    final playback = LookPlayback.of(context);
-    if (playback.duration <= Duration.zero) return;
-    _seek = playback.beginSeek();
-    playback.seekTo(_seek, place);
+    final seek = _seek = LookPlayback.of(context).beginSeek();
+    if (seek == null) return;
+    seek.move(place);
     _to(_hold, 1, 220);
   }
 
-  void _move(double place) => LookPlayback.of(context).seekTo(_seek, place);
-
-  void _up({required bool keep}) {
-    final playback = LookPlayback.of(context);
-    unawaited(playback.endSeek(_seek, keep: keep));
+  void _up(bool keep) {
+    final seek = _seek;
+    if (seek == null) return;
     _seek = null;
-    _to(_hold, 0, 320);
+    unawaited(seek.finish(keep: keep));
+    if (mounted) _to(_hold, 0, 320);
   }
 
   void _step(int seconds) {
     final playback = LookPlayback.of(context);
     final session = playback.beginSeek();
-    final length = playback.duration.inMilliseconds;
-    if (session == null || length <= 0) return;
-    playback.seekTo(
-      session,
-      (playback.at.value.inMilliseconds + seconds * 1000) / length,
-    );
-    unawaited(playback.endSeek(session));
+    if (session == null) return;
+    final target = playback.at.value + Duration(seconds: seconds);
+    session.move(target.inMicroseconds / playback.duration.inMicroseconds);
+    unawaited(session.finish());
   }
 
   /// A finger finds a thin line with room around it.
@@ -351,14 +346,13 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
           behavior: HitTestBehavior.opaque,
           excludeFromSemantics: true,
           gestures: {
-            _SeekDrag: GestureRecognizerFactoryWithHandlers<_SeekDrag>(
-              _SeekDrag.new,
+            LookSeekDrag: GestureRecognizerFactoryWithHandlers<LookSeekDrag>(
+              () => LookSeekDrag(immediate: true),
               (drag) => drag
                 ..onStart = ((details) => _down(placeOf(details.localPosition)))
                 ..onUpdate = ((details) =>
-                    _move(placeOf(details.localPosition)))
-                ..onEnd = ((_) => _up(keep: true))
-                ..onCancel = (() => _up(keep: false)),
+                    _seek?.move(placeOf(details.localPosition)))
+                ..finish = _up,
             ),
           },
           child: child,
@@ -758,19 +752,6 @@ class _LookTimelineState extends ConsumerState<LookTimeline>
           : _lying(),
     ),
   );
-}
-
-/// Takes the finger at once, so a tap seeks and no page moves with a drag.
-class _SeekDrag extends PanGestureRecognizer {
-  _SeekDrag() {
-    dragStartBehavior = DragStartBehavior.down;
-  }
-
-  @override
-  void addAllowedPointer(PointerDownEvent event) {
-    super.addAllowedPointer(event);
-    resolve(GestureDisposition.accepted);
-  }
 }
 
 /// A timeline that lies or stands straight.
