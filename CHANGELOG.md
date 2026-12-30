@@ -115,6 +115,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Extension store**: installing an extension from a file updates the store and the update badge at once.
 - **Tags**: editing an MP3 or AIFF, or writing its loudness, keeps the fields Mornye does not show, such as tempo, key and gapless data.
 - **Tags**: comments no longer show technical iTunes values, and older M4A files show their genre.
+- **Lyrics**: a live or longer version no longer takes the timing of the studio version from LRCLIB.
 
 ## [5.6.1] - 2026-12-28
 

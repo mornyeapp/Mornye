@@ -122,6 +122,7 @@ impl LrcLibClient {
         &self,
         artist: &str,
         track: &str,
+        duration: f64,
         check: &Check<'_>,
     ) -> Result<LyricsResponse, LyricsError> {
         let response: lrclib::LrcLibResponse = self.get(
@@ -129,9 +130,8 @@ impl LrcLibClient {
             &[("artist_name", artist), ("track_name", track)],
             check,
         )?;
-        if !matching::titles_match(response.track_name(), track)
-            || !matching::artists_match(&response.artist_name, artist)
-        {
+        // The length counts too: another version has its lines at other times.
+        if !response.matches("", track, artist, duration) {
             return Err(LyricsError::NotFound(
                 "LRCLIB returned mismatched track metadata".into(),
             ));
@@ -173,7 +173,10 @@ impl LrcLibClient {
             metadata.push((&primary, &simplified, "LRCLIB (simplified)"));
         }
         for (artist, track, source) in metadata {
-            if let Some(lyrics) = accepted(self.metadata(artist, track, check), source)? {
+            if let Some(lyrics) = accepted(
+                self.metadata(artist, track, request.duration, check),
+                source,
+            )? {
                 return Ok(lyrics);
             }
         }
