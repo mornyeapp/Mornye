@@ -133,7 +133,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Audiobooks**: A paused book stays paused when you move it into another file.
 - **Albums on computers**: The Cupertino page goes on past the first 40 albums in a very large window.
 - **Covers**: Playlist covers no longer blink when the Library changes, and long lists of downloads on large screens show all their covers.
-- **Automatic conversion on Android**: It takes WAV and AIFF downloads too.
+- **WAV and AIFF downloads on Android**: They no longer end in ".wav.wav", and automatic conversion takes them too.
 
 ## [5.6.1] - 2026-12-28
 

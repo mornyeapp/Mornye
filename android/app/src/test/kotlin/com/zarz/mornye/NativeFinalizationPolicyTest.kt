@@ -452,6 +452,15 @@ class NativeFinalizationPolicyTest {
     }
 
     @Test
+    fun fileNamesLoseOnlyTheExtensionOfASong() {
+        for (name in listOf("Song.wav", "Song.AIFF", "Song.aif", "Song.flac", "Song.eac3", "Song.ogg")) {
+            assertEquals("Song", NativeFinalizationPolicy.withoutFileExtension(name))
+        }
+        assertEquals("Vol. 2", NativeFinalizationPolicy.withoutFileExtension("Vol. 2"))
+        assertEquals("Song.wav", NativeFinalizationPolicy.withoutFileExtension("Song.wav.flac"))
+    }
+
+    @Test
     fun forcedContainerConversionAttemptsInconclusiveCodecButPreservesLossy() {
         assertTrue(
             NativeFinalizationPolicy.shouldAttemptLosslessContainerConversion(

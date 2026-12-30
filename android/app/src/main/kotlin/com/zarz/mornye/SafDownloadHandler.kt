@@ -678,15 +678,7 @@ object SafDownloadHandler {
         val normalizedExt = normalizeExt(outputExt)
         if (normalizedExt.isBlank()) return sanitizeFilename(name)
 
-        val safeName = sanitizeFilename(name)
-        val lower = safeName.lowercase(Locale.ROOT)
-        val knownExts = listOf(".flac", ".m4a", ".mp4", ".aac", ".mp3", ".opus", ".ogg", ".lrc")
-        for (knownExt in knownExts) {
-            if (lower.endsWith(knownExt)) {
-                return safeName.dropLast(knownExt.length) + normalizedExt
-            }
-        }
-        return safeName + normalizedExt
+        return NativeFinalizationPolicy.withoutFileExtension(sanitizeFilename(name)) + normalizedExt
     }
 
     internal fun buildStagedSafFileName(fileName: String): String {

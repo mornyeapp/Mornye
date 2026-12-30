@@ -187,16 +187,7 @@ internal fun NativeDownloadFinalizer.desiredFileName(input: NativeDownloadFinali
         .ifBlank { input.request.optString("saf_file_name", "") }
         .ifBlank { state.fileName }
         .ifBlank { "${trackString(input, "artistName", input.request.optString("artist_name", "Artist"))} - ${trackString(input, "name", input.request.optString("track_name", "Track"))}" }
-    val knownExts = listOf(".flac", ".m4a", ".mp4", ".aac", ".mp3", ".opus", ".ogg", ".lrc")
-    var base = rawName.trim()
-    val lower = base.lowercase(Locale.ROOT)
-    for (knownExt in knownExts) {
-        if (lower.endsWith(knownExt)) {
-            base = base.dropLast(knownExt.length)
-            break
-        }
-    }
-    base = base
+    val base = NativeFinalizationPolicy.withoutFileExtension(rawName.trim())
         .replace("/", " ")
         .replace(Regex("[\\\\:*?\"<>|]"), " ")
         .trim()

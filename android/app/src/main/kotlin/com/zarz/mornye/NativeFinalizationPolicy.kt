@@ -689,6 +689,17 @@ internal object NativeFinalizationPolicy {
         return trimmed
     }
 
+    private val fileNameExtensions = listOf(
+        ".flac", ".m4a", ".mp4", ".aac", ".mp3", ".opus", ".ogg", ".wav", ".aiff", ".aif", ".aifc",
+        ".ac3", ".eac3", ".ec3", ".ac4", ".lrc",
+    )
+
+    /** [name] without the extension of a song or lyrics file, or as it is: "Vol. 2" has none. */
+    internal fun withoutFileExtension(name: String): String {
+        val known = fileNameExtensions.firstOrNull { name.endsWith(it, ignoreCase = true) } ?: return name
+        return name.dropLast(known.length)
+    }
+
     internal fun normalizeExtension(extension: String?): String {
         val trimmed = extension?.trim().orEmpty()
         if (trimmed.isEmpty()) return ""
