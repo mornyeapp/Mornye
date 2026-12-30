@@ -127,6 +127,8 @@ class _LookKeyState extends State<LookKey> {
           duration: motion.duration,
           curve: motion.curve,
           builder: (context, radius, child) => Material(
+            // The press spring above already supplies each frame's shape.
+            animationDuration: Duration.zero,
             color: widget.color,
             borderRadius: radius,
             clipBehavior: Clip.antiAlias,

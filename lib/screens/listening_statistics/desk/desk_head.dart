@@ -266,6 +266,7 @@ class _DeskPeriod extends StatelessWidget {
           end: corner(last),
         ).resolve(Directionality.of(context));
         return Material(
+          animationDuration: Duration.zero,
           color: Color.lerp(card, colors.primary, shown),
           borderRadius: corners,
           clipBehavior: Clip.antiAlias,

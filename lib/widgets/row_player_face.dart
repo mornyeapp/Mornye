@@ -699,6 +699,7 @@ class _PauseButton extends ConsumerWidget {
       duration: morph.duration,
       curve: morph.curve,
       builder: (context, radius, child) => Material(
+        animationDuration: Duration.zero,
         color: scheme.primary,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(

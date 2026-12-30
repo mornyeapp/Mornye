@@ -1058,6 +1058,7 @@ class _TileState extends State<_Tile> {
             builder: (context, shown, child) {
               final t = shown.clamp(0.0, 1.0);
               return Material(
+                animationDuration: Duration.zero,
                 color: Color.lerp(
                   scheme.surfaceContainerHigh,
                   scheme.secondaryContainer,

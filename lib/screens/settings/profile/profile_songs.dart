@@ -201,6 +201,7 @@ class _SongRow extends ConsumerWidget {
         const outer = Radius.circular(24);
         const inner = Radius.circular(7);
         return Material(
+          animationDuration: Duration.zero,
           color: page,
           clipBehavior: Clip.antiAlias,
           shape: RoundedRectangleBorder(

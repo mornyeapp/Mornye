@@ -437,6 +437,7 @@ class ShelfGroupRow extends StatelessWidget {
       duration: motion.duration,
       curve: motion.curve,
       builder: (context, on, child) => Material(
+        animationDuration: Duration.zero,
         color: Color.lerp(
           settingsGroupColor(context),
           scheme.secondaryContainer,

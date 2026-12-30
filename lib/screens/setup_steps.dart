@@ -254,6 +254,7 @@ extension _SetupScreenSteps on _SetupScreenState {
               duration: shapeMotion.duration,
               curve: shapeMotion.curve,
               builder: (context, radius, child) => Material(
+                animationDuration: Duration.zero,
                 color: Color.lerp(
                   colorScheme.primaryContainer.withValues(alpha: 0),
                   colorScheme.primaryContainer,
