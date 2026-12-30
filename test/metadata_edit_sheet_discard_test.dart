@@ -165,6 +165,44 @@ void main() {
     expect(results, [null]);
   });
 
+  testWidgets(
+    'a folded advanced edit still asks on Back and saves only the switch',
+    (tester) async {
+      final saved = <Map<String, String>>[];
+      final results = <bool?>[];
+      await _openSheet(tester, saved, results);
+      final list = find
+          .descendant(
+            of: find.byType(EditMetadataSheet),
+            matching: find.byType(ListView),
+          )
+          .first;
+      final header = find.text('Advanced');
+      await tester.dragUntilVisible(header, list, const Offset(0, -400));
+      await tester.pumpAndSettle();
+      await tester.tap(header);
+      await tester.pumpAndSettle();
+      final explicit = find.text('Explicit');
+      await tester.ensureVisible(explicit);
+      await tester.pumpAndSettle();
+      await tester.tap(explicit);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(header);
+      await tester.pumpAndSettle();
+      await tester.tap(header);
+      await tester.pumpAndSettle();
+      expect(explicit, findsNothing);
+      await _pressBack(tester);
+      expect(find.text('Discard Changes?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(saved.single, {'explicit': '1'});
+      expect(results, [true]);
+    },
+  );
+
   testWidgets('saving edits closes the editor without asking', (tester) async {
     final saved = <Map<String, String>>[];
     final results = <bool?>[];
@@ -292,6 +330,29 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
+
+  testWidgets('opening auto-fill leaves the song fields alone', (tester) async {
+    await pumpEditor(tester);
+    var rebuilt = 0;
+    final previous = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      previous?.call(element, builtOnce);
+      if (element.widget is MetadataTextField) rebuilt++;
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = previous);
+    const frame = Duration(microseconds: 8333);
+    final header = find.text('Auto-fill from online');
+    await tester.tap(header);
+    await tester.pump();
+    await tester.pump(frame);
+    expect(find.text('Automatic (provider priority)'), findsOneWidget);
+    expect(rebuilt, 0);
+    await tester.tap(header);
+    await tester.pump();
+    await tester.pump(frame);
+    expect(rebuilt, 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('Find metadata with no field chosen says to choose one', (
     tester,

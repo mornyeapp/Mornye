@@ -67,7 +67,7 @@ extension _EditMetadataSheetAutoFill on _EditMetadataSheetState {
         );
 
     if (!mounted || selectedId == null) return;
-    _setState(() {
+    _autoFill.update(() {
       _selectedMetadataProviderId = selectedId.id.isEmpty
           ? null
           : selectedId.id;
@@ -91,14 +91,14 @@ extension _EditMetadataSheetAutoFill on _EditMetadataSheetState {
   }
 
   void _selectAllFields() {
-    _setState(() {
+    _autoFill.update(() {
       _invalidateAutoFillPreview();
       _form.autoFillFields.addAll(MetadataEditorController.fieldKeys);
     });
   }
 
   void _selectEmptyFields() {
-    _setState(() {
+    _autoFill.update(() {
       _invalidateAutoFillPreview();
       _form.selectEmptyFields(
         hasCover: _hasValue(_currentCoverPath) || _hasValue(_selectedCoverPath),
@@ -107,7 +107,7 @@ extension _EditMetadataSheetAutoFill on _EditMetadataSheetState {
   }
 
   void _selectNoFields() {
-    _setState(() {
+    _autoFill.update(() {
       _invalidateAutoFillPreview();
       _form.autoFillFields.clear();
     });
@@ -456,7 +456,7 @@ extension _EditMetadataSheetAutoFill on _EditMetadataSheetState {
   }
 
   void _setAutoFillField(String key, bool selected) {
-    _setState(() {
+    _autoFill.update(() {
       _invalidateAutoFillPreview();
       if (selected) {
         _form.autoFillFields.add(key);
@@ -481,10 +481,10 @@ extension _EditMetadataSheetAutoFill on _EditMetadataSheetState {
       colorScheme: widget.colorScheme,
       icon: Icons.travel_explore,
       title: context.l10n.editMetadataAutoFill,
-      onHeaderTap: () => _setState(() => _showAutoFill = !_showAutoFill),
-      expanded: _showAutoFill,
+      onHeaderTap: _autoFill.toggle,
+      expanded: _autoFill.expanded,
       children: [
-        if (_showAutoFill) ...[
+        if (_autoFill.expanded) ...[
           Text(
             context.l10n.editMetadataAutoFillDesc,
             style: desktopInfoNoteStyle(context),
@@ -593,13 +593,13 @@ extension _EditMetadataSheetAutoFill on _EditMetadataSheetState {
   Widget _buildAutoFillSection(ColorScheme cs) {
     if (desktopInfoLayout(context)) return _buildDesktopAutoFillSection(cs);
     final phone = materialPhoneLayout(context);
-    final description = Text(
+    late final description = Text(
       context.l10n.editMetadataAutoFillDesc,
       style: Theme.of(
         context,
       ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
     );
-    final quickSelect = Wrap(
+    late final quickSelect = Wrap(
       spacing: 8,
       runSpacing: 8,
       children: [
@@ -623,7 +623,7 @@ extension _EditMetadataSheetAutoFill on _EditMetadataSheetState {
         ),
       ],
     );
-    final fieldChips = Wrap(
+    late final fieldChips = Wrap(
       spacing: 8,
       runSpacing: 8,
       children: MetadataEditorController.fieldKeys.map((key) {
@@ -635,33 +635,13 @@ extension _EditMetadataSheetAutoFill on _EditMetadataSheetState {
             icon: selected
                 ? CupertinoIcons.checkmark_circle_fill
                 : CupertinoIcons.circle,
-            onTap: _fetching
-                ? null
-                : () => _setState(() {
-                    _invalidateAutoFillPreview();
-                    if (selected) {
-                      _form.autoFillFields.remove(key);
-                    } else {
-                      _form.autoFillFields.add(key);
-                    }
-                  }),
+            onTap: _fetching ? null : () => _setAutoFillField(key, !selected),
           );
         }
         return AppChoiceChip(
           label: Text(_fieldLabel(key)),
           selected: selected,
-          onSelected: _fetching
-              ? null
-              : (val) {
-                  _setState(() {
-                    _invalidateAutoFillPreview();
-                    if (val) {
-                      _form.autoFillFields.add(key);
-                    } else {
-                      _form.autoFillFields.remove(key);
-                    }
-                  });
-                },
+          onSelected: _fetching ? null : (val) => _setAutoFillField(key, val),
         );
       }).toList(),
     );
@@ -669,11 +649,11 @@ extension _EditMetadataSheetAutoFill on _EditMetadataSheetState {
       colorScheme: widget.colorScheme,
       icon: Icons.travel_explore,
       title: context.l10n.editMetadataAutoFill,
-      onHeaderTap: () => _setState(() => _showAutoFill = !_showAutoFill),
-      expanded: _showAutoFill,
+      onHeaderTap: _autoFill.toggle,
+      expanded: _autoFill.expanded,
       boxed: true,
       children: [
-        if (_showAutoFill) ...[
+        if (_autoFill.expanded) ...[
           if (phone)
             // Lined up with the section label above.
             Padding(
