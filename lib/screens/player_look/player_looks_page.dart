@@ -154,7 +154,7 @@ class PlayerLooksRoute extends PageRoute<void> {
 /// Where everything stands in a window.
 @immutable
 class _Room {
-  const _Room({
+  _Room({
     required this.window,
     required this.padding,
     required this.form,
@@ -202,7 +202,7 @@ class _Room {
     );
   }
 
-  Rect get hero => _fit(
+  late final Rect hero = _fit(
     Rect.fromLTRB(
       w * .17,
       barTop + bar + (_short ? 0 : 8),
@@ -224,7 +224,7 @@ class _Room {
   bool get hint => wide && !_short;
   static const toolbar = 68.0;
 
-  Rect get edited => wide
+  late final Rect edited = wide
       ? _fit(
           Rect.fromLTRB(
             padding.left + 28,
@@ -240,14 +240,15 @@ class _Room {
       : _fit(Rect.fromLTRB(56, barTop + bar + 6, w - 56, sheetTop - 16));
 
   /// The player while its parts are moved on a phone.
-  Rect get arranged =>
-      _fit(Rect.fromLTRB(12, barTop + bar + 4, w - 12, toolbarTop - 16));
+  late final Rect arranged = _fit(
+    Rect.fromLTRB(12, barTop + bar + 4, w - 12, toolbarTop - 16),
+  );
 
   double get toolbarTop =>
       wide ? edited.bottom + 16 : h - padding.bottom - 16 - toolbar;
 
   /// How far a finger goes from one card to the next.
-  double get step => hero.width / 2 + gap + small / 2;
+  late final double step = hero.width / 2 + gap + small / 2;
 
   /// The card [away] places from the middle while the chooser is shown.
   Rect card(double away) {
@@ -380,8 +381,23 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
 
   // Which player
 
-  List<PlayerLook> get _looks => ref.read(_store).all;
-  PlayerLook get _look => ref.read(_store).byId(_id);
+  // The order includes the user's copies. Keep it for the whole swipe,
+  // including the spring, but pick up an edit immediately, before a rebuild.
+  PlayerLooks? _source;
+  late List<PlayerLook> _ordered;
+  final _previews = <String, LookPreview>{};
+
+  List<PlayerLook> _orderOf(PlayerLooks source) {
+    if (!identical(source, _source)) {
+      _source = source;
+      _ordered = source.all;
+      _previews.clear();
+    }
+    return _ordered;
+  }
+
+  List<PlayerLook> get _looks => _orderOf(ref.read(_store));
+  PlayerLook get _look => _looks[_indexOf(_id)];
 
   int _indexOf(String id) =>
       math.max(0, _looks.indexWhere((look) => look.id == id));
@@ -860,7 +876,7 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
   }
 
   Widget _page(BuildContext context, ThemeData base, ColorScheme app) {
-    final looks = ref.watch(_store).all;
+    final looks = _orderOf(ref.watch(_store));
     final media = MediaQuery.of(context);
     final inTitleBar = desktopTitleBarInContentFor(context);
     final room = _Room(
@@ -873,9 +889,9 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
       ),
       trailing: DesktopWindowButtonRoom.trailingOf(context),
     );
-    final cards = {
-      for (final look in looks) look.id: _card(look, room, base, app),
-    };
+    final cards = <int, Widget>{};
+    Widget card(int i) =>
+        cards.putIfAbsent(i, () => _card(looks[i], room, base, app));
     final fade = AppMotion.effects(
       context,
       const AppMotionSpec(Duration(milliseconds: 220), Curves.easeOut),
@@ -894,7 +910,7 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
             child: Builder(
               builder: (context) => ColoredBox(
                 color: Theme.of(context).colorScheme.surface,
-                child: _stage(context, room, looks, cards, app, cover),
+                child: _stage(context, room, looks, card, app, cover),
               ),
             ),
           ),
@@ -911,12 +927,25 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
     return page;
   }
 
+  // The card's frame, color and focus change at the halfway point. Its
+  // contents stay mounted, and still follow playback and inherited themes.
+  LookPreview _preview(PlayerLook look, LookForm form, ColorScheme app) {
+    final existing = _previews[look.id];
+    if (existing != null &&
+        identical(existing.look, look) &&
+        existing.form == form &&
+        existing.app == app) {
+      return existing;
+    }
+    return _previews[look.id] = LookPreview(look: look, form: form, app: app);
+  }
+
   /// One player; the one in the middle can be changed.
   Widget _card(PlayerLook look, _Room room, ThemeData base, ColorScheme app) {
     final me = look.id == _id;
     final editor = me ? _editor : null;
     final editing = editor != null && _editing;
-    final scale =
+    late final scale =
         (_arranging ? room.arranged : room.edited).width / room.form.width;
     return Theme(
       data: base,
@@ -930,25 +959,27 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
               child: RepaintBoundary(
                 child: ListenableBuilder(
                   listenable: editor ?? _never,
-                  builder: (context, _) => LookPreview(
-                    look: editor?.look ?? look,
-                    form: room.form,
-                    app: app,
-                    held: editor?.held,
-                    overlay: !editing
-                        ? null
-                        : (context, frame) => LookEditLayer(
-                            editor: editor,
-                            frame: frame,
-                            scale: scale,
-                            radius: room.editRadius,
-                            shown:
-                                editor.selected ??
-                                (_arranging ? null : _section.slot),
-                            onPick: _picked,
-                            onFixed: _fixed,
-                          ),
-                  ),
+                  builder: (context, _) => editor == null
+                      ? _preview(look, room.form, app)
+                      : LookPreview(
+                          look: editor.look,
+                          form: room.form,
+                          app: app,
+                          held: editor.held,
+                          overlay: !editing
+                              ? null
+                              : (context, frame) => LookEditLayer(
+                                  editor: editor,
+                                  frame: frame,
+                                  scale: scale,
+                                  radius: room.editRadius,
+                                  shown:
+                                      editor.selected ??
+                                      (_arranging ? null : _section.slot),
+                                  onPick: _picked,
+                                  onFixed: _fixed,
+                                ),
+                        ),
                 ),
               ),
             ),
@@ -962,16 +993,23 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
     BuildContext context,
     _Room room,
     List<PlayerLook> looks,
-    Map<String, Widget> cards,
+    Widget Function(int) card,
     ColorScheme app,
     ColorScheme cover,
   ) {
     final at = _indexOf(_id);
+    // Paint from the outermost cards in. Allow for two cards off each
+    // edge, their width and the half-step before the middle changes.
+    final reach = (room.w * .5 / (room.small + room.gap)).ceil() + 4;
     final order = [
-      for (var i = 0; i < looks.length; i++)
-        if (i == at || _neighbours) i,
-    ]..sort((a, b) => (b - at).abs().compareTo((a - at).abs()));
-    final chooser = _chooser(context, room, looks, app);
+      if (_neighbours)
+        for (var distance = reach; distance > 0; distance--) ...[
+          if (at >= distance) at - distance,
+          if (at + distance < looks.length) at + distance,
+        ],
+      at,
+    ];
+    final chooser = _chooser(context, room, looks, at, app);
     final editor = _editor == null
         ? null
         : _editorParts(context, room, _editor!, app, cover);
@@ -1038,7 +1076,7 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
                                 .withValues(alpha: me ? open : 1),
                           ),
                         ),
-                        child: cards[id],
+                        child: card(i),
                       ),
                     ),
                   ),
@@ -1094,12 +1132,13 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
     BuildContext context,
     _Room room,
     List<PlayerLook> looks,
+    int at,
     ColorScheme app,
   ) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final look = _look;
+    final look = looks[at];
     final lock = widget.kind == LookKind.lock;
     final title = !lock
         ? l10n.playerLookPlayers
@@ -1180,7 +1219,8 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
       ],
     );
     final names = _Names(
-      looks: looks,
+      look: look,
+      index: at,
       place: _place,
       about: room.nameHeight > 50,
     );
@@ -1219,7 +1259,6 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
             );
     }
 
-    final at = _indexOf(_id);
     String nameAt(int i) => l10n.lookName(looks[i.clamp(0, looks.length - 1)]);
     final cards = Semantics(
       label: title,
@@ -1245,7 +1284,7 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
           onHorizontalDragUpdate: (details) {
             final to = _place.value - details.primaryDelta! / room.step;
             // Past the last one the cards give only a little.
-            final end = _looks.length - 1.0;
+            final end = looks.length - 1.0;
             _place.value = to < 0 || to > end
                 ? _place.value - details.primaryDelta! / room.step * .25
                 : to;
@@ -1485,9 +1524,15 @@ class _Shown extends StatelessWidget {
 
 /// The names of the players, which cross-fade as their cards pass.
 class _Names extends StatelessWidget {
-  const _Names({required this.looks, required this.place, required this.about});
+  const _Names({
+    required this.look,
+    required this.index,
+    required this.place,
+    required this.about,
+  });
 
-  final List<PlayerLook> looks;
+  final PlayerLook look;
+  final int index;
   final Animation<double> place;
   final bool about;
 
@@ -1500,43 +1545,39 @@ class _Names extends StatelessWidget {
       maxScaleFactor: 1.1,
       child: AnimatedBuilder(
         animation: place,
-        builder: (context, _) => Stack(
+        builder: (context, child) {
+          final away = index - place.value;
+          return Transform.translate(
+            offset: Offset(away * 80, 0),
+            child: Opacity(
+              opacity: away.abs() >= .45 ? 0 : 1 - away.abs() * 2.2,
+              child: child,
+            ),
+          );
+        },
+        child: Column(
           children: [
-            for (final (i, look) in looks.indexed)
-              if ((i - place.value).abs() < .45)
-                Positioned.fill(
-                  child: Transform.translate(
-                    offset: Offset((i - place.value) * 80, 0),
-                    child: Opacity(
-                      opacity: 1 - (i - place.value).abs() * 2.2,
-                      child: Column(
-                        children: [
-                          Text(
-                            l10n.lookName(look),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.headlineMedium!.copyWith(
-                              fontWeight: FontWeight.w700,
-                              height: 1.2,
-                              color: scheme.onSurface,
-                            ),
-                          ),
-                          if (about)
-                            Text(
-                              l10n.lookAbout(look),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodyLarge!.copyWith(
-                                letterSpacing: 0,
-                                height: 1.4,
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
+            Text(
+              l10n.lookName(look),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.headlineMedium!.copyWith(
+                fontWeight: FontWeight.w700,
+                height: 1.2,
+                color: scheme.onSurface,
+              ),
+            ),
+            if (about)
+              Text(
+                l10n.lookAbout(look),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyLarge!.copyWith(
+                  letterSpacing: 0,
+                  height: 1.4,
+                  color: scheme.onSurfaceVariant,
                 ),
+              ),
           ],
         ),
       ),

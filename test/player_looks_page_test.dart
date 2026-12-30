@@ -20,6 +20,7 @@ import 'package:mornye/services/look_pictures.dart';
 import 'package:mornye/services/player_look_file.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/player_look/look_preview.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -200,6 +201,63 @@ void main() {
     await settle(tester);
     expect(find.text('Turntable'), findsOneWidget);
   });
+
+  for (final kind in LookKind.values) {
+    testWidgets('a cancelled ${kind.name} swipe recentres the closest card', (
+      tester,
+    ) async {
+      final looks = await open(tester, still: false, kind: kind);
+      await settle(tester);
+      final initial = looks().all.first.id;
+      final card = find.byWidgetPredicate(
+        (widget) => widget is LookPreview && widget.look.id == initial,
+      );
+      final center = tester.getCenter(card);
+      final finger = await tester.startGesture(center);
+      await finger.moveBy(const Offset(-28, 0));
+      await tester.pump(const Duration(milliseconds: 10));
+      await finger.moveBy(const Offset(-46, 0));
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(tester.getCenter(card).dx, lessThan(center.dx - 15));
+      await finger.cancel();
+      await settle(tester);
+      expect(tester.getCenter(card).dx, closeTo(center.dx, .5));
+      expect(looks().own, isEmpty);
+      await next(tester);
+      expect(tester.getCenter(card).dx, lessThan(center.dx - 90));
+    });
+
+    testWidgets('browsing ${kind.name} cards keeps existing previews built', (
+      tester,
+    ) async {
+      final looks = await open(tester, still: false, kind: kind);
+      await settle(tester);
+      final previews = find.byType(LookPreview);
+      expect(previews, findsAtLeastNWidgets(2));
+      final existing = previews.evaluate().toSet();
+      final initial = looks().all.first.id;
+      final card = find.byWidgetPredicate(
+        (widget) => widget is LookPreview && widget.look.id == initial,
+      );
+      final center = tester.getCenter(card);
+      var rebuilt = 0;
+      final previous = debugOnRebuildDirtyWidget;
+      debugOnRebuildDirtyWidget = (element, builtOnce) {
+        previous?.call(element, builtOnce);
+        if (existing.contains(element)) rebuilt++;
+      };
+      addTearDown(() => debugOnRebuildDirtyWidget = previous);
+      final finger = await tester.startGesture(const Offset(330, 380));
+      for (var i = 0; i < 24; i++) {
+        await finger.moveBy(const Offset(-8, 0));
+        await tester.pump(const Duration(microseconds: 8333));
+      }
+      await finger.up();
+      await settle(tester);
+      expect(tester.getCenter(card).dx, lessThan(center.dx - 90));
+      expect(rebuilt, 0);
+    });
+  }
 
   testWidgets('a finger keeps its hold where the colors change', (
     tester,
