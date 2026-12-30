@@ -32,6 +32,7 @@ class SettledBlur extends SingleChildRenderObjectWidget {
     super.key,
     required this.sigma,
     this.resolution = 0.25,
+    this.tileMode,
     required Widget super.child,
   }) : assert(resolution > 0);
 
@@ -42,12 +43,17 @@ class SettledBlur extends SingleChildRenderObjectWidget {
   /// (a sixteenth of the pixels), loses no visible detail of a wide blur.
   final double resolution;
 
+  /// What the blur takes for the space past the child's edges, as for
+  /// [ui.ImageFilter.blur]. Set once.
+  final TileMode? tileMode;
+
   @override
   RenderSettledBlur createRenderObject(BuildContext context) =>
       RenderSettledBlur(
         sigma: sigma,
         pixelRatio: MediaQuery.devicePixelRatioOf(context) * resolution,
         source: child!,
+        tileMode: tileMode,
       );
 
   @override
@@ -68,6 +74,7 @@ class RenderSettledBlur extends RenderBlurSnapshot<_LiveBlurLayer> {
     required double sigma,
     required double pixelRatio,
     required Widget source,
+    super.tileMode,
   }) : _source = source,
        super(sigma, pixelRatio);
 

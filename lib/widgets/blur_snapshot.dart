@@ -11,9 +11,12 @@ import '../utils/raster_snapshots.dart';
 abstract class RenderBlurSnapshot<T extends ImageFilterLayer>
     extends RenderProxyBox
     with WidgetsBindingObserver {
-  RenderBlurSnapshot(double sigma, double pixelRatio)
+  RenderBlurSnapshot(double sigma, double pixelRatio, {this.tileMode})
     : _sigma = sigma,
       _pixelRatio = pixelRatio;
+
+  /// What the blur takes for the space past the child's edges.
+  final TileMode? tileMode;
 
   static final _paint = Paint()..filterQuality = FilterQuality.low;
   final _live = LayerHandle<T>();
@@ -61,6 +64,7 @@ abstract class RenderBlurSnapshot<T extends ImageFilterLayer>
     layer.imageFilter = _filter ??= ui.ImageFilter.blur(
       sigmaX: sigma,
       sigmaY: sigma,
+      tileMode: tileMode,
     );
     context.pushLayer(layer, super.paint, offset);
     return layer;

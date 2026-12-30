@@ -1000,12 +1000,9 @@ extension _HomeTabExploreUI on _HomeTabState {
                           // The whole tile is the cover's blur, so the sharp
                           // cover dissolves into itself.
                           Positioned.fill(
-                            child: ImageFiltered(
-                              imageFilter: ui.ImageFilter.blur(
-                                sigmaX: 28,
-                                sigmaY: 28,
-                                tileMode: TileMode.clamp,
-                              ),
+                            child: SettledBlur(
+                              sigma: 28,
+                              tileMode: TileMode.clamp,
                               child: artwork,
                             ),
                           ),

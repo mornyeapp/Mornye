@@ -63,6 +63,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Dolby surround beside a USB DAC**: On Android, Dolby songs with more than two channels now go straight to the playback engine with spatial audio while a DAC or the hi-res player is set as the output.
 - **Less battery with a DAC**: On Android, the *Hi-Res*, *USB DAC* and *USB DAC, direct* outputs now wake the processor up to eight times less often while a song plays.
 - **Lighter custom players and mixer**: Shadows, glowing digits, blurred backgrounds and the marks in the mixer are now drawn once instead of on every frame while a song plays.
+- **Smoother tiles in Search on computers**: The blurred covers of the *Browse* tiles no longer blur again on every frame while you scroll.
 
 ### Fixed
 
