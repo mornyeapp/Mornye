@@ -293,6 +293,41 @@ void main() {
     }
   }
 
+  testWidgets('a discography download takes the pages nobody scrolled to', (
+    tester,
+  ) async {
+    final calls = <String>[];
+    await _pumpArtist(
+      tester,
+      desktop: false,
+      mornye: false,
+      artistId: 'whole-artist',
+      backend: (call) async {
+        if (call.method != 'getProviderMetadata') return null;
+        final args = call.arguments as Map<Object?, Object?>;
+        if (args['resource_type'] != 'artist') return null;
+        final id = args['resource_id'] as String;
+        calls.add(id);
+        final page = calls.length;
+        return {
+          'albums': [
+            for (var i = 0; i < 5; i++)
+              _metadata(_album('album-$page-$i', '20$page$i')),
+          ],
+          'artist_info': {'albums_next': page < 3 ? 'page-${page + 1}' : ''},
+        };
+      },
+    );
+    expect(calls, ['whole-artist']);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 2000));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Download Discography').first);
+    await tester.pumpAndSettle();
+    expect(calls, ['whole-artist', 'page-2', 'page-3']);
+    expect(find.text('15 songs from 15 releases'), findsOneWidget);
+    await _disposeArtist(tester);
+  });
+
   test('a discography fetch keeps its failure with the outcome', () {
     final l10n = lookupAppLocalizations(const Locale('en'));
     expect(

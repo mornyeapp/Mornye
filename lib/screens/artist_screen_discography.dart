@@ -9,6 +9,19 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
     ColorScheme colorScheme,
     List<ArtistAlbum> albums,
   ) => SheetFlow.run(context, (flow) async {
+    if (_hasMoreAlbums) {
+      var left = false;
+      final all = await flow.wait(
+        _loadRemainingAlbums(
+          stopped: () => left,
+        ).then((_) => _albums ?? albums),
+        title: context.l10n.discographyDownload,
+        label: context.l10n.discographyFetchingTracks,
+      );
+      left = all == null;
+      if (all == null || !context.mounted) return;
+      albums = all;
+    }
     final options = flow.step<List<ArtistAlbum>>(
       (_) => Builder(
         builder: (page) => _discographySheet(page, colorScheme, albums),

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show ValueListenable, setEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -248,6 +248,7 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
   String? _headerLogoUrl;
   String? _albumsNext;
   bool _isLoadingMoreAlbums = false;
+  Future<void>? _albumPage;
   String? _albumsPageError;
   DateTime? _albumPageRetryAfter;
   int? _monthlyListeners;
@@ -669,7 +670,27 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
     });
   }
 
-  Future<void> _loadMoreAlbums() async {
+  bool get _hasMoreAlbums =>
+      !_isLoadingDiscography &&
+      (_albumsNext?.isNotEmpty ?? false) &&
+      _directMetadataProviderId() != null;
+
+  /// Loads the pages nobody scrolled to, for what takes every album. It ends
+  /// at a page that fails, which the screen then says.
+  Future<void> _loadRemainingAlbums({required bool Function() stopped}) async {
+    final asked = <String>{};
+    _albumPageRetryAfter = null;
+    while (mounted && !stopped() && _hasMoreAlbums) {
+      if (!asked.add(_albumsNext!)) return;
+      await _loadMoreAlbums();
+      if (_albumsPageError != null) return;
+    }
+  }
+
+  Future<void> _loadMoreAlbums() =>
+      _albumPage ??= _readMoreAlbums().whenComplete(() => _albumPage = null);
+
+  Future<void> _readMoreAlbums() async {
     final next = _albumsNext;
     final provider = _directMetadataProviderId();
     if (_isLoadingMoreAlbums ||
@@ -1164,6 +1185,23 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
   void exitSelectionMode() {
     HapticFeedback.lightImpact();
     super.exitSelectionMode();
+  }
+
+  @override
+  void selectAll(Iterable<String> ids) {
+    super.selectAll(ids);
+    if (_hasMoreAlbums) unawaited(_selectRemainingAlbums());
+  }
+
+  /// Takes the albums of the pages still to come too, unless the selection
+  /// changes meanwhile.
+  Future<void> _selectRemainingAlbums() async {
+    final chosen = {...selectedIds};
+    bool changed() => !setEquals(chosen, selectedIds);
+    await _loadRemainingAlbums(stopped: changed);
+    if (mounted && !changed()) {
+      super.selectAll(_selectableAlbums.map((album) => album.id));
+    }
   }
 
   @override
