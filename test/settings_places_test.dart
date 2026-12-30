@@ -784,6 +784,36 @@ void main() {
     });
   }
 
+  // Twelve 120 Hz intervals can be just shy of 100 ms after rounding.
+  for (final gap in [99996, 100000]) {
+    testWidgets('a late frame halfway back to Lyrics keeps moving ($gap us)', (
+      tester,
+    ) async {
+      tester.view.display.refreshRate = 120;
+      addTearDown(tester.view.display.resetRefreshRate);
+      await _pump(tester, still: false);
+      await _open(tester, SettingsPlace.lyrics);
+      final page = find.byType(SettingsPlacePage);
+      final route = tester.widget<SettingsPlacePage>(page).route;
+      route.navigator!.pop();
+      await tester.pump();
+      const tick = Duration(microseconds: 8333);
+      for (var i = 0; i < 13; i++) {
+        await tester.pump(tick);
+      }
+      await tester.pump(tick * 2);
+      final before = route.opening.value;
+      expect(before, inInclusiveRange(.45, .55));
+      await tester.pump(Duration(microseconds: gap));
+      final after = route.opening.value;
+      expect(before - after, inExclusiveRange(0, .1));
+      for (var i = 0; i < 50; i++) {
+        await tester.pump(tick);
+      }
+      expect(page, findsNothing);
+    });
+  }
+
   for (final place in [SettingsPlace.lyrics, SettingsPlace.general]) {
     testWidgets('${place.name} picture and card share every 120 Hz step', (
       tester,

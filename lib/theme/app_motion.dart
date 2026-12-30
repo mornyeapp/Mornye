@@ -251,9 +251,13 @@ class SteadyStartTicks implements TickerProvider {
   static const int _first = 3;
   static const Duration _opening = Duration(milliseconds: 50);
 
-  // Catch up at once on resume. A missed frame as long as the opening
-  // window can still be smoothed during a running transition.
-  static const Duration _pause = Duration(milliseconds: 100);
+  // Treat a 100 ms gap consistently when the display's frame timestamps
+  // round down. Allow the same half millisecond as for matching intervals.
+  static const Duration _pause = Duration(microseconds: 99500);
+
+  // Settings can still be around halfway through a close at 125 ms.
+  // Cover that part of the spring without extending the wall-time limit.
+  static const Duration _recovery = Duration(milliseconds: 150);
 
   // One listener for the app. It holds no reference to a page or its clocks.
   static final _visibility = _MotionVisibility();
@@ -433,8 +437,8 @@ class SteadyStartTicks implements TickerProvider {
                 onPace &&
                 previous < holdLimit &&
                 previous - lastRegular < _opening &&
-                previous - leftOut < _pause) {
-              pending = _defer(pending, step - stepLimit, _pause + _opening);
+                previous - leftOut < _recovery) {
+              pending = _defer(pending, step - stepLimit, _recovery);
             } else if (live && pending > _opening && pending > step ~/ 3) {
               pending -= step ~/ 3;
             } else {
