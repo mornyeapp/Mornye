@@ -94,7 +94,7 @@ void main() {
       'awake': true,
     });
     asked.clear();
-    await tester.tap(find.bySemanticsLabel('Next track'));
+    await tester.tapAt(tester.getCenter(find.bySemanticsLabel('Next track')));
     await tester.pump(const Duration(seconds: 1));
     expect(asked.single.method, 'command');
     // No next song is known, so the player decides.

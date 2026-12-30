@@ -156,6 +156,18 @@ class _MornyeScene extends LockPlayerScene {
   // ---- what is shown
 
   @override
+  void _finishMotion() {
+    for (final pane in [_clockPane, _cardPane]) {
+      pane.turn.jump(1);
+      pane.before = null;
+    }
+    _clockIn.jump(_clockIn.target);
+    _love.jump(_love.target);
+    super._finishMotion();
+    _sweep();
+  }
+
+  @override
   void setLayout(LockPlayerLayout layout, {bool jump = false}) {
     super.setLayout(layout, jump: jump);
     if (layout.windowShown == 1 && _clockPane.now == null) _waitForGlass();
@@ -971,10 +983,11 @@ class _MornyeScene extends LockPlayerScene {
 
   @override
   double partAt(Offset point) {
-    final to = _to!;
-    final give = _lineGive(to);
-    return (point.dx - to.lineStart.dx - give) /
-        (to.lineEnd.dx - to.lineStart.dx - give * 2);
+    final now = _now!;
+    final give = _lineGive(now);
+    final length = now.lineEnd.dx - now.lineStart.dx - give * 2;
+    if (length <= 0) return 0;
+    return (point.dx - now.lineStart.dx - give) / length;
   }
 
   /// How much shorter the bar is at each end, for the times of a long song.

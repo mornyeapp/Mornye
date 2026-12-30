@@ -129,13 +129,21 @@ class _SungLine {
 /// Everything on the lock screen player and how it moves. The view steps it
 /// and draws its layers; nothing here knows of widgets.
 class LockPlayerScene {
-  LockPlayerScene({this.reduced = false, this.calm = false});
+  LockPlayerScene({bool reduced = false, this.calm = false})
+    : _reduced = reduced;
 
   /// The page in the Mornye style: glass over the cover itself.
   factory LockPlayerScene.mornye({bool reduced, bool calm}) = _MornyeScene;
 
   /// Without motion, as the system asks for.
-  bool reduced;
+  bool get reduced => _reduced;
+  bool _reduced;
+
+  set reduced(bool value) {
+    if (_reduced == value) return;
+    _reduced = value;
+    if (value) _finishMotion();
+  }
 
   /// Without the motion that never ends: the wave and the drifting cover.
   bool calm;
@@ -193,6 +201,15 @@ class LockPlayerScene {
   final _stops = <int, _Stop>{};
   int _place = 0;
   final _slide = LockSpring(0, 130, .92);
+  // A cancelled swipe can be caught immediately. A committed skip keeps
+  // moving under a second tap until the finger actually starts a swipe.
+  bool _manualSlide = false;
+  double? _caught;
+  double _pulled = 0;
+
+  @visibleForTesting
+  double get debugSlide => _slide.value - _place;
+
   final _run = LockSpring(0, 70, 1);
   final _wake = LockSpring(1, 17, 1);
   final _grab = LockSpring(0, 300, .8);
@@ -433,6 +450,9 @@ class LockPlayerScene {
   }
 
   void _go(int place) {
+    _manualSlide = false;
+    _caught = null;
+    _pulled = 0;
     _place = place;
     _slide.target = place.toDouble();
     if (reduced || holdsStill) _slide.jump(_slide.target);
@@ -503,6 +523,61 @@ class LockPlayerScene {
 
   // ---- motion
 
+  // A change in accessibility settings applies to the springs that were
+  // already moving as well as the next interaction.
+  void _finishMotion() {
+    for (final spring in [
+      _turn,
+      ..._digitTurns,
+      _slide,
+      _run,
+      _wake,
+      _grab,
+      rise,
+      fall,
+      ..._presses.values,
+      for (final digit in _time) digit.turn,
+      for (final stop in _stops.values) stop.shown,
+    ]) {
+      spring.jump(spring.target);
+    }
+    _trimStops();
+    _from = _now = _to;
+    _colours = null;
+    shift.value = fall.value - rise.value;
+    if (_shownLyrics == 0) {
+      _clearRows();
+    } else {
+      _followLyrics(jump: true);
+    }
+    markAll();
+  }
+
+  /// A second press holds a returning page even before the axis is known.
+  void holdPage() {
+    rise.jump(rise.value);
+    fall.jump(fall.value);
+    if (_manualSlide) _slide.jump(_slide.value);
+    _caught = null;
+    _pulled = 0;
+  }
+
+  double _resistance(double amount) =>
+      amount != 0 && _stops[_place + amount.sign.toInt()] == null ? .16 : 1;
+
+  void releasePull() {
+    rise.target = 0;
+    fall.target = 0;
+    if (reduced || holdsStill) finishPull();
+  }
+
+  void finishPull() {
+    rise.jump(rise.target);
+    fall.jump(fall.target);
+    shift.value = fall.value - rise.value;
+    buttons.mark();
+  }
+
   /// The page before the display is on.
   void sleep() {
     _wake.jump(0);
@@ -545,13 +620,17 @@ class LockPlayerScene {
 
   /// Follows a finger that moved [songs] of a page to the side.
   void drag(double songs) {
-    final next = _stops[_place + 1] != null;
-    final previous = _stops[_place - 1] != null;
-    // Where there is no song the page only gives a little.
-    final move = songs > 0 && !next || songs < 0 && !previous
-        ? songs * .16
-        : songs;
-    _slide.jump(_place + move.clamp(-1.0, 1.0));
+    // Undo the resistance at the ends exactly once per pull.
+    final at = _slide.value - _place;
+    final start = _caught ??= at / _resistance(at);
+    _manualSlide = true;
+    _pulled = songs;
+    final way = start + songs;
+    // Rapid skips can still have more than one page to travel.
+    final origin = start * _resistance(start);
+    final min = math.min(-1.0, origin);
+    final max = math.max(1.0, origin);
+    _slide.jump(_place + (way * _resistance(way)).clamp(min, max));
     _colours = null;
     markAll();
   }
@@ -563,19 +642,18 @@ class LockPlayerScene {
     final way = moved.sign.toInt();
     final goes =
         way != 0 &&
+        _pulled.sign == way &&
         _stops[_place + way] != null &&
-        (moved.abs() > .28 || speed.abs() > .9 && speed.sign == moved.sign) &&
+        (_pulled.abs() > .28 || speed.abs() > .9 && speed.sign == moved.sign) &&
         skip(way, at: at);
-    if (!goes) {
-      _slide.target = _place.toDouble();
-    }
-    _slide.speed = speed.clamp(-6.0, 6.0);
-    if (reduced) _slide.jump(_slide.target);
+    if (!goes) cancelDrag();
+    if (!reduced && !holdsStill) _slide.speed = speed.clamp(-6.0, 6.0);
     return goes ? way : 0;
   }
 
   /// A system cancellation never commits a skip, even past the threshold.
   void cancelDrag() {
+    if (!_manualSlide || _slide.rests && _slide.value == _place) return;
     _slide
       ..target = _place.toDouble()
       ..speed = 0;
@@ -721,20 +799,27 @@ class LockPlayerScene {
 
   /// What lies at [point], in the layout's own units.
   LockTarget? targetAt(Offset point) {
-    final to = _to;
-    if (to == null || to.controls == 0) return null;
+    final now = _now;
+    if (now == null || now.controls == 0) return null;
     for (final (target, rect) in [
-      (LockTarget.previous, to.previous),
-      (LockTarget.play, to.play),
-      (LockTarget.next, to.next),
-      (LockTarget.favorite, to.favorite),
-      (LockTarget.lyrics, to.lyrics),
+      (LockTarget.previous, now.previous),
+      (LockTarget.play, now.play),
+      (LockTarget.next, now.next),
+      (LockTarget.favorite, now.favorite),
+      (LockTarget.lyrics, now.lyrics),
     ]) {
       if (target == LockTarget.lyrics && !hasLyrics) continue;
       if (target == LockTarget.favorite && !_state.canLove) continue;
-      if (touchArea(to, rect).contains(point)) return target;
+      if (touchArea(now, rect).contains(point)) return target;
     }
-    if (_length > 0 && lineArea(to).contains(point)) return LockTarget.line;
+    if (_length > 0 && lineArea(now).contains(point)) {
+      // On a wide page the line turns through the middle of its bounding
+      // box. Keep the touch area close to it as it turns.
+      final along = now.lineEnd - now.lineStart;
+      final delta = point - now.lineStart;
+      final across = delta.dx * along.dy - delta.dy * along.dx;
+      if (across.abs() <= 24 * along.distance) return LockTarget.line;
+    }
     return null;
   }
 
@@ -747,10 +832,11 @@ class LockPlayerScene {
       Rect.fromPoints(layout.lineStart, layout.lineEnd).inflate(24);
 
   double partAt(Offset point) {
-    final to = _to!;
-    return to.upright
-        ? (point.dy - to.lineStart.dy) / (to.lineEnd.dy - to.lineStart.dy)
-        : (point.dx - to.lineStart.dx) / (to.lineEnd.dx - to.lineStart.dx);
+    final now = _now!;
+    final along = now.lineEnd - now.lineStart;
+    final delta = point - now.lineStart;
+    if (along.distanceSquared == 0) return 0;
+    return (delta.dx * along.dx + delta.dy * along.dy) / along.distanceSquared;
   }
 
   // ---- drawing

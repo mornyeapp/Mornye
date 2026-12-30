@@ -137,6 +137,7 @@ class LockPlayerView extends StatefulWidget {
 
 typedef _Touch = ({
   Offset start,
+  double shift,
   Offset last,
   Offset speed,
   Duration at,
@@ -238,6 +239,7 @@ class LockPlayerViewState extends State<LockPlayerView>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _visible = TickerMode.valuesOf(context).enabled;
+    if (!_visible) _endTouch();
     _readMedia();
     _setTime();
     _drive();
@@ -322,8 +324,7 @@ class LockPlayerViewState extends State<LockPlayerView>
   /// Brings the page back after an unlock that was given up.
   void settle() {
     _leaving?.cancel();
-    _scene.rise.target = 0;
-    _scene.fall.target = 0;
+    _scene.releasePull();
     _drive();
   }
 
@@ -536,14 +537,29 @@ class LockPlayerViewState extends State<LockPlayerView>
 
   Offset _unit(Offset point) => point / (_scene.layout?.scale ?? 1);
 
+  // The pointer listener stays still while the painted page moves.
+  Offset _onPage(Offset point) {
+    final shift = _scene.shift.value;
+    if (shift == 0) return point;
+    final size = _scene.layout!.size;
+    final center = size.center(Offset.zero);
+    final at = point - Offset(0, shift * size.height * 1.02);
+    return center + (at - center) / _pageScale(shift);
+  }
+
+  double _pageScale(double shift) => 1 - .05 * math.min(1, shift.abs() * 4);
+
   void _down(PointerDownEvent event) {
     if (!_active || _pointer != null || _scene.layout == null) return;
     if (_scene.rise.target != 0 || _scene.fall.target != 0) return;
     _pointer = event.pointer;
     final point = _unit(event.localPosition);
-    final target = _scene.targetAt(point);
+    _scene.holdPage();
+    final onPage = _onPage(point);
+    final target = _scene.targetAt(onPage);
     _touch = (
       start: point,
+      shift: _scene.shift.value,
       last: point,
       speed: Offset.zero,
       at: event.timeStamp,
@@ -551,7 +567,7 @@ class LockPlayerViewState extends State<LockPlayerView>
       axis: null,
     );
     if (target == LockTarget.line) {
-      _scene.scrubTo(_scene.partAt(point));
+      _scene.scrubTo(_scene.partAt(onPage));
     } else if (target != null) {
       _scene.press(target);
     } else if (widget.onCustomize != null) {
@@ -563,6 +579,7 @@ class LockPlayerViewState extends State<LockPlayerView>
   void _held() {
     if (!mounted || _touch == null) return;
     _endTouch();
+    _drive();
     unawaited(HapticFeedback.mediumImpact());
     widget.onCustomize?.call();
   }
@@ -572,7 +589,7 @@ class LockPlayerViewState extends State<LockPlayerView>
     if (event.pointer != _pointer || touch == null) return;
     final point = _unit(event.localPosition);
     if (touch.target == LockTarget.line) {
-      _scene.scrubTo(_scene.partAt(point));
+      _scene.scrubTo(_scene.partAt(_onPage(point)));
       if (!_ticker.isActive) _scene.step(0, _seconds);
       return;
     }
@@ -595,6 +612,7 @@ class LockPlayerViewState extends State<LockPlayerView>
     );
     _touch = (
       start: touch.start,
+      shift: touch.shift,
       last: point,
       speed: Offset.lerp(touch.speed, (point - touch.last) / seconds, .4)!,
       at: event.timeStamp,
@@ -606,9 +624,9 @@ class LockPlayerViewState extends State<LockPlayerView>
       final page = size.width * (size.width > size.height ? .5 : .9);
       _scene.drag(-way.dx / page);
     } else if (axis == Axis.vertical) {
-      final push = way.dy.abs() / size.height * .9;
-      _scene.rise.jump(way.dy < 0 && widget.onUnlock != null ? push : 0);
-      _scene.fall.jump(way.dy > 0 && widget.onAside != null ? push : 0);
+      final push = touch.shift + way.dy / size.height * .9;
+      _scene.rise.jump(push < 0 && widget.onUnlock != null ? -push : 0);
+      _scene.fall.jump(push > 0 && widget.onAside != null ? push : 0);
       _scene
         ..shift.value = _scene.fall.value - _scene.rise.value
         ..buttons.mark();
@@ -630,7 +648,9 @@ class LockPlayerViewState extends State<LockPlayerView>
       final way = _scene.release(-speed.dx / 400, at: _now);
       if (way != 0) _skipped(way);
     } else if (touch.axis == Axis.vertical) {
-      _leave(speed.dy / 900);
+      final distance =
+          (touch.last.dy - touch.start.dy) / _scene.layout!.size.height * .9;
+      _leave(speed.dy / 900, distance);
     } else if (touch.target case final target?) {
       _activate(target);
     }
@@ -646,22 +666,23 @@ class LockPlayerViewState extends State<LockPlayerView>
     _scene
       ..press(null)
       ..scrubTo(null);
-    if (released) return;
-    if (touch.axis == Axis.horizontal) _scene.cancelDrag();
-    _scene.rise.target = 0;
-    _scene.fall.target = 0;
+    if (!released || touch.axis != Axis.horizontal || !widget.swipeSkips) {
+      _scene.cancelDrag();
+    }
+    if (!released || touch.axis != Axis.vertical) _scene.releasePull();
   }
 
   /// Goes up to unlock or down out of the way, or comes back.
-  void _leave(double speed) {
+  void _leave(double speed, double distance) {
     final up = _scene.rise.value > 0;
     final spring = up ? _scene.rise : _scene.fall;
     final along = up ? -speed : speed;
-    final goes = spring.value > .2 || spring.value > .02 && along > .6;
+    final fresh = math.min(spring.value, up ? -distance : distance);
+    final goes = fresh > .2 || fresh > .02 && along > .6;
     spring
       ..target = goes ? 1 : 0
       ..speed = goes ? math.max(0, along) : 0;
-    if (_scene.reduced) spring.jump(spring.target);
+    if (_scene.reduced) _scene.finishPull();
     if (!goes) return;
     unawaited(HapticFeedback.lightImpact());
     if (up) {
@@ -783,7 +804,7 @@ class LockPlayerViewState extends State<LockPlayerView>
           return Transform.translate(
             offset: Offset(0, shift * size.height * 1.02),
             child: Transform.scale(
-              scale: 1 - .05 * math.min(1, away * 4),
+              scale: _pageScale(shift),
               child: ClipRRect(
                 clipBehavior: away == 0 ? Clip.none : Clip.antiAlias,
                 borderRadius: BorderRadius.circular(40 * math.min(1, away * 8)),

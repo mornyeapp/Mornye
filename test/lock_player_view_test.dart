@@ -49,6 +49,7 @@ class _Page {
   bool swipeSkips = true;
   bool awake = true;
   bool mornye = false;
+  bool reduced = false;
   int clocks = 0;
   late StateSetter _set;
 
@@ -62,26 +63,29 @@ class _Page {
         home: StatefulBuilder(
           builder: (context, set) {
             _set = set;
-            return LockPlayerView(
-              state: state,
-              style: style,
-              lyrics: lyrics,
-              awake: awake,
-              mornye: mornye,
-              swipeSkips: swipeSkips,
-              clock: () {
-                clocks++;
-                return _now;
-              },
-              onCommand: (command, [value = 0, target]) {
-                asked.add('${command.name} $value');
-                if (target != null) {
-                  targets.add((target.index, target.song?.id));
-                }
-              },
-              onUnlock: () => asked.add('unlock'),
-              onAside: () => asked.add('aside'),
-              onCustomize: () => asked.add('customize'),
+            return MediaQuery(
+              data: MediaQuery.of(context).copyWith(reduceMotion: reduced),
+              child: LockPlayerView(
+                state: state,
+                style: style,
+                lyrics: lyrics,
+                awake: awake,
+                mornye: mornye,
+                swipeSkips: swipeSkips,
+                clock: () {
+                  clocks++;
+                  return _now;
+                },
+                onCommand: (command, [value = 0, target]) {
+                  asked.add('${command.name} $value');
+                  if (target != null) {
+                    targets.add((target.index, target.song?.id));
+                  }
+                },
+                onUnlock: () => asked.add('unlock'),
+                onAside: () => asked.add('aside'),
+                onCustomize: () => asked.add('customize'),
+              ),
             );
           },
         ),
@@ -210,16 +214,17 @@ void main() {
     final page = _Page();
     await page.pump(tester);
     await _wait(tester);
-    await tester.tap(find.bySemanticsLabel('Pause'));
+    // The painted page handles the tap beneath the semantics label.
+    await tester.tapAt(tester.getCenter(find.bySemanticsLabel('Pause')));
     await _wait(tester);
     // It answers at once, before the player does.
     expect(find.bySemanticsLabel('Play'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Favorite'));
+    await tester.tapAt(tester.getCenter(find.bySemanticsLabel('Favorite')));
     await _wait(tester);
     expect(find.bySemanticsLabel('Remove from favorites'), findsOneWidget);
     // Twenty seconds in, Previous goes to the start.
-    await tester.tap(find.bySemanticsLabel('Previous'));
-    await tester.tap(find.bySemanticsLabel('Next'));
+    await tester.tapAt(tester.getCenter(find.bySemanticsLabel('Previous')));
+    await tester.tapAt(tester.getCenter(find.bySemanticsLabel('Next')));
     await _wait(tester);
     expect(page.asked, ['toggle 0', 'favorite 0', 'seek 0', 'skip 1']);
     expect(find.bySemanticsLabel('Song c, Artist'), findsOneWidget);
@@ -292,8 +297,235 @@ void main() {
     expect(page.asked, ['unlock', 'aside']);
   });
 
+  testWidgets('the wide page accepts a tap on the button still in flight', (
+    tester,
+  ) async {
+    final page = _Page()..style = LockPlayerStyle.cover;
+    await page.pump(tester, size: const Size(1280, 800));
+    await _wait(tester);
+    final start = tester.getCenter(find.bySemanticsLabel('Pause'));
+    await tester.tapAt(tester.getCenter(find.bySemanticsLabel('Lyrics')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(
+      (tester.getCenter(find.bySemanticsLabel('Pause')) - start).distance,
+      greaterThan(60),
+    );
+    await tester.tapAt(start);
+    await _wait(tester);
+    expect(find.bySemanticsLabel('Play'), findsOneWidget);
+    expect(page.asked, ['toggle 0']);
+  });
+
+  test('a turning seek bar takes only taps along the painted line', () {
+    const size = Size(1280, 800);
+    final now = LockPlayerLayout.lerp(
+      LockPlayerLayout.of(page: size, style: LockPlayerStyle.cover),
+      LockPlayerLayout.of(page: size, style: LockPlayerStyle.lyrics),
+      .5,
+      List.filled(4, .5),
+    );
+    final scene = LockPlayerScene()
+      ..setState(_playing('b'))
+      ..setLayout(now);
+    addTearDown(scene.dispose);
+    final along = now.lineEnd - now.lineStart;
+    final normal = Offset(along.dy, -along.dx) / along.distance;
+    final at = now.lineStart + along * .45;
+    expect(scene.targetAt(at), LockTarget.line);
+    expect(scene.targetAt(at + normal * 15), LockTarget.line);
+    expect(scene.partAt(at + normal * 15), closeTo(.45, .001));
+    expect(scene.targetAt(at + normal * 65), isNot(LockTarget.line));
+  });
+
   for (final mornye in [false, true]) {
     final style = mornye ? 'Cupertino' : 'Material';
+    testWidgets('the returning page stays under a second pull in $style', (
+      tester,
+    ) async {
+      final page = _Page()..mornye = mornye;
+      await page.pump(tester);
+      await _wait(tester);
+      final view = tester.state<LockPlayerViewState>(
+        find.byType(LockPlayerView),
+      );
+      final scene = view.debugScene;
+      const point = Offset(300, 420);
+      final first = await tester.startGesture(point);
+      await first.moveBy(const Offset(0, -110));
+      await first.cancel();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
+      final at = scene.shift.value;
+      expect(at, lessThan(-.07));
+      final next = await tester.startGesture(point);
+      await tester.pump(const Duration(milliseconds: 72));
+      expect(scene.shift.value, at);
+      await next.moveBy(const Offset(0, 24));
+      expect(scene.shift.value, closeTo(at + .9 * 24 / 860, .001));
+      await next.cancel();
+      await _wait(tester);
+      expect(scene.shift.value, 0);
+      expect(page.asked, isEmpty);
+    });
+
+    testWidgets('catching a swipe does not count as a fresh skip in $style', (
+      tester,
+    ) async {
+      final page = _Page()..mornye = mornye;
+      await page.pump(tester);
+      await _wait(tester);
+      final scene = tester
+          .state<LockPlayerViewState>(find.byType(LockPlayerView))
+          .debugScene;
+      const point = Offset(300, 420);
+      final first = await tester.startGesture(point);
+      await first.moveBy(const Offset(-184, 0));
+      await first.cancel();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
+      final at = scene.debugSlide;
+      expect(at, greaterThan(.3));
+      final next = await tester.startGesture(point);
+      await tester.pump(const Duration(milliseconds: 72));
+      expect(scene.debugSlide, at);
+      await next.moveBy(
+        const Offset(-12, 0),
+        timeStamp: const Duration(milliseconds: 110),
+      );
+      expect(scene.debugSlide, closeTo(at + 12 / (.9 * 400), .001));
+      await next.up(timeStamp: const Duration(milliseconds: 250));
+      await _wait(tester);
+      expect(scene.debugSlide, 0);
+      expect(page.asked, isEmpty);
+    });
+
+    testWidgets('catching a long pull cannot dismiss the $style page', (
+      tester,
+    ) async {
+      final page = _Page()..mornye = mornye;
+      await page.pump(tester);
+      await _wait(tester);
+      final scene = tester
+          .state<LockPlayerViewState>(find.byType(LockPlayerView))
+          .debugScene;
+      const point = Offset(300, 420);
+      final first = await tester.startGesture(point);
+      await first.moveBy(const Offset(0, -244));
+      await first.cancel();
+      await tester.pump();
+      expect(scene.shift.value, lessThan(-.2));
+      final next = await tester.startGesture(point);
+      await next.moveBy(const Offset(0, -18));
+      await next.up(timeStamp: const Duration(milliseconds: 240));
+      await _wait(tester);
+      expect(page.asked, isEmpty);
+      expect(scene.shift.value, 0);
+    });
+
+    testWidgets('a tap follows the visible button on a returning $style page', (
+      tester,
+    ) async {
+      final page = _Page()..mornye = mornye;
+      await page.pump(tester);
+      await _wait(tester);
+      final local = tester.getCenter(find.bySemanticsLabel('Pause'));
+      final first = await tester.startGesture(const Offset(300, 420));
+      await first.moveBy(const Offset(0, -125));
+      await first.cancel();
+      await tester.pump();
+      final painting = find.descendant(
+        of: find.byType(LockPlayerView),
+        matching: find.byType(CustomPaint),
+      );
+      final box = tester.renderObject<RenderBox>(painting.first);
+      final onPage = box.localToGlobal(local);
+      expect((onPage - local).distance, greaterThan(80));
+      await tester.tapAt(onPage);
+      await _wait(tester);
+      expect(find.bySemanticsLabel('Play'), findsOneWidget);
+      expect(page.asked, hasLength(1));
+    });
+
+    testWidgets('holding a button keeps the committed $style skip moving', (
+      tester,
+    ) async {
+      final page = _Page()..mornye = mornye;
+      await page.pump(tester);
+      await _wait(tester);
+      final scene = tester
+          .state<LockPlayerViewState>(find.byType(LockPlayerView))
+          .debugScene;
+      await tester.tapAt(tester.getCenter(find.bySemanticsLabel('Next')));
+      await tester.pump();
+      final at = scene.debugSlide.abs();
+      expect(at, greaterThan(.6));
+      final next = await tester.startGesture(
+        tester.getCenter(find.bySemanticsLabel('Pause')),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(scene.debugSlide.abs(), lessThan(at));
+      await next.cancel();
+      await _wait(tester);
+      expect(page.asked, ['skip 1']);
+      expect(scene.debugSlide, 0);
+    });
+
+    testWidgets('reducing motion completes an active return in $style', (
+      tester,
+    ) async {
+      final page = _Page()..mornye = mornye;
+      await page.pump(tester);
+      await _wait(tester);
+      final view = tester.state<LockPlayerViewState>(
+        find.byType(LockPlayerView),
+      );
+      final scene = view.debugScene;
+      final drag = await tester.startGesture(const Offset(300, 420));
+      await drag.moveBy(const Offset(0, -125));
+      await drag.cancel();
+      await tester.pump();
+      page._set(() => page.reduced = true);
+      await tester.pump(const Duration(milliseconds: 8));
+      expect(scene.reduced, isTrue);
+      expect(scene.shift.value, 0);
+      expect(scene.moves, isFalse);
+      final other = await tester.startGesture(const Offset(300, 420));
+      await other.moveBy(const Offset(0, 75));
+      expect(scene.shift.value, greaterThan(.05));
+      await other.up(timeStamp: const Duration(milliseconds: 210));
+      await tester.pump();
+      expect(scene.shift.value, 0);
+      expect(scene.moves, isFalse);
+      expect(page.asked, isEmpty);
+    });
+
+    testWidgets('reducing motion settles lyrics during a $style seek', (
+      tester,
+    ) async {
+      final page = _Page()
+        ..mornye = mornye
+        ..style = LockPlayerStyle.lyrics;
+      await page.pump(tester);
+      await _wait(tester);
+      final scene = tester
+          .state<LockPlayerViewState>(find.byType(LockPlayerView))
+          .debugScene;
+      page._set(
+        () => page.state = page.state.changed(
+          at: _now.millisecondsSinceEpoch,
+          position: const Duration(seconds: 50),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 30));
+      expect(scene.moves, isTrue);
+      page._set(() => page.reduced = true);
+      await tester.pump();
+      expect(scene.moves, isFalse);
+      expect(scene.debugLyricOffsets[1], 0);
+    });
+
     testWidgets('a paused seek in $style repaints only the changing layers', (
       tester,
     ) async {
@@ -320,7 +552,7 @@ void main() {
       );
       List<CustomPainter> painters() => [
         for (final paint in tester.widgetList<CustomPaint>(painting))
-          if (paint.painter case final painter?) painter,
+          ?paint.painter,
       ];
       final before = painters();
       page._set(
@@ -501,7 +733,7 @@ void main() {
     final page = _Page();
     await page.pump(tester);
     await _wait(tester);
-    await tester.tap(find.bySemanticsLabel('Next'));
+    await tester.tapAt(tester.getCenter(find.bySemanticsLabel('Next')));
     await _wait(tester, 1000);
     expect(find.bySemanticsLabel('Song c, Artist'), findsOneWidget);
     await _wait(tester, 4000);
@@ -594,14 +826,14 @@ void main() {
       LockPlayerLayout.of(page: size, style: style).lyrics.center,
     );
     expectAt(LockPlayerStyle.cover);
-    await tester.tap(button);
+    await tester.tapAt(tester.getCenter(button));
     await _wait(tester);
     expectAt(LockPlayerStyle.lyrics);
     expect(
       tester.getSemantics(button).flagsCollection.isToggled,
       Tristate.isTrue,
     );
-    await tester.tap(button);
+    await tester.tapAt(tester.getCenter(button));
     await _wait(tester);
     expectAt(LockPlayerStyle.cover);
   });
