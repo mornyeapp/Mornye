@@ -30,9 +30,9 @@ class StepSwap extends StatefulWidget {
     this.clip = false,
   }) : _pass = null;
 
-  /// A player's horizontal change of song. The label and the disc use
-  /// different travel curves. Each fades in proportion to its distance
-  /// from the middle, even in the Cupertino player.
+  /// A player's change of song or lyric. Each part keeps its own curve
+  /// and fades in proportion to its distance from the middle, even in
+  /// the Cupertino player.
   const StepSwap.passing({
     super.key,
     required this.value,
@@ -43,8 +43,8 @@ class StepSwap extends StatefulWidget {
     required double fade,
     required bool moving,
     this.alignment = Alignment.center,
+    this.axis = Axis.horizontal,
   }) : assert(fade >= 1),
-       axis = Axis.horizontal,
        clip = false,
        _pass = (motion: motion, fade: fade, moving: moving);
 
@@ -390,10 +390,13 @@ class _StepSwapState extends State<StepSwap>
       axis: widget.axis,
       alignment: widget.alignment,
       clip: widget.clip,
-      // The player moves along physical queue order, as before.
-      textDirection: widget._pass == null
-          ? Directionality.maybeOf(context)
-          : TextDirection.ltr,
+      // Only a horizontal song change follows physical queue order.
+      textDirection:
+          widget._pass != null &&
+              widget.axis == Axis.horizontal &&
+              widget.step != 0
+          ? TextDirection.ltr
+          : Directionality.maybeOf(context),
       progress: run == null ? null : _controller,
       motions: run == null
           ? null

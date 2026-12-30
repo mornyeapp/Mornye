@@ -15,6 +15,7 @@ import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/look_text.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/utils/lyrics_timeline.dart';
+import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/widgets/player_look/look_playback.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
 import 'package:mornye/widgets/scroll_edge_fade.dart';
@@ -99,6 +100,7 @@ class _LookLyricClockState extends ConsumerState<LookLyricClock> {
   Timer? _next;
   LookPlayback? _playback;
   bool _live = false;
+  bool _seeking = false;
   Duration? _visibleStart;
   double _speed = 1;
 
@@ -166,7 +168,9 @@ class _LookLyricClockState extends ConsumerState<LookLyricClock> {
     if (!mounted || !_live) return;
     final position = _position;
     if (!_running) _visibleStart = null;
-    if (LyricsParser.activeIndex(_lines, _steady(position)) == _index) {
+    // Grabbing the current phrase also settles a transition in progress.
+    if (_seeking == (_playback!.seekPreview.value != null) &&
+        LyricsParser.activeIndex(_lines, _steady(position)) == _index) {
       // A seek within the line still changes when its successor is due.
       _wait(position);
     } else {
@@ -244,6 +248,7 @@ class _LookLyricClockState extends ConsumerState<LookLyricClock> {
   }
 
   Widget _shown(BuildContext context, List<LyricLine> lines) {
+    _seeking = _playback!.seekPreview.value != null;
     final reported = _position;
     final position = _steady(reported);
     _index = LyricsParser.activeIndex(lines, position);
@@ -337,32 +342,17 @@ class LookWords extends StatelessWidget {
             );
           }
           return ClipRect(
-            child: AnimatedSwitcher(
-              duration: motion.duration,
-              switchInCurve: motion.curve,
-              switchOutCurve: motion.leaving,
-              transitionBuilder: (child, animation) => AnimatedBuilder(
-                animation: animation,
-                child: child,
-                builder: (context, child) {
-                  final leaving =
-                      animation.status == AnimationStatus.reverse ||
-                      animation.status == AnimationStatus.dismissed;
-                  final away = 1 - animation.value;
-                  return Opacity(
-                    opacity: (1 - away * 1.9).clamp(0, 1),
-                    child: Transform.translate(
-                      offset: Offset(
-                        0,
-                        away * box.height * (leaving ? -.35 : .35),
-                      ),
-                      child: child,
-                    ),
-                  );
-                },
-              ),
+            child: StepSwap.passing(
+              value: (playback.item?.id, math.max(0, index)),
+              step: 1,
+              axis: Axis.vertical,
+              distance: box.height * .35,
+              motion: motion,
+              fade: 1.9,
+              moving:
+                  LookStill.moves(context) &&
+                  playback.seekPreview.value == null,
               child: MediaQuery.withNoTextScaling(
-                key: ValueKey((playback.item?.id, math.max(0, index))),
                 child: SizedBox(
                   width: box.width,
                   height: box.height,
@@ -379,6 +369,31 @@ class LookWords extends StatelessWidget {
         },
       );
     },
+  );
+}
+
+/// Short lyrics fade in place during playback and track a seek directly.
+Widget lookLyricFade(
+  BuildContext context, {
+  required Object line,
+  required Widget child,
+  AlignmentGeometry alignment = AlignmentDirectional.centerStart,
+}) {
+  final fade = AppMotion.effects(
+    context,
+    const AppMotionSpec(Duration(milliseconds: 200), Curves.linear),
+  );
+  return StepSwap.passing(
+    value: line,
+    step: 0,
+    distance: 0,
+    alignment: alignment,
+    motion: AppMotionSpec(fade.duration, Curves.linear),
+    fade: 1,
+    moving:
+        LookStill.moves(context) &&
+        LookPlayback.of(context).seekPreview.value == null,
+    child: child,
   );
 }
 
@@ -409,7 +424,15 @@ class LookLyricBox extends StatelessWidget {
       builder: (context, lines, index, position) =>
           size.height < _low || lines.isEmpty
           ? _single(context, lines, index)
-          : _LyricLines(size: size, lines: lines, index: index, large: large),
+          : _LyricLines(
+              size: size,
+              lines: lines,
+              index: index,
+              large: large,
+              moves:
+                  LookStill.moves(context) &&
+                  !MaterialMotionScope.reduced(context),
+            ),
     ),
   );
 
@@ -419,19 +442,11 @@ class LookLyricBox extends StatelessWidget {
         : index < 0 || index >= lines.length
         ? ''
         : lines[index].text.trim();
-    final fade = AppMotion.effects(
+    return lookLyricFade(
       context,
-      const AppMotionSpec(Duration(milliseconds: 200), Curves.easeOut),
-    );
-    return AnimatedSwitcher(
-      duration: fade.duration,
-      layoutBuilder: (current, previous) => Stack(
-        alignment: AlignmentDirectional.centerStart,
-        children: [...previous, ?current],
-      ),
+      line: (index, text),
       child: Text(
         text,
-        key: ValueKey((index, text)),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: Theme.of(context).textTheme.titleMedium!.copyWith(
@@ -451,12 +466,14 @@ class _LyricLines extends StatefulWidget {
     required this.lines,
     required this.index,
     required this.large,
+    required this.moves,
   });
 
   final Size size;
   final List<LyricLine> lines;
   final int index;
   final bool large;
+  final bool moves;
 
   @override
   State<_LyricLines> createState() => _LyricLinesState();
@@ -482,7 +499,9 @@ class _LyricLinesState extends State<_LyricLines> {
   void didUpdateWidget(_LyricLines old) {
     super.didUpdateWidget(old);
     final other = !identical(old.lines, widget.lines);
+    final settle = old.moves && !widget.moves;
     if (!other &&
+        !settle &&
         old.index == widget.index &&
         old.size == widget.size &&
         old.large == widget.large) {
@@ -538,10 +557,7 @@ class _LyricLinesState extends State<_LyricLines> {
       context,
       const AppMotionSpec(Duration(milliseconds: 500), Curves.easeOutCubic),
     );
-    if (jump ||
-        !LookStill.moves(context) ||
-        motion.duration == Duration.zero ||
-        MaterialMotionScope.reduced(context)) {
+    if (jump || !widget.moves || motion.duration == Duration.zero) {
       _scroll.jumpTo(to);
     } else {
       _scroll.animateTo(to, duration: motion.duration, curve: motion.curve);
@@ -570,6 +586,8 @@ class _LyricLinesState extends State<_LyricLines> {
     Widget row(int i) {
       final line = widget.lines[i];
       final text = line.text.trim();
+      final opacity = i == _index ? 1.0 : .44;
+      final label = Text(text.isEmpty ? '•••' : text, style: style);
       return IndexedSemantics(
         index: i,
         child: GestureDetector(
@@ -578,12 +596,14 @@ class _LyricLinesState extends State<_LyricLines> {
           onTap: () => unawaited(playback.seek(line.time)),
           child: Padding(
             padding: EdgeInsets.only(bottom: fontSize * .55),
-            child: AnimatedOpacity(
-              opacity: i == _index ? 1 : .44,
-              duration: fade.duration,
-              curve: fade.curve,
-              child: Text(text.isEmpty ? '•••' : text, style: style),
-            ),
+            child: widget.moves
+                ? AnimatedOpacity(
+                    opacity: opacity,
+                    duration: fade.duration,
+                    curve: fade.curve,
+                    child: label,
+                  )
+                : Opacity(opacity: opacity, child: label),
           ),
         ),
       );

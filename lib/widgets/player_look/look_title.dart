@@ -131,34 +131,26 @@ class _LookTitleViewState extends State<LookTitleView> {
       fontWeight: FontWeight.w500,
       color: scheme.onSurfaceVariant,
     );
-    Widget artist([Key? key]) => Text(
+    final artist = Text(
       playback.artist,
-      key: key,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: style,
     );
-    if (!widget.lyric) return artist();
-    final fade = AppMotion.effects(
-      context,
-      const AppMotionSpec(Duration(milliseconds: 200), Curves.easeOut),
-    );
+    if (!widget.lyric) return artist;
     return LookLyricClock(
       builder: (context, lines, index, _) {
         final text = index < 0 || index >= lines.length
             ? ''
             : lines[index].text.trim();
-        return AnimatedSwitcher(
-          duration: fade.duration,
-          layoutBuilder: (current, previous) => Stack(
-            alignment: Alignment(widget.align * 2 - 1, 0),
-            children: [...previous, ?current],
-          ),
+        return lookLyricFade(
+          context,
+          line: text.isEmpty ? 'artist' : index,
+          alignment: Alignment(widget.align * 2 - 1, 0),
           child: text.isEmpty
-              ? artist(const ValueKey('artist'))
+              ? artist
               : Text(
                   text,
-                  key: ValueKey(index),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: style.copyWith(color: scheme.primary),
