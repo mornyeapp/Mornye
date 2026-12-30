@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart'
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/motion/mornye_glyph_replace.dart';
 
@@ -275,7 +276,10 @@ class _MornyePlaybackButtonState extends State<MornyePlaybackButton>
   Widget _pointerGlyph(bool reduceMotion) {
     final icon = Icon(widget.icon);
     final current = widget.loading
-        ? const Center(child: AppLoadingIndicator(size: 32, strokeWidth: 3))
+        ? const Center(
+            key: MornyeGlyphReplace.loadingKey,
+            child: AppLoadingIndicator(size: 32, strokeWidth: 3),
+          )
         : KeyedSubtree(
             key: ValueKey(widget.icon),
             child:
@@ -342,7 +346,7 @@ class _MornyePlaybackButtonState extends State<MornyePlaybackButton>
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final reduceMotion = MaterialMotionScope.reduced(context);
     final pointerPress = widget.pointerPress;
     // The glyph dips with the press highlight, so a quick tap shows it too.
     // Its dim is a fade, which Reduce Motion keeps.
@@ -418,10 +422,12 @@ class _MornyePlaybackButtonState extends State<MornyePlaybackButton>
     );
     final pressed = AnimatedBuilder(
       animation: _press,
-      child: pointerPress && enabled
+      // Keep the same button and its glyph transition while loading.
+      child: pointerPress
           ? Listener(
               onPointerDown: (event) {
                 final primary =
+                    enabled &&
                     event.kind == PointerDeviceKind.mouse &&
                     event.buttons == kPrimaryMouseButton;
                 _pressAt = primary ? event.position : null;
@@ -436,7 +442,7 @@ class _MornyePlaybackButtonState extends State<MornyePlaybackButton>
                 }
               },
               onPointerUp: (_) {
-                if (_draggedOff) {
+                if (enabled && _draggedOff) {
                   _pointerPressed(reduceMotion);
                   widget.onPressed!();
                 }

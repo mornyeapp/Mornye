@@ -2,6 +2,7 @@ import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/mornye_playback_button.dart';
 
 void main() {
@@ -10,10 +11,14 @@ void main() {
     required VoidCallback onPressed,
     IconData icon = CupertinoIcons.play_fill,
     bool reduceMotion = false,
+    bool iosReduce = false,
   }) => tester.pumpWidget(
     MaterialApp(
       home: MediaQuery(
-        data: MediaQueryData(disableAnimations: reduceMotion),
+        data: MediaQueryData(
+          disableAnimations: reduceMotion,
+          reduceMotion: iosReduce,
+        ),
         child: Scaffold(
           body: Center(
             child: MornyePlaybackButton(
@@ -48,6 +53,7 @@ void main() {
     IconData? offsetGlyph,
     Offset glyphOffset = Offset.zero,
     bool animateSwap = true,
+    bool loading = false,
     double pressDim = 0,
     bool pressCompletes = false,
     Duration? pressRelease,
@@ -71,6 +77,7 @@ void main() {
                 iconSize: 22,
                 padding: const EdgeInsets.all(5),
                 pointerPress: true,
+                loading: loading,
                 pressDiameter: 40,
                 pressOffset: pressOffset,
                 offsetGlyph: offsetGlyph,
@@ -254,6 +261,30 @@ void main() {
     expect(width(pause), greaterThan(rest * 1.06));
     await tester.pumpAndSettle();
     expect(width(pause), closeTo(rest, 0.01));
+  });
+
+  testWidgets('the capsule spinner fades at its final size', (tester) async {
+    await pumpCapsuleButton(tester, icon: CupertinoIcons.play_fill);
+    await pumpCapsuleButton(
+      tester,
+      icon: CupertinoIcons.play_fill,
+      loading: true,
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+    final spinner = find.byType(AppLoadingIndicator);
+    expect(find.byIcon(CupertinoIcons.play_fill), findsOneWidget);
+    expect(
+      tester.getRect(spinner).width,
+      closeTo(tester.getSize(spinner).width, 0.01),
+    );
+    await pumpCapsuleButton(tester, icon: CupertinoIcons.pause_fill);
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(
+      tester.getRect(spinner).width,
+      closeTo(tester.getSize(spinner).width, 0.01),
+    );
+    await tester.pumpAndSettle();
+    expect(spinner, findsNothing);
   });
 
   testWidgets('a level glyph can swap at once', (tester) async {
@@ -477,6 +508,28 @@ void main() {
     expect(find.byIcon(CupertinoIcons.forward_fill), findsOneWidget);
     expect(find.byIcon(CupertinoIcons.play_fill), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the separate iOS setting keeps skip glyphs stationary', (
+    tester,
+  ) async {
+    var calls = 0;
+    await pumpButton(
+      tester,
+      icon: CupertinoIcons.forward_fill,
+      iosReduce: true,
+      onPressed: () => calls++,
+    );
+    final icon = find.byIcon(CupertinoIcons.forward_fill);
+    final bounds = tester.getRect(icon);
+    final press = await tester.startGesture(tester.getCenter(icon));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.getRect(icon), bounds);
+    await press.up();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(calls, 1);
+    expect(find.byIcon(CupertinoIcons.play_fill), findsNothing);
+    await tester.pumpAndSettle();
   });
 
   testWidgets('Reduce Motion keeps skip glyphs stationary and actions usable', (
