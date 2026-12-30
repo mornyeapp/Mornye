@@ -155,6 +155,18 @@ void main() {
       expect(stage.top.target, alone);
     });
 
+    test('a delayed bar starts in the frame that crosses its delay', () {
+      final whole = Glide(0)..to(100, wait: .010);
+      final split = Glide(0)..to(100, wait: .010);
+      whole.step(1 / 60, ChartStage.slow);
+      split.step(1 / 120, ChartStage.slow);
+      expect(split.value, 0);
+      split.step(1 / 120, ChartStage.slow);
+      expect(whole.value, greaterThan(0));
+      expect(split.value, closeTo(whole.value, .000001));
+      expect(split.velocity, closeTo(whole.velocity, .000001));
+    });
+
     test('never passes a bar over its place', () {
       final glide = Glide(0)..to(100);
       var last = 0.0;

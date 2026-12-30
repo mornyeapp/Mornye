@@ -284,6 +284,51 @@ void main() {
     expect(_figure(tester), _time(_week.time()));
   });
 
+  for (final still in [false, true]) {
+    testWidgets('a cancelled pull keeps the week, still: $still', (
+      tester,
+    ) async {
+      await _open(tester, still: still);
+      final finger = await tester.startGesture(_bar(tester, 2));
+      await finger.moveBy(const Offset(30, 0));
+      await finger.moveBy(const Offset(150, 0));
+      await tester.pump();
+      final stage = _stage(tester);
+      expect(stage.view.value, lessThan(-.2));
+      expect(stage.pages.keys, contains(-1));
+      await finger.cancel();
+      await tester.pumpAndSettle();
+      expect(stage.view.value, 0);
+      expect(stage.page!.window, _weekWindow);
+      expect(stage.pages.keys, [0]);
+      expect(_figure(tester), _time(_week.time()));
+    });
+  }
+
+  testWidgets('a new drag catches a moving chart where it is', (tester) async {
+    await _open(tester);
+    await tester.tap(findByTooltip('Earlier'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 48));
+    final stage = _stage(tester);
+    final caught = stage.view.value;
+    expect(caught, inExclusiveRange(-1, 0));
+    final finger = await tester.startGesture(_bar(tester, 3));
+    await finger.moveBy(const Offset(30, 0));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(microseconds: 8333));
+      expect(stage.view.value, caught);
+    }
+    await finger.moveBy(const Offset(6, 0));
+    await tester.pump();
+    expect(stage.view.value, closeTo(caught - 6 / stage.width, .0001));
+    await finger.cancel();
+    await tester.pumpAndSettle();
+    expect(stage.view.value, -1);
+    expect(stage.page!.window, _weekWindow.step(-1));
+  });
+
   testWidgets('past today the chart only gives a little', (tester) async {
     await _open(tester);
     final finger = await tester.startGesture(_bar(tester, 5));

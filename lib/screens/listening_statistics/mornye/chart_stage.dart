@@ -33,8 +33,11 @@ class Glide {
   void step(double seconds, double pace) {
     if (resting) return;
     if (_wait > 0) {
-      _wait -= seconds;
-      return;
+      // A stagger can end between frames. Use the time left in this one.
+      final waiting = math.min(_wait, seconds);
+      _wait -= waiting;
+      seconds -= waiting;
+      if (seconds <= 0) return;
     }
     final away = value - target;
     final push = (velocity + pace * away) * seconds;

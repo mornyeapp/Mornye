@@ -87,6 +87,7 @@ class _ListeningChartViewState extends State<ListeningChartView>
   bool _dragging = false;
   double _grabbed = 0;
   double _pulled = 0;
+  int _side = 0;
 
   /// The speed the finger let go with, for the window that comes in.
   double _thrown = 0;
@@ -166,20 +167,21 @@ class _ListeningChartViewState extends State<ListeningChartView>
     _run();
   }
 
-  void _run() {
+  void _run({bool moved = false}) {
     if (_still) {
       _ticker.stop();
       // The finger still holds a window that it pulls in.
       final held = _stage.view.value;
       _stage.finish();
       if (_dragging) _stage.view.jump(held);
-      _frame.next();
-    } else if (_stage.resting) {
-      _frame.next();
-    } else if (!_ticker.isActive) {
-      _last = Duration.zero;
-      _ticker.start();
+    } else if (!_stage.resting) {
+      if (!_ticker.isActive) {
+        _last = Duration.zero;
+        _ticker.start();
+      }
+      if (!moved) return;
     }
+    _frame.next();
   }
 
   void _tick(Duration elapsed) {
@@ -254,7 +256,9 @@ class _ListeningChartViewState extends State<ListeningChartView>
   void _pullStart(DragStartDetails _) {
     _dragging = true;
     _grabbed = _stage.view.value;
+    _stage.view.jump(_grabbed);
     _pulled = 0;
+    _side = 0;
   }
 
   void _pullUpdate(DragUpdateDetails details) {
@@ -264,20 +268,32 @@ class _ListeningChartViewState extends State<ListeningChartView>
     final away = to - _stage.current;
     final by = away < 0 ? -1 : 1;
     final beside = _beside(by);
-    if (beside != null && away != 0) _stage.bring(by, beside);
+    // The same two weeks keep their scale as the finger moves.
+    final side = beside == null || away == 0 ? 0 : by;
+    final changed = side != _side;
+    if (changed) {
+      _side = side;
+      if (side == 0) {
+        _stage.letGo();
+      } else {
+        _stage.bring(side, beside!);
+      }
+    }
     _stage.view.jump(
       _stage.current +
           (beside == null ? away * _rubber : away.clamp(-1.0, 1.0)),
     );
-    _run();
-    _frame.next();
+    if (changed) {
+      _run(moved: true);
+    } else {
+      _frame.next();
+    }
   }
 
   ListeningShares? _beside(int by) => by < 0 ? widget.earlier : widget.later;
 
   void _pullEnd(double velocity) {
     if (!_dragging) return;
-    _dragging = false;
     final away = _stage.view.value - _stage.current;
     final by = away < 0 ? -1 : 1;
     final speed = -(_rtl ? -velocity : velocity);
@@ -285,11 +301,18 @@ class _ListeningChartViewState extends State<ListeningChartView>
     if (_beside(by) != null &&
         (onward > _flick ||
             away.abs() * _stage.width > _pull && onward > -_flick)) {
+      _dragging = false;
       _thrown = speed / _stage.width;
       unawaited(HapticFeedback.selectionClick());
       widget.onPage(by);
       return;
     }
+    _pullCancel();
+  }
+
+  void _pullCancel() {
+    if (!_dragging) return;
+    _dragging = false;
     _stage.letGo();
     _run();
   }
@@ -337,7 +360,7 @@ class _ListeningChartViewState extends State<ListeningChartView>
                     ..onUpdate = _pullUpdate
                     ..onEnd = ((details) =>
                         _pullEnd(details.velocity.pixelsPerSecond.dx))
-                    ..onCancel = (() => _pullEnd(0))),
+                    ..onCancel = _pullCancel),
           ),
     };
   }
@@ -405,8 +428,10 @@ class _ListeningChartViewState extends State<ListeningChartView>
             child: child,
           );
         },
+        // Once a drag wins, the recognizer calls onEnd even on cancellation.
+        // Return to the current week before that can turn another page.
         child: !look.desk
-            ? touched
+            ? Listener(onPointerCancel: (_) => _pullCancel(), child: touched)
             : MouseRegion(
                 onHover: (event) {
                   if (event.kind == PointerDeviceKind.touch) return;
