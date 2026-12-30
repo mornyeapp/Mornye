@@ -4,6 +4,7 @@ import 'dart:ui' show PictureRecorder;
 import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/widgets/up_next/song_face.dart' show songShapeOf;
 import 'package:mornye/widgets/up_next/up_next_page.dart' show UpNextRows;
 import 'package:mornye/widgets/up_next/up_next_scene.dart';
 import 'package:mornye/widgets/up_next/up_next_stage.dart';
@@ -179,6 +180,91 @@ void main() {
     expect(scene.songs[14], same(second));
     expect(scene.slotOf(first), 1);
     expect(scene.slotOf(second), 3);
+  });
+
+  testWidgets('rapid skips keep the rows of an unchanged queue', (
+    tester,
+  ) async {
+    final scene = await _scene(tester);
+    final items = _Rows(_queue(4000).queue);
+    items[14] = items[12];
+    UpNextView at(int index) =>
+        _queue(items.length, current: index, items: items);
+    scene.show(at(10), snap: true);
+    final rows = scene.songs;
+    final original = rows[12];
+    final duplicate = rows[14];
+    final middle = scene.slots[1500];
+    expect(duplicate, isNot(same(original)));
+    var scrollReads = 0;
+    scene.scrolled = () {
+      scrollReads++;
+      return 0;
+    };
+    for (final index in [11, 12, 14, 13, 12, 10]) {
+      items.reads = 0;
+      scrollReads = 0;
+      scene.show(at(index));
+      expect(items.reads, lessThan(items.length + 10));
+      expect(scrollReads, lessThan(30));
+      expect(scene.songs, same(rows));
+      expect(scene.playing, same(rows[index]));
+      expect(scene.slots[1500], same(middle));
+      expect(middle.song, same(rows[index + 1501]));
+      expect(scene.slotOf(middle.song), 1500);
+      expect(scene.songs[12], same(original));
+      expect(scene.songs[14], same(duplicate));
+      expect(scene.upcoming.first, same(items[index + 1]));
+      expect(scene.summary, startsWith('${items.length - index - 1} songs'));
+      await tester.pump(const Duration(microseconds: 8333));
+    }
+    await tester.pumpAndSettle();
+    expect(scene.slotOf(original), 1);
+    expect(scene.slotOf(duplicate), 3);
+  });
+
+  testWidgets('skipping still picks up new metadata and a changed order', (
+    tester,
+  ) async {
+    final scene = await _scene(tester);
+    final items = _queue(30).queue;
+    scene.show(_queue(30, items: items), snap: true);
+    final a = scene.songs[11];
+    final b = scene.songs[12];
+    final c = scene.songs[13];
+    final originalShape = c.shape;
+    items[13] = items[13].copyWith(artist: 'Updated');
+    scene.show(_queue(30, items: items, current: 11));
+    expect(scene.songs[13], same(c));
+    expect(scene.songs[13].artist, 'Updated');
+    expect(songShapeOf('Updated'), isNot(originalShape));
+    expect(c.shape, songShapeOf('Updated'));
+    items[11] = b.item;
+    items[12] = a.item;
+    scene.show(_queue(30, items: items, current: 12));
+    expect(scene.playing, same(a));
+    expect(scene.songs[11], same(b));
+    await tester.pumpAndSettle();
+    expect(scene.slotOf(c), 0);
+  });
+
+  testWidgets('a departing row that replaces the queue has no old spring', (
+    tester,
+  ) async {
+    final scene = await _scene(tester);
+    final view = _queue(15);
+    scene.show(view, snap: true);
+    final returning = scene.songs[11];
+    final shorter = [...view.queue]..removeAt(11);
+    scene.show(_queue(shorter.length, items: shorter));
+    expect(returning.gone, isTrue);
+    expect(returning.motion, isNotNull);
+    scene.show(_queue(1, current: 0, items: [returning.item]));
+    expect(scene.playing, same(returning));
+    expect(returning.gone, isFalse);
+    expect(returning.motion, isNull);
+    expect(returning.now, 1);
+    await tester.pumpAndSettle();
   });
 
   testWidgets('a resize cancels the old grip without committing a move', (

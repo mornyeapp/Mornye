@@ -35,6 +35,10 @@ import 'performance_probe.dart';
 const _wide = bool.fromEnvironment('MORNYE_MOTION_WIDE');
 const _queue = bool.fromEnvironment('MORNYE_MOTION_QUEUE');
 typedef _NavKey = GlobalKey<NavigatorState>;
+typedef _PlayerFeed = ({List<MediaItem> songs, Stream<MediaItem> current});
+
+_PlayerFeed _single(MediaItem item) =>
+    (songs: [item], current: Stream.value(item));
 
 const _item = MediaItem(
   id: 'test-item',
@@ -54,16 +58,14 @@ class _Collections extends LibraryCollectionsNotifier {
 }
 
 /// The production player over a short list. No playback or network.
-Widget _app(_NavKey nav, MaterialMotionTier tier, List<MediaItem> songs) =>
+Widget _app(_NavKey navigator, MaterialMotionTier tier, _PlayerFeed feed) =>
     ProviderScope(
       overrides: [
-        currentMediaItemProvider.overrideWithBuild(
-          (ref, notifier) => Stream.value(songs.first),
-        ),
-        playQueueProvider.overrideWith((ref) => Stream.value(songs)),
+        currentMediaItemProvider.overrideWithBuild((ref, _) => feed.current),
+        playQueueProvider.overrideWith((ref) => Stream.value(feed.songs)),
         if (_wide || _queue)
           systemVolumeProvider.overrideWith((ref) => Stream.value(.5)),
-        currentQueueIndexProvider.overrideWith((ref) => 0),
+        if (!_queue) currentQueueIndexProvider.overrideWith((ref) => 0),
         playbackStateProvider.overrideWith((ref) => const Stream.empty()),
         playbackPlayingProvider.overrideWithValue(false),
         playbackLoadingProvider.overrideWithValue(false),
@@ -79,7 +81,7 @@ Widget _app(_NavKey nav, MaterialMotionTier tier, List<MediaItem> songs) =>
         settingsProvider.overrideWith(FixedSettingsNotifier.new),
       ],
       child: MaterialApp(
-        navigatorKey: nav,
+        navigatorKey: navigator,
         theme: AppTheme.dark(),
         locale: const Locale('en'),
         localizationsDelegates: appLocalizationsDelegates,
@@ -154,7 +156,7 @@ Future<void> _measureTablet(
     },
   );
   final navigation = GlobalKey<NavigatorState>();
-  await tester.pumpWidget(_app(navigation, tier, [item]));
+  await tester.pumpWidget(_app(navigation, tier, _single(item)));
   await probe.wait(const Duration(milliseconds: 800));
   unawaited(
     navigation.currentState!.push<void>(
@@ -233,20 +235,30 @@ Future<void> _measureQueue(
   SharedPreferences.setMockInitialValues({});
   final probe = PerformanceProbe(binding, tester, suite: 'queue_${tier.name}');
   const groups = [1, 51, 101];
+  const count = int.fromEnvironment(
+    'MORNYE_MOTION_QUEUE_SIZE',
+    defaultValue: 1500,
+  );
+  expect(count, greaterThan(groups.last + 4));
   final songs = [
     _item,
-    for (var i = 1; i < 1500; i++)
+    for (var i = 1; i < count; i++)
       MediaItem(
         id: 'song-$i',
         title: 'Another song $i',
         artist: 'Artist $i',
+        duration: const Duration(minutes: 4),
         artUri: groups.any((first) => i >= first && i < first + 4)
             ? Uri.file('/queue-fixture/row-$i.png')
             : null,
       ),
   ];
   final nav = GlobalKey<NavigatorState>();
-  await tester.pumpWidget(_app(nav, tier, songs));
+  final current = StreamController<MediaItem>()..add(_item);
+  addTearDown(current.close);
+  await tester.pumpWidget(
+    _app(nav, tier, (songs: songs, current: current.stream)),
+  );
   await probe.wait(const Duration(milliseconds: 800));
   unawaited(
     nav.currentState!.push<void>(
@@ -314,11 +326,34 @@ Future<void> _measureQueue(
     repetitions: groups.length,
     continuous: true,
   );
+  // Change just the current song. Avoid the staged pictures above, so the
+  // queue layout and moving rows can be compared without a cover decode.
+  var at = 8;
+  current.add(songs[at]);
+  await probe.wait(const Duration(milliseconds: 1200));
+  expect(scene.current, at);
+  await probe.measure(
+    'rapid_skips',
+    () async {
+      for (var i = 0; i < 6; i++) {
+        current.add(songs[++at]);
+        for (var frame = 0; frame < 6; frame++) {
+          await binding.endOfFrame;
+        }
+        expect(scene.current, at);
+        expect(scene.playing?.item, same(songs[at]));
+      }
+    },
+    warmup: () async {},
+    continuous: true,
+  );
   await tester.pumpWidget(const SizedBox.shrink());
   await probe.finish(
     metadata: {
       'songs': songs.length,
-      'scope': 'Portrait, paused. Four delayed pictures per page, no network.',
+      'scope':
+          'Portrait, paused. Four delayed pictures per page, then '
+          'six skips per run, no network.',
     },
   );
 }
@@ -355,7 +390,7 @@ void main() {
         suite: 'material_player_$name',
       );
       final navigation = GlobalKey<NavigatorState>();
-      await tester.pumpWidget(_app(navigation, tier, [_item]));
+      await tester.pumpWidget(_app(navigation, tier, _single(_item)));
       await probe.wait(const Duration(milliseconds: 1200));
       final player = find.byType(NowPlayingScreen);
       final mini = find.byType(MiniPlayer);

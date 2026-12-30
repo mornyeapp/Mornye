@@ -110,11 +110,19 @@ class UpNextWords {
 
 /// One entry of the queue and where it rests.
 class UpNextSong {
-  UpNextSong(this.item);
+  UpNextSong(this._item);
 
-  MediaItem item;
+  MediaItem _item;
+  MediaItem get item => _item;
+
+  set item(MediaItem next) {
+    if (next.artist != _item.artist) _shape = null;
+    _item = next;
+  }
+
   String artist = '';
-  late SoftShape shape = songShapeOf(item.artist ?? '');
+  SoftShape? _shape;
+  SoftShape get shape => _shape ??= songShapeOf(item.artist ?? '');
 
   /// Its place in the queue.
   int index = 0;
@@ -216,12 +224,17 @@ class SongMotion {
 }
 
 /// A stretch of the list: a song's row or something between the rows.
-typedef UpNextSlot = ({
-  UpNextSlotKind kind,
-  UpNextSong? song,
-  double top,
-  double extent,
-});
+/// Its geometry stays with the slot. A skip or reorder can put a different
+/// song here without allocating another slot for every row in the queue.
+class UpNextSlot {
+  UpNextSlot._(this.kind, this.top, this.extent, this._song);
+
+  final UpNextSlotKind kind;
+  final double top;
+  final double extent;
+  UpNextSong? _song;
+  UpNextSong? get song => _song;
+}
 
 enum UpNextSlotKind { song, timer, autoplay, empty }
 
@@ -471,6 +484,17 @@ class UpNextScene extends ChangeNotifier {
     return true;
   }
 
+  // A skip often changes only the current index. Compare the objects in
+  // place, including repeated songs. The queue list itself can be reused
+  // after a tag edit, and a drag can have moved a row before its update.
+  bool _sameOrder(List<MediaItem> queue) {
+    if (queue.length != songs.length) return false;
+    for (var i = 0; i < queue.length; i++) {
+      if (!identical(queue[i], songs[i].item)) return false;
+    }
+    return true;
+  }
+
   /// A row follows the same item if possible, otherwise the same song.
   /// A repeated item gets a separate row for each occurrence.
   List<UpNextSong> _match(List<MediaItem> queue, Set<UpNextSong> arrived) {
@@ -520,23 +544,35 @@ class UpNextScene extends ChangeNotifier {
     final was = current;
     final wasPlaying = playing;
     final arrived = <UpNextSong>{};
-    final list = _match(next.queue, arrived);
-    final here = before.isEmpty ? const <UpNextSong>{} : list.toSet();
-    snap = snap || before.isEmpty || !before.any(here.contains);
+    final same = _sameOrder(next.queue);
+    final list = same ? before : _match(next.queue, arrived);
+    final here = same || before.isEmpty ? null : list.toSet();
+    snap = snap || before.isEmpty || here != null && !before.any(here.contains);
 
     // Those in sight, or on their way, move from where they were.
     if (!snap) {
-      for (final song in before) {
-        if (_inSight(song) || (song.index - was).abs() <= 4) _move(song);
+      for (final song in _restingInView) {
+        _move(song);
+      }
+      // The playing card and the nearby pile can have no row in the
+      // list. Songs already in motion keep their existing springs.
+      for (
+        var i = math.max(0, was - 4);
+        i <= was + 4 && i < before.length;
+        i++
+      ) {
+        _move(before[i]);
       }
       if (next.current < list.length && !arrived.contains(list[next.current])) {
         _move(list[next.current]);
       }
     }
-    final waitedBefore = [
-      for (final song in before)
-        if (song.wait >= 0) song,
-    ];
+    final waitedBefore = same
+        ? const <UpNextSong>[]
+        : [
+            for (final song in before)
+              if (song.wait >= 0) song,
+          ];
 
     view = next;
     songs = list;
@@ -544,10 +580,10 @@ class UpNextScene extends ChangeNotifier {
     current = math.min(next.current, list.length - 1);
     for (var i = 0; i < list.length; i++) {
       final song = list[i];
+      if (!same) song.item = next.queue[i];
       song
-        ..item = next.queue[i]
         ..index = i
-        ..artist = next.artistOf(next.queue[i])
+        ..artist = next.artistOf(song.item)
         ..played = i < current
         ..wait = i - current - 1 < 0 ? -1 : i - current - 1
         ..pile = i < current ? (math.min(3, current) - (current - i)) * 1.0 : 0;
@@ -559,9 +595,12 @@ class UpNextScene extends ChangeNotifier {
         song.motion?.shown.target = 1;
       }
     }
-    final cleared = waitedBefore.length > 1 && !waitedBefore.any(here.contains);
-    for (final song in before) {
-      if (!here.contains(song)) _leave(song, cleared: cleared);
+    if (here != null) {
+      final cleared =
+          waitedBefore.length > 1 && !waitedBefore.any(here.contains);
+      for (final song in before) {
+        if (!here.contains(song)) _leave(song, cleared: cleared);
+      }
     }
 
     final playingNow = playing;
@@ -574,22 +613,27 @@ class UpNextScene extends ChangeNotifier {
       _along.jump(0);
     }
     _place(snap: snap, arrived: arrived, waitedBefore: waitedBefore);
-    for (final song in list) {
-      final motion = song.motion;
-      if (motion == null) continue;
-      motion
-        ..now.target = song.plays ? 1 : (song.wait >= 0 ? 0 : motion.now.target)
-        ..past.target = song.played ? 1 : 0
-        ..slot.target = song.pile;
-      if (snap) song.motion = null;
-    }
     if (snap) {
       for (final song in list) {
-        song.home = song.played;
+        // The current song can come straight from the departing rows.
+        song
+          ..motion = null
+          ..home = song.played;
       }
       _leaving.clear();
       _moving.clear();
       _due.clear();
+    } else {
+      for (final song in _moving) {
+        final motion = song.motion;
+        if (motion == null) continue;
+        motion
+          ..now.target = song.plays
+              ? 1
+              : (song.wait >= 0 ? 0 : motion.now.target)
+          ..past.target = song.played ? 1 : 0
+          ..slot.target = song.pile;
+      }
     }
     _showControls(snap: snap);
   }
@@ -763,7 +807,15 @@ class UpNextScene extends ChangeNotifier {
       } else {
         song._slot = list.length;
       }
-      list.add((kind: kind, song: song, top: y, extent: extent));
+      final old = list.length < slots.length ? slots[list.length] : null;
+      if (old != null &&
+          old.kind == kind &&
+          old.top == y &&
+          old.extent == extent) {
+        list.add(old.._song = song);
+      } else {
+        list.add(UpNextSlot._(kind, y, extent, song));
+      }
       y += extent;
     }
 
@@ -1234,12 +1286,7 @@ class UpNextScene extends ChangeNotifier {
         ..top = place.top
         ..first = upper && i == start
         ..last = lower && i == end;
-      slots[index] = (
-        kind: UpNextSlotKind.song,
-        song: row,
-        top: place.top,
-        extent: place.extent,
-      );
+      place._song = row;
       if (row.motion case final motion?) {
         motion
           ..y.target = row.top
