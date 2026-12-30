@@ -153,7 +153,7 @@ class LockPlayerService {
     final own = mornye || chosen == null || lockStyleOf(chosen) != null
         ? null
         : chosen;
-    feed.listFor(own);
+    feed.listFor(own, quickSkip: own == null);
     final look = <String, Object?>{
       ...settings.lockPlayer.toJson(),
       'mornye': mornye,
@@ -213,6 +213,13 @@ class LockPlayerService {
       await feed.command(
         arguments['name'] as String? ?? '',
         (arguments['value'] as num? ?? 0).toInt(),
+        switch (arguments) {
+          {'index': final int index, 'id': final String id} => (
+            index: index,
+            id: id,
+          ),
+          _ => null,
+        },
       );
     } catch (error) {
       _log.w('The lock screen player asked in vain: $error');

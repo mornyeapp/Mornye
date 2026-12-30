@@ -243,6 +243,8 @@ void main() {
     await tester.fling(find.byType(LookClockView), const Offset(-220, 0), 1200);
     await tester.pump(const Duration(milliseconds: 600));
     expect(commands(), [('skip', 1)]);
+    expect(asked.single.arguments, containsPair('index', 2));
+    expect(asked.single.arguments, containsPair('id', 'Third'));
     expect(playback(tester).title, 'Third');
     expect(playback(tester).index, 2);
     expect(playback(tester).next.single.title, 'Fourth');

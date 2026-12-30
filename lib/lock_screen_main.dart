@@ -227,8 +227,15 @@ class _LockScreenAppState extends State<LockScreenApp>
                     film: _film,
                     awake: _awake,
                     calm: calm,
-                    onCommand: (command, [value = 0]) => unawaited(
-                      _ask('command', {'name': command.name, 'value': value}),
+                    onCommand: (command, [value = 0, target]) => unawaited(
+                      _ask('command', {
+                        'name': command.name,
+                        'value': value,
+                        if (target != null) ...{
+                          'index': target.index,
+                          'id': target.song?.id,
+                        },
+                      }),
                     ),
                     onUnlock: () => unawaited(_ask('unlock')),
                     onAside: () => unawaited(_ask('aside')),

@@ -75,7 +75,7 @@ class LockPlayerStage extends StatelessWidget {
   final bool awake;
   final bool leftAlone;
   final bool calm;
-  final void Function(LockPlayerCommand command, [int value])? onCommand;
+  final LockPlayerAction? onCommand;
   final VoidCallback? onUnlock;
   final VoidCallback? onAside;
   final VoidCallback? onCustomize;

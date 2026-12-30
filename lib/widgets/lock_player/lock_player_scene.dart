@@ -368,11 +368,19 @@ class LockPlayerScene {
     }
     _put(_place - 1, state.previous, tint);
     _put(_place + 1, state.next, tint);
-    _stops.removeWhere((place, _) => (place - _place).abs() > 1);
+    _trimStops();
     _run.target = state.playing ? 1 : 0;
     if (first || reduced || holdsStill) _run.jump(_run.target);
     _colours = null;
     markAll();
+  }
+
+  // A quick second tap can put the outgoing page two places behind. Keep
+  // the stops the spring still has to cross, including their covers.
+  void _trimStops() {
+    final first = math.min(_slide.value.floor(), _place - 1);
+    final last = math.max(_slide.value.ceil(), _place + 1);
+    _stops.removeWhere((place, _) => place < first || place > last);
   }
 
   void _put(int place, LockPlayerSong? song, LockTint tint) {
@@ -400,14 +408,18 @@ class LockPlayerScene {
     for (final place in [_place, _place + 1, _place - 1])
       if (_stops[place]?.song.cover case final String file when file.isNotEmpty)
         file,
+    for (final stop in _stops.values)
+      if (stop.cover != null && stop.song.cover.isNotEmpty) stop.song.cover,
   };
 
   /// Gives the page the covers there are, by file, and null for the files
   /// that hold no picture.
   void setCovers(Map<String, LockCover?> covers) {
+    var changed = false;
     for (final stop in _stops.values) {
       final cover = covers[stop.song.cover];
       if (identical(cover, stop.cover)) continue;
+      changed = true;
       final first = stop.cover == null;
       stop.cover = cover;
       if (cover == null) {
@@ -421,6 +433,7 @@ class LockPlayerScene {
         }
       }
     }
+    if (!changed) return;
     _colours = null;
     markAll();
   }
@@ -513,16 +526,15 @@ class LockPlayerScene {
 
   /// Lets go of the page, [speed] songs a second. Answers -1 or 1 when it
   /// goes on to that song.
-  int release(double speed) {
+  int release(double speed, {required int at}) {
     final moved = _slide.value - _place;
     final way = moved.sign.toInt();
     final goes =
         way != 0 &&
         _stops[_place + way] != null &&
-        (moved.abs() > .28 || speed.abs() > .9 && speed.sign == moved.sign);
-    if (goes) {
-      skip(way);
-    } else {
+        (moved.abs() > .28 || speed.abs() > .9 && speed.sign == moved.sign) &&
+        skip(way, at: at);
+    if (!goes) {
       _slide.target = _place.toDouble();
     }
     _slide.speed = speed.clamp(-6.0, 6.0);
@@ -543,19 +555,12 @@ class LockPlayerScene {
   }
 
   /// Shows the song [way] of this one at once; the player follows.
-  bool skip(int way) {
-    final stop = _stops[_place + way];
-    if (stop == null) return false;
+  bool skip(int way, {required int at}) {
+    final next = _state.skipped(way, at: at);
+    if (next == null || _stops[_place + way] == null) return false;
     _go(_place + way);
-    _state = LockPlayerState(
-      song: stop.song,
-      previous: way > 0 ? _stops[_place - 1]?.song : null,
-      next: way > 0 ? null : _stops[_place + 1]?.song,
-      playing: _state.playing,
-      canLove: _state.canLove,
-    );
     _seconds = 0;
-    markAll();
+    setState(next);
     return true;
   }
 
@@ -565,8 +570,8 @@ class LockPlayerScene {
   void step(double elapsed, double seconds) {
     if (_to == null) return;
     final travels = !_turn.rests || _digitTurns.any((turn) => !turn.rests);
-    final slides =
-        !_slide.rests || _stops.values.any((stop) => !stop.shown.rests);
+    final sliding = !_slide.rests;
+    final slides = sliding || _stops.values.any((stop) => !stop.shown.rests);
     final wakes = !_wake.rests;
     final runs = !_run.rests;
     final presses = _presses.values.any((spring) => !spring.rests);
@@ -583,6 +588,7 @@ class LockPlayerScene {
           : _between(_from!, _to!);
     }
     _slide.step(elapsed);
+    if (sliding && _slide.rests) _trimStops();
     for (final stop in _stops.values) {
       stop.shown.step(elapsed);
     }

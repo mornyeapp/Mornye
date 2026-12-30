@@ -139,10 +139,11 @@ class LockPlayerFeed {
 
   /// How many of the songs that follow the page shows.
   int _ahead = 1;
+  bool _quickSkip = false;
 
-  /// Reads as many of the next songs as [look] has room for, or only the one
-  /// a swipe goes to.
-  void listFor(PlayerLook? look) {
+  /// Reads the covers [look] can show. A page without a list can also take
+  /// a second skip before the first one reaches the player.
+  void listFor(PlayerLook? look, {bool quickSkip = false}) {
     var ahead = 1;
     for (final page in look?.pages.values ?? const <LookPage>[]) {
       final list = page.items[LookSlot.next];
@@ -150,8 +151,9 @@ class LockPlayerFeed {
       final rows = lookRowsIn(list.h, 1);
       if (rows > ahead) ahead = rows > 12 ? 12 : rows;
     }
-    if (ahead == _ahead) return;
+    if (ahead == _ahead && quickSkip == _quickSkip) return;
     _ahead = ahead;
+    _quickSkip = quickSkip;
     _tell();
   }
 
@@ -267,7 +269,13 @@ class LockPlayerFeed {
       playback.shuffleMode == AudioServiceShuffleMode.all,
       playback.repeatMode,
     );
-    final later = [for (final item in rest) _songOf(item)];
+    final later = [
+      for (final item in rest) _songOf(item),
+      // A second tap can precede the first response. Send its title without
+      // reading or extracting another cover until it comes into view.
+      if (_quickSkip && _ahead == 1 && after != null)
+        if (beside(2) case final second?) _songOf(second),
+    ];
     if (!moved && shown == _told && listEquals(later, _toldLater)) return;
     _told = shown;
     _toldLater = later;
@@ -400,9 +408,14 @@ class LockPlayerFeed {
   }
 
   /// Does what the page asks: [value] is the position in milliseconds for
-  /// `seek`, how far `skip` goes to the song the page showed there, 1 or 0
-  /// for `shuffle`, and the place of the mode for `repeat`.
-  Future<void> command(String name, [int value = 0]) async {
+  /// `seek`, how far `skip` goes, 1 or 0 for `shuffle`, and the place
+  /// of the mode for `repeat`. A known [target] takes precedence over the
+  /// distance, since the player can still be behind the page.
+  Future<void> command(
+    String name, [
+    int value = 0,
+    ({int index, String id})? target,
+  ]) async {
     final handler = _handler;
     if (handler == null) return;
     switch (name) {
@@ -415,6 +428,15 @@ class LockPlayerFeed {
       case 'previous':
         await handler.skipToPrevious();
       case 'skip':
+        if (target != null) {
+          final queue = handler.queue.value;
+          if (target.index >= 0 &&
+              target.index < queue.length &&
+              queue[target.index].id == target.id) {
+            await handler.skipToQueueItem(target.index);
+          }
+          return;
+        }
         final index = handler.playbackState.value.queueIndex;
         final to = index == null ? -1 : index + value;
         if (to >= 0 && to < handler.queue.value.length) {

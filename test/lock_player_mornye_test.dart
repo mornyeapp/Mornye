@@ -59,7 +59,7 @@ class _Page {
               leftAlone: leftAlone,
               clock: () => _now,
               date: (_) => 'Mon Dec 28',
-              onCommand: (command, [value = 0]) =>
+              onCommand: (command, [value = 0, target]) =>
                   asked.add('${command.name} $value'),
               onUnlock: () => asked.add('unlock'),
               onAside: () => asked.add('aside'),

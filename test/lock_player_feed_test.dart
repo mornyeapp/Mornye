@@ -235,6 +235,29 @@ void main() {
     ]);
   });
 
+  test('two fast skips can arrive before the queue has caught up', () async {
+    final handler = _Handler();
+    final player = feed()
+      ..bind(handler)
+      ..active = true;
+    handler.queue.add([for (final id in 'abcde'.split('')) _song(id)]);
+    handler.mediaItem.add(handler.queue.value[1]);
+    handler.at(1);
+    await pumpEventQueue();
+    player.listFor(null, quickSkip: true);
+    expect(player.state.value.later.single.id, 'd');
+    await player.command('skip', 1, (index: 2, id: 'c'));
+    await player.command('skip', 1, (index: 3, id: 'd'));
+    expect(handler.asked, ['to 2', 'to 3']);
+
+    // An old request must never jump to a replacement in the same slot.
+    handler.queue.add([_song('a'), _song('b'), _song('e')]);
+    await player.command('skip', 1, (index: 2, id: 'c'));
+    await player.command('skip', 1, (index: 3, id: 'd'));
+    expect(handler.asked, ['to 2', 'to 3']);
+    player.active = false;
+  });
+
   test('a page with a list learns the songs it has room for', () async {
     final handler = _Handler();
     final player = feed()

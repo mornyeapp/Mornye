@@ -26,6 +26,15 @@ enum LockPlayerCommand {
   repeat,
 }
 
+/// A known skip includes the destination displayed to the user. Until the
+/// player answers, a second press cannot rely on its current queue index.
+typedef LockPlayerAction =
+    void Function(
+      LockPlayerCommand command, [
+      int value,
+      LockPlayerState? target,
+    ]);
+
 /// The words a screen reader says for the page.
 @immutable
 class LockPlayerLabels {
@@ -111,7 +120,7 @@ class LockPlayerView extends StatefulWidget {
   final String Function(DateTime day)? date;
   final DateTime Function() clock;
   final LockPlayerLabels labels;
-  final void Function(LockPlayerCommand command, [int value])? onCommand;
+  final LockPlayerAction? onCommand;
 
   /// The page was pushed up. It stays away until [LockPlayerViewState.settle].
   final VoidCallback? onUnlock;
@@ -599,7 +608,7 @@ class LockPlayerViewState extends State<LockPlayerView>
     if (touch.target == LockTarget.line && scrub != null) {
       _seek(scrub);
     } else if (touch.axis == Axis.horizontal && widget.swipeSkips) {
-      final way = _scene.release(-speed.dx / 400);
+      final way = _scene.release(-speed.dx / 400, at: _now);
       if (way != 0) _skipped(way);
     } else if (touch.axis == Axis.vertical) {
       _leave(speed.dy / 900);
@@ -652,13 +661,13 @@ class LockPlayerViewState extends State<LockPlayerView>
       case LockTarget.previous:
         if (_state.previous == null) {
           widget.onCommand?.call(LockPlayerCommand.previous);
-        } else if (_seconds <= 3 && _scene.skip(-1)) {
+        } else if (_seconds <= 3 && _scene.skip(-1, at: _now)) {
           _skipped(-1);
         } else {
           _seek(0);
         }
       case LockTarget.next:
-        if (_scene.skip(1)) {
+        if (_scene.skip(1, at: _now)) {
           _skipped(1);
         } else {
           widget.onCommand?.call(LockPlayerCommand.next);
@@ -690,7 +699,8 @@ class LockPlayerViewState extends State<LockPlayerView>
       _change(widget.state);
       _drive();
     });
-    widget.onCommand?.call(LockPlayerCommand.skip, way);
+    widget.onCommand?.call(LockPlayerCommand.skip, way, _state);
+    unawaited(_readCovers());
   }
 
   void _seek(double seconds) {

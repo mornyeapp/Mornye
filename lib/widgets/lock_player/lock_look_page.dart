@@ -90,7 +90,7 @@ class LockLookPage extends StatefulWidget {
   /// Leaves out the motion that never ends.
   final bool calm;
   final bool swipeSkips;
-  final void Function(LockPlayerCommand command, [int value])? onCommand;
+  final LockPlayerAction? onCommand;
 
   /// The page was pushed up. It stays away until [LockLookPageState.settle].
   final VoidCallback? onUnlock;
@@ -311,7 +311,7 @@ class LockLookPageState extends State<LockLookPage>
       _ahead = null;
       _change(widget.state);
     });
-    widget.onCommand?.call(LockPlayerCommand.skip, way);
+    widget.onCommand?.call(LockPlayerCommand.skip, way, to);
     return true;
   }
 

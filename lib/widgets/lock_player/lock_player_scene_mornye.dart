@@ -193,12 +193,9 @@ class _MornyeScene extends LockPlayerScene {
   }
 
   @override
-  bool skip(int way) {
-    final skips = super.skip(way);
-    if (skips) {
-      _love.jump(_state.loved ? 1 : 0);
-      _wantGlass();
-    }
+  bool skip(int way, {required int at}) {
+    final skips = super.skip(way, at: at);
+    if (skips) _love.jump(_state.loved ? 1 : 0);
     return skips;
   }
 

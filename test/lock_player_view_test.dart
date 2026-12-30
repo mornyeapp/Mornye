@@ -16,17 +16,23 @@ LockPlayerSong _song(String id) => LockPlayerSong(
   length: const Duration(seconds: 200),
 );
 
-LockPlayerState _playing(String id, {String? before, String? after}) =>
-    LockPlayerState(
-      song: _song(id),
-      previous: before == null ? null : _song(before),
-      next: after == null ? null : _song(after),
-      playing: true,
-      position: const Duration(seconds: 20),
-      at: _now.millisecondsSinceEpoch,
-      speed: 1,
-      canLove: true,
-    );
+LockPlayerState _playing(
+  String id, {
+  String? before,
+  String? after,
+  List<String> later = const [],
+}) => LockPlayerState(
+  song: _song(id),
+  previous: before == null ? null : _song(before),
+  next: after == null ? null : _song(after),
+  later: later.map(_song).toList(),
+  index: before == null ? 0 : 1,
+  playing: true,
+  position: const Duration(seconds: 20),
+  at: _now.millisecondsSinceEpoch,
+  speed: 1,
+  canLove: true,
+);
 
 final _now = DateTime(2026, 12, 28, 8, 26);
 const _lyrics = LockPlayerLyrics('b', [
@@ -36,6 +42,7 @@ const _lyrics = LockPlayerLyrics('b', [
 
 class _Page {
   final asked = <String>[];
+  final targets = <(int, String?)>[];
   LockPlayerState state = _playing('b', before: 'a', after: 'c');
   LockPlayerStyle style = LockPlayerStyle.clock;
   LockPlayerLyrics lyrics = _lyrics;
@@ -66,8 +73,12 @@ class _Page {
                 clocks++;
                 return _now;
               },
-              onCommand: (command, [value = 0]) =>
-                  asked.add('${command.name} $value'),
+              onCommand: (command, [value = 0, target]) {
+                asked.add('${command.name} $value');
+                if (target != null) {
+                  targets.add((target.index, target.song?.id));
+                }
+              },
               onUnlock: () => asked.add('unlock'),
               onAside: () => asked.add('aside'),
               onCustomize: () => asked.add('customize'),
@@ -283,6 +294,31 @@ void main() {
 
   for (final mornye in [false, true]) {
     final style = mornye ? 'Cupertino' : 'Material';
+    testWidgets('two quick skips keep the next title visible in $style', (
+      tester,
+    ) async {
+      final page = _Page()
+        ..mornye = mornye
+        ..state = _playing('b', before: 'a', after: 'c', later: ['d']);
+      await page.pump(tester);
+      await _wait(tester);
+      for (final title in ['c', 'd']) {
+        await tester.tapAt(tester.getCenter(find.bySemanticsLabel('Next')));
+        await tester.pump(const Duration(milliseconds: 24));
+        expect(find.bySemanticsLabel('Song $title, Artist'), findsOneWidget);
+      }
+      expect(page.asked, ['skip 1', 'skip 1']);
+      expect(page.targets, [(2, 'c'), (3, 'd')]);
+      await page.change(
+        tester,
+        () => page.state = _playing('c', before: 'b', after: 'd'),
+      );
+      expect(find.bySemanticsLabel('Song d, Artist'), findsOneWidget);
+      await page.change(tester, () => page.state = _playing('d', before: 'c'));
+      await _wait(tester);
+      expect(find.bySemanticsLabel('Song d, Artist'), findsOneWidget);
+    });
+
     testWidgets('a cancelled swipe leaves the next song in place in $style', (
       tester,
     ) async {
