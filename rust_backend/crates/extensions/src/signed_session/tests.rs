@@ -1095,6 +1095,52 @@ fn cancelling_a_device_waiter_and_a_busy_request_releases_both_slots() {
 }
 
 #[test]
+fn a_cancelled_owner_hands_its_bootstrap_to_a_waiting_operation() {
+    let dir = fresh();
+    let gateway = Gateway::new(vec![
+        (429, json!({"code":"V2_BUSY","retry_after":8})),
+        session("one"),
+    ]);
+    let host = registry(dir.path(), 1);
+    let mut config = gateway.client(&host, "example").config.clone();
+    config.shared_device_verification = false;
+    let client = host
+        .session(
+            "single",
+            config,
+            gateway.network.native_session(Duration::from_secs(3)),
+        )
+        .unwrap();
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let owner = {
+        let (client, cancelled) = (client.clone(), cancelled.clone());
+        thread::spawn(move || {
+            client.preflight(move || {
+                if cancelled.load(Ordering::Acquire) {
+                    Err("download cancelled".into())
+                } else {
+                    Ok(())
+                }
+            })
+        })
+    };
+    let started = Instant::now();
+    while gateway.requests.lock().unwrap().is_empty() {
+        assert!(started.elapsed() < Duration::from_secs(3));
+        thread::sleep(Duration::from_millis(5));
+    }
+    let waiter = {
+        let client = client.clone();
+        thread::spawn(move || client.preflight(|| Ok(())))
+    };
+    thread::sleep(Duration::from_millis(100));
+    cancelled.store(true, Ordering::Release);
+    assert!(owner.join().unwrap().is_err());
+    assert!(!waiter.join().unwrap().unwrap());
+    assert_eq!(client.load().unwrap().session_id, "one");
+}
+
+#[test]
 fn bootstrap_retry_signs_again_and_remembers_provider_specific_refresh() {
     let dir = fresh();
     let mut issued = session("one");

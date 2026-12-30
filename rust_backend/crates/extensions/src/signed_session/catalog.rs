@@ -14,6 +14,8 @@ const BACKOFF: Duration = Duration::from_secs(15);
 const TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_BYTES: usize = 256 * 1024;
 const UNAVAILABLE: &str = "Extension verification unavailable. Try again shortly.";
+/// Names the network, by which the app offers the song again once it is back.
+const UNREACHABLE: &str = "Extension verification unavailable: network request failed.";
 const DENIED: &str = "This extension version is not approved for shared verification.";
 const DISCOVERY: &str = "/.well-known/mornye-device-catalog.json";
 
@@ -143,7 +145,8 @@ struct Approval {
 #[derive(Default)]
 struct State {
     current: Option<(Instant, Approved)>,
-    failed: Option<Instant>,
+    /// When and why the last request failed.
+    failed: Option<(Instant, String)>,
     loading: Option<Arc<Flight>>,
 }
 
@@ -276,13 +279,13 @@ impl Catalog {
                 },
                 check,
             )
-            .map_err(|_| UNAVAILABLE)?;
+            .map_err(|_| UNREACHABLE)?;
         if stream.response.status != 200 {
             return Err(UNAVAILABLE.into());
         }
         let data = stream
             .read_limited(MAX_BYTES, &mut [0; 8192], check)
-            .map_err(|_| UNAVAILABLE)?
+            .map_err(|_| UNREACHABLE)?
             .ok_or(UNAVAILABLE)?;
         let inventory: Inventory = serde_json::from_slice(&data).map_err(|_| UNAVAILABLE)?;
         if inventory.version != 1 {
@@ -360,8 +363,10 @@ impl Catalog {
             {
                 return inventory.authorize(package);
             }
-            if state.failed.is_some_and(|at| at.elapsed() < BACKOFF) {
-                return Err(UNAVAILABLE.into());
+            if let Some((at, reason)) = &state.failed
+                && at.elapsed() < BACKOFF
+            {
+                return Err(reason.clone());
             }
             if let Some(flight) = state.loading.clone() {
                 drop(state);
@@ -388,7 +393,7 @@ impl Catalog {
                 }
                 Err(error) => {
                     if active.is_ok() {
-                        state.failed = Some(Instant::now());
+                        state.failed = Some((Instant::now(), error.clone()));
                     }
                     Err(error)
                 }

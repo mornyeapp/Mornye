@@ -122,6 +122,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Network**: search, lyrics and covers no longer wait on a dead connection after a change between Wi-Fi, mobile data and a VPN.
 - **Linux**: the window keeps its size and place after the mini player was opened from a maximized window.
 - **Mac**: closing the window to the menu bar while it is in full screen leaves full screen first, so no empty screen stays behind.
+- **Extensions**: Cancelling one download no longer fails the others that wait for the same sign-in, and a lost connection is no longer shown as a refused extension.
 
 ## [5.6.1] - 2026-12-28
 

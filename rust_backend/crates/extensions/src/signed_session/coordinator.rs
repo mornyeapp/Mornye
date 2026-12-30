@@ -28,6 +28,15 @@ impl Flight {
         self.done.notify_all();
     }
 
+    /// Ends the flight with its owner's `result`. A cancelled owner must not
+    /// cancel the operations that wait for it: one of them takes over.
+    pub fn finish_as<T>(&self, result: &Result<T, String>, owner: &Result<(), String>) {
+        self.finish(match result {
+            Err(error) if owner.is_ok() => Err(error.clone()),
+            _ => Ok(()),
+        });
+    }
+
     pub fn wait(&self, check: Check<'_>) -> Result<(), String> {
         let mut result = self.result.lock().expect("signed session flight lock");
         loop {

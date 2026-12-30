@@ -218,7 +218,7 @@ impl SignedSessionClient {
                 }
             })();
             state.bootstrap = None;
-            flight.finish(result.as_ref().map(|_| ()).map_err(Clone::clone));
+            flight.finish_as(&result, &self.check(check));
             drop(state);
             drop(_permit);
             if let Some(job) = job {
@@ -689,7 +689,7 @@ impl SignedSessionClient {
                 Ok(())
             })();
             state.refresh = None;
-            flight.finish(result.clone());
+            flight.finish_as(&result, &self.check(check));
             return result;
         }
     }
