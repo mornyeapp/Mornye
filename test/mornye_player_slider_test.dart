@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/rendering.dart' show debugOnProfilePaint;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -95,6 +96,45 @@ void main() {
     expect(track(tester), rest);
   });
 
+  testWidgets(
+    'the press spring paints every frame without rebuilding the slider',
+    (tester) async {
+      await pumpSlider(tester);
+      final slider = find.byType(Slider);
+      final finger = await tester.startGesture(tester.getCenter(slider));
+      await tester.pump();
+      final element = tester.element(slider);
+      final box = tester.renderObject(slider);
+      final previousPaint = debugOnProfilePaint;
+      var painted = false;
+      debugOnProfilePaint = (object) {
+        previousPaint?.call(object);
+        if (object == box) painted = true;
+      };
+      addTearDown(() => debugOnProfilePaint = previousPaint);
+      final previous = debugOnRebuildDirtyWidget;
+      var builds = 0;
+      debugOnRebuildDirtyWidget = (dirty, builtOnce) {
+        previous?.call(dirty, builtOnce);
+        if (dirty == element) builds++;
+      };
+      addTearDown(() => debugOnRebuildDirtyWidget = previous);
+      var height = track(tester).height;
+      for (var i = 0; i < 12; i++) {
+        painted = false;
+        await tester.pump(const Duration(microseconds: 8333));
+        expect(painted, isTrue, reason: 'frame $i');
+        final next = track(tester).height;
+        expect(next, greaterThan(height), reason: 'frame $i');
+        height = next;
+      }
+      expect(builds, 0);
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(track(tester).height, 7);
+    },
+  );
+
   testWidgets('pulled past an end it stretches, ticks once, springs back', (
     tester,
   ) async {
@@ -169,7 +209,10 @@ void main() {
     await finger.moveBy(const Offset(300, 0));
     await tester.pump();
     expect(track(tester), rest);
-    expect(tester.widget<Slider>(find.byType(Slider)).activeColor!.a, 1);
+    expect(
+      tester.renderObject(find.byType(Slider)),
+      paints..rect(color: Colors.white),
+    );
     await finger.up();
     await tester.pumpAndSettle();
   });

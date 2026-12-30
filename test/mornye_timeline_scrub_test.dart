@@ -96,6 +96,26 @@ void main() {
     expect(preview.value, isNull);
   });
 
+  testWidgets(
+    'an interrupted horizontal scrub drops the preview without seeking',
+    (tester) async {
+      final track = await pumpTimeline(tester);
+      final finger = await tester.startGesture(along(track, .3));
+      await finger.moveBy(const Offset(24, 0));
+      await tester.pump();
+      await finger.moveBy(const Offset(60, 0));
+      await tester.pump();
+      expect(preview.value!.inMilliseconds, greaterThan(30000));
+      await finger.cancel();
+      await tester.pumpAndSettle();
+      expect(preview.value, isNull);
+      expect(seeks, isEmpty);
+      await tester.tapAt(along(track, .6));
+      await tester.pumpAndSettle();
+      expect(seconds(), closeTo(60, .5));
+    },
+  );
+
   testWidgets('a finger that only rests changes nothing', (tester) async {
     final track = await pumpTimeline(tester);
     final finger = await tester.startGesture(along(track, 0.8));

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/motion/repaint_on_change.dart';
 
 /// How a finger holds a [MornyePlayerSlider]: [held] runs from 0 at rest to
 /// 1, and [pull] is how far the track is stretched past an end, in pixels,
@@ -84,6 +85,7 @@ class _MornyePlayerSliderState extends State<MornyePlayerSlider>
     ..addListener(_report);
   late final _pull = AnimationController.unbounded(vsync: this)
     ..addListener(_report);
+  late final _motion = Listenable.merge([_hold, _pull]);
 
   int? _pointer;
   Offset _down = Offset.zero;
@@ -182,11 +184,15 @@ class _MornyePlayerSliderState extends State<MornyePlayerSlider>
     final past = along - along.clamp(0, _length);
     // Rubber: half the finger's way at first, never past [_maxPull].
     final pulled = _maxPull * (1 - 1 / (past.abs() * 0.5 / _maxPull + 1));
-    _pull.value = past.isNegative ? -pulled : pulled;
+    final next = past.isNegative ? -pulled : pulled;
+    if (_pull.isAnimating || next != _pull.value) _pull.value = next;
   }
 
   void _pointerGone(PointerEvent event) {
     if (event.pointer != _pointer) return;
+    // Slider also ends an accepted drag on PointerCancel. Discard its
+    // preview just as we would a touch taken by the page.
+    if (event is PointerCancelEvent) _moved = false;
     _tapped =
         event is PointerUpEvent &&
         !_strayed &&
@@ -258,28 +264,29 @@ class _MornyePlayerSliderState extends State<MornyePlayerSlider>
         active: widget.activeColor,
       );
     }
-    final still = MediaQuery.disableAnimationsOf(context);
-    final active = widget.activeColor;
+    final shape = _HeldTrack(
+      hold: _hold,
+      stretch: _pull,
+      still: MediaQuery.disableAnimationsOf(context),
+      active: widget.activeColor,
+      widen: math.min(widget.inset, MornyePlayerSlider.horizontalInset),
+    );
     return Listener(
       onPointerDown: _pointerDown,
       onPointerMove: _pointerMove,
       onPointerUp: _pointerGone,
       onPointerCancel: _pointerGone,
-      child: AnimatedBuilder(
-        animation: Listenable.merge([_hold, _pull]),
-        builder: (context, _) => _slider(
-          context,
-          shape: _HeldTrack(
-            held: still ? 0 : _hold.value,
-            pull: _pull.value,
-            widen: math.min(widget.inset, MornyePlayerSlider.horizontalInset),
-          ),
-          active: Color.lerp(
-            active,
-            active.withValues(alpha: 1),
-            _hold.value.clamp(0, 1),
-          )!,
-        ),
+      child: RepaintOnChange(
+        repaint: _motion,
+        // With a value bubble the framework also uses the active color
+        // outside the track. Only that case needs the spring in build.
+        child: widget.label == null
+            ? _slider(context, shape: shape, active: widget.activeColor)
+            : AnimatedBuilder(
+                animation: _hold,
+                builder: (context, _) =>
+                    _slider(context, shape: shape, active: shape.fill),
+              ),
       ),
     );
   }
@@ -326,18 +333,25 @@ class _MornyePlayerSliderState extends State<MornyePlayerSlider>
   }
 }
 
-/// One capsule filled up to the value with a straight edge. [held] swells it
-/// into the space around it and [pull] stretches it past an end; both only
+/// One capsule filled up to the value with a straight edge. [hold] swells it
+/// into the space around it and [stretch] pulls it past an end. Both only
 /// paint, so a finger's place on the track keeps its meaning.
 class _HeldTrack extends SliderTrackShape with BaseSliderTrackShape {
   const _HeldTrack({
-    required this.held,
-    required this.pull,
+    required this.hold,
+    required this.stretch,
+    required this.still,
+    required this.active,
     required this.widen,
   });
 
-  final double held;
-  final double pull;
+  final Animation<double> hold;
+  final Animation<double> stretch;
+  final bool still;
+  final Color active;
+
+  Color get fill =>
+      Color.lerp(active, active.withValues(alpha: 1), hold.value.clamp(0, 1))!;
 
   /// How much longer the held track is at either end.
   final double widen;
@@ -361,6 +375,8 @@ class _HeldTrack extends SliderTrackShape with BaseSliderTrackShape {
       sliderTheme: sliderTheme,
     );
     if (rest.isEmpty) return;
+    final held = still ? 0.0 : hold.value;
+    final pull = still ? 0.0 : stretch.value;
     // The pulled end follows whole, the other a quarter, and the capsule
     // thins as it lengthens.
     final height =
@@ -379,10 +395,7 @@ class _HeldTrack extends SliderTrackShape with BaseSliderTrackShape {
     context.canvas
       ..save()
       ..clipRRect(RRect.fromRectAndRadius(track, Radius.circular(height / 2)))
-      ..drawRect(
-        ltr ? before : after,
-        Paint()..color = sliderTheme.activeTrackColor!,
-      )
+      ..drawRect(ltr ? before : after, Paint()..color = fill)
       ..drawRect(
         ltr ? after : before,
         Paint()..color = sliderTheme.inactiveTrackColor!,
