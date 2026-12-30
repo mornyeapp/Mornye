@@ -367,7 +367,13 @@ impl Inner {
             {
                 state.cache.remove(&oldest);
             }
-            let ttl = Duration::from_secs(if result.is_ok() { 30 * 60 } else { 5 * 60 });
+            // Without a network only calls right after each other share the
+            // failure, so that a retry asks again.
+            let ttl = Duration::from_secs(match result {
+                Ok(_) => 30 * 60,
+                Err(ResolverError::Transport(_)) => 5,
+                Err(_) => 5 * 60,
+            });
             state.cache.insert(
                 key.clone(),
                 Entry {

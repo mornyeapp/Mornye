@@ -110,9 +110,13 @@ impl Fetch for Http {
                 // Failed statuses retry without waiting for their body to finish.
                 drop(stream);
                 if attempt == 2 {
-                    return Err(ResolverError::Failed(format!(
-                        "MusicBrainz API returned status: {status}"
-                    )));
+                    let message = format!("MusicBrainz API returned status: {status}");
+                    // Too many requests is no answer about the song.
+                    return Err(if status == 503 || status == 429 {
+                        ResolverError::Transport(message)
+                    } else {
+                        ResolverError::Failed(message)
+                    });
                 }
                 continue;
             }

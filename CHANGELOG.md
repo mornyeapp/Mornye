@@ -123,6 +123,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Linux**: the window keeps its size and place after the mini player was opened from a maximized window.
 - **Mac**: closing the window to the menu bar while it is in full screen leaves full screen first, so no empty screen stays behind.
 - **Extensions**: Cancelling one download no longer fails the others that wait for the same sign-in, and a lost connection is no longer shown as a refused extension.
+- **Finding songs**: A moment without a connection is no longer remembered for up to half an hour as "not found".
 
 ## [5.6.1] - 2026-12-28
 

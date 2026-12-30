@@ -18,6 +18,9 @@ use std::time::{Duration, Instant};
 
 const POLL: Duration = Duration::from_millis(25);
 const MAX_CACHE: usize = 256;
+/// How long a failed connection counts. Genre and album artist of a song are
+/// asked right after each other, a retry later on asks again.
+const UNREACHABLE_TTL: Duration = Duration::from_secs(30);
 type Outcome = Result<Arc<Response>, ResolverError>;
 
 /// Trusted native/test configuration. These options are not exposed to JS/FFI.
@@ -69,10 +72,10 @@ impl Cache {
                 self.0.clear();
             }
         }
-        let ttl = if outcome.is_ok() {
-            options.positive_ttl
-        } else {
-            options.negative_ttl
+        let ttl = match outcome {
+            Ok(_) => options.positive_ttl,
+            Err(ResolverError::Transport(_)) => options.negative_ttl.min(UNREACHABLE_TTL),
+            Err(_) => options.negative_ttl,
         };
         self.0.insert(
             key.into(),

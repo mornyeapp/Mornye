@@ -355,14 +355,21 @@ fn resolve_chain(
         ..Resolution::default()
     };
     let mut errors = Vec::new();
+    let mut unreachable = false;
+    let mut answered = false;
     for (provider, name) in [
         ("songlink", "Song.link Web"),
         ("unitune", "UniTune"),
         ("musicbrainz", "MusicBrainz"),
         ("squigly", "Squigly"),
     ] {
-        match resolve(provider, &result.metadata, &bounded) {
+        let hint = &result.metadata;
+        // It answers without a request while the title or artist is unknown.
+        let asked = provider != "musicbrainz"
+            || !(hint.title.trim().is_empty() || hint.artist.trim().is_empty());
+        match resolve(provider, hint, &bounded) {
             Ok(resolved) => {
+                answered = true;
                 for (platform, link) in resolved.links {
                     let direct = urls::direct(&platform, &link);
                     if !direct.is_empty() {
@@ -388,10 +395,20 @@ fn resolve_chain(
                 break;
             }
             Err(error @ ResolverError::Cancelled(_)) => return Err(error),
-            Err(error) => errors.push(format!("{name}: {error}")),
+            Err(error) => {
+                match error {
+                    ResolverError::Transport(_) => unreachable = true,
+                    _ => answered |= asked,
+                }
+                errors.push(format!("{name}: {error}"));
+            }
         }
     }
     check_active(check)?;
+    // Without a network the source link alone would pass for a full answer.
+    if unreachable && !answered {
+        return Err(ResolverError::Transport(errors.join("\n")));
+    }
     add_source(&mut result.links, input);
     if !result.links.is_empty() {
         return Ok(result);
@@ -556,6 +573,30 @@ mod tests {
             assert_eq!(calls, 2);
             assert_eq!(result, Err(ResolverError::Cancelled(message.into())));
         }
+    }
+
+    #[test]
+    fn a_chain_that_reaches_nobody_fails_and_one_refusal_keeps_the_source() {
+        let source = "https://open.spotify.com/track/source";
+        let run = |refused: &str| {
+            resolve_chain(
+                source,
+                &Metadata::default(),
+                &|| Ok(()),
+                Duration::from_secs(5),
+                |provider, _, _| {
+                    Err(if provider == "musicbrainz" {
+                        ResolverError::Failed("title and artist metadata are required".into())
+                    } else if provider == refused {
+                        ResolverError::Failed("HTTP 404".into())
+                    } else {
+                        ResolverError::Transport("connection failed".into())
+                    })
+                },
+            )
+        };
+        assert!(matches!(run(""), Err(ResolverError::Transport(_))));
+        assert_eq!(run("squigly").unwrap().links["spotify"], source);
     }
 
     #[test]

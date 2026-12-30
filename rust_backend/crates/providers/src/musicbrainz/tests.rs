@@ -116,6 +116,10 @@ fn cache_ttls_expiry_and_capacity_follow_go_snapshot_outcomes() {
             .is_err()
     );
     assert!(cache.get("failed", now + options.negative_ttl).is_none());
+    let offline = Err(ResolverError::Transport("offline".into()));
+    cache.put("offline", offline, now, &options);
+    assert!(cache.get("offline", now + Duration::from_secs(5)).is_some());
+    assert!(cache.get("offline", now + UNREACHABLE_TTL).is_none());
     cache.0.clear();
     for index in 0..MAX_CACHE {
         cache.put(&index.to_string(), Ok(response()), now, &options);
