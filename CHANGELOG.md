@@ -111,6 +111,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Playlists**: an open playlist keeps its songs on show while Mornye Link syncs, instead of going back to its placeholder.
 - **Artists from extensions**: the page no longer loads twice, shows the artist's releases and can be opened offline again.
 - **Online albums**: the moving cover and the quality marks stay when you open the same album again.
+- **Extension store**: installing an extension from a file updates the store and the update badge at once.
 
 ## [5.6.1] - 2026-12-28
 

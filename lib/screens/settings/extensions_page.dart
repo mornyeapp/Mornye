@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
@@ -10,6 +11,7 @@ import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/extension_provider.dart';
+import 'package:mornye/providers/repo_provider.dart';
 import 'package:mornye/providers/explore_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/repo/shelf/shelf_parts.dart' show ShelfIconBox;
@@ -349,6 +351,10 @@ class _ExtensionsPageState extends ConsumerState<ExtensionsPage> {
           .installExtensions(extensionPaths);
 
       if (mounted) {
+        // The store marks what is installed and what has an update.
+        if (installResult.anyInstalled) {
+          unawaited(ref.read(repoProvider.notifier).refresh());
+        }
         final message = _getInstallResultMessage(installResult);
         ref.read(extensionProvider.notifier).clearError();
 
