@@ -9478,13 +9478,16 @@
   "@appAnrTitle": {
     "description": "Title for an Android ANR report, distinct from a crash."
   },
-  "appAnrMessage": "È stato salvato un rapporto diagnostico. Puoi copiarlo e inviarlo allo sviluppatore per aiutare a indagare.",
+  "appAnrMessage": "Il rapporto diagnostico è stato salvato. Puoi inviarlo allo sviluppatore.",
   "@appAnrMessage": {
     "description": "Message shown for an Android process exit due to an ANR."
   },
-  "appCrashMessage": "È stato salvato un rapporto di arresto anomalo. Copialo e invialo allo sviluppatore per aiutare a indagare.",
+  "appCrashMessage": "Il rapporto di arresto anomalo è stato salvato. Puoi inviarlo allo sviluppatore.",
   "appCrashDetails": "Visualizza errore e log",
   "appCrashCopy": "Copia rapporto per lo sviluppatore",
+  "appCrashShareFile": "Condividi come .txt",
+  "appCrashSaveFile": "Salva come .txt",
+  "appCrashExportFailed": "Impossibile esportare il rapporto. Riprova.",
   "appCrashDismiss": "Ignora",
   "appCrashCopyFailed": "Impossibile copiare il rapporto di arresto anomalo. Riprova.",
   "appCrashDismissFailed": "Impossibile ignorare il rapporto di arresto anomalo. Riprova.",

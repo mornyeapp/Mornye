@@ -53,6 +53,9 @@ internal fun hasKnownImpellerRasterCrash(sdk: Int, manufacturer: String, model: 
         // #1273: the Mali driver crashed as the app went into the background.
         (sdk == 36 && manufacturer.equals("realme", ignoreCase = true) &&
             model.equals("RMX5085", ignoreCase = true)) ||
+        // Mali SIGBUS during Impeller image readback and Vulkan presentation.
+        (sdk == 37 && manufacturer.equals("oppo", ignoreCase = true) &&
+            model.equals("CPH2873", ignoreCase = true)) ||
         // Mornye #1210: the GLES blit pass aborted on the engine's IO thread.
         (sdk == 34 && manufacturer.equals("safaricom", ignoreCase = true) &&
             model.equals("Neon Smarta 2 T", ignoreCase = true)) ||

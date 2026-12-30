@@ -67,6 +67,16 @@ class ImpellerCompatibilityTest {
     }
 
     @Test
+    fun oppoMaliCrashUsesFallbackOnlyOnCph2873WithAndroid17() {
+        assertTrue(hasKnownImpellerRasterCrash(37, "OPPO", "CPH2873"))
+        assertTrue(hasKnownImpellerRasterCrash(37, "Oppo", "cph2873"))
+        assertFalse(hasKnownImpellerRasterCrash(36, "OPPO", "CPH2873"))
+        assertFalse(hasKnownImpellerRasterCrash(38, "OPPO", "CPH2873"))
+        assertFalse(hasKnownImpellerRasterCrash(37, "OPPO", "CPH2874"))
+        assertFalse(hasKnownImpellerRasterCrash(37, "Other", "CPH2873"))
+    }
+
+    @Test
     fun pixelMaliFenceCrashUsesFallbackOnlyOnTheReportedDeviceAndAndroidVersion() {
         assertTrue(hasKnownImpellerRasterCrash(37, "Google", "Pixel 9a"))
         assertTrue(hasKnownImpellerRasterCrash(37, "GOOGLE", "pixel 9a"))

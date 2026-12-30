@@ -9511,13 +9511,16 @@
   "@appAnrTitle": {
     "description": "Title for an Android ANR report, distinct from a crash."
   },
-  "appAnrMessage": "Створено діагностичний звіт. Ви можете скопіювати його та надіслати розробнику, щоб допомогти в усуненні помилки.",
+  "appAnrMessage": "Діагностичний звіт збережено. Ви можете надіслати його розробнику.",
   "@appAnrMessage": {
     "description": "Message shown for an Android process exit due to an ANR."
   },
-  "appCrashMessage": "Звіт про збій збережено. Скопіюйте його та надішліть розробнику, щоб допомогти у розв'язання проблеми.",
+  "appCrashMessage": "Звіт про збій збережено. Ви можете надіслати його розробнику.",
   "appCrashDetails": "Переглянути помилку та журнал",
   "appCrashCopy": "Скопіювати звіт для розробника",
+  "appCrashShareFile": "Поділитися як .txt",
+  "appCrashSaveFile": "Зберегти як .txt",
+  "appCrashExportFailed": "Не вдалося експортувати звіт. Спробуйте ще раз.",
   "appCrashDismiss": "Відхилити",
   "appCrashCopyFailed": "Не вдалося скопіювати звіт про збій. Будь ласка, спробуйте ще раз.",
   "appCrashDismissFailed": "Не вдалося закрити звіт про збій. Будь ласка, спробуйте ще раз.",

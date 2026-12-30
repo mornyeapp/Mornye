@@ -11794,13 +11794,16 @@
   "@appAnrTitle": {
     "description": "Title for an Android ANR report, distinct from a crash."
   },
-  "appAnrMessage": "Laporan diagnostik telah disimpan. Anda dapat menyalin dan mengirimkannya ke developer untuk membantu pemeriksaan.",
+  "appAnrMessage": "Laporan diagnostik sudah disimpan. Anda bisa mengirimkannya ke developer.",
   "@appAnrMessage": {
     "description": "Message shown for an Android process exit due to an ANR."
   },
-  "appCrashMessage": "Laporan crash telah disimpan. Salin dan kirimkan ke developer untuk membantu pemeriksaan.",
+  "appCrashMessage": "Laporan crash sudah disimpan. Anda bisa mengirimkannya ke developer.",
   "appCrashDetails": "Lihat error dan log",
   "appCrashCopy": "Salin laporan untuk developer",
+  "appCrashShareFile": "Bagikan sebagai .txt",
+  "appCrashSaveFile": "Simpan sebagai .txt",
+  "appCrashExportFailed": "Laporan gagal diekspor. Coba lagi.",
   "appCrashDismiss": "Tutup",
   "appCrashCopyFailed": "Laporan crash belum bisa disalin. Silakan coba lagi.",
   "appCrashDismissFailed": "Laporan crash belum bisa ditutup. Silakan coba lagi.",

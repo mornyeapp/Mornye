@@ -9321,13 +9321,16 @@
   "@appAnrTitle": {
     "description": "Title for an Android ANR report, distinct from a crash."
   },
-  "appAnrMessage": "A diagnostic report was saved. You can copy it and send it to the developer to help investigate.",
+  "appAnrMessage": "Un rapport de diagnostic a été enregistré. Vous pouvez le transmettre au développeur.",
   "@appAnrMessage": {
     "description": "Message shown for an Android process exit due to an ANR."
   },
-  "appCrashMessage": "A crash report was saved. Copy it and send it to the developer to help investigate.",
+  "appCrashMessage": "Un rapport de plantage a été enregistré. Vous pouvez le transmettre au développeur.",
   "appCrashDetails": "View error and log",
   "appCrashCopy": "Copy report for developer",
+  "appCrashShareFile": "Partager en .txt",
+  "appCrashSaveFile": "Enregistrer en .txt",
+  "appCrashExportFailed": "Impossible d’exporter le rapport. Veuillez réessayer.",
   "appCrashDismiss": "Ignorer",
   "appCrashCopyFailed": "Could not copy the crash report. Please try again.",
   "appCrashDismissFailed": "Impossible de fermer le rapport d'erreur. Veuillez réessayer.",

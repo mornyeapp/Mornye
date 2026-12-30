@@ -9180,13 +9180,16 @@
   "@appAnrTitle": {
     "description": "Title for an Android ANR report, distinct from a crash."
   },
-  "appAnrMessage": "A diagnostic report was saved. You can copy it and send it to the developer to help investigate.",
+  "appAnrMessage": "診断レポートを保存しました。必要に応じて開発者に送信できます。",
   "@appAnrMessage": {
     "description": "Message shown for an Android process exit due to an ANR."
   },
-  "appCrashMessage": "A crash report was saved. Copy it and send it to the developer to help investigate.",
+  "appCrashMessage": "クラッシュレポートを保存しました。必要に応じて開発者に送信できます。",
   "appCrashDetails": "View error and log",
   "appCrashCopy": "Copy report for developer",
+  "appCrashShareFile": ".txt 形式で共有",
+  "appCrashSaveFile": ".txt 形式で保存",
+  "appCrashExportFailed": "レポートを書き出せませんでした。もう一度お試しください。",
   "appCrashDismiss": "Dismiss",
   "appCrashCopyFailed": "Could not copy the crash report. Please try again.",
   "appCrashDismissFailed": "Could not dismiss the crash report. Please try again.",

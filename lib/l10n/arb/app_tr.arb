@@ -9484,13 +9484,16 @@
   "@appAnrTitle": {
     "description": "Title for an Android ANR report, distinct from a crash."
   },
-  "appAnrMessage": "Bir tanılama raporu kaydedildi. İncelemeye yardımcı olması için kopyalayıp geliştiriciye gönderebilirsiniz.",
+  "appAnrMessage": "Tanılama raporu kaydedildi. Raporu geliştiriciye gönderebilirsiniz.",
   "@appAnrMessage": {
     "description": "Message shown for an Android process exit due to an ANR."
   },
-  "appCrashMessage": "Bir çökme raporu kaydedildi. İncelemeye yardımcı olması için kopyalayıp geliştiriciye gönderin.",
+  "appCrashMessage": "Çökme raporu kaydedildi. Raporu geliştiriciye gönderebilirsiniz.",
   "appCrashDetails": "Hatayı ve günlüğü görüntüle",
   "appCrashCopy": "Raporu geliştirici için kopyala",
+  "appCrashShareFile": ".txt olarak paylaş",
+  "appCrashSaveFile": ".txt olarak kaydet",
+  "appCrashExportFailed": "Rapor dışa aktarılamadı. Lütfen tekrar deneyin.",
   "appCrashDismiss": "Kapat",
   "appCrashCopyFailed": "Çökme raporu kopyalanamadı. Lütfen tekrar deneyin.",
   "appCrashDismissFailed": "Çökme raporu kapatılamadı. Lütfen tekrar deneyin.",

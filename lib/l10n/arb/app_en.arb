@@ -16253,13 +16253,16 @@
   "@appAnrTitle": {
     "description": "Title for an Android ANR report, distinct from a crash."
   },
-  "appAnrMessage": "A diagnostic report was saved. You can copy it and send it to the developer to help investigate.",
+  "appAnrMessage": "A diagnostic report was saved. You can share it with the developer.",
   "@appAnrMessage": {
     "description": "Message shown for an Android process exit due to an ANR."
   },
-  "appCrashMessage": "A crash report was saved. Copy it and send it to the developer to help investigate.",
+  "appCrashMessage": "A crash report was saved. You can share it with the developer.",
   "appCrashDetails": "View error and log",
   "appCrashCopy": "Copy report for developer",
+  "appCrashShareFile": "Share as .txt",
+  "appCrashSaveFile": "Save as .txt",
+  "appCrashExportFailed": "Could not export the report. Please try again.",
   "appCrashDismiss": "Dismiss",
   "appCrashCopyFailed": "Could not copy the crash report. Please try again.",
   "appCrashDismissFailed": "Could not dismiss the crash report. Please try again.",

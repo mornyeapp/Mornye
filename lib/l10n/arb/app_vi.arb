@@ -9491,13 +9491,16 @@
   "@appAnrTitle": {
     "description": "Title for an Android ANR report, distinct from a crash."
   },
-  "appAnrMessage": "Báo cáo chẩn đoán đã được lưu. Bạn có thể sao chép và gửi cho nhà phát triển để hỗ trợ kiểm tra lỗi.",
+  "appAnrMessage": "Đã lưu báo cáo chẩn đoán. Bạn có thể gửi báo cáo cho nhà phát triển.",
   "@appAnrMessage": {
     "description": "Message shown for an Android process exit due to an ANR."
   },
-  "appCrashMessage": "Đã lưu báo cáo sự cố ứng dụng. Hãy sao chép và gửi cho nhà phát triển để hỗ trợ kiểm tra khắc phục.",
+  "appCrashMessage": "Đã lưu báo cáo sự cố. Bạn có thể gửi báo cáo cho nhà phát triển.",
   "appCrashDetails": "Xem chi tiết lỗi và nhật ký",
   "appCrashCopy": "Sao chép báo cáo gửi nhà phát triển",
+  "appCrashShareFile": "Chia sẻ dưới dạng .txt",
+  "appCrashSaveFile": "Lưu dưới dạng .txt",
+  "appCrashExportFailed": "Không thể xuất báo cáo. Vui lòng thử lại.",
   "appCrashDismiss": "Bỏ qua",
   "appCrashCopyFailed": "Không thể sao chép báo cáo sự cố. Vui lòng thử lại.",
   "appCrashDismissFailed": "Không thể đóng báo cáo sự cố. Vui lòng thử lại.",

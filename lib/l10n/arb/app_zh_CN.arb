@@ -9410,13 +9410,16 @@
   "@appAnrTitle": {
     "description": "Title for an Android ANR report, distinct from a crash."
   },
-  "appAnrMessage": "已保存一份诊断报告。你可以复制它并发送给开发者，帮助排查问题。",
+  "appAnrMessage": "已保存诊断报告。你可以将报告发送给开发者。",
   "@appAnrMessage": {
     "description": "Message shown for an Android process exit due to an ANR."
   },
-  "appCrashMessage": "已保存崩溃报告。复制并发送给开发者，帮助调查问题。",
+  "appCrashMessage": "已保存崩溃报告。你可以将报告发送给开发者。",
   "appCrashDetails": "查看错误和日志",
   "appCrashCopy": "复制报告给开发者",
+  "appCrashShareFile": "分享为 .txt 文件",
+  "appCrashSaveFile": "另存为 .txt 文件",
+  "appCrashExportFailed": "无法导出报告，请重试。",
   "appCrashDismiss": "忽略",
   "appCrashCopyFailed": "无法复制崩溃报告，请重试。",
   "appCrashDismissFailed": "无法关闭崩溃报告，请重试。",

@@ -9475,13 +9475,16 @@
   "@appAnrTitle": {
     "description": "Title for an Android ANR report, distinct from a crash."
   },
-  "appAnrMessage": "已儲存診斷報告。你可以複製並傳送給開發者，協助調查問題。",
+  "appAnrMessage": "已儲存診斷報告。你可以將報告傳送給開發者。",
   "@appAnrMessage": {
     "description": "Message shown for an Android process exit due to an ANR."
   },
-  "appCrashMessage": "已儲存當機報告。請複製並傳送給開發者，協助調查問題。",
+  "appCrashMessage": "已儲存當機報告。你可以將報告傳送給開發者。",
   "appCrashDetails": "查看錯誤與記錄",
   "appCrashCopy": "複製報告給開發者",
+  "appCrashShareFile": "以 .txt 格式分享",
+  "appCrashSaveFile": "儲存為 .txt 檔案",
+  "appCrashExportFailed": "無法匯出報告，請再試一次。",
   "appCrashDismiss": "關閉",
   "appCrashCopyFailed": "無法複製當機報告，請重試。",
   "appCrashDismissFailed": "無法關閉當機報告，請重試。",
