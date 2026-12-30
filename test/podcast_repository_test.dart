@@ -225,6 +225,43 @@ void main() {
     expect((await database.show(show.id))!.etag, '"v1"');
   });
 
+  for (final status in [200, 304]) {
+    test('a show unfollowed during its refresh stays away ($status)', () async {
+      web.page(feedUrl, _feed(['a']), headers: {'etag': '"v1"'});
+      final show = await repository.subscribe(feedUrl);
+      web.page(feedUrl, _feed(['b', 'a']), status: status);
+      final refreshing = await database.show(show.id);
+      await repository.unsubscribe(show.id);
+      expect(await repository.refresh(refreshing!), isEmpty);
+      expect(await database.shows(), isEmpty);
+      expect(await database.latest(), isEmpty);
+    });
+  }
+
+  test('a long feed is stored whole', () async {
+    final guids = [for (var i = 0; i < 80; i++) 'episode-$i'];
+    web.page(feedUrl, _feed(guids));
+    final show = await repository.subscribe(feedUrl);
+    final stored = await database.episodesOf(show.id);
+    expect(stored.map((record) => record.episode.guid).toSet(), {...guids});
+    expect(stored.every((r) => r.episode.title.startsWith('Episode')), isTrue);
+  });
+
+  test('a refresh writes only the episodes that changed', () async {
+    Future<int> changes() async =>
+        (await podcastDb.rawQuery('SELECT total_changes() AS n')).single['n']!
+            as int;
+    web.page(feedUrl, _feed(['b', 'a']));
+    final show = await repository.subscribe(feedUrl);
+    final before = await changes();
+    await repository.refresh(show);
+    // The show keeps the time of the check.
+    expect(await changes(), before + 1);
+    web.page(feedUrl, _feed(['c', 'b', 'a']));
+    await repository.refresh(show);
+    expect(await changes(), before + 3);
+  });
+
   test('a refresh marks only added episodes new; seen clears them', () async {
     web.page(feedUrl, _feed(['a']));
     final show = await repository.subscribe(feedUrl);

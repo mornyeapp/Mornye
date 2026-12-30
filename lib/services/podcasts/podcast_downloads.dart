@@ -208,8 +208,18 @@ class PodcastDownloads {
       final id = record.id;
       switch (record.downloadState) {
         case 'done':
-          final path = record.downloadedPath;
-          final size = path == null ? null : await _files.size(path);
+          var path = record.downloadedPath;
+          var size = path == null ? null : await _files.size(path);
+          final own = size == null && path != null
+              ? await _ownPath(record.episode.showId, path)
+              : null;
+          if (own != null) {
+            path = own;
+            size = await _files.size(own);
+            if (size != null) {
+              await _database.setDownload(id, state: 'done', path: own);
+            }
+          }
           if (path != null && size != null) {
             _set(
               id,
@@ -219,7 +229,9 @@ class PodcastDownloads {
                 received: size,
               ),
             );
-          } else {
+          } else if (path == null ||
+              own != null ||
+              await _files.isReachable(path)) {
             await _database.setDownload(id);
           }
         case 'queued':
@@ -241,6 +253,16 @@ class PodcastDownloads {
       }
     }
     await _pump();
+  }
+
+  /// Where [path], saved in the app's own folder, is now: an update of the
+  /// app moves that folder on iOS. Null for a file in a chosen folder.
+  Future<String?> _ownPath(String showId, String path) async {
+    final parent = p.dirname(path);
+    if (!parent.endsWith(p.join('podcasts', podcastShowHash(showId)))) {
+      return null;
+    }
+    return p.join((await showDirectory(showId)).path, p.basename(path));
   }
 
   /// The finished file of [episodeId], when it still exists.

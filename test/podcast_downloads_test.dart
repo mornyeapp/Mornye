@@ -541,6 +541,58 @@ void main() {
     expect(requests, hasLength(2));
   });
 
+  test('a download is found again after the app folder moved', () async {
+    final one = episode('1', '/one.mp3');
+    await database.saveFeed(show, [one], markNew: false);
+    final before = make();
+    await before.enqueue(one);
+    await before.whenIdle();
+    final old = (await database.episode(one.id))!.downloadedPath!;
+
+    final moved = await Directory.systemTemp.createTemp('podcast_moved_');
+    addTearDown(() => moved.delete(recursive: true));
+    await root.delete(recursive: true);
+    root = moved;
+    final present = await make().fileFor(one);
+    await present.parent.create(recursive: true);
+    await present.writeAsBytes(_audio);
+
+    final after = make();
+    await after.load();
+    expect(after.current(one.id).path, present.path);
+    expect((await database.episode(one.id))!.downloadedPath, present.path);
+
+    // A file that is gone there as well is forgotten.
+    await present.delete();
+    await database.setDownload(one.id, state: 'done', path: old);
+    final gone = make();
+    await gone.load();
+    expect(gone.current(one.id).phase, PodcastDownloadPhase.none);
+    expect((await database.episode(one.id))!.downloadState, isNull);
+  });
+
+  test('downloads on a missing drive are kept for its return', () async {
+    final one = episode('1', '/one.mp3');
+    await database.saveFeed(show, [one], markNew: false);
+    final drive = Directory('${root.path}/drive');
+    final path = '${drive.path}/Example Show/Episode.mp3';
+    await database.setDownload(one.id, state: 'done', path: path);
+    final away = make();
+    await away.load();
+    expect(away.current(one.id).phase, PodcastDownloadPhase.none);
+    expect((await database.episode(one.id))!.downloadedPath, path);
+
+    await File(path).create(recursive: true);
+    final back = make();
+    await back.load();
+    expect(back.current(one.id).path, path);
+
+    await File(path).delete();
+    final deleted = make();
+    await deleted.load();
+    expect((await database.episode(one.id))!.downloadState, isNull);
+  });
+
   group('a chosen folder', () {
     late Directory chosen;
 

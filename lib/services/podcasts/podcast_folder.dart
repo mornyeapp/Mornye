@@ -63,6 +63,19 @@ class PodcastFolderWriter {
     return (await fileStat(path))?.size;
   }
 
+  /// Whether the drive or card with the chosen folder of [path] is there, so
+  /// a missing file was deleted.
+  Future<bool> isReachable(String path) async {
+    if (!isContentUri(path)) {
+      return Directory(p.dirname(p.dirname(path))).exists();
+    }
+    final parts = p.posix.split(podcastFolderPath(path));
+    if (parts.length < 3 || parts[1] != 'storage' || parts[2] == 'emulated') {
+      return true;
+    }
+    return Directory(p.posix.join('/storage', parts[2])).exists();
+  }
+
   Future<void> delete(String path) async {
     if (isContentUri(path)) {
       await PlatformBridge.safDelete(path);

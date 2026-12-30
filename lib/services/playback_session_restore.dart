@@ -8,6 +8,7 @@ import 'package:mornye/services/music_player_runtime.dart';
 import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/file_access.dart' as files;
+import 'package:mornye/utils/ios_container_paths.dart';
 import 'package:mornye/utils/playback_artwork.dart';
 
 final _log = AppLogger('MusicPlayer');
@@ -30,12 +31,15 @@ Future<PlaybackResumePreview?> loadPlaybackResumePreview(
     );
     if (saved == null) return null;
     if (!saved.isNetwork && !await files.fileExists(saved.source)) {
-      if (!runtime.dependencies.isAndroid) return null;
-      final replacement = await runtime.dependencies.recoverMovedDownload(
-        saved.source,
-        saved.id,
-        runtime.settings,
-      );
+      final replacement = documents != null
+          ? await relocatedIosFile(saved.source, documents)
+          : runtime.dependencies.isAndroid
+          ? await runtime.dependencies.recoverMovedDownload(
+              saved.source,
+              saved.id,
+              runtime.settings,
+            )
+          : null;
       if (replacement == null) return null;
       saved = PlayableMedia.fromJson({
         ...saved.toJson(),
@@ -214,6 +218,8 @@ _prepareStoredQueue(
             media.id,
             runtime.settings,
           )
+        : iosDocumentsPath != null
+        ? (media) => relocatedIosFile(media.source, iosDocumentsPath)
         : null,
     loadLibraryCoverPath: (media) async {
       final database = runtime.dependencies.libraryDatabase;

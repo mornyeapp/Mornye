@@ -353,7 +353,7 @@ class PodcastRepository {
     );
     final now = _clock();
     if (response.status == 304) {
-      await _database.putShow(show.copyWith(lastRefreshed: now));
+      await _database.updateShow(show.copyWith(lastRefreshed: now));
       return const [];
     }
     if (response.status != 200) {
@@ -396,7 +396,12 @@ class PodcastRepository {
       show.id,
       limit: 1,
     )).isNotEmpty;
-    return _database.saveFeed(updated, feed.episodes, markNew: hadEpisodes);
+    return _database.saveFeed(
+      updated,
+      feed.episodes,
+      markNew: hadEpisodes,
+      onlyFollowed: true,
+    );
   }
 
   /// Refreshes every followed show, at most [parallel] feeds at a time.

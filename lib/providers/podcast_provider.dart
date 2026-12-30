@@ -363,7 +363,12 @@ class PodcastsNotifier extends Notifier<PodcastsState> {
   Future<void> _includeLinkedEpisode(PodcastEpisode episode) async {
     final show = await _database.show(episode.showId);
     if (show == null || await _database.episode(episode.id) != null) return;
-    await _database.saveFeed(show, [episode], markNew: false);
+    await _database.saveFeed(
+      show,
+      [episode],
+      markNew: false,
+      onlyFollowed: true,
+    );
     _changed();
     await reload();
   }
@@ -539,16 +544,6 @@ class PodcastEpisodesQuery {
   int get hashCode => Object.hash(showId, sort, filter);
 }
 
-String? _downloadedPath(
-  PodcastDownloads downloads,
-  PodcastEpisodeRecord record,
-) {
-  final state = downloads.current(record.id);
-  if (state.phase == PodcastDownloadPhase.done) return state.path;
-  if (state.phase != PodcastDownloadPhase.none) return null;
-  return record.downloadState == 'done' ? record.downloadedPath : null;
-}
-
 /// The feed rows for an open show. Playback position is stored separately.
 final podcastEpisodeRecordsProvider = FutureProvider.autoDispose
     .family<({PodcastShow show, List<PodcastEpisodeRecord> records})?, String>((
@@ -556,7 +551,6 @@ final podcastEpisodeRecordsProvider = FutureProvider.autoDispose
       showId,
     ) async {
       ref.watch(podcastStoreRevisionProvider);
-      ref.watch(podcastDownloadsRevisionProvider);
       final database = ref.watch(podcastDatabaseProvider);
       final show = await database.show(showId);
       if (show == null) return null;
@@ -568,6 +562,7 @@ final podcastEpisodeRecordsProvider = FutureProvider.autoDispose
 final podcastEpisodesProvider = FutureProvider.autoDispose
     .family<List<PodcastEpisodeView>, String>((ref, showId) async {
       ref.watch(_podcastShowProgressRevisionProvider(showId));
+      ref.watch(podcastDownloadsRevisionProvider);
       final downloads = ref.watch(podcastDownloadsProvider);
       final store = ref.watch(podcastProgressStoreProvider);
       final feed = await ref.watch(
@@ -575,6 +570,7 @@ final podcastEpisodesProvider = FutureProvider.autoDispose
       );
       if (feed == null) return const [];
       final progress = await store.forCollection(showId);
+      await downloads.load();
       return List.unmodifiable([
         for (final record in feed.records)
           PodcastEpisodeView(
@@ -582,7 +578,7 @@ final podcastEpisodesProvider = FutureProvider.autoDispose
             show: feed.show,
             isNew: record.isNew,
             progress: progress[record.id],
-            downloadedPath: _downloadedPath(downloads, record),
+            downloadedPath: downloads.current(record.id).path,
           ),
       ]);
     });
@@ -682,6 +678,7 @@ Future<List<PodcastEpisodeView>> _views(
     for (final record in records)
       if (shows.containsKey(record.episode.showId)) record.episode.showId,
   ]);
+  await downloads.load();
   final views = <PodcastEpisodeView>[];
   for (final record in records) {
     final show = shows[record.episode.showId];
@@ -693,7 +690,7 @@ Future<List<PodcastEpisodeView>> _views(
         show: show,
         isNew: record.isNew,
         progress: ofShow[record.id],
-        downloadedPath: _downloadedPath(downloads, record),
+        downloadedPath: downloads.current(record.id).path,
       ),
     );
   }

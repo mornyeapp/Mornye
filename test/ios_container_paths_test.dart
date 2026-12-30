@@ -1,7 +1,36 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/utils/ios_container_paths.dart';
 
 void main() {
+  test('a file is looked for in the current container only', () async {
+    final root = await Directory.systemTemp.createTemp('containers_');
+    addTearDown(() => root.delete(recursive: true));
+    String container(String id) =>
+        '${root.path}/Library/Developer/CoreSimulator/Devices/A1/data/'
+        'Containers/Data/Application/$id';
+    final documents = '${container('B2')}/Documents';
+    final present = File('$documents/Music/Song.flac');
+    await present.create(recursive: true);
+
+    expect(
+      await relocatedIosFile(
+        '${container('A1')}/Documents/Music/Song.flac',
+        documents,
+      ),
+      present.path,
+    );
+    expect(
+      await relocatedIosFile(
+        '${container('A1')}/Documents/Music/Other.flac',
+        documents,
+      ),
+      isNull,
+    );
+    expect(await relocatedIosFile(present.path, documents), isNull);
+  });
+
   group('rebaseIosSandboxPath', () {
     const oldContainer =
         '/var/mobile/Containers/Data/Application/'

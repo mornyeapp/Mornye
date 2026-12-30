@@ -155,28 +155,59 @@ class PodcastDatabase {
     await _putShow(db, show);
   }
 
-  static Future<void> _putShow(DatabaseExecutor db, PodcastShow show) {
+  /// Saves [show] only while it is still followed.
+  Future<bool> updateShow(PodcastShow show) async =>
+      _updateShow(await _open(), show);
+
+  static Map<String, Object?> _row(PodcastShow show) {
     final followed = show.subscribedAt ?? DateTime.now();
     final stored = show.copyWith(subscribedAt: followed);
-    return db.insert('shows', {
+    return {
       'id': show.id,
       'show_json': jsonEncode(stored.toJson()),
       'subscribed_at': followed.millisecondsSinceEpoch,
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    };
+  }
+
+  static Future<void> _putShow(DatabaseExecutor db, PodcastShow show) =>
+      db.insert(
+        'shows',
+        _row(show),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+
+  static Future<bool> _updateShow(DatabaseExecutor db, PodcastShow show) async {
+    final changed = await db.update(
+      'shows',
+      _row(show),
+      where: 'id = ?',
+      whereArgs: [show.id],
+    );
+    return changed > 0;
   }
 
   /// Saves [show] and merges [episodes] in one transaction. Episodes not
   /// stored yet are added, marked new when [markNew]; stored ones get the
   /// feed's latest data and keep their new mark and download. Episodes the
-  /// feed no longer lists stay. Returns the added episodes.
+  /// feed no longer lists stay. Returns the added episodes. With
+  /// [onlyFollowed], a show unfollowed in the meantime stays away.
   Future<List<PodcastEpisode>> saveFeed(
     PodcastShow show,
     List<PodcastEpisode> episodes, {
     required bool markNew,
+    bool onlyFollowed = false,
   }) async {
     final db = await _open();
+    // A feed can hold hundreds of episodes with their notes.
+    final encoded = episodes.length < 50
+        ? _encode(episodes)
+        : await compute(_encode, episodes);
     return db.transaction((txn) async {
-      await _putShow(txn, show);
+      if (!onlyFollowed) {
+        await _putShow(txn, show);
+      } else if (!await _updateShow(txn, show)) {
+        return const [];
+      }
       final known = <String>{
         for (final row in await txn.query(
           'episodes',
@@ -188,15 +219,15 @@ class PodcastDatabase {
       };
       final added = <PodcastEpisode>[];
       final batch = txn.batch();
-      for (final episode in episodes) {
+      for (final (index, episode) in episodes.indexed) {
         final published = episode.published?.millisecondsSinceEpoch ?? 0;
-        final json = jsonEncode(episode.toJson());
+        final json = encoded[index];
         if (known.contains(episode.id)) {
-          batch.update(
-            'episodes',
-            {'published_at': published, 'episode_json': json},
-            where: 'id = ?',
-            whereArgs: [episode.id],
+          // Most feeds change in one episode; leave the others unwritten.
+          batch.rawUpdate(
+            'UPDATE episodes SET published_at = ?1, episode_json = ?2 '
+            'WHERE id = ?3 AND (published_at != ?1 OR episode_json != ?2)',
+            [published, json, episode.id],
           );
         } else {
           batch.insert('episodes', {
@@ -214,6 +245,10 @@ class PodcastDatabase {
       return added;
     });
   }
+
+  static List<String> _encode(List<PodcastEpisode> episodes) => [
+    for (final episode in episodes) jsonEncode(episode.toJson()),
+  ];
 
   /// Forgets a show and all its episodes.
   Future<void> deleteShow(String showId) async {

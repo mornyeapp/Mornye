@@ -1,3 +1,5 @@
+import 'dart:io';
+
 final _iosSandboxRoot = RegExp(
   r'^(?:/private)?/var/mobile/Containers/Data/Application/[A-F0-9\-]+(?=/)'
   r'|^/[^\n]+/Library/Developer/CoreSimulator/Devices/[A-F0-9\-]+'
@@ -29,4 +31,11 @@ String rebaseIosSandboxPath(String path, String documentsPath) {
     return path;
   }
   return '${documentsPath.substring(0, current.end)}$suffix';
+}
+
+/// The file at [path] in the container iOS has moved the app to; null when
+/// it did not move or the file is not there either.
+Future<String?> relocatedIosFile(String path, String documentsPath) async {
+  final moved = rebaseIosSandboxPath(path, documentsPath);
+  return moved != path && await File(moved).exists() ? moved : null;
 }
