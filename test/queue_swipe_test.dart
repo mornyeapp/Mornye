@@ -17,6 +17,7 @@ import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
+import 'package:mornye/widgets/repainting_slide_transition.dart';
 import 'package:mornye/widgets/swipe_progress_haptic.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -665,8 +666,8 @@ void main() {
       final springs = find.descendant(
         of: find.byType(QueueSwipe),
         matching: find.byWidgetPredicate((widget) {
-          if (widget is! AnimatedBuilder) return false;
-          final animation = widget.animation;
+          if (widget is! RepaintingTranslation) return false;
+          final animation = widget.distance;
           return animation is AnimationController &&
               animation.upperBound == double.infinity;
         }),

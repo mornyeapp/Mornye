@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/widgets/repainting_scale_transition.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
 
@@ -15,7 +16,15 @@ class SwipeGlyph extends StatefulWidget {
     required this.child,
   });
 
-  final double scale;
+  final Animation<double> scale;
+
+  static Animation<double> growth(
+    Animation<double> distance,
+    double threshold,
+  ) => Animation<double>.fromValueListenable(
+    distance,
+    transformer: (d) => 0.7 + 0.45 * (d.abs() / threshold).clamp(0.0, 1.0),
+  );
 
   /// Whether letting go now would commit the swipe.
   final bool armed;
@@ -62,18 +71,29 @@ class _SwipeGlyphState extends State<SwipeGlyph>
       !MediaQuery.disableAnimationsOf(context);
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_pops(context) && _pop.isAnimating) _pop.reset();
+  }
+
+  @override
   void dispose() {
     _pop.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _height,
+  Widget build(BuildContext context) => RepaintingScaleTransition(
+    scale: _pops(context)
+        ? _GlyphScale(first: widget.scale, next: _height)
+        : widget.scale,
     child: widget.child,
-    builder: (context, child) => Transform.scale(
-      scale: widget.scale * (1 + SwipeGlyph.pop * _height.value),
-      child: child,
-    ),
   );
+}
+
+class _GlyphScale extends CompoundAnimation<double> {
+  _GlyphScale({required super.first, required super.next});
+
+  @override
+  double get value => first.value * (1 + SwipeGlyph.pop * next.value);
 }

@@ -67,6 +67,35 @@ void main() {
           expect(tester.getRect(song), original);
           expect(icon.hitTestable(), findsNothing);
 
+          // A quarter dp at a time through the bend where the icon starts
+          // following the edge. Each step should move it a similar amount.
+          final held = await tester.startGesture(original.center);
+          await held.moveBy(Offset(sign * 20, 0));
+          await held.moveBy(Offset(sign * 185, 0));
+          await tester.pump();
+          final start = tester.getCenter(icon);
+          var last = start.dx;
+          double? previous;
+          for (var i = 0; i < 36; i++) {
+            await held.moveBy(Offset(sign / 4, 0));
+            await tester.pump(const Duration(microseconds: 8333));
+            final now = tester.getCenter(icon).dx;
+            final distance = (now - last) * sign;
+            expect(distance, greaterThan(0));
+            if (previous != null) {
+              expect((distance - previous).abs(), lessThan(.02));
+            }
+            previous = distance;
+            last = now;
+          }
+          await held.moveBy(Offset(-9 * sign, 0));
+          await tester.pump();
+          expect(tester.getCenter(icon), offsetMoreOrLessEquals(start));
+          await held.cancel();
+          await tester.pumpAndSettle();
+          expect(removals, 0);
+          expect(tester.getRect(song), original);
+
           final fullSwipe = await tester.startGesture(original.center);
           await fullSwipe.moveBy(Offset(sign * 20, 0));
           await fullSwipe.moveBy(Offset(sign * 256, 0));

@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/widgets/app_icon.dart';
-import 'package:mornye/widgets/swipe_commit_haptic.dart';
 import 'package:mornye/widgets/swipe_glyph.dart';
+import 'package:mornye/widgets/swipe_removal.dart';
 import 'package:mornye/widgets/track_card.dart';
 
 /// End-to-start swipe that removes a track row over a delete background.
@@ -12,7 +12,7 @@ import 'package:mornye/widgets/track_card.dart';
 /// motion the icon grows with the swipe and the fill deepens to the error
 /// color once letting go would dismiss. Mornye and reduced motion keep the
 /// static background.
-class SwipeDeleteDismissible extends StatefulWidget {
+class SwipeDeleteDismissible extends StatelessWidget {
   const SwipeDeleteDismissible({
     super.key,
     required this.dismissKey,
@@ -26,20 +26,7 @@ class SwipeDeleteDismissible extends StatefulWidget {
   final ConfirmDismissCallback? confirmDismiss;
   final Widget child;
 
-  @override
-  State<SwipeDeleteDismissible> createState() => _SwipeDeleteDismissibleState();
-}
-
-class _SwipeDeleteDismissibleState extends State<SwipeDeleteDismissible> {
   static const _threshold = 0.4;
-  final _swipe = ValueNotifier<DismissUpdateDetails?>(null);
-  final _haptic = SwipeCommitHaptic();
-
-  @override
-  void dispose() {
-    _swipe.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -56,8 +43,8 @@ class _SwipeDeleteDismissibleState extends State<SwipeDeleteDismissible> {
       context,
       const AppMotionSpec(Duration(milliseconds: 150), Curves.linear),
     );
-    Widget background({required bool reached, required double progress}) {
-      final scale = 0.7 + 0.45 * (progress / _threshold).clamp(0.0, 1.0);
+    Widget background(Animation<double> progress, bool armed) {
+      final reached = expressive && armed;
       return AnimatedContainer(
         duration: tint.duration,
         curve: tint.curve,
@@ -70,7 +57,9 @@ class _SwipeDeleteDismissibleState extends State<SwipeDeleteDismissible> {
         alignment: AlignmentDirectional.centerEnd,
         padding: const EdgeInsetsDirectional.only(end: 20),
         child: SwipeGlyph(
-          scale: expressive ? scale : 1,
+          scale: expressive
+              ? SwipeGlyph.growth(progress, _threshold)
+              : kAlwaysCompleteAnimation,
           armed: reached,
           child: AppIcon(
             Icons.delete_outline,
@@ -80,26 +69,13 @@ class _SwipeDeleteDismissibleState extends State<SwipeDeleteDismissible> {
       );
     }
 
-    return Dismissible(
-      key: widget.dismissKey,
-      direction: DismissDirection.endToStart,
-      dismissThresholds: const {DismissDirection.endToStart: _threshold},
-      confirmDismiss: widget.confirmDismiss,
-      onDismissed: widget.onDismissed,
-      onUpdate: (details) {
-        _haptic.update(details.reached);
-        if (expressive) _swipe.value = details;
-      },
-      background: expressive
-          ? ValueListenableBuilder(
-              valueListenable: _swipe,
-              builder: (context, swipe, _) => background(
-                reached: swipe?.reached ?? false,
-                progress: swipe?.progress ?? 0,
-              ),
-            )
-          : background(reached: false, progress: _threshold),
-      child: widget.child,
+    return SwipeRemoval(
+      key: dismissKey,
+      threshold: _threshold,
+      confirmDismiss: confirmDismiss,
+      onDismissed: onDismissed,
+      background: background,
+      child: child,
     );
   }
 }

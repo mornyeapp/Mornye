@@ -21,6 +21,7 @@ import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/repainting_slide_transition.dart';
 import 'package:mornye/widgets/swipe_glyph.dart';
 import 'package:mornye/widgets/swipe_progress_haptic.dart';
 
@@ -219,6 +220,8 @@ class _QueueSwipeState extends State<QueueSwipe>
   // A vertical scroll mounts many rows without ever swiping them. Only a
   // winning horizontal drag needs a ticker and a haptic clock.
   AnimationController? _offset;
+  int _side = 0;
+  bool _armed = false;
   late final _haptic = SwipeProgressHaptic();
   static const _resistance = 0.3;
   // An action left exposed by a returning row is not a fresh swipe.
@@ -373,9 +376,9 @@ class _QueueSwipeState extends State<QueueSwipe>
   void _onStart(DragStartDetails details) {
     if (_offset == null) {
       setState(
-        () =>
-            _offset = AnimationController.unbounded(vsync: this)
-              ..addListener(_turnPage),
+        () => _offset = AnimationController.unbounded(vsync: this)
+          ..addListener(_turnPage)
+          ..addListener(_syncStrip),
       );
     }
     final controller = _offset!..stop();
@@ -404,11 +407,9 @@ class _QueueSwipeState extends State<QueueSwipe>
     // a swipe the row does not offer.
     if (_drag != 0 && !_offers(_drag)) _drag = 0;
     _measureSpeed(details);
+    if (_drag * _caughtSide < _threshold) _caughtSide = 0;
     _offset!.value = _visualOffset(_drag);
-    if (_caughtSide != 0) {
-      if (_drag * _caughtSide >= _threshold) return;
-      _caughtSide = 0;
-    }
+    if (_caughtSide != 0) return;
     if (_drag.abs() >= QueueSwipe.pageDistance(_width)) {
       if (_pageBeyond(_drag) case final position?) {
         _haptic.letGo();
@@ -423,8 +424,25 @@ class _QueueSwipeState extends State<QueueSwipe>
     }
     // A flick runs no action, so it announces none until the finger stops.
     _stopping = Timer(const Duration(milliseconds: 50), () {
-      setState(() => _speed = 0);
+      _speed = 0;
+      _syncStrip();
       _haptic.update(_drag / _threshold);
+    });
+  }
+
+  // Movement itself only updates the translation, clip and glyph. Rebuild
+  // when another action comes into view or its colour changes.
+  void _syncStrip() {
+    final side = _offset!.value.sign.toInt();
+    final armed =
+        !_turning &&
+        _caughtSide == 0 &&
+        _drag.abs() >= _threshold &&
+        !_flicking;
+    if (side == _side && armed == _armed) return;
+    setState(() {
+      _side = side;
+      _armed = armed;
     });
   }
 
@@ -553,6 +571,7 @@ class _QueueSwipeState extends State<QueueSwipe>
     _haptic.reset();
     _caughtSide = 0;
     _drag = 0;
+    _syncStrip();
     _springBack(velocity);
   }
 
@@ -654,21 +673,16 @@ class _QueueSwipeState extends State<QueueSwipe>
                     ),
               }
             : const {},
-        child: AnimatedBuilder(
-          animation: _offset ?? kAlwaysDismissedAnimation,
-          child: widget.child,
-          builder: (context, child) {
-            final offset = _offset?.value ?? 0.0;
-            return Stack(
-              children: [
-                if (offset != 0)
-                  Positioned.fill(
-                    child: ExcludeSemantics(child: _strip(context, offset)),
-                  ),
-                Transform.translate(offset: Offset(offset, 0), child: child),
-              ],
-            );
-          },
+        child: Stack(
+          children: [
+            if (_side != 0)
+              Positioned.fill(child: ExcludeSemantics(child: _strip(context))),
+            RepaintingTranslation(
+              direction: AxisDirection.right,
+              distance: _offset,
+              child: widget.child,
+            ),
+          ],
         ),
       ),
     );
@@ -676,11 +690,10 @@ class _QueueSwipeState extends State<QueueSwipe>
 
   /// The strip the row uncovers: it fills the gap between the row's edge
   /// and where the row now starts, and names the action.
-  Widget _strip(BuildContext context, double offset) {
-    final playNext = _playsNext(offset);
-    final reached = _caughtSide == 0 && _drag.abs() >= _threshold && !_flicking;
-    final progress = (_drag.abs() / _threshold).clamp(0.0, 1.0);
-    final fromLeft = offset > 0;
+  Widget _strip(BuildContext context) {
+    final playNext = _playsNext(_side.toDouble());
+    final reached = _armed;
+    final fromLeft = _side > 0;
     final label = playNext
         ? context.l10n.trackPlayNext
         : context.l10n.trackAddToQueue;
@@ -694,36 +707,32 @@ class _QueueSwipeState extends State<QueueSwipe>
         playNext ? CupertinoColors.systemIndigo : CupertinoColors.systemOrange,
         context,
       );
-      return Align(
-        alignment: align,
-        child: SizedBox(
-          width: offset.abs(),
-          child: ClipRect(
-            child: ColoredBox(
-              color: color,
-              child: OverflowBox(
-                minWidth: 0,
-                maxWidth: double.infinity,
-                alignment: align,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      AppIcon.adaptive(icon, color: CupertinoColors.white),
-                      const SizedBox(height: 2),
-                      Text(
-                        label,
-                        maxLines: 1,
-                        style: const TextStyle(
-                          color: CupertinoColors.white,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
+      return ClipRRect(
+        clipBehavior: Clip.hardEdge,
+        clipper: _StripClip(_offset!, BorderRadius.zero),
+        child: ColoredBox(
+          color: color,
+          child: OverflowBox(
+            minWidth: 0,
+            maxWidth: double.infinity,
+            alignment: align,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AppIcon.adaptive(icon, color: CupertinoColors.white),
+                  const SizedBox(height: 2),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    style: const TextStyle(
+                      color: CupertinoColors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
           ),
@@ -742,7 +751,9 @@ class _QueueSwipeState extends State<QueueSwipe>
     final onFill = playNext
         ? (reached ? colorScheme.onPrimary : colorScheme.onPrimaryContainer)
         : (reached ? colorScheme.onTertiary : colorScheme.onTertiaryContainer);
-    final scale = expressive ? 0.7 + 0.45 * progress : 1.0;
+    final scale = expressive
+        ? SwipeGlyph.growth(_offset!, _threshold)
+        : kAlwaysCompleteAnimation;
     // The fill deepens on the fast effects spring.
     final deepen = AppMotion.effectsFast(
       context,
@@ -750,41 +761,35 @@ class _QueueSwipeState extends State<QueueSwipe>
     );
     return Padding(
       padding: widget.margin,
-      child: Align(
-        alignment: align,
-        child: SizedBox(
-          width: offset.abs(),
-          child: ClipRRect(
-            borderRadius: widget.borderRadius,
-            child: AnimatedContainer(
-              duration: deepen.duration,
-              curve: deepen.curve,
-              color: fill,
-              child: OverflowBox(
-                minWidth: 0,
-                maxWidth: double.infinity,
-                alignment: align,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SwipeGlyph(
-                        scale: scale,
-                        armed: reached,
-                        child: AppIcon(icon, color: onFill),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        label,
-                        maxLines: 1,
-                        style: Theme.of(
-                          context,
-                        ).textTheme.labelLarge?.copyWith(color: onFill),
-                      ),
-                    ],
+      child: ClipRRect(
+        clipper: _StripClip(_offset!, widget.borderRadius),
+        child: AnimatedContainer(
+          duration: deepen.duration,
+          curve: deepen.curve,
+          color: fill,
+          child: OverflowBox(
+            minWidth: 0,
+            maxWidth: double.infinity,
+            alignment: align,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SwipeGlyph(
+                    scale: scale,
+                    armed: reached,
+                    child: AppIcon(icon, color: onFill),
                   ),
-                ),
+                  const SizedBox(width: 8),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.labelLarge?.copyWith(color: onFill),
+                  ),
+                ],
               ),
             ),
           ),
@@ -792,6 +797,25 @@ class _QueueSwipeState extends State<QueueSwipe>
       ),
     );
   }
+}
+
+class _StripClip extends CustomClipper<RRect> {
+  _StripClip(this.offset, this.corners) : super(reclip: offset);
+
+  final Animation<double> offset;
+  final BorderRadius corners;
+
+  @override
+  RRect getClip(Size size) {
+    final distance = offset.value;
+    final width = math.min(size.width, distance.abs());
+    final left = distance > 0 ? 0.0 : size.width - width;
+    return corners.toRRect(Rect.fromLTWH(left, 0, width, size.height));
+  }
+
+  @override
+  bool shouldReclip(_StripClip oldClipper) =>
+      oldClipper.offset != offset || oldClipper.corners != corners;
 }
 
 class _QueueSwipeScope extends InheritedWidget {

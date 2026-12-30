@@ -7,10 +7,11 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
+import 'package:mornye/widgets/repainting_slide_transition.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
-import 'package:mornye/widgets/swipe_commit_haptic.dart';
 import 'package:mornye/widgets/swipe_glyph.dart';
+import 'package:mornye/widgets/swipe_removal.dart';
 
 /// Removing a row affects the queue only, never the song on disk.
 ///
@@ -47,10 +48,6 @@ class PlayerQueueDismissible extends StatefulWidget {
 
 class _PlayerQueueDismissibleState extends State<PlayerQueueDismissible>
     with SingleTickerProviderStateMixin {
-  final _progress = ValueNotifier<double>(0);
-  final _swipe = ValueNotifier<DismissUpdateDetails?>(null);
-  final _haptic = SwipeCommitHaptic();
-
   /// Where a Material removal swipe commits: Dismissible's default.
   static const _materialThreshold = 0.4;
 
@@ -70,8 +67,6 @@ class _PlayerQueueDismissibleState extends State<PlayerQueueDismissible>
   void dispose() {
     _heightCurve.dispose();
     _collapse.dispose();
-    _progress.dispose();
-    _swipe.dispose();
     super.dispose();
   }
 
@@ -121,34 +116,14 @@ class _PlayerQueueDismissibleState extends State<PlayerQueueDismissible>
     child: _buildDismissible(context),
   );
 
-  Widget _buildDismissible(BuildContext context) => Dismissible(
-    key: const ValueKey('queue-dismiss'),
-    direction: widget.enabled
-        ? DismissDirection.endToStart
-        : DismissDirection.none,
-    dismissThresholds: context.isMornye
-        ? const {DismissDirection.endToStart: 0.5}
-        : const {},
-    onUpdate: (details) {
-      _haptic.update(details.reached);
-      if (context.isMornye) {
-        _progress.value = details.progress;
-      } else if (materialRefreshedLayout(context)) {
-        _swipe.value = details;
-      }
-    },
+  Widget _buildDismissible(BuildContext context) => SwipeRemoval(
+    enabled: widget.enabled,
+    threshold: context.isMornye ? 0.5 : _materialThreshold,
     confirmDismiss: (_) => _confirmRemove(),
-    background: context.isMornye
-        ? _buildMornyeBackground(context)
+    background: (progress, armed) => context.isMornye
+        ? _buildMornyeBackground(context, progress)
         : materialRefreshedLayout(context)
-        ? ValueListenableBuilder(
-            valueListenable: _swipe,
-            builder: (context, swipe, _) => _buildMaterialBackground(
-              context,
-              reached: swipe?.reached ?? false,
-              progress: swipe?.progress ?? 0,
-            ),
-          )
+        ? _buildMaterialBackground(context, reached: armed, progress: progress)
         : Container(
             alignment: AlignmentDirectional.centerEnd,
             padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -197,7 +172,7 @@ class _PlayerQueueDismissibleState extends State<PlayerQueueDismissible>
   Widget _buildMaterialBackground(
     BuildContext context, {
     required bool reached,
-    required double progress,
+    required Animation<double> progress,
   }) {
     final colorScheme = Theme.of(context).colorScheme;
     final tint = AppMotion.effectsFast(
@@ -205,8 +180,8 @@ class _PlayerQueueDismissibleState extends State<PlayerQueueDismissible>
       const AppMotionSpec(Duration(milliseconds: 150), Curves.linear),
     );
     final scale = MediaQuery.disableAnimationsOf(context)
-        ? 1.0
-        : 0.7 + 0.45 * (progress / _materialThreshold).clamp(0.0, 1.0);
+        ? kAlwaysCompleteAnimation
+        : SwipeGlyph.growth(progress, _materialThreshold);
     return AnimatedContainer(
       duration: tint.duration,
       curve: tint.curve,
@@ -228,40 +203,39 @@ class _PlayerQueueDismissibleState extends State<PlayerQueueDismissible>
     );
   }
 
-  Widget _buildMornyeBackground(BuildContext context) => DecoratedBox(
+  Widget _buildMornyeBackground(
+    BuildContext context,
+    Animation<double> progress,
+  ) => DecoratedBox(
     decoration: BoxDecoration(
       color: CupertinoColors.systemRed.resolveFrom(context),
       borderRadius: BorderRadius.circular(12),
     ),
     child: LayoutBuilder(
-      builder: (context, constraints) => ValueListenableBuilder<double>(
-        valueListenable: _progress,
-        child: Icon(
-          CupertinoIcons.trash,
-          color: Colors.white,
-          size: 24,
-          semanticLabel: context.l10n.dialogRemove,
+      builder: (context, constraints) => Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: RepaintingTranslation(
+          direction: Directionality.of(context) == TextDirection.ltr
+              ? AxisDirection.left
+              : AxisDirection.right,
+          distance: Animation<double>.fromValueListenable(
+            progress,
+            transformer: (value) {
+              // Center in the revealed area first, then follow the edge.
+              final center = constraints.maxWidth * value / 2;
+              final follow = const MotionCubic(
+                Curves.easeOut,
+              ).transform(((value - 0.5) / 0.25).clamp(0.0, 1.0));
+              return center + (center - 36).clamp(0.0, center) * follow - 12;
+            },
+          ),
+          child: Icon(
+            CupertinoIcons.trash,
+            color: Colors.white,
+            size: 24,
+            semanticLabel: context.l10n.dialogRemove,
+          ),
         ),
-        builder: (context, progress, icon) {
-          final revealedWidth = constraints.maxWidth * progress;
-          // Center in the revealed area first, then follow the song's edge.
-          // Dismissible drives this during dragging, completion and reversal.
-          final follow = Curves.easeOut.transform(
-            ((progress - 0.5) / 0.25).clamp(0.0, 1.0),
-          );
-          final center = revealedWidth / 2;
-          final inset = center + (center - 36).clamp(0.0, center) * follow;
-          return Stack(
-            children: [
-              PositionedDirectional(
-                end: inset - 12,
-                top: 0,
-                bottom: 0,
-                child: icon!,
-              ),
-            ],
-          );
-        },
       ),
     ),
   );

@@ -68,6 +68,8 @@ Future<void> _host(
   _Kind kind, {
   bool mornye = false,
   bool reducedMotion = false,
+  bool enabled = true,
+  VoidCallback? onRemove,
 }) async {
   tester.view.physicalSize = const Size(1080, 2340);
   tester.view.devicePixelRatio = 2.75;
@@ -82,10 +84,17 @@ Future<void> _host(
     _Kind.delete => SwipeDeleteDismissible(
       dismissKey: const ValueKey('song'),
       onDismissed: (_) {},
-      confirmDismiss: (_) async => false,
+      confirmDismiss: (_) async {
+        onRemove?.call();
+        return false;
+      },
       child: row,
     ),
-    _Kind.queue => PlayerQueueDismissible(onRemove: () {}, child: row),
+    _Kind.queue => PlayerQueueDismissible(
+      enabled: enabled,
+      onRemove: onRemove ?? () {},
+      child: row,
+    ),
     _Kind.playNext => QueueSwipe(
       actions: QueueSwipeActions(({required playNext}) async => true),
       child: row,
@@ -186,11 +195,107 @@ void main() {
   const removal = -392 * 0.4;
   const playNext = 392 * 0.25;
 
+  for (final kind in [_Kind.delete, _Kind.queue]) {
+    for (final mornye in [false, true]) {
+      testWidgets('cancelling a ${kind.name} swipe keeps the row ($mornye)', (
+        tester,
+      ) async {
+        var calls = 0;
+        await _host(tester, kind, mornye: mornye, onRemove: () => calls++);
+        final row = find.byKey(_row);
+        final rest = tester.getRect(row);
+        final first = await _swipe(tester, -270);
+        await first.cancel();
+        await tester.pump();
+        // A tap as it returns cannot turn the cancellation into a release.
+        await tester.tapAt(rest.center);
+        await tester.pumpAndSettle();
+        expect(calls, 0);
+        expect(tester.getRect(row), rest);
+        final again = await _swipe(tester, -270);
+        await again.up();
+        await tester.pumpAndSettle();
+        expect(calls, 1);
+      });
+    }
+  }
+
+  testWidgets('locking a moving row also guards reduced motion', (
+    tester,
+  ) async {
+    var calls = 0;
+    Future<void> show(bool enabled) => _host(
+      tester,
+      _Kind.queue,
+      reducedMotion: true,
+      enabled: enabled,
+      onRemove: () => calls++,
+    );
+    await show(true);
+    final row = find.byKey(_row);
+    final rest = tester.getRect(row);
+    final first = await _swipe(tester, -230);
+    await first.up();
+    await show(false);
+    expect(calls, 0);
+    expect(tester.getRect(row), rest);
+    await show(true);
+    final again = await _swipe(tester, -230);
+    await again.up();
+    await tester.pumpAndSettle();
+    expect(calls, 1);
+  });
+
+  testWidgets('cancelling a fully exposed download never confirms it', (
+    tester,
+  ) async {
+    var calls = 0;
+    await _host(tester, _Kind.delete, onRemove: () => calls++);
+    final row = find.byKey(_row);
+    final rest = tester.getRect(row);
+    final finger = await _swipe(tester, -440);
+    expect(tester.getRect(row).right, closeTo(rest.left, .01));
+    await finger.cancel();
+    await tester.pumpAndSettle();
+    expect(calls, 0);
+    expect(tester.getRect(row), rest);
+  });
+
   for (final (kind, commit) in [
     (_Kind.delete, removal),
     (_Kind.queue, removal),
     (_Kind.playNext, playNext),
   ]) {
+    testWidgets('${kind.name} grows without rebuilding the action', (
+      tester,
+    ) async {
+      await _host(tester, kind);
+      final gesture = await _swipe(tester, commit * 0.55);
+      await tester.pumpAndSettle();
+      final row = find.byKey(_row);
+      final left = tester.getTopLeft(row).dx;
+      final before = await _glyph(tester, kind);
+      var builds = 0;
+      final previous = debugOnRebuildDirtyWidget;
+      try {
+        debugOnRebuildDirtyWidget = (element, builtOnce) {
+          previous?.call(element, builtOnce);
+          if (element.widget is SwipeGlyph) builds++;
+        };
+        for (var i = 0; i < 12; i++) {
+          await gesture.moveBy(Offset(commit * .035, 0));
+          await tester.pump(const Duration(microseconds: 8333));
+        }
+      } finally {
+        debugOnRebuildDirtyWidget = previous;
+      }
+      expect(tester.getTopLeft(row).dx, closeTo(left + commit * .42, .01));
+      expect(await _glyph(tester, kind), greaterThan(before + 1));
+      expect(builds, 0);
+      await gesture.cancel();
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('${kind.name}: the glyph grows, pops once as the swipe arms '
         'and settles while held', (tester) async {
       await _host(tester, kind);
