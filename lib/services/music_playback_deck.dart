@@ -1033,6 +1033,8 @@ class AudioplayersPlaybackDeck implements PlaybackDeck, SongPartsDeck {
     // Android's MediaPlayer reads its audio attributes as the source loads.
     _spatialAudioChanged();
     await _spatialAudioWrite;
+    // Gapless playback and AutoMix give the next song a player of its own.
+    _songLevelsChanged();
     // A speed change while the direct output played did not reach it.
     if (_rateSent != _effectiveRate) await _syncRate();
     _ordinaryError = null;

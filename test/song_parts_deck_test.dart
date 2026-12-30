@@ -125,6 +125,14 @@ void main() {
     expect([for (final call in sent) call['vocals']], [0.99, 0.4]);
   });
 
+  test('a player of its own for the next song gets the levels too', () async {
+    playbackSongLevels.value = SongLevels.musicOnly;
+    final deck = deckOf('parts-next');
+    unawaited(deck.setFileSource('/music/next.flac').catchError((_) {}));
+    await settle();
+    expect([for (final call in sent) call['vocals']], [0.0]);
+  });
+
   test('a player that cannot take songs apart is not asked', () async {
     final deck = deckOf('parts-none', available: false);
     playbackSongLevels.value = SongLevels.vocalsOnly;
