@@ -126,18 +126,16 @@ class _UprightHead extends SliverPersistentHeaderDelegate {
     final width = MediaQuery.widthOf(context);
     final room = head.picture(width, shrunk);
     final margin = room.left;
-    // Keep the tabs with the bottom of the growing picture. A distant
-    // tile should not carry the tabs all the way across the list.
-    double tabTravel() =>
-        ((route.tileRect(place)?.bottom ?? room.bottom + 48) - room.bottom)
-            .clamp(0.0, head.travel + PlaceTabs.height);
+    final labelRoom = placeLabelRoom(context);
+    final motion = page.ref.read(placeMotionProvider);
+    final title = place.title(l10n);
     final bar = Positioned(
       key: const ValueKey('settings-place-bar'),
       left: 0,
       right: 0,
       top: head.top + (PlaceHead.bar - kToolbarHeight) / 2,
       height: kToolbarHeight,
-      child: _UprightBar(page: page, title: place.title(l10n)),
+      child: _UprightBar(page: page, title: title),
     );
     final stack = Stack(
       clipBehavior: Clip.none,
@@ -157,13 +155,14 @@ class _UprightHead extends SliverPersistentHeaderDelegate {
             right: 0,
             top: room.bottom + 10,
             child: page._rowFade.fade(
-              child: AnimatedBuilder(
-                animation: page._opening,
-                builder: (context, tabs) => RepaintingTranslation(
-                  distance: page._opening.drive(
-                    Tween(begin: tabTravel(), end: 0.0),
+              child: RepaintingTranslation(
+                distance: page._opening.drive(
+                  _TabTravel(
+                    route,
+                    place,
+                    room.bottom,
+                    head.travel + PlaceTabs.height,
                   ),
-                  child: tabs,
                 ),
                 child: PlaceTabs(
                   parts: parts,
@@ -194,16 +193,16 @@ class _UprightHead extends SliverPersistentHeaderDelegate {
                     ? open.clamp(0.0, 1.0)
                     : route.tileOpacity(place),
                 child: PlaceTileBox(
-                  motion: page.ref.read(placeMotionProvider),
+                  motion: motion,
                   place: place,
                   part: page._part,
                   pose: PlaceTilePose(
                     open: open,
-                    labelRoom: placeLabelRoom(context),
+                    labelRoom: labelRoom,
                     tileSize: tile == null ? null : route.tiles?.sizeOf(place),
                     headSize: room.size,
                   ),
-                  title: place.title(l10n),
+                  title: title,
                   fact: facts[place]!,
                   broad: page._isBroad(place),
                   change: change,
@@ -243,6 +242,24 @@ class _UprightHead extends SliverPersistentHeaderDelegate {
       ),
     ),
   );
+}
+
+/// Keep the tabs with the moving picture, within reach of the list. The
+/// source tile can still be settling or scrolling back into view.
+class _TabTravel extends Animatable<double> {
+  const _TabTravel(this.route, this.place, this.bottom, this.limit);
+
+  final SettingsPlaceRoute route;
+  final SettingsPlace place;
+  final double bottom;
+  final double limit;
+
+  @override
+  double transform(double open) {
+    if (open == 1 || open <= _rowsRamp.from) return 0;
+    final start = route.tileRect(place)?.bottom ?? bottom + 48;
+    return (start - bottom).clamp(0.0, limit) * (1 - open);
+  }
 }
 
 /// Back, the place's name and the search, over the picture.

@@ -174,8 +174,7 @@ class PlaceTilePainter extends CustomPainter {
     required this.place,
     required this.part,
     required this.pose,
-    required this.scheme,
-    required this.row,
+    required this.colors,
     required this.wide,
     required this.broad,
     this.seen = true,
@@ -209,8 +208,9 @@ class PlaceTilePainter extends CustomPainter {
   /// The part whose picture shows once the place is open.
   final SettingsPart part;
   final PlaceTilePose pose;
-  final ColorScheme scheme;
-  final Color row;
+
+  /// The same blend as the label, for as long as this pose is on screen.
+  final ({Color ground, Color on, Color quiet}) colors;
 
   /// Whether the open page has its picture beside the options, whose parts
   /// follow each other downward.
@@ -240,7 +240,6 @@ class PlaceTilePainter extends CustomPainter {
       )!,
       size.shortestSide / 2,
     );
-    final colors = placeTileColors(scheme, place, row, pose);
     final ground = Paint()..color = colors.ground;
     final notch = place == SettingsPlace.appearance
         ? buttonScale(open + small)
@@ -456,8 +455,7 @@ class PlaceTilePainter extends CustomPainter {
       old.place != place ||
       old.part != part ||
       old.pose != pose ||
-      old.scheme != scheme ||
-      old.row != row ||
+      old.colors != colors ||
       old.wide != wide ||
       old.broad != broad ||
       old.seen != seen ||
@@ -526,8 +524,7 @@ class PlaceTileBox extends StatelessWidget {
                 place: place,
                 part: part,
                 pose: pose,
-                scheme: scheme,
-                row: row,
+                colors: colors,
                 wide: wide,
                 broad: broad,
                 seen:

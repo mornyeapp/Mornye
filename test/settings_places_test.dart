@@ -32,6 +32,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/repainting_slide_transition.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_part_scope.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
@@ -45,6 +46,29 @@ const _tablet = Size(1280, 800);
 const _computer = Size(1160, 760);
 
 final _l10n = lookupAppLocalizations(const Locale('en'));
+
+class _MovingTile implements PlaceTiles {
+  Rect rect = const Rect.fromLTWH(16, 190, 180, 166);
+  int reads = 0;
+
+  @override
+  Rect rectOf(SettingsPlace place, RenderObject within) {
+    reads++;
+    return rect;
+  }
+
+  @override
+  Size sizeOf(SettingsPlace place) => rect.size;
+
+  @override
+  bool isBroad(SettingsPlace place) => false;
+
+  @override
+  double arrivalOf(SettingsPlace place) => 1;
+
+  @override
+  void opened(SettingsPlaceRoute route) {}
+}
 
 Future<ProviderContainer> _pump(
   WidgetTester tester, {
@@ -494,6 +518,46 @@ void main() {
       expect(tester.widget(tabs), same(first));
       expect(tester.widget(card), same(below));
     }
+  });
+
+  testWidgets('tabs keep one slide and follow a moving tile through Back', (
+    tester,
+  ) async {
+    await _pump(tester, still: false);
+    final tile = _MovingTile();
+    final route = SettingsPlaceRoute(place: SettingsPlace.lyrics, tiles: tile);
+    Navigator.of(tester.element(_tile(SettingsPlace.lyrics))).push(route);
+    await _settle(tester);
+    final tabs = find.byType(PlaceTabs);
+    final slide = find.ancestor(
+      of: tabs,
+      matching: find.byType(RepaintingTranslation),
+    );
+    final top = tester.getTopLeft(tabs).dy;
+    final frames = <Widget>{};
+    for (final open in [.92, .73, .66, .73, .92]) {
+      tile.rect = tile.rect.translate(0, 4);
+      route.holdAt(open);
+      await tester.pump(const Duration(microseconds: 8333));
+      frames.add(tester.widget(slide));
+      final travel = tile.rect.bottom - (top - 10);
+      expect(
+        tester.getTopLeft(tabs).dy,
+        closeTo(top + (1 - open) * travel, .01),
+      );
+    }
+    var reads = 0;
+    for (final open in [.42, .3, .22, .12, .07, .14, .2]) {
+      tile.reads = 0;
+      route.holdAt(open);
+      await tester.pump(const Duration(microseconds: 8333));
+      reads += tile.reads;
+    }
+    // Only the picture needs its origin once the tabs have faded out.
+    expect((reads, frames.length), (7, 1));
+    route.letGo(close: false);
+    await _settle(tester);
+    expect(tester.getTopLeft(tabs).dy, closeTo(top, .01));
   });
 
   testWidgets('the groups of a place are all there before they fade in', (
