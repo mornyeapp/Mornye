@@ -775,54 +775,91 @@ fn cover_mime(data: &[u8]) -> &'static str {
     }
 }
 
+/// A FLAC block holds 24 bits of length; the fields before the image need 53.
+const MAX_PICTURE_BYTES: usize = 0xff_ffff - 64;
+
+/// Stops an encoder as soon as its image is too large to keep.
+struct BoundedImage(Vec<u8>);
+
+impl Write for BoundedImage {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        if self.0.len() + data.len() > MAX_PICTURE_BYTES {
+            return Err(std::io::ErrorKind::FileTooLarge.into());
+        }
+        self.0.extend_from_slice(data);
+        Ok(data.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn encode_picture(image: &image::RgbImage, quality: u8, profile: &[u8]) -> Option<Vec<u8>> {
+    use image::ImageEncoder;
+    let mut encoded = BoundedImage(Vec::new());
+    let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut encoded, quality);
+    encoder.set_icc_profile(profile.to_vec()).ok()?;
+    encoder.encode_image(image).ok()?;
+    Some(encoded.0)
+}
+
+/// The best JPEG of an image that is too large for a picture block. It keeps
+/// the dimensions unless even a low quality does not fit.
+fn fit_picture(
+    original: &[u8],
+    check: &dyn Fn() -> Result<(), String>,
+) -> Result<Option<Vec<u8>>, String> {
+    use image::ImageDecoder;
+    let decoded = image::ImageReader::new(Cursor::new(original))
+        .with_guessed_format()
+        .map_err(|e| e.to_string())?
+        .into_decoder()
+        .and_then(|mut decoder| {
+            let profile = decoder.icc_profile()?;
+            Ok((image::DynamicImage::from_decoder(decoder)?, profile))
+        });
+    let Ok((image, profile)) = decoded else {
+        return Ok(None);
+    };
+    let image = image.into_rgb8();
+    // The pixels are RGB now, so a gray or CMYK profile no longer fits them.
+    let profile = profile
+        .filter(|profile| profile.get(16..20) == Some(b"RGB "))
+        .unwrap_or_default();
+    for quality in [100, 98, 95, 90, 80, 70, 60] {
+        check()?;
+        if let Some(encoded) = encode_picture(&image, quality, &profile) {
+            return Ok(Some(encoded));
+        }
+    }
+    let image = image::DynamicImage::ImageRgb8(image);
+    for dimension in [1500, 1200, 1000, 800] {
+        check()?;
+        let scaled = image
+            .resize(dimension, dimension, image::imageops::FilterType::Nearest)
+            .into_rgb8();
+        if let Some(encoded) = encode_picture(&scaled, 85, &profile) {
+            return Ok(Some(encoded));
+        }
+    }
+    Ok(None)
+}
+
 fn picture(
     original: &[u8],
     check: &dyn Fn() -> Result<(), String>,
 ) -> Result<Option<Vec<u8>>, String> {
-    let mut resized = None;
-    if original.len() > 16_000_000 {
-        let Ok(image) = image::ImageReader::new(Cursor::new(original))
-            .with_guessed_format()
-            .map_err(|e| e.to_string())?
-            .decode()
-        else {
+    let fitted = if original.len() > MAX_PICTURE_BYTES {
+        let Some(fitted) = fit_picture(original, check)? else {
             return Ok(None);
         };
-        for quality in [90, 80, 70, 60] {
-            check()?;
-            let mut encoded = Vec::new();
-            if image::codecs::jpeg::JpegEncoder::new_with_quality(&mut encoded, quality)
-                .encode_image(&image.to_rgb8())
-                .is_ok()
-                && encoded.len() <= 16_000_000
-            {
-                resized = Some(encoded);
-                break;
-            }
-        }
-        if resized.is_none() {
-            for dimension in [1500, 1200, 1000, 800] {
-                check()?;
-                let scaled = image
-                    .resize(dimension, dimension, image::imageops::FilterType::Nearest)
-                    .to_rgb8();
-                let mut encoded = Vec::new();
-                if image::codecs::jpeg::JpegEncoder::new_with_quality(&mut encoded, 85)
-                    .encode_image(&scaled)
-                    .is_ok()
-                    && encoded.len() <= 16_000_000
-                {
-                    resized = Some(encoded);
-                    break;
-                }
-            }
-        }
-        if resized.is_none() {
-            return Ok(None);
-        }
-    }
+        Some(fitted)
+    } else {
+        None
+    };
     check()?;
-    let data = resized.as_deref().unwrap_or(original);
+    let data = fitted.as_deref().unwrap_or(original);
     let mime = cover_mime(data);
     let dimensions = image::ImageReader::new(Cursor::new(data))
         .with_guessed_format()

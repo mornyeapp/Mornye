@@ -11,7 +11,7 @@ pub use library::{
     LibraryThumbnail, library_content_stem, library_thumbnail, library_thumbnail_entry,
 };
 
-pub const MAX_DOWNLOAD_BYTES: usize = 24 << 20;
+pub const MAX_DOWNLOAD_BYTES: usize = 48 << 20;
 pub const LIBRARY_MAX_DIMENSION: i64 = 800;
 const MAX_DECODE_PIXELS: u64 = 16_000_000;
 

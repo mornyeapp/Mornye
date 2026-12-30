@@ -22,7 +22,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 type Check<'a> = dyn Fn() -> Result<(), String> + 'a;
 type Outcome = Result<Arc<[u8]>, String>;
 const CACHE_TTL: Duration = Duration::from_secs(15 * 60);
-const SIZE_ERROR: &str = "cover download exceeds 24 MiB limit";
+const SIZE_ERROR: &str = "cover download exceeds 48 MiB limit";
+/// What the download cache keeps; one larger cover may stay alone in it.
+const CACHE_BYTES: usize = 24 << 20;
 
 /// A forced rescan touches this file in the Library cover directory.
 /// Thumbnails older than it are extracted again. Android publishes changed
@@ -263,7 +265,7 @@ impl Cover {
                         expires: Instant::now() + CACHE_TTL,
                     },
                 );
-                while cache.bytes > MAX_DOWNLOAD_BYTES {
+                while cache.bytes > CACHE_BYTES && cache.entries.len() > 1 {
                     let oldest = cache
                         .entries
                         .iter()

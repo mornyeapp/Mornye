@@ -768,7 +768,7 @@ fn oversized_flac_cover_reencodes_or_omits_invalid_image() {
     let mut cover = encoded.into_inner();
     // Valid PNG with trailing data forces the same size fallback as a
     // large artwork file without an expensive image-generation fixture.
-    cover.resize(16_000_001, 0);
+    cover.resize(MAX_PICTURE_BYTES + 1, 0);
     let block = picture(&cover, &|| Ok(())).unwrap().unwrap();
     let mut reader = Cursor::new(block);
     let mut number = || {
@@ -802,4 +802,17 @@ fn oversized_flac_cover_reencodes_or_omits_invalid_image() {
         picture(b"small cover", &|| Err("cancelled".into())).unwrap_err(),
         "cancelled"
     );
+}
+
+#[test]
+fn the_largest_cover_a_flac_block_holds_stays_untouched() {
+    let mut cover = b"\x89PNG\r\n\x1a\n".to_vec();
+    cover.resize(MAX_PICTURE_BYTES, 7);
+    let block = picture(&cover, &|| Ok(())).unwrap().unwrap();
+    assert!(block.len() <= 0xff_ffff);
+    assert!(block.ends_with(&cover));
+
+    let mut bounded = BoundedImage(cover);
+    assert!(bounded.write_all(b"x").is_err());
+    assert_eq!(bounded.0.len(), MAX_PICTURE_BYTES);
 }

@@ -64,6 +64,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Fixed
 
+- **Very large covers stay sharp in FLAC**: Covers up to 16.7 MB, the most a FLAC file can hold, are now saved untouched, and a larger one is saved in the best quality that fits instead of shrinking to a few MB.
 - **USB DAC, direct plays again**: On some phones since 5.6.0, *USB DAC, direct* paused every song after a second and said that the USB audio route changed. Mornye now finds by itself how much sound your phone and DAC take ahead of time, and picks the song up again if the DAC stops taking it.
 - **USB DAC on phones without the mode for it**: If Android on your phone has no bit-perfect mode for your DAC, *USB DAC* now says so and names the output that works without it.
 - **Listening time while the computer sleeps**: Hours of sleep or hibernation with a song open no longer count as listening.

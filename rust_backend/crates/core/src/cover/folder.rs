@@ -68,7 +68,7 @@ pub fn read_folder_image(
         .read_to_end(&mut data)
         .map_err(|error| format!("read folder image: {error}"))?;
     if data.len() > super::MAX_DOWNLOAD_BYTES {
-        return Err("folder image exceeds 24 MiB limit".into());
+        return Err("folder image exceeds 48 MiB limit".into());
     }
     super::reader(&data)?;
     check()?;
