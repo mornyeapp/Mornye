@@ -109,6 +109,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Autoplay follows your changing taste**: What you liked long ago now counts less with time, also when you listen every day.
 - **Casting podcasts**: Episodes whose link does not name a file type can now be cast.
 - **Playlists**: an open playlist keeps its songs on show while Mornye Link syncs, instead of going back to its placeholder.
+- **Artists from extensions**: the page no longer loads twice, shows the artist's releases and can be opened offline again.
 
 ## [5.6.1] - 2026-12-28
 

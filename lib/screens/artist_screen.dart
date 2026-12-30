@@ -322,6 +322,11 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
       _albums = widget.albums == null
           ? null
           : sortArtistAlbumsNewestFirst(widget.albums!);
+      _releases = switch (widget.releases) {
+        final releases? => sortArtistAlbumsNewestFirst(releases),
+        null => null,
+      };
+      _savedCopy = widget.savedCopy;
       _topTracks = widget.topTracks;
       _headerImageUrl = widget.headerImageUrl;
       _headerVideoUrl = widget.headerVideoUrl;
@@ -329,9 +334,12 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
       _albumsNext = widget.albumsNext;
       _monthlyListeners = widget.monthlyListeners;
 
-      if ((_albums == null || _albums!.isEmpty) ||
-          (_topTracks == null || _topTracks!.isEmpty)) {
+      // An artist can have albums and no popular songs; asking again would
+      // only hide the albums for a moment.
+      if (_albums == null || _albums!.isEmpty) {
         _fetchDiscography();
+      } else {
+        _saveSnapshot();
       }
       return;
     }
@@ -340,7 +348,10 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
 
     if (widget.albums != null) {
       _albums = sortArtistAlbumsNewestFirst(widget.albums!);
-      _releases = widget.releases;
+      _releases = switch (widget.releases) {
+        final releases? => sortArtistAlbumsNewestFirst(releases),
+        null => null,
+      };
       _savedCopy = widget.savedCopy;
       _topTracks = widget.topTracks;
       _headerImageUrl = widget.headerImageUrl;

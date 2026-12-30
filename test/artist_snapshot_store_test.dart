@@ -88,6 +88,47 @@ void main() {
     expect(await limited.read('Third'), isNotNull);
   });
 
+  for (final saved in [true, false]) {
+    testWidgets('a page from an extension is not asked for again '
+        '(saved copy: $saved)', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      const channel = MethodChannel('com.zarz.mornye/backend');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final calls = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: ArtistScreen(
+              artistId: 'artist-1',
+              artistName: 'Example Artist',
+              extensionId: 'example-provider',
+              albums: const [_album],
+              releases: const [_album],
+              savedCopy: saved,
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(calls, isNot(contains('getProviderMetadata')));
+      expect(
+        find.byKey(const ValueKey('artist-saved-copy')),
+        saved ? findsOneWidget : findsNothing,
+      );
+      expect(find.byKey(const ValueKey('artist-releases')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
+  }
+
   testWidgets('a saved copy says so and shows the page', (tester) async {
     SharedPreferences.setMockInitialValues({});
     const channel = MethodChannel('com.zarz.mornye/backend');
