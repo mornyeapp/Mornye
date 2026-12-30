@@ -40,8 +40,11 @@ class LookPicture {
 
   late final double _mean = light.reduce((a, b) => a + b) / light.length;
 
-  static Future<LookPicture> read(Uint8List bytes) async {
-    final image = await _decode(bytes);
+  static Future<LookPicture> read(
+    Uint8List bytes, {
+    bool thumbnail = false,
+  }) async {
+    final image = await _decode(bytes, thumbnail ? 384 : largest);
     try {
       return await _sample(image);
     } catch (_) {
@@ -50,7 +53,7 @@ class LookPicture {
     }
   }
 
-  static Future<ui.Image> _decode(Uint8List bytes) async {
+  static Future<ui.Image> _decode(Uint8List bytes, int limit) async {
     final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
     ui.ImageDescriptor? descriptor;
     ui.Codec? codec;
@@ -58,7 +61,7 @@ class LookPicture {
       descriptor = await ui.ImageDescriptor.encoded(buffer);
       final scale = math.min(
         1.0,
-        largest / math.max(descriptor.width, descriptor.height),
+        limit / math.max(descriptor.width, descriptor.height),
       );
       codec = await descriptor.instantiateCodec(
         targetWidth: math.max(1, (descriptor.width * scale).round()),
@@ -248,8 +251,10 @@ class LookPictures extends ChangeNotifier {
     p.join((await getApplicationSupportDirectory()).path, 'player_pictures'),
   );
 
-  /// The picture where it was read already.
-  LookPicture? peek(String id) => _read[id];
+  /// Use the visible tile on the first frame of a selection, then the full
+  /// picture as soon as it is ready. Never export or edit the smaller one.
+  LookPicture? peek(String id, {bool preview = false}) =>
+      _read[id] ?? (preview ? _thumbnails[id]?.picture : null);
 
   /// Reads [id], or null where it is gone or no picture.
   Future<LookPicture?> load(String id) {
@@ -269,7 +274,69 @@ class LookPictures extends ChangeNotifier {
     return _reading[id] = reading;
   }
 
-  Future<LookPicture?> _load(String id) async {
+  // A 72 point tile has room for a crop of a 384 pixel photo. Keep at most
+  // 13.5 MiB of these pixels even after browsing hundreds of large originals.
+  final _thumbnails =
+      <String, ({Future<LookPicture?> ready, LookPicture? picture})>{};
+  final _waiting = <String, Completer<LookPicture?>>{};
+  int _active = 0;
+
+  /// The small strip of choices has a separate cache. Only a picture the
+  /// player actually shows needs a full-size decode.
+  Future<LookPicture?> thumbnail(String id) {
+    if (_reading[id] case final full?) return full;
+    if (_thumbnails.remove(id) case final cached?) {
+      _thumbnails[id] = cached;
+      return cached.ready;
+    }
+    if (_thumbnails.length >= 24) _discardThumbnail(_thumbnails.keys.first);
+    final next = _waiting[id] = Completer<LookPicture?>();
+    _thumbnails[id] = (ready: next.future, picture: null);
+    if (_active < 2) unawaited(_readStrip());
+    return next.future;
+  }
+
+  Future<void> _readStrip() async {
+    _active++;
+    try {
+      while (_waiting.isNotEmpty) {
+        final id = _waiting.keys.first;
+        final next = _waiting.remove(id)!;
+        final picture = await _load(id, thumbnail: true);
+        if (!identical(_thumbnails[id]?.ready, next.future)) {
+          picture?.image.dispose();
+          next.complete(null);
+          continue;
+        }
+        if (picture == null) {
+          _thumbnails.remove(id);
+        } else {
+          _thumbnails[id] = (
+            ready: SynchronousFuture(picture),
+            picture: picture,
+          );
+        }
+        next.complete(picture);
+      }
+    } finally {
+      _active--;
+    }
+  }
+
+  void _discardThumbnail(String id) {
+    _thumbnails.remove(id);
+    _waiting.remove(id)?.complete(null);
+  }
+
+  void _clearStrip() {
+    _thumbnails.clear();
+    for (final waiting in _waiting.values) {
+      waiting.complete(null);
+    }
+    _waiting.clear();
+  }
+
+  Future<LookPicture?> _load(String id, {bool thumbnail = false}) async {
     try {
       final Uint8List bytes;
       if (id.startsWith('asset:')) {
@@ -283,7 +350,7 @@ class LookPictures extends ChangeNotifier {
           p.join(directory.path, p.basename(id)),
         ).readAsBytes();
       }
-      return await LookPicture.read(bytes);
+      return await LookPicture.read(bytes, thumbnail: thumbnail);
     } catch (error) {
       debugPrint('LookPictures: $error');
       return null;
@@ -458,6 +525,7 @@ class LookPictures extends ChangeNotifier {
 
   /// Lets go of every picture but [ids], as when the chooser closes.
   void keepOnly(Set<String> ids) {
+    _clearStrip();
     _read.removeWhere((id, _) => !ids.contains(id));
     _reading.removeWhere((id, _) => !ids.contains(id));
   }
@@ -472,11 +540,13 @@ class LookPictures extends ChangeNotifier {
     }
     _read.remove(id);
     _reading.remove(id);
+    _discardThumbnail(id);
     _changed(id);
   }
 
   @override
   void dispose() {
+    _clearStrip();
     _reading.clear();
     _read.clear();
     _watching.clear();

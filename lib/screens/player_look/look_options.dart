@@ -1235,20 +1235,25 @@ class _Thumb extends StatelessWidget {
   final String id;
 
   @override
-  Widget build(BuildContext context) => LookPictureBuilder(
-    id: id,
-    builder: (context, picture) => picture == null
-        ? const SizedBox.expand()
-        : Padding(
-            padding: EdgeInsets.all(picture.cutOut ? 8 : 0),
-            child: RawImage(
-              image: picture.image,
-              width: double.infinity,
-              height: double.infinity,
-              fit: picture.cutOut ? BoxFit.contain : BoxFit.cover,
-              filterQuality: FilterQuality.medium,
-            ),
-          ),
+  Widget build(BuildContext context) => FutureBuilder<LookPicture?>(
+    key: ValueKey('thumbnail:$id'),
+    future: LookPictures.instance.thumbnail(id),
+    initialData: LookPictures.instance.peek(id, preview: true),
+    builder: (context, snapshot) {
+      final picture = snapshot.data;
+      return picture == null
+          ? const SizedBox.expand()
+          : Padding(
+              padding: EdgeInsets.all(picture.cutOut ? 8 : 0),
+              child: RawImage(
+                image: picture.image,
+                width: double.infinity,
+                height: double.infinity,
+                fit: picture.cutOut ? BoxFit.contain : BoxFit.cover,
+                filterQuality: FilterQuality.medium,
+              ),
+            );
+    },
   );
 }
 

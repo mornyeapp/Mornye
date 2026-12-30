@@ -764,7 +764,7 @@ class _LookPictureBuilderState extends State<LookPictureBuilder> {
       final id = widget.id;
       return widget.builder(
         context,
-        id == null ? null : LookPictures.instance.peek(id),
+        id == null ? null : LookPictures.instance.peek(id, preview: true),
       );
     },
   );

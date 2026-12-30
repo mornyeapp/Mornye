@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,7 +13,9 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/system_volume_provider.dart';
 import 'package:mornye/screens/player_look/look_edit_layer.dart';
+import 'package:mornye/screens/player_look/look_options.dart';
 import 'package:mornye/screens/player_look/player_looks_page.dart';
+import 'package:mornye/services/look_pictures.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
@@ -30,13 +35,16 @@ const _song = MediaItem(
 );
 
 const _moveParts = bool.fromEnvironment('MORNYE_MOTION_EDIT');
+const _browsePictures = bool.fromEnvironment('MORNYE_MOTION_GALLERY');
 
 /// Use the real chooser, textured previews and editor with temporary preferences.
 void main() {
   final binding = PerformanceTestBinding.ensureInitialized();
   for (final kind in LookKind.values) {
+    if (_browsePictures && kind != LookKind.player) continue;
     testWidgets('Swipe and edit ${kind.name} previews', (tester) async {
       SharedPreferences.setMockInitialValues({});
+      if (_browsePictures) await _seedPictures();
       final probe = PerformanceProbe(
         binding,
         tester,
@@ -62,6 +70,10 @@ void main() {
         ),
       );
       await probe.wait(const Duration(milliseconds: 900));
+      if (_browsePictures) {
+        await _gallery(tester, binding, probe);
+        return;
+      }
       if (_moveParts) {
         await _move(tester, binding, probe, kind);
         return;
@@ -129,7 +141,7 @@ void main() {
     });
   }
 
-  if (_moveParts) return;
+  if (_moveParts || _browsePictures) return;
   testWidgets('Seek through lyrics in a custom player', (tester) async {
     final probe = PerformanceProbe(binding, tester, suite: 'look_lyrics');
     final preview = PlaybackSeekPreview();
@@ -196,6 +208,94 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await probe.finish(metadata: {'line_count': lines.length});
   });
+}
+
+const _count = 28;
+
+/// Use the app's bundled pictures as separate files, never the user's.
+Future<void> _seedPictures() async {
+  final folder = await Directory.systemTemp.createTemp('look_probe');
+  final before = LookPictures.instance;
+  final store = LookPictures.instance = LookPictures(
+    directory: () async => folder,
+  );
+  addTearDown(() async {
+    LookPictures.instance = before;
+    store.dispose();
+    await folder.delete(recursive: true);
+  });
+  for (var i = 0; i < _count; i++) {
+    final name = const ['dawn', 'train', 'rain', 'snow'][i % 4];
+    final data = await rootBundle.load('assets/player/$name.webp');
+    await File(
+      '${folder.path}/p${100 + i}',
+    ).writeAsBytes(Uint8List.sublistView(data));
+  }
+}
+
+Future<void> _gallery(
+  WidgetTester tester,
+  PerformanceTestBinding binding,
+  PerformanceProbe probe,
+) async {
+  await tester.tap(find.text('Customize'));
+  await probe.wait(const Duration(milliseconds: 900));
+  final tab = find.text('Pictures').last;
+  await tester.ensureVisible(tab);
+  await tester.tap(tab);
+  await probe.wait(const Duration(milliseconds: 800));
+  final strip = find.descendant(
+    of: find.byType(LookOptions),
+    matching: find.byWidgetPredicate(
+      (w) => w is ListView && w.scrollDirection == Axis.horizontal,
+    ),
+  );
+  final position = tester
+      .state<ScrollableState>(
+        find.descendant(of: strip, matching: find.byType(Scrollable)),
+      )
+      .position;
+  expect(position.maxScrollExtent, greaterThan(1600));
+  final store = LookPictures.instance;
+  final ids = await store.added();
+  expect(ids, hasLength(_count));
+  final retained = <int>[];
+  await probe.measure(
+    'picture_strip',
+    () async {
+      final span = position.maxScrollExtent;
+      for (var i = 1; i <= 192; i++) {
+        final fraction = (i <= 96 ? i : 192 - i) / 96;
+        position.jumpTo(span * fraction);
+        await binding.endOfFrame;
+      }
+    },
+    // Keep the first full trip as well as a return through the cache.
+    warmup: () async {},
+    continuous: true,
+    repetitions: 2,
+    afterRun: () async {
+      retained.add(
+        ids.fold<int>(0, (sum, id) {
+          final image = store.peek(id)?.image;
+          return sum + (image == null ? 0 : image.width * image.height);
+        }),
+      );
+    },
+  );
+  await tester.tap(find.byKey(ValueKey(ids.first)).hitTestable());
+  await probe.wait(const Duration(milliseconds: 750));
+  final selected = store.peek(ids.first)?.image;
+  expect(selected, isNotNull);
+  expect(selected!.width, greaterThan(1000));
+  await tester.pumpWidget(const SizedBox.shrink());
+  await probe.finish(
+    metadata: {
+      'photo_count': ids.length,
+      'full_size_pixels': retained,
+      'selection_width': selected.width,
+    },
+  );
 }
 
 /// Sample the actual layout after each move, including the first one over

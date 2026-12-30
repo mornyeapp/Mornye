@@ -36,6 +36,18 @@ const _song = MediaItem(
   duration: Duration(minutes: 3),
 );
 
+class _Gallery extends LookPictures {
+  _Gallery() : super(directory: () async => Directory('no such directory'));
+
+  final requested = <String>{};
+
+  @override
+  Future<LookPicture?> load(String id) {
+    requested.add(id);
+    return super.load(id);
+  }
+}
+
 class _Saver extends FilePickerPlatform {
   final saved = <String, Uint8List>{};
 
@@ -480,6 +492,26 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('only the chosen tile needs the full picture', (tester) async {
+    final gallery = _Gallery();
+    LookPictures.instance = gallery;
+    await open(tester);
+    await settle(tester);
+    await tester.tap(find.text('Customize'));
+    await settle(tester);
+    gallery.requested.clear();
+    final tab = find.text('Pictures').last;
+    await tester.ensureVisible(tab);
+    await tester.tap(tab);
+    await settle(tester);
+    final tile = find.byKey(const ValueKey('asset:train'));
+    expect(tile.hitTestable(), findsOneWidget);
+    expect(gallery.requested, isEmpty);
+    await tester.tap(tile);
+    await settle(tester);
+    expect(gallery.requested, {'asset:train'});
+  });
 
   testWidgets('a dark picture turns the light page around it dark', (
     tester,
