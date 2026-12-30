@@ -108,6 +108,8 @@ class _DimmingTileState extends State<_DimmingTile>
     super.dispose();
   }
 
+  bool get _answers => widget.onTap != null || widget.onLongPress != null;
+
   @override
   Widget build(BuildContext context) => InkWell(
     onTap: widget.onTap == null
@@ -116,8 +118,9 @@ class _DimmingTileState extends State<_DimmingTile>
             _leave(_lifted);
             widget.onTap!();
           },
-    onTapDown: (_) => _shown.value = 0,
-    onTapCancel: () => _leave(_takenBack),
+    // Alone they would make a tile answer that leads nowhere, and stay dim.
+    onTapDown: _answers ? (_) => _shown.value = 0 : null,
+    onTapCancel: _answers ? () => _leave(_takenBack) : null,
     onLongPress: widget.onLongPress == null
         ? null
         : () {
