@@ -246,8 +246,17 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
   late final _moved = Listenable.merge([widget.stage, _scene, _scroll]);
   // The playing card is above the list. A decorative tick need not paint
   // the waiting songs again or move the controls that take touches.
-  late final _flowing = Listenable.merge([_moved, _phase, _scene.position]);
-  late final _behind = Listenable.merge([_moved, _timerPhase]);
+  late final _flowing = Listenable.merge([
+    _moved,
+    _phase,
+    _scene.position,
+    _scene.covers.front,
+  ]);
+  late final _behind = Listenable.merge([
+    _moved,
+    _timerPhase,
+    _scene.covers.back,
+  ]);
   Timer? _minute;
   Timer? _refused;
 

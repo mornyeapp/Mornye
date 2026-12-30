@@ -299,7 +299,7 @@ class UpNextScene extends ChangeNotifier {
   }
 
   final UpNextStage stage;
-  late final covers = UpNextCovers(notifyListeners);
+  late final covers = UpNextCovers();
   final texts = UpNextText();
   final _glyphs = StageGlyphs();
 
@@ -1791,6 +1791,7 @@ class UpNextScene extends ChangeNotifier {
 
   /// Under the list: the page, the heading and the songs that wait.
   void paintBack(Canvas canvas) {
+    covers.beginPaint(front: false);
     _parts.clear();
     if (songs.isEmpty) return;
     canvas.save();
@@ -2155,6 +2156,7 @@ class UpNextScene extends ChangeNotifier {
   /// Over the list: the card, the songs on their way to it and from it, the
   /// bar and the song a finger holds.
   void paintFront(Canvas canvas) {
+    covers.beginPaint(front: true);
     if (songs.isEmpty) return;
     canvas.save();
     _turned(canvas);
