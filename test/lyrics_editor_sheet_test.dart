@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/foundation.dart'
+    show FlutterMemoryAllocations, ObjectCreated, ObjectEvent;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:material_ui/material_ui.dart';
@@ -273,6 +275,99 @@ void main() {
     expect(metadata.item, isNull);
     expect(metadata.lyrics.isEmpty, isTrue);
   });
+
+  testWidgets(
+    'a long song creates controls on demand and keeps distant edits',
+    (tester) async {
+      var controllers = 0;
+      void allocated(ObjectEvent event) {
+        if (event is ObjectCreated && event.object is TextEditingController) {
+          controllers++;
+        }
+      }
+
+      FlutterMemoryAllocations.instance.addListener(allocated);
+      addTearDown(
+        () => FlutterMemoryAllocations.instance.removeListener(allocated),
+      );
+      final lines = List.generate(240, (i) => 'Line $i');
+      await open(tester, lines.join('\n'));
+      final fields = find.byType(TextField);
+      final opened = controllers;
+      expect(opened, isPositive);
+      expect(opened, lessThan(40));
+      await tester.enterText(fields.first, 'Beginning');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      expect(controllers, opened);
+
+      final scroll = Scrollable.of(tester.element(fields.first)).position;
+      scroll.jumpTo(scroll.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(find.text('Beginning'), findsNothing);
+      expect(
+        tester.widget<TextField>(fields.last).controller!.text,
+        'Line 239',
+      );
+      await tester.enterText(fields.last, 'Ending');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      scroll.jumpTo(0);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(fields.first).controller!.text,
+        'Beginning',
+      );
+      expect(controllers, lessThan(100));
+      await tester.tap(find.byKey(const ValueKey('lyrics-editor-save')));
+      await tester.pumpAndSettle();
+      lines.first = 'Beginning';
+      lines.last = 'Ending';
+      expect(saved.single, lines.join('\n'));
+    },
+  );
+
+  for (final desktop in [false, true]) {
+    testWidgets(
+      'jumping over wrapped lines preserves their height (desktop: $desktop)',
+      (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = desktop
+            ? 1.0
+            : 1.5;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final lyrics = List.generate(
+          120,
+          (i) => switch (i % 8) {
+            2 => 'مقطع $i',
+            5 => 'Long $i ${'word ' * 18}',
+            6 => 'Text $i 🟦',
+            _ => 'Line $i',
+          },
+        ).join('\n');
+        Future<ScrollPosition> start() async {
+          await open(tester, lyrics, desktop: desktop, mornye: desktop);
+          return Scrollable.of(
+            tester.element(find.byType(TextField).first),
+          ).position;
+        }
+
+        final target = find.text('Line 56');
+        final slow = await start();
+        for (var i = 0; i < 80 && target.evaluate().isEmpty; i++) {
+          slow.jumpTo(slow.pixels + slow.viewportDimension * .6);
+          await tester.pump();
+        }
+        expect(target, findsOneWidget);
+        final row = tester.getRect(target);
+        final offset = slow.pixels;
+        await tester.pumpWidget(const SizedBox());
+        final direct = await start();
+        direct.jumpTo(offset);
+        await tester.pumpAndSettle();
+        expect(tester.getRect(target), row);
+      },
+    );
+  }
 
   testWidgets('play and pause leave an active edit in place', (tester) async {
     await open(tester, '[00:01.00]One\n[00:02.00]Two');

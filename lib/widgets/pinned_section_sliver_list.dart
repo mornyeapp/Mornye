@@ -8,50 +8,47 @@ import 'package:flutter/widgets.dart';
 /// inputs that affect their heights. Omit for lists with unrelated lead rows.
 typedef PinnedRowLayout = ({List<Object> items, Object style});
 
-/// Heights of identical parts of skipped rows, valid for one layout pass.
+/// Sizes of identical parts of skipped rows, valid for one layout pass.
 /// A part's key must cover its text, style and available width.
 class PinnedRowMeasurements {
   PinnedRowMeasurements._();
 
-  final _heights = <Object, double>{};
+  final _sizes = <Object, Size>{};
 
   Widget reuse(Object key, Widget Function() build) {
-    final height = _heights[key];
-    if (height != null) return SizedBox(height: height);
-    return _RecordHeight(
-      onLayout: (height) => _heights[key] = height,
-      child: build(),
-    );
+    final size = _sizes[key];
+    if (size != null) return SizedBox.fromSize(size: size);
+    return _RecordSize(onLayout: (size) => _sizes[key] = size, child: build());
   }
 }
 
-class _RecordHeight extends SingleChildRenderObjectWidget {
-  const _RecordHeight({required this.onLayout, required super.child});
+class _RecordSize extends SingleChildRenderObjectWidget {
+  const _RecordSize({required this.onLayout, required super.child});
 
-  final ValueChanged<double> onLayout;
+  final ValueChanged<Size> onLayout;
 
   @override
-  _RenderRecordHeight createRenderObject(BuildContext context) =>
-      _RenderRecordHeight(onLayout);
+  _RenderRecordSize createRenderObject(BuildContext context) =>
+      _RenderRecordSize(onLayout);
 
   @override
   void updateRenderObject(
     BuildContext context,
-    _RenderRecordHeight renderObject,
+    _RenderRecordSize renderObject,
   ) {
     renderObject.onLayout = onLayout;
   }
 }
 
-class _RenderRecordHeight extends RenderProxyBox {
-  _RenderRecordHeight(this.onLayout);
+class _RenderRecordSize extends RenderProxyBox {
+  _RenderRecordSize(this.onLayout);
 
-  ValueChanged<double> onLayout;
+  ValueChanged<Size> onLayout;
 
   @override
   void performLayout() {
     super.performLayout();
-    onLayout(size.height);
+    onLayout(size);
   }
 }
 
@@ -65,6 +62,7 @@ class PinnedSectionSliverList extends SliverList {
     required super.delegate,
     required this.headerIndexes,
     this.rowLayout,
+    this.measureSkippedRows = false,
   });
 
   /// Sorted indexes of header children in [delegate].
@@ -73,6 +71,10 @@ class PinnedSectionSliverList extends SliverList {
   /// Allows the measured prefix to survive an append of more of the same
   /// kind of row. Other lists start over when the delegate changes.
   final PinnedRowLayout? rowLayout;
+
+  /// Offer [measurementsOf] to mutable lists too. Unlike [rowLayout], this
+  /// does not preserve offsets across a rebuild of the delegate.
+  final bool measureSkippedRows;
 
   /// A long forward jump needs the height of intervening rows only. The
   /// delegate can omit controls and images if it preserves their dimensions.
@@ -90,14 +92,14 @@ class PinnedSectionSliverList extends SliverList {
         childManager: context as SliverMultiBoxAdaptorElement,
         headerIndexes: headerIndexes,
         rowLayout: rowLayout,
+        measureSkippedRows: measureSkippedRows,
       );
 
   @override
   void updateRenderObject(BuildContext context, RenderSliverList renderObject) {
-    (renderObject as _RenderPinnedSectionList).updateSections(
-      headerIndexes,
-      rowLayout,
-    );
+    (renderObject as _RenderPinnedSectionList)
+      ..measureSkippedRows = measureSkippedRows
+      ..updateSections(headerIndexes, rowLayout);
   }
 }
 
@@ -107,11 +109,13 @@ class _RenderPinnedSectionList extends RenderSliverList
     required super.childManager,
     required List<int> headerIndexes,
     required PinnedRowLayout? rowLayout,
+    required this.measureSkippedRows,
   }) : _headerIndexes = headerIndexes,
        _rowLayout = rowLayout;
 
   List<int> _headerIndexes;
   PinnedRowLayout? _rowLayout;
+  bool measureSkippedRows;
   RenderBox? _header;
   double? _pinnedOffset;
 
@@ -245,7 +249,7 @@ class _RenderPinnedSectionList extends RenderSliverList
 
     // RenderSliverList walks unmeasured rows until the first one ending
     // inside its cache. It also keeps the last row on a jump past the end.
-    if (_rowLayout == null ||
+    if ((_rowLayout == null && !measureSkippedRows) ||
         after == null ||
         after != lastChild ||
         indexOf(after) + 2 >= (childManager.estimatedChildCount ?? 0)) {

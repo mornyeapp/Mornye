@@ -18,44 +18,93 @@ import 'package:mornye/widgets/desktop/desktop_push_button.dart'
     show DesktopPushButton;
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/motion/selected_row_morph.dart';
+import 'package:mornye/widgets/pinned_section_sliver_list.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
 import 'package:mornye/widgets/sheet_choice_settle.dart' show sheetPageOnShow;
 import 'package:mornye/widgets/sheet_pages.dart';
 
-/// The field and focus stay with their line when it scrolls out of view.
-class LyricsEditorLine {
-  LyricsEditorLine(String initial)
+/// Skipping to a distant row still requires the heights of the intervening
+/// lines. Share measurements within that layout only, as the text can change.
+Widget lyricsEditorLines({
+  required bool desktop,
+  required int itemCount,
+  required IndexedWidgetBuilder itemBuilder,
+}) => CustomScrollView(
+  semanticChildCount: itemCount,
+  slivers: [
+    SliverPadding(
+      padding: desktop
+          ? const EdgeInsets.fromLTRB(24, 0, 24, 8)
+          : const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      sliver: PinnedSectionSliverList(
+        headerIndexes: const [],
+        measureSkippedRows: true,
+        delegate: SliverChildBuilderDelegate(
+          itemBuilder,
+          childCount: itemCount,
+        ),
+      ),
+    ),
+  ],
+);
+
+class _LineControls {
+  _LineControls(String initial, VoidCallback onChanged, VoidCallback? onFocus)
     : text = TextEditingController(text: initial),
       _lastText = initial,
-      _direction = ValueNotifier(strongTextDirection(initial)) {
+      direction = ValueNotifier(strongTextDirection(initial)) {
+    if (onFocus != null) {
+      focus.addListener(() {
+        if (focus.hasFocus) onFocus();
+      });
+    }
     text.addListener(() {
       // Cursor moves and changes to the composing range do not edit lyrics.
       if (_lastText == text.text) return;
       _lastText = text.text;
-      _direction.value = strongTextDirection(_lastText);
+      direction.value = strongTextDirection(_lastText);
       onChanged();
     });
   }
 
   final TextEditingController text;
   final focus = FocusNode();
-  final key = GlobalKey();
-  final ValueNotifier<TextDirection?> _direction;
+  final ValueNotifier<TextDirection?> direction;
   String _lastText;
-  late VoidCallback onChanged;
 
   void dispose() {
     text.dispose();
-    _direction.dispose();
+    direction.dispose();
     focus.dispose();
   }
+}
+
+/// Keep edits and focus when a row scrolls out of view. Reading or saving
+/// an unseen line does not need a field, a focus node or its listeners.
+class LyricsEditorLine {
+  LyricsEditorLine(this._initial);
+
+  final String _initial;
+  late final key = GlobalKey();
+  late VoidCallback onChanged;
+  VoidCallback? onFocus;
+  _LineControls? _controls;
+
+  _LineControls get _input =>
+      _controls ??= _LineControls(_initial, onChanged, onFocus);
+
+  String get value => _controls?.text.text ?? _initial;
+  FocusNode get focus => _input.focus;
+
+  void dispose() => _controls?.dispose();
 
   Widget field(
     BuildContext context,
     Color ink, {
     required String hint,
     int? translationSegment,
+    PinnedRowMeasurements? measurements,
   }) {
     final theme = Theme.of(context);
     final desktop = context.isMornye && isDesktopPlatform;
@@ -68,36 +117,82 @@ class LyricsEditorLine {
           )
         : theme.textTheme.bodyLarge?.copyWith(color: ink);
     final translation = translationSegment != null;
-    return ValueListenableBuilder<TextDirection?>(
-      valueListenable: _direction,
-      builder: (context, direction, _) => TextField(
-        key: translation
-            ? ValueKey('lyrics-translation-field-$translationSegment')
-            : null,
-        controller: text,
-        focusNode: focus,
-        textDirection: direction,
-        minLines: 1,
-        maxLines: null,
-        // A wheel over a field scrolls the list while the field grows.
-        scrollPhysics: const NeverScrollableScrollPhysics(),
-        textInputAction: TextInputAction.done,
-        style: style,
-        decoration: InputDecoration(
-          isDense: true,
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          filled: false,
-          hintText: hint,
-          hintStyle: style?.copyWith(
-            color: ink.withValues(alpha: desktop ? 0.4 : 0.5),
+    Widget editor() {
+      final input = _input;
+      return ValueListenableBuilder<TextDirection?>(
+        valueListenable: input.direction,
+        builder: (context, direction, _) => TextField(
+          key: translation
+              ? ValueKey('lyrics-translation-field-$translationSegment')
+              : null,
+          controller: input.text,
+          focusNode: input.focus,
+          textDirection: direction,
+          minLines: 1,
+          maxLines: null,
+          // A wheel over a field scrolls the list while the field grows.
+          scrollPhysics: const NeverScrollableScrollPhysics(),
+          textInputAction: TextInputAction.done,
+          style: style,
+          decoration: InputDecoration(
+            isDense: true,
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            filled: false,
+            hintText: hint,
+            hintStyle: style?.copyWith(
+              color: ink.withValues(alpha: desktop ? 0.4 : 0.5),
+            ),
+            contentPadding: desktop
+                ? EdgeInsets.fromLTRB(0, translation ? 3 : 7, 0, 7)
+                : EdgeInsets.symmetric(vertical: translation ? 8 : 12),
           ),
-          contentPadding: desktop
-              ? EdgeInsets.fromLTRB(0, translation ? 3 : 7, 0, 7)
-              : EdgeInsets.symmetric(vertical: translation ? 8 : 12),
         ),
-      ),
+      );
+    }
+
+    if (measurements == null || _controls != null) return editor();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final direction =
+            strongTextDirection(value) ?? Directionality.of(context);
+        // Empty fields use the same hint. EditableText gives non-empty
+        // single lines a fixed strut. Use a real field to measure the first
+        // of each kind, and for every line that might wrap.
+        if (value.isNotEmpty) {
+          if (MediaQuery.boldTextOf(context) ||
+              MediaQuery.maybeLetterSpacingOverrideOf(context) != null ||
+              MediaQuery.maybeWordSpacingOverrideOf(context) != null ||
+              MediaQuery.maybeLineHeightScaleFactorOverrideOf(context) !=
+                  null) {
+            return editor();
+          }
+          final base = theme.useMaterial3
+              ? theme.textTheme.bodyLarge
+              : theme.textTheme.titleMedium;
+          final painter = TextPainter(
+            text: TextSpan(text: value, style: base?.merge(style)),
+            textDirection: direction,
+            locale: Localizations.maybeLocaleOf(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            maxLines: 1,
+          )..layout();
+          // Leave room for the caret, including rounding at the line end.
+          final fits = !painter.didExceedMaxLines && painter.width + 8 < width;
+          painter.dispose();
+          if (!fits) return editor();
+        }
+        return measurements.reuse((
+          style,
+          width,
+          direction,
+          hint,
+          value.isEmpty,
+          translation,
+        ), editor);
+      },
     );
   }
 }

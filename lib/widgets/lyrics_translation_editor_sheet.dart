@@ -17,6 +17,7 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/discard_changes_dialog.dart';
 import 'package:mornye/widgets/lyrics_editor_frame.dart';
+import 'package:mornye/widgets/pinned_section_sliver_list.dart';
 import 'package:mornye/widgets/sheet_pages.dart';
 
 final _log = AppLogger('LyricsTranslationEditor');
@@ -183,7 +184,7 @@ class _LyricsTranslationEditorSheetState
   void _markChanged(_TranslationLine line) {
     if (!mounted) return;
     final wasDirty = _dirty;
-    if (line.text.text.trim() == line.initial) {
+    if (line.value.trim() == line.initial) {
       _changed.remove(line.segment);
     } else {
       _changed.add(line.segment);
@@ -199,9 +200,7 @@ class _LyricsTranslationEditorSheetState
     final source = LyricsTranslationSource.cached(widget.original);
     final bySegment = <int, String?>{
       for (final line in _lines)
-        line.segment: line.text.text.trim().isEmpty
-            ? null
-            : line.text.text.trim(),
+        line.segment: line.value.trim().isEmpty ? null : line.value.trim(),
     };
     final lines = <LyricLine>[];
     for (var i = 0; i < shown.lines.length; i++) {
@@ -235,7 +234,7 @@ class _LyricsTranslationEditorSheetState
     // A field the user emptied clears that line's translation from the
     // song's file too, instead of leaving its old tag behind.
     final cleared = _lines.any(
-      (line) => line.text.text.trim().isEmpty && line.initial.isNotEmpty,
+      (line) => line.value.trim().isEmpty && line.initial.isNotEmpty,
     );
     try {
       // The file first: if it fails, the cache must not claim the edit.
@@ -309,10 +308,8 @@ class _LyricsTranslationEditorSheetState
             color: scheme.onSurfaceVariant,
           )
         : theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
-    return ListView.builder(
-      padding: desktop
-          ? const EdgeInsets.fromLTRB(24, 0, 24, 8)
-          : const EdgeInsets.fromLTRB(16, 0, 16, 8),
+    return lyricsEditorLines(
+      desktop: desktop,
       itemCount: _lines.length + 1,
       itemBuilder: (context, index) {
         // Below the lines, as the lyrics editor's Add line: the language,
@@ -349,6 +346,7 @@ class _LyricsTranslationEditorSheetState
           padding: EdgeInsets.only(top: index == 0 || desktop ? 0 : 2),
           child: _TranslationRow(
             line: line,
+            measurements: PinnedSectionSliverList.measurementsOf(context),
             first: index == 0,
             last: index == _lines.length - 1,
             hint: widget.target.nativeName,
@@ -406,28 +404,35 @@ class _LyricsTranslationEditorSheetState
 class _TranslationRow extends StatelessWidget {
   const _TranslationRow({
     required this.line,
+    required this.measurements,
     required this.first,
     required this.last,
     required this.hint,
   });
 
   final _TranslationLine line;
+  final PinnedRowMeasurements? measurements;
   final bool first;
   final bool last;
   final String hint;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: line.focus,
-    builder: (context, _) => buildLyricsEditorRow(
-      context,
-      first: first,
-      last: last,
-      selected: line.focus.hasFocus,
-      onTap: line.focus.requestFocus,
-      content: _content,
-    ),
-  );
+  Widget build(BuildContext context) {
+    if (measurements != null) {
+      return _content(context, Theme.of(context).colorScheme.onSurface);
+    }
+    return ListenableBuilder(
+      listenable: line.focus,
+      builder: (context, _) => buildLyricsEditorRow(
+        context,
+        first: first,
+        last: last,
+        selected: line.focus.hasFocus,
+        onTap: line.focus.requestFocus,
+        content: _content,
+      ),
+    );
+  }
 
   Widget _content(BuildContext context, Color ink) {
     final theme = Theme.of(context);
@@ -457,6 +462,7 @@ class _TranslationRow extends StatelessWidget {
             ink,
             hint: hint,
             translationSegment: line.segment,
+            measurements: measurements,
           ),
         ],
       ),
