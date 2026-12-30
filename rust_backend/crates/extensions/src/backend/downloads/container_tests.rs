@@ -71,11 +71,15 @@ fn provider_format_fields_and_returned_path_override_the_planned_extension() {
 fn downloads_publish_the_actual_container_for_regular_and_explicit_working_paths() {
     // Header-only payloads verify byte-preserving publication; real decodable
     // audio and Flutter metadata finalization are exercised on devices.
+    let mut opus = b"OggS\0\x02".to_vec();
+    opus.resize(26, 0);
+    opus.extend_from_slice(b"\x01\x13OpusHead\x01\x02\x38\x01\x80\xbb\0\0\0\0\0");
     for (returned_extension, payload, expected) in [
         ("m4a", b"\0\0\0\x18ftypM4A fixture".as_slice(), ".m4a"),
         ("mp4", b"\0\0\0\x18ftypM4A fixture".as_slice(), ".m4a"),
         ("mp3", b"ID3example audio".as_slice(), ".mp3"),
         ("opus", b"OggSexample audio".as_slice(), ".opus"),
+        ("flac", opus.as_slice(), ".opus"),
         // A legacy provider may leave the requested suffix on MP4 bytes.
         ("flac", b"\0\0\0\x18ftypM4A fixture".as_slice(), ".m4a"),
         // Or on MP3 bytes, which FLAC tags could not be written into.
@@ -107,6 +111,9 @@ fn downloads_publish_the_actual_container_for_regular_and_explicit_working_paths
             let response: Value = serde_json::from_str(&raw).unwrap();
             assert_eq!(response["success"], true, "{response}");
             assert_eq!(response["actual_extension"], expected, "{response}");
+            if payload == opus {
+                assert_eq!(response["audio_codec"], "opus", "{response}");
+            }
             assert_eq!(response["resolved_file_name"], format!("Track{expected}"));
             let stem = if explicit_path { "working" } else { "Track" };
             let published = output.join(format!("{stem}{expected}"));

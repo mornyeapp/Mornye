@@ -204,10 +204,20 @@ class NativeDownloadContainerTest {
 
     @Test
     fun singleQualityDownloadKeepsOpusAndLeavesAnExistingFlacAlone() {
+        verifyOpusDownload(staleFlacLabel = false)
+    }
+
+    @Test
+    fun oggOpusWithAProvisionalFlacLabelKeepsItsCodecAndLibraryName() {
+        verifyOpusDownload(staleFlacLabel = true)
+    }
+
+    private fun verifyOpusDownload(staleFlacLabel: Boolean) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val root = File(context.cacheDir, "container-test-${System.nanoTime()}").apply { mkdirs() }
         try {
-            val input = File(root, "fixture.webm")
+            val input = File(root, if (staleFlacLabel) "fixture.opus" else "fixture.webm")
+            val reportedFormat = if (staleFlacLabel) "flac" else "opus"
             val fixture = NativeDownloadFinalizer.runFFmpegArguments(arrayOf(
                 "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
                 "-t", "1", "-c:a", "libopus", input.path,
@@ -226,9 +236,9 @@ class NativeDownloadContainerTest {
                 registerExtension({
                     checkAvailability() { return {available:true, track_id:'track'}; },
                     download(id, quality, path) {
-                        const target = path.slice(0, path.lastIndexOf('.')) + '.opus';
+                        const target = path.slice(0, path.lastIndexOf('.')) + '.$reportedFormat';
                         file.writeBytes(target, '$data');
-                        return {success:true, file_path:target, actual_extension:'.opus', audio_codec:'opus'};
+                        return {success:true, file_path:target, actual_extension:'.$reportedFormat', audio_codec:'$reportedFormat'};
                     }
                 });
             """.trimIndent())

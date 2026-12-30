@@ -60,27 +60,32 @@ internal fun NativeDownloadFinalizer.publishDeferredSafOutput(
     val collisionOnly = preserveQualityVariant &&
         input.request.optBoolean("quality_variant_collision_only", false)
     val stagingLabel = input.request.optString("quality_variant", "").trim()
-    val logicalVariantName = input.request.optString("saf_file_name", "")
-        .ifBlank { finalName }
-    val cleanName = removeQualityVariantStagingLabel(logicalVariantName, stagingLabel)
-    val variantName = if (qualityLabel.isNotEmpty()) {
-        applyQualityVariantFilenameLabel(logicalVariantName, stagingLabel, qualityLabel)
-    } else {
-        finalName
-    }
 
     var alreadyExists = false
     val published = when {
-        collisionOnly -> SafDownloadHandler.writeFileToSafCollisionAware(
-            context = context,
-            treeUriStr = treeUri,
-            relativeDir = relativeDir,
-            cleanFileName = cleanName,
-            variantFileName = variantName,
-            mimeType = mimeType,
-            srcPath = outputFile.absolutePath,
-            preservedSuffix = qualityLabel,
-        )
+        collisionOnly -> {
+            // Keep the request's staging label, but check both names against
+            // the finished file's extension, even after fallback or conversion.
+            val logicalName = input.request.optString("saf_file_name", "")
+                .takeIf { it.isNotBlank() }
+                ?.let { SafDownloadHandler.forceFilenameExt(it, outputFile.extension) }
+                ?: finalName
+            val variantName = if (qualityLabel.isNotEmpty()) {
+                applyQualityVariantFilenameLabel(logicalName, stagingLabel, qualityLabel)
+            } else {
+                finalName
+            }
+            SafDownloadHandler.writeFileToSafCollisionAware(
+                context = context,
+                treeUriStr = treeUri,
+                relativeDir = relativeDir,
+                cleanFileName = removeQualityVariantStagingLabel(logicalName, stagingLabel),
+                variantFileName = variantName,
+                mimeType = mimeType,
+                srcPath = outputFile.absolutePath,
+                preservedSuffix = qualityLabel,
+            )
+        }
         preserveQualityVariant -> SafDownloadHandler.writeFileToSafUnique(
             context = context,
             treeUriStr = treeUri,

@@ -674,13 +674,13 @@ object SafDownloadHandler {
         }
     }
 
-    private fun forceFilenameExt(name: String, outputExt: String): String {
+    internal fun forceFilenameExt(name: String, outputExt: String): String {
         val normalizedExt = normalizeExt(outputExt)
         if (normalizedExt.isBlank()) return sanitizeFilename(name)
 
         val safeName = sanitizeFilename(name)
         val lower = safeName.lowercase(Locale.ROOT)
-        val knownExts = listOf(".flac", ".m4a", ".mp4", ".mp3", ".opus", ".lrc")
+        val knownExts = listOf(".flac", ".m4a", ".mp4", ".aac", ".mp3", ".opus", ".ogg", ".lrc")
         for (knownExt in knownExts) {
             if (lower.endsWith(knownExt)) {
                 return safeName.dropLast(knownExt.length) + normalizedExt

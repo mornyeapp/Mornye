@@ -25,7 +25,11 @@ pub(super) fn probe_result(
         // Provider labels may disagree with the bytes, which decide the
         // published suffix. Probe duration before the planner commits a file.
         container = mornye_core::tags::sniff_container(&mut file).unwrap_or_default();
-        let quality = matches!(container, "flac" | "m4a");
+        let quality = matches!(container, "flac" | "m4a" | "opus");
+        if container == "opus" {
+            result["audio_codec"] = "opus".into();
+            result["bit_depth"] = Value::Null;
+        }
         if !container.is_empty() {
             result["actual_container"] = container.into();
         }

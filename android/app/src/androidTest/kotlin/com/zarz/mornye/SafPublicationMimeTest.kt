@@ -7,6 +7,7 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -81,6 +82,38 @@ class SafPublicationMimeTest {
         } finally {
             source.delete()
         }
+    }
+
+    @Test
+    fun deferredVariantsUseTheFinishedAudioExtensionBeforeCheckingForCollisions() {
+        val parent = reset()
+        val request = JSONObject()
+            .put("saf_tree_uri", treeUri.toString()).put("defer_saf_publish", true)
+            .put("allow_quality_variant", true).put("quality_variant_collision_only", true)
+            .put("quality_variant", "qv_1234").put("saf_file_name", "Track - qv_1234.flac")
+        for ((index, expected) in listOf("Track.opus", "Track - 128kbps.opus").withIndex()) {
+            val source = File.createTempFile("native_saf_work_", ".opus", context.cacheDir)
+            try {
+                val bytes = "OggS fixture $index".toByteArray()
+                source.writeBytes(bytes)
+                val result = JSONObject().put("saf_deferred_publish", true)
+                    .put("resolved_file_name", "Track - qv_1234.opus")
+                    .put("quality_variant_file_name", "Track - 128kbps.opus")
+                val input = NativeDownloadFinalizer.FinalizeInput("example", request, JSONObject(), JSONObject(), result)
+                val state = NativeDownloadFinalizer.FinalizeState(
+                    source.path, "Track - 128kbps.opus", "best", null, 48000, 128, "opus",
+                )
+                NativeDownloadFinalizer.publishDeferredSafOutput(context, input, state)
+                assertEquals(expected, state.fileName)
+                assertEquals(expected, result.getString("file_name"))
+                val document = requireNotNull(findSafChild(context, parent, expected))
+                assertEquals("audio/ogg", document.type)
+                assertArrayEquals(bytes, context.contentResolver.openInputStream(document.uri)?.use { it.readBytes() })
+            } finally {
+                source.delete()
+            }
+        }
+        assertNull(findSafChild(context, parent, "Track.flac"))
     }
 
     @Test
