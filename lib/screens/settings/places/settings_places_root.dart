@@ -29,6 +29,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/motion/grown_page_route.dart';
+import 'package:mornye/widgets/motion/material_motion_route.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/widgets/repainting_slide_transition.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -103,12 +104,12 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
 
   /// How far it has taken the page, for what leaves with the tiles.
   final _taken = ProxyAnimation(kAlwaysDismissedAnimation);
-  final _covered = ValueNotifier(false);
 
   // A reversing route already lets taps reach the page below. Wait until
   // its controls have left, including for a press held through that point.
-  void _watchCover() =>
-      _covered.value = _taken.value >= SettingsPlaceRoute.coveredAt;
+  late final _revealed = ControlFade(
+    _taken.drive(const OpeningRamp(SettingsPlaceRoute.coveredAt, 0)),
+  );
 
   late final _titleOpacity = _TileOpacity(
     kAlwaysCompleteAnimation,
@@ -144,7 +145,6 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
     super.initState();
     HardwareKeyboard.instance.addHandler(_onKey);
     _entrance.addListener(_buildNext);
-    _taken.addListener(_watchCover);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (!_entrance.isCompleted) unawaited(_entrance.forward());
@@ -182,9 +182,8 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
     HardwareKeyboard.instance.removeHandler(_onKey);
     _measuring?.cancel();
     _entrance.dispose();
-    _taken.removeListener(_watchCover);
+    _revealed.dispose();
     _taken.parent = null;
-    _covered.dispose();
     _opened.dispose();
     _built.dispose();
     super.dispose();
@@ -201,7 +200,7 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
 
   /// Whether this page is the one in front.
   bool get _inFront =>
-      !_covered.value &&
+      _revealed.value &&
       _ticking &&
       (ModalRoute.of(_inside.currentContext!)?.isCurrent ?? false);
 
@@ -508,12 +507,7 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
         ],
       ),
     );
-    return ValueListenableBuilder(
-      valueListenable: _covered,
-      builder: (_, covered, child) =>
-          TransitionTapGuard(ignoring: covered, child: child),
-      child: page,
-    );
+    return _revealed.controls(child: page);
   }
 }
 

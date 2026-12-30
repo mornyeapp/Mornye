@@ -31,6 +31,15 @@ double shelfPictureFoot(BuildContext context) =>
 /// page of extensions, where the list or the search takes their room.
 typedef ShelfPictureLook = ({double picture, double line});
 
+/// The picture height follows the scroll. The icon also follows the
+/// entrance of the name, even on a quick trip back.
+typedef ShelfReturn = ({
+  double opening,
+  double scroll,
+  double list,
+  double entrance,
+});
+
 /// The page that extensions open from, which the page of one grows out of
 /// and goes back to.
 abstract interface class ShelfPlaces {
@@ -53,8 +62,14 @@ Future<void> openShelfItem(
   String id, {
   RepoExtension? offer,
   required ShelfPlaces places,
+  ShelfReturn? resume,
 }) {
-  final route = ShelfRoute(id: id, offer: offer, places: places);
+  final route = ShelfRoute(
+    id: id,
+    offer: offer,
+    places: places,
+    resume: resume,
+  );
   final closed = settingsPlaceNavigator(context).push(route);
   places.opened(route);
   return closed;
@@ -63,11 +78,25 @@ Future<void> openShelfItem(
 /// The page of one extension. The living picture grows from its card into
 /// the head of the page, and the icon flies there from its row.
 class ShelfRoute extends GrownPageRoute {
-  ShelfRoute({required this.id, this.offer, required this.places});
+  ShelfRoute({required this.id, this.offer, required this.places, this.resume});
 
   final String id;
   final RepoExtension? offer;
   final ShelfPlaces places;
+  final ShelfReturn? resume;
+  static const coveredAt = .42;
+
+  @override
+  double get initialOpening => resume?.opening ?? 0;
+
+  ValueGetter<ShelfReturn>? currentView;
+
+  ShelfReturn? takeReturn() {
+    if (slides) return null;
+    final view = currentView?.call();
+    if (view == null || takeOpening(coveredAt: coveredAt) == null) return null;
+    return view;
+  }
 
   Rect? _picture;
   Rect? _icon;

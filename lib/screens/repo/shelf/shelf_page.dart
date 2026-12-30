@@ -28,9 +28,11 @@ import 'package:mornye/widgets/connected_tabs.dart';
 import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
+import 'package:mornye/widgets/motion/material_motion_route.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
+import 'package:mornye/widgets/transition_tap_guard.dart';
 
 /// The Extensions tab in the Material style: one living picture, a tab for
 /// everything an extension can bring, and one list.
@@ -62,6 +64,10 @@ class _ShelfPageState extends ConsumerState<ShelfPage>
   ExtensionAbility? _ability;
   Timer? _pointing;
   ShelfRoute? _route;
+  final _taken = ProxyAnimation(kAlwaysDismissedAnimation);
+  late final _revealed = ControlFade(
+    _taken.drive(const OpeningRamp(ShelfRoute.coveredAt, 0)),
+  );
 
   /// Whether [_route] has been drawn, and not only laid out unseen.
   bool _handed = false;
@@ -83,6 +89,8 @@ class _ShelfPageState extends ConsumerState<ShelfPage>
   void dispose() {
     ShellNavigationService.unregisterPageSearch(this);
     _pointing?.cancel();
+    _revealed.dispose();
+    _taken.parent = null;
     _search.dispose();
     _query.dispose();
     _field.dispose();
@@ -99,12 +107,26 @@ class _ShelfPageState extends ConsumerState<ShelfPage>
 
   @override
   void openItem(ShelfItem item) {
-    if (_route != null) return;
+    final previous = _route;
+    ShelfReturn? resume;
+    if (previous != null) {
+      if (previous.id != item.id) return;
+      resume = previous.takeReturn();
+      if (resume == null) return;
+    }
     HapticFeedback.selectionClick();
     FocusManager.instance.primaryFocus?.unfocus();
     _pointing?.cancel();
     _motion.hover(null);
-    unawaited(openShelfItem(context, item.id, offer: item.offer, places: this));
+    unawaited(
+      openShelfItem(
+        context,
+        item.id,
+        offer: item.offer,
+        places: this,
+        resume: resume,
+      ),
+    );
   }
 
   @override
@@ -177,21 +199,29 @@ class _ShelfPageState extends ConsumerState<ShelfPage>
 
   @override
   void opened(ShelfRoute route) {
-    setState(() => _route = route);
+    _taken.parent = route.entranceAnimation;
+    setState(() {
+      _route = route;
+      _handed = route.resume != null;
+    });
     // The first layout of a page is not shown. Its row would be without an
     // icon for a frame.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _route == route) setState(() => _handed = true);
+      if (mounted && _route == route && !_handed) {
+        setState(() => _handed = true);
+      }
     });
     unawaited(
       route.popped.whenComplete(() {
         // One that only folds away keeps what it showed.
-        if (!mounted || pictureLook.picture == 0) return;
+        if (!mounted || (_route != null && _route != route)) return;
+        if (pictureLook.picture == 0) return;
         _show();
       }),
     );
     void restore() {
       if (!mounted || _route != route) return;
+      _taken.parent = kAlwaysDismissedAnimation;
       setState(() {
         _route = null;
         _handed = false;
@@ -486,7 +516,7 @@ class _ShelfPageState extends ConsumerState<ShelfPage>
       },
       child: ShelfViewer(
         enabled: _route == null,
-        child: Scaffold(body: body),
+        child: _revealed.controls(child: Scaffold(body: body)),
       ),
     );
   }

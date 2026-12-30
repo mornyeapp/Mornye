@@ -2,6 +2,49 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+/// Only the first and last visible frames change which controls can be
+/// reached. Keep the contents built while their opacity follows the page.
+class ControlFade extends ValueNotifier<bool> {
+  ControlFade(this.opacity) : super(_visible(opacity)) {
+    opacity.addListener(_sync);
+  }
+
+  final Animation<double> opacity;
+
+  // Match the alpha that FadeTransition actually paints.
+  static bool _visible(Animation<double> opacity) => opacity.value * 255 >= .5;
+
+  void _sync() => value = _visible(opacity);
+
+  @override
+  void dispose() {
+    opacity.removeListener(_sync);
+    super.dispose();
+  }
+
+  Widget fade({required Widget child}) => controls(
+    child: FadeTransition(opacity: opacity, child: child),
+  );
+
+  Widget controls({
+    required Widget child,
+    bool sliver = false,
+    bool current = true,
+  }) => ValueListenableBuilder(
+    valueListenable: this,
+    child: child,
+    builder: (context, visible, child) {
+      final hidden = !visible || !current;
+      return ExcludeFocus(
+        excluding: hidden,
+        child: sliver
+            ? SliverTransitionTapGuard(ignoring: hidden, sliver: child)
+            : TransitionTapGuard(ignoring: hidden, child: child),
+      );
+    },
+  );
+}
+
 /// A fading option must stop both new taps and ones already on their way.
 /// Keep its element in place in case the user immediately turns back.
 class TransitionTapGuard extends IgnorePointer {

@@ -36,9 +36,11 @@ import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/motion/grown_page_route.dart';
 import 'package:mornye/widgets/motion/material_motion_route.dart';
+import 'package:mornye/widgets/repainting_slide_transition.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_reveal_group.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
+import 'package:mornye/widgets/transition_tap_guard.dart';
 
 part 'shelf_extension_sections.dart';
 
@@ -69,15 +71,24 @@ class ShelfExtensionPage extends ConsumerStatefulWidget {
 
 class _ShelfExtensionPageState extends ConsumerState<ShelfExtensionPage>
     with RepoActions<ShelfExtensionPage>, SingleTickerProviderStateMixin {
-  final _scroll = ScrollController();
+  late final _scroll = ScrollController(
+    initialScrollOffset: widget.route?.resume?.scroll ?? 0,
+  );
 
   /// The list beside the picture. A tablet that turns shows both for a frame.
-  final _list = ScrollController();
+  late final _list = ScrollController(
+    initialScrollOffset: widget.route?.resume?.list ?? 0,
+  );
   final _iconSlot = GlobalKey();
+  late final _rows = ControlFade(
+    _opening.drive(const OpeningRamp(ShelfRoute.coveredAt, .84)),
+  );
+  late final _buttons = ControlFade(_opening.drive(const OpeningRamp(.5, 1)));
 
   /// Seconds since the page opened, for what comes in one after another.
   late final _entrance = AnimationController(
-    vsync: this,
+    vsync: SteadyStartTicks(this, smoothGaps: true),
+    value: widget.route?.resume?.entrance,
     upperBound: 1.4,
     duration: MotionPace.duration(const Duration(milliseconds: 1400)),
   );
@@ -106,6 +117,12 @@ class _ShelfExtensionPageState extends ConsumerState<ShelfExtensionPage>
     super.initState();
     final route = widget.route;
     if (route != null) {
+      route.currentView = () => (
+        opening: _opening.value,
+        scroll: math.max(0.0, _scroll.positions.singleOrNull?.pixels ?? 0),
+        list: math.max(0.0, _list.positions.singleOrNull?.pixels ?? 0),
+        entrance: _entrance.value,
+      );
       unawaited(route.popped.whenComplete(() => _leaving = true));
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -135,6 +152,9 @@ class _ShelfExtensionPageState extends ConsumerState<ShelfExtensionPage>
 
   @override
   void dispose() {
+    widget.route?.currentView = null;
+    _rows.dispose();
+    _buttons.dispose();
     _entrance.dispose();
     _scroll.dispose();
     _list.dispose();
@@ -343,7 +363,7 @@ class _Unknown extends StatelessWidget {
 }
 
 /// Comes up into its place, a little after what is above it.
-class _Entering extends StatelessWidget {
+class _Entering extends StatefulWidget {
   const _Entering({
     super.key,
     required this.entrance,
@@ -356,24 +376,45 @@ class _Entering extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: entrance,
-    builder: (context, child) {
-      final along = springAt(
-        entrance.value - .08 - order * .04,
-        stiffness: 230,
-        damping: .95,
-      );
-      return Opacity(
-        opacity: (along * 1.2).clamp(0.0, 1.0),
-        child: Transform.translate(
-          offset: Offset(0, (1 - along) * 26),
-          child: child,
-        ),
-      );
-    },
-    child: child,
+  State<_Entering> createState() => _EnteringState();
+}
+
+class _EnteringState extends State<_Entering> {
+  Animation<double> get _spring => widget.entrance.drive(_Rise(widget.order));
+  late final _along = ProxyAnimation(_spring);
+  late final _fade = ControlFade(_along.drive(const OpeningRamp(0, 1 / 1.2)));
+  late final _shift = _along.drive(Tween(begin: 26.0, end: 0.0));
+
+  @override
+  void didUpdateWidget(_Entering oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.entrance != oldWidget.entrance ||
+        widget.order != oldWidget.order) {
+      _along.parent = _spring;
+    }
+  }
+
+  @override
+  void dispose() {
+    _fade.dispose();
+    _along.parent = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _fade.fade(
+    child: RepaintingTranslation(distance: _shift, child: widget.child),
   );
+}
+
+class _Rise extends Animatable<double> {
+  const _Rise(this.order);
+
+  final int order;
+
+  @override
+  double transform(double seconds) =>
+      springAt(seconds - .08 - order * .04, stiffness: 230, damping: .95);
 }
 
 /// The page on a phone or an upright tablet: the picture on top, which gives
@@ -396,7 +437,7 @@ class _ExtensionUpright extends StatelessWidget {
     final low = padding.top + kToolbarHeight + 6;
     final side = math.max(phone ? 16.0 : 28.0, (size.width - 680) / 2);
     final pull = page._pull;
-    final rows = page._opening.drive(const OpeningRamp(.42, .84));
+    final rows = page._rows.opacity;
     final list = NotificationListener<ScrollEndNotification>(
       onNotification: (end) {
         if (end.depth == 0) {
@@ -414,7 +455,10 @@ class _ExtensionUpright extends StatelessWidget {
           SliverToBoxAdapter(child: SizedBox(height: tall + 24)),
           SliverPadding(
             padding: EdgeInsets.symmetric(horizontal: side),
-            sliver: SliverList.list(children: page._sections(item)),
+            sliver: page._rows.controls(
+              sliver: true,
+              child: SliverList.list(children: page._sections(item)),
+            ),
           ),
           SliverToBoxAdapter(child: SizedBox(height: padding.bottom + 32)),
         ],
@@ -436,7 +480,7 @@ class _ExtensionUpright extends StatelessWidget {
             final open = page._opening.value;
             final scrolled = page._scroll.hasClients
                 ? page._scroll.offset
-                : 0.0;
+                : page._scroll.initialScrollOffset;
             final height = math.max(low, tall - scrolled);
             final head = Rect.fromLTWH(0, 0, size.width, height);
             final card = page.widget.route?.pictureRect;
@@ -490,8 +534,7 @@ class _ExtensionUpright extends StatelessWidget {
                   left: 0,
                   right: 0,
                   height: kToolbarHeight,
-                  child: Opacity(
-                    opacity: (open * 2 - 1).clamp(0.0, 1.0),
+                  child: page._buttons.fade(
                     child: _Bar(item: item, named: 1 - shows),
                   ),
                 ),
@@ -518,7 +561,7 @@ class _ExtensionBeside extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final padding = MediaQuery.paddingOf(context);
-    final rows = page._opening.drive(const OpeningRamp(.42, .84));
+    final rows = page._rows.opacity;
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = constraints.biggest;
@@ -553,7 +596,7 @@ class _ExtensionBeside extends StatelessWidget {
               end: 0,
               top: 0,
               bottom: 0,
-              child: FadeTransition(opacity: rows, child: list),
+              child: page._rows.fade(child: list),
             ),
             PositionedDirectional(
               start: _margin + wide + shelfPictureGap,
@@ -585,10 +628,7 @@ class _ExtensionBeside extends StatelessWidget {
               start: _margin - 8,
               top: math.max(padding.top, top - kToolbarHeight - 4),
               height: kToolbarHeight,
-              child: FadeTransition(
-                opacity: page._opening.drive(const OpeningRamp(.5, 1)),
-                child: const BarBackButton(),
-              ),
+              child: page._buttons.fade(child: const BarBackButton()),
             ),
             _FlyingIcon(page: page, item: item, under: 0),
           ],

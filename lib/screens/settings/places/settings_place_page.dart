@@ -62,13 +62,13 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
   SettingsPlaceRoute get _route => widget.route;
   Animation<double> get _opening => _route.opening;
 
-  late final _barFade = _ControlFade(_opening.drive(_nameRamp));
-  late final _rowFade = _ControlFade(_opening.drive(_rowsRamp));
+  late final _barFade = ControlFade(_opening.drive(_nameRamp));
+  late final _rowFade = ControlFade(_opening.drive(_rowsRamp));
   final _rowsReady = ValueNotifier(false);
 
   /// The groups of rows an upright page has laid out, null once it has all.
   final _groups = ValueNotifier<int?>(0);
-  late final _switchFade = _ControlFade(
+  late final _switchFade = ControlFade(
     _opening.drive(const OpeningRamp(.6, 1)),
   );
 
@@ -725,45 +725,5 @@ class _AboveKeyboard extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
     child: child,
-  );
-}
-
-/// Only the first and last visible frames change which controls can be
-/// reached. Keep the contents built while their opacity follows the page.
-class _ControlFade extends ValueNotifier<bool> {
-  _ControlFade(this.opacity) : super(opacity.value > 0) {
-    opacity.addListener(_sync);
-  }
-
-  final Animation<double> opacity;
-
-  void _sync() => value = opacity.value > 0;
-
-  @override
-  void dispose() {
-    opacity.removeListener(_sync);
-    super.dispose();
-  }
-
-  Widget fade({required Widget child}) => controls(
-    child: FadeTransition(opacity: opacity, child: child),
-  );
-
-  Widget controls({
-    required Widget child,
-    bool sliver = false,
-    bool current = true,
-  }) => ValueListenableBuilder(
-    valueListenable: this,
-    child: child,
-    builder: (context, visible, child) {
-      final hidden = !visible || !current;
-      return ExcludeFocus(
-        excluding: hidden,
-        child: sliver
-            ? SliverTransitionTapGuard(ignoring: hidden, sliver: child)
-            : TransitionTapGuard(ignoring: hidden, child: child),
-      );
-    },
   );
 }

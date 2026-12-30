@@ -320,6 +320,193 @@ void main() {
     });
   }
 
+  for (final size in [shelfPhone, shelfTablet]) {
+    testWidgets('a returning extension reopens from its picture on $size', (
+      tester,
+    ) async {
+      await pumpShelf(tester, const RepoTab(), size: size, still: false);
+      await pumpFrames(tester);
+      final row = find.text('North Songs');
+      final spot = tester.getCenter(row);
+      final page = find.byType(ShelfExtensionPage);
+      final picture = _within(page, find.byType(ShelfCanvas));
+      final list = _within(page, find.byType(CustomScrollView));
+      ScrollPosition scroll() =>
+          tester.widget<CustomScrollView>(list.first).controller!.position;
+      await tester.tapAt(spot);
+      await tester.pump();
+      await pumpFrames(tester);
+      scroll().jumpTo(96);
+      await pumpFrames(tester);
+      final offset = scroll().pixels;
+      expect(offset, greaterThan(0));
+      const frame = Duration(milliseconds: 16);
+      for (final until in [.25, .015]) {
+        final route = tester.widget<ShelfExtensionPage>(page).route!;
+        route.navigator!.pop();
+        await tester.pump();
+        for (var i = 0; i < 50 && route.opening.value > until; i++) {
+          await tester.pump(frame);
+        }
+        final before = route.opening.value;
+        expect(before, inExclusiveRange(0, until + .001));
+        final rect = tester.getRect(picture);
+        await tester.tapAt(spot);
+        await tester.pump();
+        await tester.pump();
+        final next = tester.widget<ShelfExtensionPage>(page).route!;
+        expect(next.isCurrent, isTrue);
+        expect(next.opening.value, closeTo(before, .001));
+        expect(
+          tester.getRect(picture),
+          rectMoreOrLessEquals(rect, epsilon: .1),
+        );
+        await tester.pump(frame);
+        expect(next.opening.value, greaterThan(before));
+        await pumpFrames(tester);
+        expect(scroll().pixels, closeTo(offset, .1));
+        expect(_motion(tester).picture.only, 'north-songs');
+      }
+      await tester.binding.handlePopRoute();
+      await pumpFrames(tester);
+      expect(page, findsNothing);
+      expect(_motion(tester).picture.only, isNull);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets(
+    'an obscured Install cannot be tapped under a closing extension',
+    (tester) async {
+      final (repo, _) = await pumpShelf(
+        tester,
+        const RepoTab(),
+        still: false,
+        size: const Size(412, 1600),
+      );
+      await pumpFrames(tester);
+      final install = _within(
+        find.byKey(const ValueKey('harbour')),
+        findByTooltip('Install'),
+      );
+      final spot = tester.getCenter(install.hitTestable());
+      await tester.tap(find.text('North Songs'));
+      await tester.pump();
+      await pumpFrames(tester);
+      final page = find.byType(ShelfExtensionPage);
+      final old = tester.widget<ShelfExtensionPage>(page).route!;
+      old.navigator!.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 48));
+      expect(old.opening.value, greaterThan(.6));
+      final finger = await tester.startGesture(spot);
+      await pumpFrames(tester, 5);
+      await finger.up();
+      await pumpFrames(tester);
+      expect(page, findsNothing);
+      expect(repo.installed, isEmpty);
+      await tester.tap(install);
+      await pumpFrames(tester);
+      expect(repo.installed.single.$1, 'harbour');
+    },
+  );
+
+  testWidgets('the arriving extension only takes a visible Install', (
+    tester,
+  ) async {
+    final (repo, _) = await pumpShelf(
+      tester,
+      const RepoTab(),
+      still: false,
+      size: const Size(412, 1600),
+    );
+    await pumpFrames(tester);
+    await tester.tap(find.text('Harbour'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    final install = _within(
+      find.byType(ShelfExtensionPage),
+      find.text('Install'),
+    );
+    expect(install, findsOneWidget);
+    final spot = tester.getCenter(install);
+    expect(install.hitTestable(), findsNothing);
+    await tester.tapAt(spot);
+    await pumpFrames(tester);
+    expect(repo.installed, isEmpty);
+    await tester.tap(install);
+    await pumpFrames(tester);
+    expect(repo.installed.single.$1, 'harbour');
+  });
+
+  testWidgets(
+    'a switch in an arriving section waits for its first visible frame',
+    (tester) async {
+      final (_, installed) = await pumpShelf(
+        tester,
+        const ExtensionDetailPage(extensionId: 'north-songs'),
+        still: false,
+        size: const Size(412, 1600),
+      );
+      final toggle = find.byType(AppSwitch).first;
+      expect(toggle, findsOneWidget);
+      expect(toggle.hitTestable(), findsNothing);
+      // At 121 ms the first section after the title has started rising,
+      // but its first millisecond still rounds to transparent.
+      await tester.pump();
+      for (var i = 0; i < 15; i++) {
+        await tester.pump(const Duration(milliseconds: 8));
+      }
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(toggle.hitTestable(), findsNothing);
+      final finger = await tester.startGesture(tester.getCenter(toggle));
+      await pumpFrames(tester);
+      await finger.up();
+      await tester.pump();
+      expect(installed.switched, isEmpty);
+      await tester.tap(toggle);
+      await pumpFrames(tester);
+      expect(installed.switched, [('north-songs', false)]);
+    },
+  );
+
+  testWidgets(
+    'an arriving extension moves the actions without rebuilding their fade',
+    (tester) async {
+      await pumpShelf(
+        tester,
+        const ExtensionDetailPage(extensionId: 'north-songs'),
+        still: false,
+        size: const Size(412, 1600),
+      );
+      final toggle = find.byType(AppSwitch).first;
+      await tester.pump();
+      await pumpFrames(tester, 4);
+      final fades = find.ancestor(
+        of: toggle,
+        matching: find.byWidgetPredicate(
+          (w) => w is Opacity || w is FadeTransition,
+        ),
+      );
+      var seen = tester.widgetList<Widget>(fades).toList();
+      expect(seen, isNotEmpty);
+      final from = tester.getTopLeft(toggle).dy;
+      var replacements = 0;
+      for (var tick = 0; tick < 12; tick++) {
+        await tester.pump(const Duration(microseconds: 8333));
+        final now = tester.widgetList<Widget>(fades).toList();
+        for (final (index, fade) in now.indexed) {
+          if (index >= seen.length || !identical(fade, seen[index])) {
+            replacements++;
+          }
+        }
+        seen = now;
+      }
+      expect(tester.getTopLeft(toggle).dy, lessThan(from));
+      expect(replacements, 0);
+    },
+  );
+
   testWidgets('an extension follows one pull and stays open on cancel', (
     tester,
   ) async {
