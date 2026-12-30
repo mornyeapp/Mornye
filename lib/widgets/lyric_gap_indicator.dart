@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/synced_lyrics_scroll.dart';
@@ -78,12 +79,13 @@ class _LyricGapIndicatorState extends ConsumerState<LyricGapIndicator>
     );
     final pulses =
         widget.position == null &&
-        !MediaQuery.disableAnimationsOf(context) &&
-        (context.isMornye ||
-            MaterialMotionScope.of(
-              context,
-              MotionArea.lyrics,
-            ).atLeast(MaterialMotionTier.mid));
+        MaterialMotionScope.allows(
+          context,
+          MaterialMotionTier.mid,
+          MotionArea.lyrics,
+        ) &&
+        (!context.isMornye ||
+            !ref.watch(calmAnimationsProvider(MotionArea.lyrics)));
     final playing = visible
         ? ref.watch(playbackPlayingProvider)
         : ref.read(playbackPlayingProvider);
@@ -91,13 +93,14 @@ class _LyricGapIndicatorState extends ConsumerState<LyricGapIndicator>
         ? ref.watch(playbackLoadingProvider)
         : ref.read(playbackLoadingProvider);
     final animate =
+        visible &&
         playing &&
         !loading &&
         pulses &&
         position >= widget.start &&
         position < widget.end;
     // A hidden indicator holds its pulse, as a muted ticker did.
-    if (animate && visible) {
+    if (animate) {
       _pulse.start();
     } else {
       _pulse.stop();

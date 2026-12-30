@@ -393,7 +393,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
   void _takeOverScrollMotion() {
     final target = _staggerTarget.value;
     if (!_scrollMotion.isAnimating || target.distance == 0) return;
-    if (context.isMornye || MaterialMotionScope.reduced(context)) {
+    if (context.isMornye || _motionReduced) {
       _stopScrollMotion();
       return;
     }
@@ -498,6 +498,14 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     _listenOffset();
     _resetLineKeys();
     widget.seekPreview.addListener(_previewChanged);
+    // Cupertino keeps a fixed design tier. Its Lyrics switch can change
+    // without an inherited motion or device change.
+    ref.listenManual(
+      chosenMotionTierProvider(
+        MotionArea.lyrics,
+      ).select((tier) => tier == MaterialMotionTier.low),
+      (_, _) => setState(_syncMotion),
+    );
   }
 
   /// Follows the offset of [SyncedLyricsView.songKey]; a change re-times the
@@ -524,12 +532,27 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _rowsDirty = true;
     _displayLead = lyricsDisplayLead(
       displayOf(View.maybeOf(context))?.refreshRate,
     );
+    _tickerEnabled = TickerMode.valuesOf(context).enabled;
+    _syncMotion();
+    // Appearance can rebuild when transport controls fade. Keep the existing
+    // subscription and the user's scroll ownership on an active page.
+    if ((_positionSubscription != null) != _visible) {
+      _syncPositionSubscription(resetUserScroll: false);
+    }
+  }
+
+  void _syncMotion() {
+    _rowsDirty = true;
     final wasReduced = _motionReduced;
-    _motionReduced = MaterialMotionScope.reduced(context);
+    // Automatic savings still ease a line into focus on a slow phone.
+    // An explicit opt-out, like system reduced motion, lands it directly.
+    _motionReduced =
+        MaterialMotionScope.reduced(context) ||
+        ref.read(chosenMotionTierProvider(MotionArea.lyrics)) ==
+            MaterialMotionTier.low;
     final motion = !_motionReduced;
     _easedLineChanges = context.isMornye && motion;
     final wasAnimating = _animateRows;
@@ -547,15 +570,18 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
       _activeTransitionPosition = _displayPosition - _lead;
     }
     if (!_animateRows) _stopScrollMotion();
-    // Appearance can rebuild when transport controls fade (for example with
-    // custom glass clarity). Keep the existing playback subscription and the
-    // user's scroll ownership; only new lyrics/page activation should reset it.
-    _tickerEnabled = TickerMode.valuesOf(context).enabled;
-    if ((_positionSubscription != null) != _visible) {
-      _syncPositionSubscription(resetUserScroll: false);
-    } else if (!wasReduced && _motionReduced && _visible) {
+    if (wasReduced == _motionReduced ||
+        !_visible ||
+        _positionSubscription == null) {
+      return;
+    }
+    if (_motionReduced) {
       _updateRowVisibility(immediate: true);
       if (!_userScrolling) _queueAutoScroll(immediate: true);
+    }
+    // Anticipation is only needed while easing line-by-line lyrics.
+    if (context.isMornye && !_wordTimed) {
+      _scheduleNextLine(_steady(_displayPosition));
     }
   }
 
@@ -777,9 +803,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     // layout would spend its next tick at zero, then be replaced. Start
     // on vsync once the viewport is stable, following the row as it opens.
     final binding = WidgetsBinding.instance;
-    if (!immediate &&
-        widget.seekPreview.value != null &&
-        !MaterialMotionScope.reduced(context)) {
+    if (!immediate && widget.seekPreview.value != null && !_motionReduced) {
       binding.scheduleFrameCallback((frame) {
         if (!mounted) return;
         if (!_snapToFocus &&
@@ -1445,7 +1469,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
             widget.showTranslation ? 1 : 0,
           ),
         ),
-        duration: supplements.duration,
+        duration: _motionReduced ? Duration.zero : supplements.duration,
         curve: supplements.curve,
         builder: (context, visibility, _) => _buildLyrics(
           context,

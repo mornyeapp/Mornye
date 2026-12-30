@@ -7,11 +7,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const _text = 'AAAA BBBB';
 const _lyrics = ParsedLyrics(
@@ -153,10 +155,10 @@ void main() {
   });
 
   for (final mornye in [false, true]) {
-    for (final reducedMotion in [false, true]) {
+    for (final reduction in ['none', 'disable', 'reduce']) {
       for (final milliseconds in [200, 650]) {
         testWidgets('short final word completes its lift clock '
-            '(Mornye: $mornye, reduced: $reducedMotion, ms: $milliseconds)', (
+            '(Mornye: $mornye, reduced: $reduction, ms: $milliseconds)', (
           tester,
         ) async {
           final playback = StreamController<PlaybackState>.broadcast();
@@ -167,6 +169,7 @@ void main() {
               ? MornyeTheme.build(Brightness.dark)
               : ThemeData.dark();
           final position = Duration(milliseconds: milliseconds);
+          SharedPreferences.setMockInitialValues({});
           await tester.pumpWidget(
             ProviderScope(
               overrides: [
@@ -175,9 +178,10 @@ void main() {
               child: MaterialApp(
                 theme: theme,
                 builder: (context, child) => MediaQuery(
-                  data: MediaQuery.of(
-                    context,
-                  ).copyWith(disableAnimations: reducedMotion),
+                  data: MediaQuery.of(context).copyWith(
+                    disableAnimations: reduction == 'disable',
+                    reduceMotion: reduction == 'reduce',
+                  ),
                   child: child!,
                 ),
                 home: Scaffold(
@@ -215,8 +219,26 @@ void main() {
           void onPaint() => paints++;
           painter.addListener(onPaint);
           await tester.pump(const Duration(milliseconds: 16));
-          expect(paints > 0, !reducedMotion && milliseconds == 200);
+          expect(paints > 0, reduction == 'none' && milliseconds == 200);
           painter.removeListener(onPaint);
+          if (paints > 0) {
+            // Turning the effect off during the tail must retire its clock
+            // even in a compact player that stays mounted across the change.
+            final container = ProviderScope.containerOf(
+              tester.element(find.byType(WordTimedLyricLine)),
+              listen: false,
+            );
+            container.read(settingsProvider.notifier)
+              ..setAnimationChoice(AnimationChoice.custom)
+              ..setAnimationsIn(MotionArea.lyrics, false);
+            await tester.pump();
+            final after = tester.widget<CustomPaint>(_paint).painter!;
+            paints = 0;
+            after.addListener(onPaint);
+            await tester.pump(const Duration(milliseconds: 16));
+            after.removeListener(onPaint);
+            expect(paints, 0);
+          }
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(const SizedBox.shrink());
         });

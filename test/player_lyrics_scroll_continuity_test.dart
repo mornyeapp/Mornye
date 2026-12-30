@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -17,6 +18,7 @@ import 'package:mornye/widgets/lyric_blur.dart';
 import 'package:mornye/widgets/lyric_scroll_motion.dart';
 import 'package:mornye/widgets/lyric_supplement_transition.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Future<
   ({
@@ -388,6 +390,44 @@ void main() {
       await tester.pump();
       expect(panel.scroll.pixels, closeTo(held - 24, .5));
       await gesture.up();
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('$style respects the Lyrics switch during a seek', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      final panel = await _lyricLines(tester, mornye: mornye);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(SyncedLyricsView)),
+        listen: false,
+      );
+      final settings = container.read(settingsProvider.notifier);
+      final focus = tester.getTopLeft(find.text('Line 8')).dy;
+      panel.preview.value = const Duration(seconds: 12);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
+      settings
+        ..setAnimationChoice(AnimationChoice.custom)
+        ..setAnimationsIn(MotionArea.lyrics, false);
+      await tester.pump();
+      await tester.pump();
+      expect(tester.getTopLeft(find.text('Line 12')).dy, closeTo(focus, .5));
+      panel.preview.value = const Duration(seconds: 9);
+      await tester.pump();
+      await tester.pump();
+      expect(tester.getTopLeft(find.text('Line 9')).dy, closeTo(focus, .5));
+      settings.setAnimationChoice(AnimationChoice.automatic);
+      await tester.pump();
+      panel.preview.value = const Duration(seconds: 12);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(
+        tester.getTopLeft(find.text('Line 12')).dy,
+        greaterThan(focus + 1),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.text('Line 12')).dy, closeTo(focus, .5));
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
