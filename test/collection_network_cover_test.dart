@@ -5,6 +5,7 @@ import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
+import 'package:mornye/models/library_collections.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/screens/extension_collection_screens.dart'
     show ExtensionAlbumScreen;
@@ -308,8 +309,8 @@ class _LovedRows implements LibraryCollectionsDatabase {
   final rows = <String, String>{};
 
   @override
-  Future<bool> containsLovedTrack(String trackKey) async =>
-      rows.containsKey(trackKey);
+  Future<Set<String>> lovedKeysOf(Track track) async =>
+      rows.keys.where((key) => key == trackCollectionKey(track)).toSet();
 
   @override
   Future<void> upsertLovedEntry({
