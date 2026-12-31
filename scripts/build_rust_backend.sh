@@ -163,6 +163,9 @@ if [[ "$PLATFORM" == "android" ]]; then
         export CC_armv7_linux_androideabi="$CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER"
         export AR_armv7_linux_androideabi="$NDK_BIN/llvm-ar"
         export BINDGEN_EXTRA_CLANG_ARGS_armv7_linux_androideabi="--sysroot=\"$NDK_SYSROOT\" --target=armv7a-linux-androideabi24"
+        # The NDK compiles C with NEON by default, Rust does not. Lyrics word
+        # by word (vendor/tinyasr) has NEON code for these phones.
+        export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_RUSTFLAGS="-C target-feature=+neon"
         ;;
     esac
   done
