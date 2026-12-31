@@ -40,6 +40,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Songs identified sooner**: *Identify Song* looks for a match after three seconds.
 - **Less battery**: While you use a DAC, and while Mornye Link looks for your computer.
 - **Podcasts on Android**: Episodes now play through the app's own engine, like radio, and keep the Wi-Fi awake while they stream.
+- **Podcast links**: Links from more podcast hosts open their show when you share them with Mornye.
 
 ### Fixed
 

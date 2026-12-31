@@ -60,6 +60,11 @@ void main() {
         'https://example.com/blog/feed',
         'https://example.com/blog/feed/',
         'http://example.com/shows.opml',
+        'https://feeds.example.com/my-show',
+        'https://Feeds.example.com/public/shows/123?limit=5',
+        'https://rss.example.com/my-show/',
+        'https://example.com/s/123/podcast/rss',
+        'https://access.example.com/rss/my-show',
       ]) {
         expect(podcastFeedLink(' $link '), link, reason: link);
       }
@@ -76,6 +81,12 @@ void main() {
         'https://example.com',
         'https://example.com/album/123',
         'https://example.com/feeds',
+        'https://example.com/feed/trending',
+        'https://feeds.example.com',
+        'https://feeds.example.com/',
+        'https://feeds.example.com/stream/123.mp3',
+        'https://rss.example.com/live.m3u8',
+        'https://feedback.example.com/form',
         'file:///music/show.xml',
         'not a link',
       ]) {

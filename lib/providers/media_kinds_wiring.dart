@@ -51,8 +51,9 @@ class StationMoves {
 
 /// The podcast feed a shared or opened [link] names, else null: a `feed:`
 /// or `pcast:` link, or an http(s) link whose path ends in `.rss`, `.xml`
-/// or `/feed`, or names an `.opml` file. Stream and playlist links are left
-/// alone; live radio is added on its own page.
+/// or `/feed`, has a part named `rss`, or names an `.opml` file. A page of a
+/// host such as `feeds.example.com` counts too. Stream and playlist links are
+/// left alone; live radio is added on its own page.
 String? podcastFeedLink(String link) {
   final text = link.trim();
   final uri = Uri.tryParse(text);
@@ -68,13 +69,21 @@ String? podcastFeedLink(String link) {
   if (!_isWebLink(uri)) return null;
   var path = uri.path.toLowerCase();
   if (path.endsWith('/')) path = path.substring(0, path.length - 1);
+  final last = path.substring(path.lastIndexOf('/') + 1);
   final names =
       path.endsWith('.rss') ||
       path.endsWith('.xml') ||
       path.endsWith('/feed') ||
-      path.endsWith('.opml');
+      path.endsWith('.opml') ||
+      // A file, such as an episode of the same host, is no feed.
+      last.isNotEmpty &&
+          !last.contains('.') &&
+          (path.split('/').contains('rss') ||
+              _feedHosts.contains(uri.host.toLowerCase().split('.').first));
   return names ? text : null;
 }
+
+const _feedHosts = {'feed', 'feeds', 'rss'};
 
 bool _isWebLink(Uri uri) =>
     (uri.isScheme('http') || uri.isScheme('https')) && uri.host.isNotEmpty;
