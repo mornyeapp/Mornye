@@ -308,9 +308,11 @@ void main() {
       });
       final container = ProviderContainer(
         overrides: [
-          settingsProvider.overrideWith(() => _Settings(directory.path)),
+          settingsProvider.overrideWith(() => _Settings(directory.path, 1)),
           extensionProvider.overrideWith(_Extensions.new),
-          downloadQueueProvider.overrideWith(_Queue.new),
+          downloadQueueProvider.overrideWith(
+            () => _Queue(const ['song'], const {}),
+          ),
         ],
       );
       addTearDown(container.dispose);
@@ -464,9 +466,11 @@ void main() {
       });
       final container = ProviderContainer(
         overrides: [
-          settingsProvider.overrideWith(() => _Settings(directory.path)),
+          settingsProvider.overrideWith(() => _Settings(directory.path, 1)),
           extensionProvider.overrideWith(_Extensions.new),
-          downloadQueueProvider.overrideWith(_Queue.new),
+          downloadQueueProvider.overrideWith(
+            () => _Queue(const ['song'], const {}),
+          ),
         ],
       );
       addTearDown(container.dispose);
