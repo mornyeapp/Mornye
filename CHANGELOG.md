@@ -11,7 +11,7 @@ first: the dialog stops at 2000 characters in versions before 5.4.5 and at
 Versions 4.9.7 to 5.4.0 have their notes on the
 [releases page](https://github.com/mornyeapp/Mornye/releases).
 
-## [5.6.2] - Unreleased
+## [5.6.7] - Unreleased
 
 ### Added
 
@@ -24,6 +24,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Date added and date modified**: Two new ways to sort songs and albums in the Library.
 - **Queued songs play first**: A new switch plays the songs you add right after the current one, in the order you add them.
 - **Automatic pre-amp**: The quietest song in your Library sets the volume, so all songs sound equally loud without clipping.
+- **Software volume for Direct USB** lets you adjust PCM playback with the slider or the phone's volume buttons on Android. You can turn it on separately for each DAC.
 - **Android Auto**: A Home tab with what you were listening to and your mixes, and *Library* and *Podcasts* start with what is new.
 - **Stereo Dolby on a USB DAC**: AC-4 and E-AC-3 reach the DAC without resampling on Android 14 or later, if your phone can decode them.
 - **Library or online album**: From a song you can now open its album in your Library or the online one.
@@ -47,6 +48,9 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 ### Fixed
 
 - **USB DAC, direct**: It no longer pauses every song after a second on some phones.
+- **Hearing aids on Android** now keep stereo playback when connected as separate left and right devices.
+- **Find lyrics** now preserves word-by-word timing when you save a result.
+- **Download missing songs** keeps looking if the first album it finds has an incomplete track list.
 - **Songs that stopped by themselves**: On Android, a song now plays on when its tags or lyrics are saved, when you unlock the phone and when the hi-res output fails.
 - **Crash on some OPPO phones**: On Android 12 to 15, the progress notification could close Mornye soon after it opened.
 - **Seeking**: Opus songs from Navidrome and other servers no longer freeze the player.
