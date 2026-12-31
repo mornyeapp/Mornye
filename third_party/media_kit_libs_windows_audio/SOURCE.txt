@@ -1,8 +1,8 @@
 Plugin: media_kit_libs_windows_audio 1.0.9 (MIT)
 https://github.com/media-kit/media-kit/tree/main/libs/windows/media_kit_libs_windows_audio
 
-x64 and ARM64 libmpv: LGPL bundles, 2026-11-30-6a98198312
-https://github.com/zhongfly/mpv-winbuild/releases/tag/2026-11-30-6a98198312
+x64 and ARM64 libmpv: LGPL bundles, 2026-12-02-6a98198312
+https://github.com/zhongfly/mpv-winbuild/releases/tag/2026-12-02-6a98198312
 Build recipes: https://github.com/zhongfly/mpv-winbuild
 mpv source: https://github.com/mpv-player/mpv/tree/6a98198312
 The bundles also provide video decoders; Mornye uses their audio API.
