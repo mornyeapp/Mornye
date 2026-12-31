@@ -147,6 +147,20 @@ class Media3ContractTest {
     }
 
     @Test
+    fun onlyAffectedGalaxyA11ProcessesUseSynchronousAudioCodecs() {
+        fun synchronous(sdk: Int, model: String, is64Bit: Boolean = false, maker: String = "samsung") =
+            Media3Decoding.requiresSynchronousCodec(sdk, maker, model, is64Bit)
+
+        assertTrue(synchronous(31, "SM-A115F"))
+        assertTrue(synchronous(32, "sm-a115m", maker = "Samsung"))
+        assertEquals(false, synchronous(31, "SM-A115F", is64Bit = true))
+        assertEquals(false, synchronous(30, "SM-A115F"))
+        assertEquals(false, synchronous(33, "SM-A115F"))
+        assertEquals(false, synchronous(31, "SM-A115F", maker = "other"))
+        assertEquals(false, synchronous(31, "SM-A245F"))
+    }
+
+    @Test
     fun aChosenDepthGoesForEverySong() {
         fun sixteen(bits: Int?, chosen: Int, skipSilence: Boolean = false) =
             Media3Decoding.sixteenBit("audio/flac", bits, skipSilence, chosen)

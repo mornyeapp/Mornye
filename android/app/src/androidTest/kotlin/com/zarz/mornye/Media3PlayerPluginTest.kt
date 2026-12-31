@@ -9,11 +9,13 @@ import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Format
+import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.ffmpeg.FfmpegLibrary
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -623,6 +625,52 @@ class Media3PlayerPluginTest {
     private fun flac(): File = File(files, "gapless-a.flac").apply {
         instrumentation.context.assets.open("gapless-a.flac").use { input ->
             outputStream().use { input.copyTo(it) }
+        }
+    }
+
+    @OptIn(UnstableApi::class)
+    @Test fun synchronousFlacSurvivesFourLiveFiltersAndASkip() {
+        val song = MediaItem.fromUri(android.net.Uri.fromFile(flac()))
+        val dsp = ParametricEqualizerDsp()
+        val playing = CountDownLatch(1)
+        val ended = CountDownLatch(1)
+        lateinit var player: ExoPlayer
+        instrumentation.runOnMainSync {
+            val renderers = media3AudioRenderers(
+                context, dsp, Media3PositionClock(), Media3Tuning(synchronousCodec = true),
+            ) { false }
+            player = ExoPlayer.Builder(context, renderers).build()
+            player.addListener(object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    if (isPlaying) playing.countDown()
+                }
+
+                override fun onPlaybackStateChanged(state: Int) {
+                    if (state == Player.STATE_ENDED) ended.countDown()
+                }
+            })
+            player.volume = 0f
+            player.setMediaItems(listOf(song, song))
+            player.prepare()
+            player.play()
+        }
+        try {
+            assertTrue("FLAC did not start", playing.await(5, TimeUnit.SECONDS))
+            val settings = customEqualizer()
+            val filters = settings["filters"] as List<*>
+            for (count in 1..4) {
+                dsp.configure(settings + ("filters" to filters.take(count)))
+                Thread.sleep(80)
+            }
+            assertTrue(dsp.active)
+            instrumentation.runOnMainSync { player.seekToNextMediaItem() }
+            assertTrue("Second FLAC did not finish", ended.await(7, TimeUnit.SECONDS))
+            instrumentation.runOnMainSync {
+                assertNull(player.playerError)
+                assertEquals(1, player.currentMediaItemIndex)
+            }
+        } finally {
+            instrumentation.runOnMainSync { player.release() }
         }
     }
 

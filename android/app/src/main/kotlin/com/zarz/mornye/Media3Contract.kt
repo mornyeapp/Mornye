@@ -125,6 +125,12 @@ internal object Media3Position {
  * every other player decodes them.
  */
 internal object Media3Decoding {
+    // #1305: 32-bit ART on the Galaxy A11 running Android 12 can abort
+    // while the input callback waits for the playback thread's monitor.
+    fun requiresSynchronousCodec(sdk: Int, maker: String, model: String, is64Bit: Boolean): Boolean =
+        sdk in 31..32 && !is64Bit && maker.equals("samsung", ignoreCase = true) &&
+            model.startsWith("SM-A115", ignoreCase = true)
+
     /** Codecs whose decoders have 16-bit samples to give at most. */
     private val lossy = setOf(
         "audio/mpeg",

@@ -11,6 +11,7 @@ import android.media.MediaFormat
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
@@ -37,6 +38,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
+import androidx.media3.exoplayer.mediacodec.DefaultMediaCodecAdapterFactory
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.LoadEventInfo
@@ -130,7 +132,11 @@ internal fun media3SilentRenderers(context: Context, tuning: Media3Tuning, sink:
  * What the user set by hand for the `AudioTrack`, read on media3's playback
  * thread as a decoder starts and as a track opens: from the next song on.
  */
-internal class Media3Tuning {
+internal class Media3Tuning(
+    val synchronousCodec: Boolean = Media3Decoding.requiresSynchronousCodec(
+        Build.VERSION.SDK_INT, Build.MANUFACTURER, Build.MODEL, Process.is64Bit(),
+    ),
+) {
     /** A single local file that already failed on the platform player. */
     @Volatile var compatibility = false
 
@@ -185,7 +191,17 @@ private class Media3AudioRenderer(
     private val clock: Media3PositionClock,
     private val tuning: Media3Tuning,
     private val skipSilence: () -> Boolean,
-) : MediaCodecAudioRenderer(context, tuning.selector, handler, listener, sink) {
+) : MediaCodecAudioRenderer(
+    context,
+    DefaultMediaCodecAdapterFactory(context).apply {
+        if (tuning.synchronousCodec) forceDisableAsynchronous()
+    },
+    tuning.selector,
+    false, // Keep the default decoder fallback policy.
+    handler,
+    listener,
+    sink,
+) {
     /** The mode the running decoder was configured with; playback thread only. */
     private var decoding16Bit: Boolean? = null
 
