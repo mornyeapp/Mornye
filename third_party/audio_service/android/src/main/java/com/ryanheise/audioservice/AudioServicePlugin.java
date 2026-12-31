@@ -211,6 +211,11 @@ public class AudioServicePlugin implements FlutterPlugin, ActivityAware {
     private static final String CHANNEL_HANDLER = "com.ryanheise.audio_service.handler.methods";
     private static final String CHANNEL_BROWSER_START = "com.ryanheise.audio_service.browser.start";
     private static final String DESCRIPTION_METADATA = "com.ryanheise.audio_service.metadata";
+    // Cars read these as longs, and a small Dart int arrives as an Integer.
+    private static final String[] LONG_EXTRAS = {
+        "android.media.IS_EXPLICIT",
+        MediaDescriptionCompat.EXTRA_DOWNLOAD_STATUS,
+    };
 
     private static final Set<ClientInterface> clientInterfaces = new HashSet<>();
     private static ClientInterface mainClientInterface;
@@ -1350,6 +1355,10 @@ public class AudioServicePlugin implements FlutterPlugin, ActivityAware {
             extrasBundle.putAll(description.getExtras());
         }
         extrasBundle.putAll(mapToBundle(extras));
+        for (String key : LONG_EXTRAS) {
+            Object value = extras.get(key);
+            if (value instanceof Integer) extrasBundle.putLong(key, (Integer)value);
+        }
         return new MediaDescriptionCompat.Builder()
                 .setTitle(description.getTitle())
                 .setSubtitle(description.getSubtitle())

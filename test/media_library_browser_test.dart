@@ -245,6 +245,52 @@ void main() {
       MediaLibraryBrowser.rootExtras['android.media.browse.SEARCH_SUPPORTED'],
       isTrue,
     );
+    expect(
+      [for (final tab in tabs) '${tab.artUri}'.split('/').last],
+      [
+        'ic_browse_songs',
+        'ic_browse_albums',
+        'ic_browse_artists',
+        'ic_browse_playlists',
+      ],
+    );
+  });
+
+  test('songs carry an explicit mark and one for downloads', () async {
+    final browser = _browser(
+      library: _Library(
+        songs: [
+          {
+            'source': 'downloaded',
+            'item': {..._download('d'), 'explicit': true},
+          },
+          {'source': 'local', 'item': _scanned('l')},
+        ],
+        hits: {
+          LibrarySearchKind.songs: [
+            const LibrarySearchHit(
+              kind: LibrarySearchKind.songs,
+              id: 'd',
+              title: 'Song d',
+              source: 'downloaded',
+            ),
+          ],
+        },
+      ),
+      history: _History(album: [_download('d')], byId: {'d': _download('d')}),
+    );
+    const explicit = 'android.media.IS_EXPLICIT';
+    const download = 'android.media.extra.DOWNLOAD_STATUS';
+
+    final songs = await browser.children(MediaLibraryBrowser.songsId);
+    expect(_titles(songs), ['Shuffle library', 'Song d', 'Song l']);
+    expect(songs[1].extras?[explicit], 1);
+    expect(songs[1].extras?[download], 2);
+    expect(songs[2].extras, isNot(contains(explicit)));
+    expect(songs[2].extras, isNot(contains(download)));
+
+    final found = await browser.search('song');
+    expect(found.single.extras?[download], 2);
   });
 
   test(
@@ -577,6 +623,83 @@ void main() {
       expect(await page(10, 50), isEmpty);
       expect(library.albumRequests.length, reads);
     }
+  });
+
+  test('the Library shows the newest albums above its lists', () async {
+    const group = 'android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT';
+    const single = 'android.media.browse.CONTENT_STYLE_SINGLE_ITEM_HINT';
+    Map<String, dynamic> album(int i, {bool cover = true}) => {
+      'queue_source': 'downloaded',
+      'album_key': 'album $i|artist',
+      'album_name': 'Album $i',
+      'artist_name': 'Artist',
+      if (cover) 'cover_url': 'https://covers.example/$i.jpg',
+    };
+    final library = _Library(
+      albums: [for (var i = 9; i > 0; i--) album(i, cover: i != 8)],
+    );
+    final browser = _browser(library: library, includeLocal: false);
+
+    final items = await browser.children(MediaLibraryBrowser.libraryId);
+    final request = library.albumRequests.single;
+    expect(request.sortMode, 'latest');
+    expect(request.limit, 6);
+    expect(request.includeSingleTrackAlbums, isTrue);
+    expect(request.includeLocal, isFalse);
+
+    expect(_titles(items), [
+      for (var i = 9; i > 3; i--) 'Album $i',
+      'Songs',
+      'Albums',
+      'Artists',
+      'Playlists',
+    ]);
+    expect(items.every((item) => item.playable == false), isTrue);
+    expect(items.first.artist, 'Artist');
+    expect(items.first.artUri.toString(), 'https://covers.example/9.jpg');
+    expect(
+      {for (final item in items.take(6)) item.extras?[group]},
+      {'Recently added'},
+    );
+    expect(
+      {for (final item in items.take(6)) item.extras?[single]},
+      {AndroidContentStyle.gridItemHintValue},
+    );
+    final lists = items.skip(6).toList();
+    expect({for (final item in lists) item.extras?[group]}, {'Library'});
+    expect(lists.every((item) => item.extras?[single] == null), isTrue);
+    expect(
+      lists[1].extras?[AndroidContentStyle.browsableHintKey],
+      AndroidContentStyle.gridItemHintValue,
+    );
+
+    // The same album has the same id in both places.
+    final all = await browser.children(MediaLibraryBrowser.albumsId);
+    expect(items.first.id, all.first.id);
+
+    // Without any cover the albums stay a list. One opens and plays.
+    final bare = _browser(
+      library: _Library(
+        albums: [
+          {...album(1, cover: false), 'album_name': 'Album'},
+        ],
+      ),
+      history: _History(
+        album: [_download('a', track: 1), _download('b', track: 2)],
+      ),
+    );
+    final plain = await bare.children(MediaLibraryBrowser.libraryId);
+    expect(plain.first.extras, {group: 'Recently added'});
+    final songs = await bare.children(plain.first.id);
+    final queue = (await bare.queueFor(
+      songs.singleWhere((item) => item.title == 'Song b').id,
+    ))!;
+    expect([for (final song in queue.items) song.title], ['Song a', 'Song b']);
+    expect(queue.index, 1);
+
+    final empty = await _browser().children(MediaLibraryBrowser.libraryId);
+    expect(_titles(empty), ['Songs', 'Albums', 'Artists', 'Playlists']);
+    expect(empty.every((item) => item.extras?[group] == null), isTrue);
   });
 
   test(

@@ -37,23 +37,6 @@ final _homeSpokenContinueProvider =
       return items.take(_homeSpokenShelfLimit).toList();
     });
 
-/// "12 min left" and the like, for [remaining] of a spoken item.
-String _homeTimeLeft(AppLocalizations l10n, Duration remaining) {
-  final minutes = remaining.inMinutes;
-  final String time;
-  if (minutes < 1) {
-    time = l10n.spokenSeconds(remaining.inSeconds);
-  } else if (minutes < 60) {
-    time = l10n.listeningStatsMinutes(minutes);
-  } else {
-    final (hours, rest) = (remaining.inHours, minutes % 60);
-    time = rest == 0
-        ? l10n.profileHours('$hours')
-        : l10n.podcastHoursMinutes(hours, rest);
-  }
-  return l10n.spokenTimeLeft(time);
-}
-
 /// The cover of a spoken item or station: [art] when it loads, else
 /// [icon] on the placeholder fill.
 class _HomeSpokenCover extends StatelessWidget {
@@ -111,7 +94,7 @@ class _HomeSpokenContinueShelf extends ConsumerWidget {
           final episode = item.episode;
           final book = item.book?.book;
           final title = episode?.episode.title ?? book!.title;
-          final timeLeft = _homeTimeLeft(l10n, item.remaining);
+          final timeLeft = spokenTimeLeft(l10n, item.remaining);
           final cover = Stack(
             fit: StackFit.expand,
             children: [

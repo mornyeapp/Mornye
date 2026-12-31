@@ -56,6 +56,9 @@ from the upstream package are not vendored.
   `com.ryanheise.audio_service.metadata`), then from Dart `getMediaItem`.
   After `onDestroy`, metadata writes throw instead of repopulating the cache.
   PinnedMetadataCacheTest.java (JUnit, under `android/src/test`) covers it.
+- Android: the explicit and download extras of a media item go into its
+  description as longs, the type cars read. A small Dart int would arrive as
+  an `int`, which `Bundle.getLong` answers with 0.
 - Android: `setMediaItem` and `setQueue` run on one serial `mediaWorker`
   executor per handler interface, instead of a new single-thread executor per
   call. Each call captures the current `AudioService` and fails with "Audio

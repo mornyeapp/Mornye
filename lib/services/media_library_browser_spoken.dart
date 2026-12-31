@@ -1,8 +1,8 @@
 part of 'media_library_browser.dart';
 
-/// Radio, podcasts and audiobooks as media browsers show them: a tab for
-/// each that has something in it, while the app shows its Radio
-/// destination.
+/// Radio, podcasts and audiobooks as media browsers show them, while the
+/// app shows its Radio destination: a tab for Radio and one for Podcasts,
+/// which holds the audiobooks too. Without shows that tab is Audiobooks.
 class _SpokenBrowser {
   _SpokenBrowser(
     this._browser, {
@@ -20,6 +20,7 @@ class _SpokenBrowser {
 
   /// The most items a Continue group lists.
   static const _continueLimit = 10;
+  static const _newLimit = 10;
 
   // Completion keys of androidx.media.utils.MediaConstants.
   static const _statusKey = 'android.media.extra.PLAYBACK_STATUS';
@@ -43,27 +44,79 @@ class _SpokenBrowser {
         MediaItem(
           id: MediaLibraryBrowser.radioId,
           title: _l10n.navRadio,
+          artUri: MediaLibraryBrowser._tabIcon('radio'),
           playable: false,
         ),
       if (shows.isNotEmpty)
         MediaItem(
           id: MediaLibraryBrowser.podcastsId,
           title: _l10n.podcastTitle,
+          artUri: MediaLibraryBrowser._tabIcon('podcasts'),
           playable: false,
           extras: MediaLibraryBrowser._gridChildren,
-        ),
-      if (books.isNotEmpty)
-        MediaItem(
-          id: MediaLibraryBrowser.audiobooksId,
-          title: _l10n.audiobookTitle,
-          playable: false,
-          extras: const {
-            AndroidContentStyle.playableHintKey:
-                AndroidContentStyle.gridItemHintValue,
-          },
-        ),
+        )
+      else if (books.isNotEmpty)
+        _booksFolder(icon: MediaLibraryBrowser._tabIcon('audiobooks')),
     ];
   }
+
+  /// The folder of every audiobook, as a tab with an [icon] or in a [group].
+  MediaItem _booksFolder({Uri? icon, String? group}) => MediaItem(
+    id: MediaLibraryBrowser.audiobooksId,
+    title: _l10n.audiobookTitle,
+    artUri: icon,
+    playable: false,
+    extras: {
+      ...MediaLibraryBrowser._gridPlayable,
+      ...?MediaLibraryBrowser._group(group),
+    },
+  );
+
+  /// Episodes and books started and not finished, the latest heard first,
+  /// for Home.
+  Future<List<MediaItem>> continueItems() async {
+    if (!_shown) return const [];
+    final shows = {for (final show in await podcasts.shows()) show.id: show};
+    final (episodes, books) = await (_unfinishedEpisodes(shows), _books()).wait;
+    final downloaded = await _withFiles([
+      for (final (record, _, _) in episodes) record,
+    ]);
+    final group = _l10n.homeContinueListening;
+    final items = [
+      for (final (record, show, stored) in episodes)
+        (
+          at: stored.updatedAt,
+          item: _episodeItem(
+            record.episode,
+            show,
+            const {'list': 'continue'},
+            stored: stored,
+            subtitle: _timeLeft(stored) ?? show.title,
+            downloaded: downloaded.contains(record.id),
+            group: group,
+          ),
+        ),
+      for (final (book, heard) in _started(books))
+        (
+          at: _heardAt(heard),
+          item: _bookItem(
+            book,
+            heard,
+            'continue',
+            subtitle: heard.total > Duration.zero
+                ? spokenTimeLeft(_l10n, heard.remaining)
+                : null,
+            group: group,
+          ),
+        ),
+    ]..sort((a, b) => b.at.compareTo(a.at));
+    return [for (final entry in items.take(_continueLimit)) entry.item];
+  }
+
+  /// "24 min left" for an episode of a known length.
+  String? _timeLeft(MediaProgress stored) => stored.duration > Duration.zero
+      ? spokenTimeLeft(_l10n, stored.remaining)
+      : null;
 
   // Radio.
 
@@ -158,14 +211,22 @@ class _SpokenBrowser {
     PodcastShow show,
     Map<String, String> query, {
     MediaProgress? stored,
+    String? subtitle,
+    bool downloaded = false,
     String? group,
   }) => MediaItem(
     id: MediaLibraryBrowser._id('episode', {...query, 'id': episode.id}),
     title: episode.title,
-    artist: show.title,
+    artist: subtitle ?? show.title,
     duration: episode.duration,
     artUri: _browser._browserArt(episode.imageUrl ?? show.imageUrl),
-    extras: {...?MediaLibraryBrowser._group(group), ..._completion(stored)},
+    extras: {
+      ...?MediaLibraryBrowser._group(group),
+      ..._completion(stored),
+      if (episode.explicit) MediaLibraryBrowser._explicitKey: 1,
+      if (downloaded)
+        MediaLibraryBrowser._downloadKey: MediaLibraryBrowser._downloaded,
+    },
   );
 
   /// Started and unfinished episodes of followed shows, the latest heard
@@ -190,11 +251,40 @@ class _SpokenBrowser {
     ];
   }
 
+  /// The newest episodes of followed shows that nobody started yet.
+  Future<List<(PodcastEpisodeRecord, PodcastShow)>> _newEpisodes(
+    Map<String, PodcastShow> shows,
+  ) async {
+    if (shows.isEmpty) return const [];
+    final records = await podcasts.latest();
+    final stored = await progress.forCollections({
+      for (final record in records) record.episode.showId,
+    });
+    return [
+      for (final record in records)
+        if (shows[record.episode.showId] case final show?)
+          if (!(stored[show.id]?[record.id]?.started ?? false)) (record, show),
+    ].take(_newLimit).toList(growable: false);
+  }
+
+  /// Unfinished episodes, new ones, the shows, then the audiobooks. When all
+  /// of it takes more than one page, the books are one folder before the shows.
   Future<List<MediaItem>> podcastItems() async {
     if (!_shown) return const [];
     final shows = await podcasts.shows();
     final byId = {for (final show in shows) show.id: show};
-    final unfinished = await _unfinishedEpisodes(byId);
+    final (unfinished, newest, books) = await (
+      _unfinishedEpisodes(byId),
+      _newEpisodes(byId),
+      _books(),
+    ).wait;
+    final downloaded = await _withFiles([
+      for (final (record, _, _) in unfinished) record,
+      for (final (record, _) in newest) record,
+    ]);
+    final fits =
+        unfinished.length + newest.length + shows.length + books.length <=
+        MediaLibraryBrowser._itemsPerFolder;
     return [
       for (final (record, show, stored) in unfinished)
         _episodeItem(
@@ -202,9 +292,35 @@ class _SpokenBrowser {
           show,
           const {'list': 'continue'},
           stored: stored,
+          subtitle: switch (_timeLeft(stored)) {
+            final left? => '${show.title} · $left',
+            null => null,
+          },
+          downloaded: downloaded.contains(record.id),
           group: _l10n.podcastContinueListening,
         ),
+      for (final (record, show) in newest)
+        _episodeItem(
+          record.episode,
+          show,
+          const {'list': 'new'},
+          subtitle: switch (record.episode.duration) {
+            final length? when length > Duration.zero =>
+              '${show.title} · ${spokenLength(_l10n, length)}',
+            _ => null,
+          },
+          downloaded: downloaded.contains(record.id),
+          group: _l10n.homeSectionNewEpisodes,
+        ),
+      if (!fits && books.isNotEmpty) _booksFolder(group: _l10n.audiobookTitle),
       for (final show in shows) _showItem(show, group: _l10n.podcastYourShows),
+      if (fits)
+        for (final (book, heard) in [
+          ..._started(books),
+          for (final entry in books)
+            if (!entry.$2.inProgress) entry,
+        ])
+          _bookItem(book, heard, 'all', group: _l10n.audiobookTitle),
     ];
   }
 
@@ -227,13 +343,31 @@ class _SpokenBrowser {
     final found = await _episodes(showId);
     if (found == null) return const [];
     final (show, records) = found;
-    final stored = await progress.forCollection(showId);
+    final (stored, downloaded) = await (
+      progress.forCollection(showId),
+      _withFiles(records),
+    ).wait;
     return [
       for (final record in records)
-        _episodeItem(record.episode, show, {
-          'show': showId,
-        }, stored: stored[record.id]),
+        _episodeItem(
+          record.episode,
+          show,
+          {'show': showId},
+          stored: stored[record.id],
+          downloaded: downloaded.contains(record.id),
+        ),
     ];
+  }
+
+  /// The ids of the [records] whose downloaded file is still there.
+  static Future<Set<String>> _withFiles(
+    List<PodcastEpisodeRecord> records,
+  ) async {
+    final paths = await Future.wait(records.map(_downloaded));
+    return {
+      for (final (index, record) in records.indexed)
+        if (paths[index] != null) record.id,
+    };
   }
 
   /// The downloaded file of [record] when it is still there.
@@ -255,7 +389,7 @@ class _SpokenBrowser {
   }
 
   /// A show's episodes from the chosen one on in the order listed, or a
-  /// Continue episode alone, as Home plays it. Each resumes where it
+  /// Continue or New episode alone, as Home plays it. Each resumes where it
   /// stopped.
   Future<BrowserQueue?> _episodeQueue(Map<String, String> query) async {
     final id = query['id'] ?? '';
@@ -315,11 +449,12 @@ class _SpokenBrowser {
     Audiobook book,
     AudiobookProgress heard,
     String list, {
+    String? subtitle,
     String? group,
   }) => MediaItem(
     id: MediaLibraryBrowser._id('book', {'list': list, 'id': book.id}),
     title: book.title,
-    artist: book.author.isEmpty ? null : book.author,
+    artist: subtitle ?? (book.author.isEmpty ? null : book.author),
     duration: heard.total > Duration.zero ? heard.total : null,
     artUri: _browser._browserArt(book.coverPath),
     extras: {
@@ -332,17 +467,21 @@ class _SpokenBrowser {
   Future<List<MediaItem>> bookItems() async {
     if (!_shown) return const [];
     final books = await _books();
-    final unfinished = [
-      for (final entry in books)
-        if (entry.$2.inProgress) entry,
-    ]..sort((a, b) => _heardAt(b.$2).compareTo(_heardAt(a.$2)));
     return [
-      for (final (book, heard) in unfinished.take(_continueLimit))
+      for (final (book, heard) in _started(books).take(_continueLimit))
         _bookItem(book, heard, 'continue', group: _l10n.audiobookContinueShelf),
       for (final (book, heard) in books)
         _bookItem(book, heard, 'all', group: _l10n.audiobookAllBooks),
     ];
   }
+
+  /// The [books] started and not finished, the latest heard first.
+  static List<(Audiobook, AudiobookProgress)> _started(
+    List<(Audiobook, AudiobookProgress)> books,
+  ) => [
+    for (final entry in books)
+      if (entry.$2.inProgress) entry,
+  ]..sort((a, b) => _heardAt(b.$2).compareTo(_heardAt(a.$2)));
 
   static DateTime _heardAt(AudiobookProgress heard) =>
       heard.updatedAt ?? DateTime.fromMillisecondsSinceEpoch(0);

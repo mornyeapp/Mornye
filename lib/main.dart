@@ -25,6 +25,8 @@ import 'package:mornye/providers/app_icon_provider.dart';
 import 'package:mornye/providers/automatic_preamp_sync.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
+import 'package:mornye/providers/library_mixes_provider.dart'
+    show installBrowserMixes;
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/lock_player_wiring.dart';
 import 'package:mornye/providers/media_kinds_wiring.dart';
@@ -289,6 +291,7 @@ void main() {
       musicPlayerRuntime.configure(bootstrapSettings);
       installMediaKindPlayback();
       if (Platform.isAndroid) {
+        installBrowserMixes(musicPlayerRuntime);
         AudioService.setAndroidBrowserStartHandler(_startBrowserPlayback);
       }
       if (isDesktopPlatform) {
@@ -617,6 +620,7 @@ Future<void> _startBackgroundPlayback() async {
       ),
     );
     installMediaKindPlayback();
+    installBrowserMixes(runtime);
     AudioService.setAndroidBrowserStartHandler(_startBrowserPlayback);
     unawaited(AppActionService.instance.answerAssistant(_playForAssistant));
     await _startBrowserPlayback();

@@ -537,6 +537,7 @@ class MusicPlayerRuntime {
     includeLocal: () => _settings.localLibraryEnabled,
     strings: () => appLocalizationsFor(_settings.locale),
     showsSpoken: () => _settings.showsRadioTab,
+    recent: _recentlyPlayed,
     covers: dependencies.coverStore,
   );
 

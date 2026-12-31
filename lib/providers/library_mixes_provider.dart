@@ -23,6 +23,7 @@ import 'package:mornye/services/autoplay_taste.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_collections_database.dart';
 import 'package:mornye/services/library_database.dart';
+import 'package:mornye/services/library_mix_names.dart';
 import 'package:mornye/services/library_mixes.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/music_player_runtime.dart';
@@ -199,6 +200,19 @@ Future<List<LibraryMixView>> _cachedViews(bool includeLocal) async {
     _log.w('Could not read cached Library mixes: $error\n$stack');
     return const [];
   }
+}
+
+/// Gives media browsers such as Android Auto the mixes Home keeps, which
+/// need no screen to be read. Only the app's Home makes new ones.
+void installBrowserMixes(MusicPlayerRuntime runtime) {
+  runtime.browser.mixes = () async => [
+    for (final view in await _cachedViews(runtime.settings.localLibraryEnabled))
+      (
+        id: '${view.mix.kind.name}:${view.mix.key}',
+        title: libraryMixTitle(runtime.browser.strings(), view.mix),
+        songs: view.items.map(playableFromLibrary).toList(),
+      ),
+  ];
 }
 
 class _LibraryMixes {

@@ -2286,7 +2286,7 @@ _HomeCover _homeSpokenItemCover(
   final episode = item.episode;
   final book = item.book?.book;
   final title = episode?.episode.title ?? book!.title;
-  final timeLeft = _homeTimeLeft(context.l10n, item.remaining);
+  final timeLeft = spokenTimeLeft(context.l10n, item.remaining);
   final id = episode?.id ?? book!.id;
   void play() => episode != null
       ? playEpisode(ref, episode.episode, episode.show)

@@ -24,6 +24,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Date added and date modified**: Two new ways to sort songs and albums in the Library.
 - **Queued songs play first**: A new switch plays the songs you add right after the current one, in the order you add them.
 - **Automatic pre-amp**: The quietest song in your Library sets the volume, so all songs sound equally loud without clipping.
+- **Android Auto**: A Home tab with what you were listening to and your mixes, and *Library* and *Podcasts* start with what is new.
 - **Stereo Dolby on a USB DAC**: AC-4 and E-AC-3 reach the DAC without resampling on Android 14 or later, if your phone can decode them.
 - **Library or online album**: From a song you can now open its album in your Library or the online one.
 - **Small additions**: Love several songs at once, *Loved* in the sidebar, *Remove from statistics*, *Pause when the computer sleeps* and a *{upc}* tag for file names.

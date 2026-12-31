@@ -9,6 +9,7 @@ import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/spoken_time_left.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
@@ -31,13 +32,8 @@ bool looksLikeFeedLink(String text) {
 }
 
 /// A length as "1 h 5 min", "1 h" or "42 min".
-String podcastLengthLabel(BuildContext context, Duration length) {
-  final l10n = context.l10n;
-  final minutes = (length.inSeconds / 60).ceil();
-  if (minutes < 60) return l10n.podcastMinutes(minutes < 1 ? 1 : minutes);
-  if (minutes % 60 == 0) return l10n.profileHours('${minutes ~/ 60}');
-  return l10n.podcastHoursMinutes(minutes ~/ 60, minutes % 60);
-}
+String podcastLengthLabel(BuildContext context, Duration length) =>
+    spokenLength(context.l10n, length);
 
 final Map<String, DateFormat> _podcastMonthDayFormats = <String, DateFormat>{};
 final Map<String, DateFormat> _podcastYearMonthDayFormats =

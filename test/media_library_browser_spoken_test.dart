@@ -4,6 +4,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/models/recent_music.dart';
 import 'package:mornye/services/audiobooks/audiobook_database.dart';
 import 'package:mornye/services/audiobooks/audiobook_models.dart';
 import 'package:mornye/services/history_database.dart';
@@ -13,6 +14,7 @@ import 'package:mornye/services/library_search.dart';
 import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/media_library_browser.dart';
 import 'package:mornye/services/media_progress.dart';
+import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/services/podcasts/podcast_database.dart';
 import 'package:mornye/services/podcasts/podcast_models.dart';
 import 'package:mornye/services/radio/radio_database.dart';
@@ -73,10 +75,13 @@ class _Radio implements RadioDatabase {
 }
 
 class _Podcasts implements PodcastDatabase {
-  _Podcasts({this.followed = const [], this.episodes = const {}});
+  _Podcasts({this.followed = const [], this.episodes = const {}, this.newest});
 
   final List<PodcastShow> followed;
   final Map<String, List<PodcastEpisodeRecord>> episodes;
+
+  /// What [latest] reads; every episode in the order given without it.
+  final List<PodcastEpisodeRecord>? newest;
   final cleared = <String>[];
 
   Iterable<PodcastEpisodeRecord> get _all => episodes.values.expand((e) => e);
@@ -99,6 +104,10 @@ class _Podcasts implements PodcastDatabase {
     int? limit,
     int? offset,
   }) async => episodes[showId] ?? const [];
+
+  @override
+  Future<List<PodcastEpisodeRecord>> latest({int limit = 50}) async =>
+      [...newest ?? _all].take(limit).toList();
 
   @override
   Future<PodcastEpisodeRecord?> episode(String id) async {
@@ -191,18 +200,24 @@ PodcastShow _show(String id) => PodcastShow(
   imageUrl: 'https://art.example/$id.jpg',
 );
 
-PodcastEpisodeRecord _episode(String id, String showId, {String? path}) =>
-    PodcastEpisodeRecord(
-      episode: PodcastEpisode(
-        id: id,
-        showId: showId,
-        guid: id,
-        title: 'Episode $id',
-        audioUrl: 'https://audio.example/$id.mp3',
-        duration: const Duration(minutes: 30),
-      ),
-      downloadedPath: path,
-    );
+PodcastEpisodeRecord _episode(
+  String id,
+  String showId, {
+  String? path,
+  Duration? duration = const Duration(minutes: 30),
+  bool explicit = false,
+}) => PodcastEpisodeRecord(
+  episode: PodcastEpisode(
+    id: id,
+    showId: showId,
+    guid: id,
+    title: 'Episode $id',
+    audioUrl: 'https://audio.example/$id.mp3',
+    duration: duration,
+    explicit: explicit,
+  ),
+  downloadedPath: path,
+);
 
 Audiobook _book(String id, {int parts = 2, String title = 'Book'}) => Audiobook(
   id: id,
@@ -245,6 +260,7 @@ MediaLibraryBrowser _browser({
   _Podcasts? podcasts,
   _Books? books,
   _Progress? progress,
+  Future<List<RecentMusic>> Function(int limit)? recent,
 }) => MediaLibraryBrowser(
   library: _Library(),
   history: _History(),
@@ -252,11 +268,36 @@ MediaLibraryBrowser _browser({
   includeLocal: () => true,
   strings: () => lookupAppLocalizations(const Locale('en')),
   showsSpoken: () => shows,
+  recent: recent,
   radio: radio ?? _Radio(),
   podcasts: podcasts ?? _Podcasts(),
   audiobooks: books ?? _Books(),
   progress: progress ?? _Progress(),
   coverProvider: () async => null,
+);
+
+RecentMusic _recent(String id, {String? cover}) => (
+  id: 'mornye-browse:song?source=downloaded&id=$id',
+  album: false,
+  title: 'Song $id',
+  artist: 'Artist $id',
+  source: '/music/$id.flac',
+  cover: cover,
+);
+
+BrowserMix _mix(String id, List<String> songs, {String? cover}) => (
+  id: id,
+  title: 'Mix $id',
+  songs: [
+    for (final song in songs)
+      PlayableMedia(
+        id: song,
+        source: '/music/$song.flac',
+        title: song,
+        artist: 'Artist',
+        artUri: cover,
+      ),
+  ],
 );
 
 List<String> _titles(List<MediaItem> items) => [
@@ -269,6 +310,8 @@ String? _group(MediaItem item) =>
 
 const _status = 'android.media.extra.PLAYBACK_STATUS';
 const _percent = 'androidx.media.MediaItem.Extras.COMPLETION_PERCENTAGE';
+const _download = 'android.media.extra.DOWNLOAD_STATUS';
+const _single = 'android.media.browse.CONTENT_STYLE_SINGLE_ITEM_HINT';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -314,6 +357,205 @@ void main() {
 
       final library = await browser.children(MediaLibraryBrowser.libraryId);
       expect(_titles(library), ['Songs', 'Albums', 'Artists', 'Playlists']);
+    },
+  );
+
+  test('at most four tabs show, each with its white icon', () async {
+    final browser = _browser(
+      radio: _Radio(saved: [_station('a')]),
+      podcasts: _Podcasts(followed: [_show('s')]),
+      books: _Books([_book('b')]),
+      recent: (_) async => [_recent('r')],
+    );
+    final tabs = await browser.children(AudioService.browsableRootId);
+    expect(_titles(tabs), ['Home', 'Library', 'Radio', 'Podcasts']);
+    expect(
+      [for (final tab in tabs) tab.id],
+      [
+        MediaLibraryBrowser.homeId,
+        MediaLibraryBrowser.libraryId,
+        MediaLibraryBrowser.radioId,
+        MediaLibraryBrowser.podcastsId,
+      ],
+    );
+    expect(tabs.every((tab) => tab.playable == false), isTrue);
+    for (final (index, name) in [
+      'home',
+      'library',
+      'radio',
+      'podcasts',
+    ].indexed) {
+      final icon = tabs[index].artUri!;
+      expect(icon.scheme, 'android.resource');
+      expect(icon.path, '/drawable/ic_browse_$name');
+      final file = File('android/app/src/main/res${icon.path}.xml');
+      expect(file.existsSync(), isTrue, reason: file.path);
+    }
+
+    expect(
+      tabs[1].extras?[AndroidContentStyle.browsableHintKey],
+      AndroidContentStyle.listItemHintValue,
+    );
+
+    // The white icons are for tabs, so the Library's folders have none. This
+    // Library cannot read its albums, which leaves only the lists.
+    final library = await browser.children(MediaLibraryBrowser.libraryId);
+    expect(_titles(library), ['Songs', 'Albums', 'Artists', 'Playlists']);
+    expect(library.every((item) => item.artUri == null), isTrue);
+    expect(library.map(_group).nonNulls, isEmpty);
+  });
+
+  test('Home continues music and spoken items by turns, then mixes', () async {
+    final book = _book('b');
+    final browser = _browser(
+      podcasts: _Podcasts(
+        followed: [_show('s')],
+        episodes: {
+          's': [_episode('e', 's')],
+        },
+      ),
+      books: _Books([book]),
+      progress: _Progress([
+        _heard('e', MediaKind.episode, 's'),
+        _heard(
+          book.partMediaId(0),
+          MediaKind.book,
+          'b',
+          at: _when.add(const Duration(hours: 1)),
+        ),
+      ]),
+      recent: (_) async => [
+        _recent('1', cover: 'https://covers.example/1.jpg'),
+        _recent('2'),
+        _recent('3'),
+      ],
+    );
+    browser.mixes = () async => [
+      _mix('x', ['a', 'b'], cover: 'https://covers.example/x.jpg'),
+      _mix('y', ['c']),
+    ];
+
+    final tabs = await browser.children(AudioService.browsableRootId);
+    expect(_titles(tabs), ['Home', 'Library', 'Podcasts']);
+    expect(
+      tabs.first.extras?[AndroidContentStyle.playableHintKey],
+      AndroidContentStyle.gridItemHintValue,
+    );
+
+    final items = await browser.children(MediaLibraryBrowser.homeId);
+    expect(_titles(items), [
+      'Song 1',
+      'Book b',
+      'Song 2',
+      'Episode e',
+      'Song 3',
+      'Mix x',
+      'Mix y',
+    ]);
+    expect(items.take(5).map(_group).toSet(), {'Continue listening'});
+    expect(items.skip(5).map(_group).toSet(), {'Mixes for you'});
+    expect(items.every((item) => item.playable == true), isTrue);
+    expect(items[0].artUri.toString(), 'https://covers.example/1.jpg');
+    expect(items[1].artist, '1 h 45 min left');
+    expect(items[1].extras?[_status], 1);
+    expect(items[1].extras?[_percent], closeTo(0.125, 0.001));
+    expect(items[3].artist, '45 min left');
+    expect(items[3].extras?[_percent], 0.25);
+    expect(items[5].artist, '2 songs');
+    expect(items[5].artUri.toString(), 'https://covers.example/x.jpg');
+    expect(items[5].extras, isNot(contains(_single)));
+
+    final queue = (await browser.queueFor(items[5].id))!;
+    expect([for (final song in queue.items) song.id], ['a', 'b']);
+    expect((queue.index, queue.shuffle), (0, false));
+    browser.mixes = () async => const [];
+    expect(await browser.queueFor(items[5].id), isNull);
+  });
+
+  test(
+    'Home leaves empty groups out, and itself with nothing at all',
+    () async {
+      final browser = _browser(recent: (_) async => const []);
+      browser.mixes = () async => [
+        _mix('x', ['a']),
+        _mix('empty', const []),
+      ];
+      expect(_titles(await browser.children(AudioService.browsableRootId)), [
+        'Home',
+        'Library',
+      ]);
+      final items = await browser.children(MediaLibraryBrowser.homeId);
+      expect(_titles(items), ['Mix x']);
+      // Without any cover the mixes are a list.
+      expect(
+        items.single.extras?[_single],
+        AndroidContentStyle.listItemHintValue,
+      );
+
+      browser.mixes = () async => throw StateError('unreadable');
+      expect(_titles(await browser.children(AudioService.browsableRootId)), [
+        'Songs',
+        'Albums',
+        'Artists',
+        'Playlists',
+      ]);
+      expect(await browser.children(MediaLibraryBrowser.homeId), isEmpty);
+    },
+  );
+
+  test('Home keeps Continue listening short', () async {
+    final browser = _browser(
+      recent: (limit) async => [for (var i = 0; i < limit; i++) _recent('$i')],
+      podcasts: _Podcasts(
+        followed: [_show('s')],
+        episodes: {
+          's': [for (var i = 0; i < 9; i++) _episode('e$i', 's')],
+        },
+      ),
+      progress: _Progress([
+        for (var i = 0; i < 9; i++) _heard('e$i', MediaKind.episode, 's'),
+      ]),
+    );
+    final items = await browser.children(MediaLibraryBrowser.homeId);
+    expect(items, hasLength(10));
+    expect(
+      items.where((item) => item.title.startsWith('Episode')),
+      hasLength(5),
+    );
+  });
+
+  test('audiobooks are a group of Podcasts, started ones first', () async {
+    final second = _book('b', title: 'Beta');
+    final browser = _browser(
+      podcasts: _Podcasts(followed: [_show('s')]),
+      books: _Books([_book('a', title: 'Alpha'), second]),
+      progress: _Progress([_heard(second.partMediaId(0), MediaKind.book, 'b')]),
+    );
+    final items = await browser.children(MediaLibraryBrowser.podcastsId);
+    expect(_titles(items), ['Show s', 'Beta b', 'Alpha a']);
+    expect(items.map(_group), ['Your shows', 'Audiobooks', 'Audiobooks']);
+    expect([for (final item in items.skip(1)) item.extras?[_status]], [1, 0]);
+    expect((await browser.queueFor(items[2].id))!.items, hasLength(2));
+
+    // The folder a car may have kept still opens.
+    final saved = await browser.children(MediaLibraryBrowser.audiobooksId);
+    expect(_titles(saved), ['Beta b', 'Alpha a', 'Beta b']);
+  });
+
+  test(
+    'with many shows the audiobooks are a folder on the first page',
+    () async {
+      final browser = _browser(
+        podcasts: _Podcasts(
+          followed: [for (var i = 0; i < 60; i++) _show('$i')],
+        ),
+        books: _Books([_book('a')]),
+      );
+      final items = await browser.children(MediaLibraryBrowser.podcastsId);
+      expect(items.first.id, MediaLibraryBrowser.audiobooksId);
+      expect(items.first.playable, isFalse);
+      expect(_group(items.first), 'Audiobooks');
+      expect(items[1].title, 'Show 0');
     },
   );
 
@@ -386,20 +628,30 @@ void main() {
       final browser = _browser(podcasts: podcasts, progress: progress);
 
       final tabs = await browser.children(AudioService.browsableRootId);
-      expect(_titles(tabs), ['Library', 'Podcasts']);
+      expect(_titles(tabs), ['Home', 'Library', 'Podcasts']);
 
       final items = await browser.children(MediaLibraryBrowser.podcastsId);
-      expect(_titles(items), ['Episode e2', 'Show s', 'Show t']);
+      expect(_titles(items), [
+        'Episode e2',
+        'Episode e1',
+        'Episode f1',
+        'Show s',
+        'Show t',
+      ]);
       expect(items.map(_group), [
         'Continue listening',
+        'New episodes',
+        'New episodes',
         'Your shows',
         'Your shows',
       ]);
       expect(items[0].playable, isTrue);
       expect(items[0].extras?[_status], 1);
       expect(items[0].extras?[_percent], 0.25);
-      expect(items[1].playable, isFalse);
-      expect(items[1].artist, 'Host s');
+      expect(items[0].extras?[_download], 2);
+      expect(items[0].artist, 'Show s · 45 min left');
+      expect(items[3].playable, isFalse);
+      expect(items[3].artist, 'Host s');
 
       // A Continue episode plays alone, from its downloaded file.
       final alone = (await browser.queueFor(items[0].id))!;
@@ -408,9 +660,14 @@ void main() {
       await pumpEventQueue();
       expect(podcasts.cleared, ['e2']);
 
-      final episodes = await browser.children(items[1].id);
+      final episodes = await browser.children(items[3].id);
       expect(_titles(episodes), ['Episode e1', 'Episode e2', 'Episode e3']);
       expect([for (final item in episodes) item.extras?[_status]], [0, 1, 2]);
+      // Only an episode whose file is still there counts as downloaded.
+      expect(
+        [for (final item in episodes) item.extras?[_download]],
+        [null, 2, null],
+      );
 
       // A show's episode plays on through the list; a file that is gone streams.
       final queue = (await browser.queueFor(episodes[2].id))!;
@@ -427,6 +684,89 @@ void main() {
       expect(queue.items.every((item) => item.collectionId == 's'), isTrue);
     },
   );
+
+  test('Podcasts lists the newest episodes nobody started', () async {
+    final temp = Directory.systemTemp.createTempSync('browser-new-episodes');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final saved = File('${temp.path}/b.mp3')..writeAsBytesSync([1, 2, 3]);
+    final newest = [
+      _episode('a', 't', duration: const Duration(minutes: 31)),
+      _episode('gone', 'unfollowed'),
+      _episode('b', 's', path: saved.path, explicit: true),
+      _episode('started', 's'),
+      _episode('finished', 't'),
+      _episode('c', 's', duration: null),
+      for (var i = 0; i < 12; i++) _episode('$i', 's'),
+    ];
+    final podcasts = _Podcasts(
+      followed: [_show('s'), _show('t')],
+      episodes: {'all': newest},
+      newest: newest,
+    );
+    final browser = _browser(
+      podcasts: podcasts,
+      progress: _Progress([
+        _heard('started', MediaKind.episode, 's'),
+        _heard('finished', MediaKind.episode, 't', finished: true),
+      ]),
+    );
+
+    final items = await browser.children(MediaLibraryBrowser.podcastsId);
+    final fresh = items.where((item) => _group(item) == 'New episodes');
+    expect(_titles(items).take(5), [
+      'Episode started',
+      'Episode a',
+      'Episode b',
+      'Episode c',
+      'Episode 0',
+    ]);
+    expect(fresh, hasLength(10));
+    expect(_titles(items).skip(11), ['Show s', 'Show t']);
+    expect(
+      [for (final item in fresh.take(3)) item.artist],
+      ['Show t · 31 min', 'Show s · 30 min', 'Show s'],
+    );
+    expect(
+      [for (final item in fresh.take(3)) item.extras?[_download]],
+      [null, 2, null],
+    );
+    expect(
+      [
+        for (final item in fresh.take(3))
+          item.extras?['android.media.IS_EXPLICIT'],
+      ],
+      [null, 1, null],
+    );
+    expect(fresh.every((item) => item.extras?[_status] == 0), isTrue);
+
+    // As on Home, a new episode plays alone, from its file when there is one.
+    final queue = (await browser.queueFor(items[2].id))!;
+    expect(queue.items.single.source, saved.path);
+    expect(queue.items.single.collectionId, 's');
+    await pumpEventQueue();
+    expect(podcasts.cleared, ['b']);
+  });
+
+  test('new episodes count toward the first page of Podcasts', () async {
+    Future<List<MediaItem>> open(int episodes) => _browser(
+      podcasts: _Podcasts(
+        followed: [for (var i = 0; i < 45; i++) _show('$i')],
+        newest: [for (var i = 0; i < episodes; i++) _episode('e$i', '0')],
+      ),
+      books: _Books([_book('a')]),
+    ).children(MediaLibraryBrowser.podcastsId);
+
+    final fits = await open(4);
+    expect(fits, hasLength(50));
+    expect(fits.last.title, 'Book a');
+    final folder = await open(5);
+    expect(folder[5].id, MediaLibraryBrowser.audiobooksId);
+    expect(folder[6].title, 'Show 0');
+
+    // Nothing new leaves the group out.
+    final none = await open(0);
+    expect(_group(none.first), 'Your shows');
+  });
 
   test(
     'Audiobooks continues a book at the part where listening stopped',
