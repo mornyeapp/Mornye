@@ -444,57 +444,6 @@ fn sha256_of(
     Ok(Some(format!("sha-256=:{digest}:")))
 }
 
-/// Lets a test hold the hash of a path at its start and see which began.
-#[cfg(test)]
-pub(super) mod test_hashing {
-    use std::path::{Path, PathBuf};
-    use std::sync::{Mutex, MutexGuard, PoisonError};
-
-    /// Paths whose hash waits at its start while listed, and whose began.
-    static HELD: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
-    static BEGUN: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
-
-    fn lock(paths: &'static Mutex<Vec<PathBuf>>) -> MutexGuard<'static, Vec<PathBuf>> {
-        paths.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    pub(in crate::subsonic) fn begun(path: &Path) -> usize {
-        lock(&BEGUN).iter().filter(|p| *p == path).count()
-    }
-
-    /// Holds the hash of a path at its start until dropped, a failing
-    /// test's too.
-    pub(in crate::subsonic) struct Hold(PathBuf);
-
-    impl Hold {
-        pub(in crate::subsonic) fn new(path: &Path) -> Self {
-            lock(&HELD).push(path.to_owned());
-            Self(path.to_owned())
-        }
-    }
-
-    impl Drop for Hold {
-        fn drop(&mut self) {
-            lock(&HELD).retain(|p| *p != self.0);
-        }
-    }
-
-    /// Notes a hash beginning and holds it while its path is listed.
-    pub(super) fn start(path: &Path) {
-        lock(&BEGUN).push(path.to_owned());
-        while lock(&HELD).iter().any(|p| p == path) {
-            std::thread::sleep(std::time::Duration::from_millis(2));
-        }
-    }
-
-    /// Whether a digest of `path` is remembered or under way.
-    pub(in crate::subsonic) fn known(path: &Path) -> bool {
-        let digests = super::lock_digests();
-        digests.done.iter().any(|(v, _)| v.path == path)
-            || digests.running.iter().any(|(v, _)| v.path == path)
-    }
-}
-
 /// Whether a `Range` may be served: no `If-Range`, or one naming `etag`
 /// exactly. A date or a weak tag never matches, so it gets the whole file.
 pub(super) fn if_range_holds(headers: &HeaderMap, etag: Option<&str>) -> bool {
@@ -845,4 +794,55 @@ fn percent_encode(text: &str) -> String {
         }
     }
     out
+}
+
+/// Lets a test hold the hash of a path at its start and see which began.
+#[cfg(test)]
+pub(super) mod test_hashing {
+    use std::path::{Path, PathBuf};
+    use std::sync::{Mutex, MutexGuard, PoisonError};
+
+    /// Paths whose hash waits at its start while listed, and whose began.
+    static HELD: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+    static BEGUN: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+    fn lock(paths: &'static Mutex<Vec<PathBuf>>) -> MutexGuard<'static, Vec<PathBuf>> {
+        paths.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(in crate::subsonic) fn begun(path: &Path) -> usize {
+        lock(&BEGUN).iter().filter(|p| *p == path).count()
+    }
+
+    /// Holds the hash of a path at its start until dropped, a failing
+    /// test's too.
+    pub(in crate::subsonic) struct Hold(PathBuf);
+
+    impl Hold {
+        pub(in crate::subsonic) fn new(path: &Path) -> Self {
+            lock(&HELD).push(path.to_owned());
+            Self(path.to_owned())
+        }
+    }
+
+    impl Drop for Hold {
+        fn drop(&mut self) {
+            lock(&HELD).retain(|p| *p != self.0);
+        }
+    }
+
+    /// Notes a hash beginning and holds it while its path is listed.
+    pub(super) fn start(path: &Path) {
+        lock(&BEGUN).push(path.to_owned());
+        while lock(&HELD).iter().any(|p| p == path) {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
+    /// Whether a digest of `path` is remembered or under way.
+    pub(in crate::subsonic) fn known(path: &Path) -> bool {
+        let digests = super::lock_digests();
+        digests.done.iter().any(|(v, _)| v.path == path)
+            || digests.running.iter().any(|(v, _)| v.path == path)
+    }
 }
