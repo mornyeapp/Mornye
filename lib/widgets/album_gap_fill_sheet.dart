@@ -158,6 +158,16 @@ class AlbumMissingSongsSliver extends StatelessWidget {
   }
 }
 
+extension on AlbumGapFill {
+  String summary(AppLocalizations l10n) {
+    if (tracks.isNotEmpty) return l10n.albumGapsFound(tracks.length, albums);
+    if (unmatched > 0) return l10n.albumGapsUnmatched(unmatched);
+    return l10n.albumGapsNone;
+  }
+
+  bool get hasUnmatchedNote => tracks.isNotEmpty && unmatched > 0;
+}
+
 class _AlbumGapFillSheet extends ConsumerStatefulWidget {
   const _AlbumGapFillSheet({this.album});
 
@@ -256,13 +266,8 @@ class _AlbumGapFillSheetState extends ConsumerState<_AlbumGapFillSheet> {
           else if (fill == null)
             Text(l10n.albumGapsNoCatalog, style: theme.textTheme.bodyLarge)
           else ...[
-            Text(
-              songs.isEmpty
-                  ? l10n.albumGapsNone
-                  : l10n.albumGapsFound(songs.length, fill.albums),
-              style: theme.textTheme.bodyLarge,
-            ),
-            if (fill.unmatched > 0) ...[
+            Text(fill.summary(l10n), style: theme.textTheme.bodyLarge),
+            if (fill.hasUnmatchedNote) ...[
               const SizedBox(height: 4),
               Text(l10n.albumGapsUnmatched(fill.unmatched), style: muted),
             ],
@@ -297,7 +302,6 @@ class _AlbumGapFillSheetState extends ConsumerState<_AlbumGapFillSheet> {
     List<Track> songs,
   ) {
     final l10n = context.l10n;
-    final unmatched = _finished && _error == null ? fill?.unmatched ?? 0 : 0;
     final message = !_finished
         ? total == null || total == 0
               ? null
@@ -307,11 +311,8 @@ class _AlbumGapFillSheetState extends ConsumerState<_AlbumGapFillSheet> {
         : fill == null
         ? l10n.albumGapsNoCatalog
         : [
-            songs.isEmpty
-                ? l10n.albumGapsNone
-                : l10n.albumGapsFound(songs.length, fill.albums),
-            // The editions not found read on as part of the answer.
-            if (unmatched > 0) l10n.albumGapsUnmatched(unmatched),
+            fill.summary(l10n),
+            if (fill.hasUnmatchedNote) l10n.albumGapsUnmatched(fill.unmatched),
           ].join('\n');
     return PromptSheet(
       key: const ValueKey('album-gap-fill-prompt'),
@@ -388,13 +389,8 @@ class _AlbumGapFillSheetState extends ConsumerState<_AlbumGapFillSheet> {
           else if (fill == null)
             Text(l10n.albumGapsNoCatalog, style: body)
           else ...[
-            Text(
-              songs.isEmpty
-                  ? l10n.albumGapsNone
-                  : l10n.albumGapsFound(songs.length, fill.albums),
-              style: body,
-            ),
-            if (fill.unmatched > 0) ...[
+            Text(fill.summary(l10n), style: body),
+            if (fill.hasUnmatchedNote) ...[
               const SizedBox(height: 3),
               Text(l10n.albumGapsUnmatched(fill.unmatched), style: note),
             ],

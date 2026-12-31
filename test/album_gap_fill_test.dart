@@ -237,6 +237,55 @@ void main() {
       expect(missing?.map((song) => song.trackNumber), [2, 4]);
     });
 
+    test('a partial track list still gets a title-only search', () async {
+      final opened = <String>[];
+      final missing = await lookUpAlbumGap(
+        _album(),
+        providers: ['catalog'],
+        search: (provider, query) async => [
+          for (final id in ['partial', 'broken', if (query == 'Album') 'full'])
+            {
+              'name': 'Album',
+              'artists': 'Artist',
+              'id': id,
+              if (query == 'Album') 'provider_id': provider,
+            },
+        ],
+        songs: (provider, result) async {
+          opened.add('$provider:${result['id']}');
+          return switch (result['id']) {
+            'partial' => [_song(1)],
+            'broken' => throw StateError('missing metadata'),
+            _ => [for (var i = 1; i <= 4; i++) _song(i)],
+          };
+        },
+      );
+      expect(opened, ['catalog:partial', 'catalog:broken', 'catalog:full']);
+      expect(missing?.map((track) => track.trackNumber), [2, 4]);
+    });
+
+    test('cancelling while loading tracks drops the result', () async {
+      var cancelled = false;
+      final queries = <String>[];
+      final missing = await lookUpAlbumGap(
+        _album(),
+        providers: ['first', 'second'],
+        cancelled: () => cancelled,
+        search: (_, query) async {
+          queries.add(query);
+          return [
+            {'id': 'release', 'name': 'Album', 'artists': 'Artist'},
+          ];
+        },
+        songs: (_, _) async {
+          cancelled = true;
+          return [for (var i = 1; i <= 4; i++) _song(i)];
+        },
+      );
+      expect(missing, isNull);
+      expect(queries, ['Album Artist']);
+    });
+
     test('cancelling a search skips both retry and later catalogs', () async {
       var cancelled = false;
       final queries = <String>[];
@@ -269,7 +318,11 @@ void main() {
           for (var n = 1; n <= (provider == 'first' ? 7 : 4); n++) _song(n),
         ],
       );
-      expect(asked, ['first: Album Artist', 'second: Album Artist']);
+      expect(asked, [
+        'first: Album Artist',
+        'first: Album',
+        'second: Album Artist',
+      ]);
       expect(missing!.map((track) => track.trackNumber), [2, 4]);
     });
 

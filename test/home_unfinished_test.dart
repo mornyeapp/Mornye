@@ -415,15 +415,19 @@ void main() {
 
       await tester.tap(find.byType(HeaderCircleButton));
       await _settle(tester);
-      expect(
-        find.textContaining('No missing songs were found'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('No missing songs were found'), findsNothing);
       expect(
         find.textContaining('1 album was not found in the edition you have'),
         findsOneWidget,
       );
       expect(find.textContaining('Download 0'), findsNothing);
+      await tester.tap(find.text('Done'));
+      await _settle(tester);
+
+      found = const AlbumGapFill();
+      await tester.tap(find.byType(HeaderCircleButton));
+      await _settle(tester);
+      expect(find.text('No missing songs were found'), findsOneWidget);
       await tester.tap(find.text('Done'));
       await _settle(tester);
 
@@ -529,7 +533,6 @@ Future<void> _open(
   _Harness harness, {
   Size size = const Size(400, 900),
 }) async {
-  SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);

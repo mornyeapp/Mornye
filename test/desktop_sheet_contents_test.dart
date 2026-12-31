@@ -282,6 +282,23 @@ void main() {
       );
     });
 
+    testWidgets('a missing edition does not imply a complete album', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        mornye: true,
+        open: (context, ref) => unawaited(showAlbumGapFill(context, ref)),
+        overrides: [finder(const AlbumGapFill(unmatched: 1))],
+      );
+      expect(find.text('No missing songs were found'), findsNothing);
+      expect(
+        find.text('1 album was not found in the edition you have'),
+        findsOneWidget,
+      );
+      expect(find.text('Done'), findsOneWidget);
+    });
+
     testWidgets('a Material tablet says what it found in the prompt sheet, '
         'Download first', (tester) async {
       await _pump(
