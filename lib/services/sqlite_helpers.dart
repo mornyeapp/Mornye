@@ -700,9 +700,15 @@ Future<void> compactPathKeysOnOpen(
   }
 }
 
+/// Widget tests turn this off: their clock reports a timer left behind.
+@visibleForTesting
+bool debugReturnFreePagesLater = true;
+
 /// [returnFreePages] once the app has started and settled.
-void returnFreePagesLater(Database db) =>
-    Timer(const Duration(seconds: 20), () => unawaited(returnFreePages(db)));
+void returnFreePagesLater(Database db) {
+  if (!debugReturnFreePagesLater) return;
+  Timer(const Duration(seconds: 20), () => unawaited(returnFreePages(db)));
+}
 
 /// Gives the space of deleted rows back to the device, a few megabytes at a
 /// time so other reads and writes get their turn. Does nothing in a file

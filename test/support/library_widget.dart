@@ -11,7 +11,7 @@ import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/sqlite_helpers.dart'
-    show ensureAppDatabaseFactory;
+    show debugReturnFreePagesLater, ensureAppDatabaseFactory;
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
@@ -28,6 +28,7 @@ void setUpLibraryWidget({
     debugDesktopPlatformOverride = true;
     ensureAppDatabaseFactory();
     debugDesktopPlatformOverride = null;
+    debugReturnFreePagesLater = false;
     root = Directory.systemTemp.createTempSync('library-widget-');
     addTearDown(() => root.deleteSync(recursive: true));
   });
