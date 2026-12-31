@@ -43,6 +43,22 @@ internal sealed interface Media3SourceKind {
     }
 }
 
+/** A route can temporarily require stereo without changing the user's preference. */
+internal class Media3SpatialAudio {
+    private var stereo = false
+    var enabled = true
+        private set
+
+    /** True only when a change of attributes actually requires a new output. */
+    fun update(requested: Boolean, keepStereo: Boolean?): Boolean {
+        if (keepStereo != null) stereo = keepStereo
+        val next = requested && !stereo
+        if (next == enabled) return false
+        enabled = next
+        return true
+    }
+}
+
 internal object Media3Errors {
     const val NO_PLAYER = "no_player"
     const val SUPERSEDED = "superseded"

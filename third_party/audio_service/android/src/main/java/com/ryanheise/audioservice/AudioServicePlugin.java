@@ -5,7 +5,6 @@ import android.app.Application;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioTrack;
 import android.os.Build;
@@ -1153,7 +1152,7 @@ public class AudioServicePlugin implements FlutterPlugin, ActivityAware {
                         final AudioTrack audioTrack = new AudioTrack(
                                 AudioManager.STREAM_MUSIC,
                                 MediaButtonSilence.SAMPLE_RATE,
-                                AudioFormat.CHANNEL_CONFIGURATION_MONO,
+                                MediaButtonSilence.CHANNELS,
                                 MediaButtonSilence.ENCODING,
                                 silence.length,
                                 AudioTrack.MODE_STATIC);

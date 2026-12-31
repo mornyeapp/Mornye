@@ -66,6 +66,7 @@ class MediaPlayerWrapper(
     fun open(copy: FileDescriptor, handover: Handover) {
         this.handover = handover
         try {
+            applyAttributes(wrappedPlayer.context)
             // Opened again: players that share a descriptor would also share its reading place.
             ParcelFileDescriptor.dup(copy).use { shared ->
                 ParcelFileDescriptor.open(
@@ -119,7 +120,6 @@ class MediaPlayerWrapper(
                 if (!released) wrappedPlayer.onBuffering(percent)
             }
         }
-        wrappedPlayer.context.setAttributesOnPlayer(mediaPlayer, wrappedPlayer.spatialAudio)
         if (wrappedPlayer.context.stayAwake) {
             mediaPlayer.setWakeMode(wrappedPlayer.applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
         }
@@ -157,8 +157,13 @@ class MediaPlayerWrapper(
     override fun setSource(source: Source) {
         reset()
         // Idle again, so the current spatialization choice applies to this source.
-        wrappedPlayer.context.setAttributesOnPlayer(mediaPlayer, wrappedPlayer.spatialAudio)
+        applyAttributes(wrappedPlayer.context)
         source.setForMediaPlayer(mediaPlayer)
+    }
+
+    private fun applyAttributes(context: AudioContextAndroid) {
+        val spatial = wrappedPlayer.spatialAudio && MusicOutputRoute.keepStereo(wrappedPlayer.audioManager) != true
+        context.setAttributesOnPlayer(mediaPlayer, spatial)
     }
 
     override fun setLooping(looping: Boolean) {
@@ -201,7 +206,7 @@ class MediaPlayerWrapper(
     }
 
     override fun updateContext(context: AudioContextAndroid) {
-        context.setAttributesOnPlayer(mediaPlayer, wrappedPlayer.spatialAudio)
+        applyAttributes(context)
         if (context.stayAwake) {
             mediaPlayer.setWakeMode(wrappedPlayer.applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
         }

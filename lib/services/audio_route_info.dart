@@ -232,6 +232,10 @@ List<int> _ints(Object? value) => value is List
 
 const _channel = MethodChannel('com.zarz.mornye/audio_route');
 
+/// Android rounds to the current music route's steps and skips unchanged ones.
+Future<void> setAndroidMusicVolume(double fraction) =>
+    _channel.invokeMethod<void>('setMusicVolume', {'fraction': fraction});
+
 /// Reads the current route; [path] adds what the platform decoder sees for a
 /// local file. Returns null where the platform has no implementation.
 Future<AudioRouteInfo?> readAudioRouteInfo({String? path}) async {

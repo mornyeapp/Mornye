@@ -14,6 +14,7 @@ import android.media.Spatializer
 import android.net.Uri
 import android.os.Build
 import androidx.annotation.RequiresApi
+import xyz.luan.audioplayers.player.MusicOutputRoute
 
 /**
  * Read-only route and stream facts for the player's audio information sheet.
@@ -26,7 +27,8 @@ internal object AudioRouteInfo {
     fun read(context: Context, path: String?): Map<String, Any?> {
         val manager = context.getSystemService(AudioManager::class.java)
         val features = context.packageManager
-        val device = activeDevice(manager)
+        val devices = MusicOutputRoute.active(manager)
+        val device = devices.firstOrNull()
         return mapOf(
             "platform" to "android",
             "sdk" to Build.VERSION.SDK_INT,
@@ -40,23 +42,9 @@ internal object AudioRouteInfo {
             "maxVolume" to manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC),
             "fixedVolume" to manager.isVolumeFixed,
             "device" to device?.let { describe(manager, it) },
-            "spatializer" to spatializer(manager),
+            "spatializer" to spatializer(manager, devices),
             "stream" to path?.let { runCatching { stream(context, it) }.getOrNull() },
         )
-    }
-
-    /** Older releases only enumerate connected devices. They cannot identify
-     * the active output when several are connected. */
-    private fun activeDevice(manager: AudioManager): AudioDeviceInfo? {
-        if (Build.VERSION.SDK_INT >= 33) {
-            manager.getAudioDevicesForAttributes(media).firstOrNull()?.let { routed ->
-                return manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-                    .firstOrNull { it.type == routed.type && it.address == routed.address }
-                    ?: manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).singleOrNull { it.type == routed.type }
-            }
-        }
-        val outputs = manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-        return outputs.singleOrNull()
     }
 
     private fun describe(manager: AudioManager, device: AudioDeviceInfo): Map<String, Any?> {
@@ -92,15 +80,19 @@ internal object AudioRouteInfo {
      * ordinary stereo music or only multichannel (5.1) audio. Null before
      * API 32, which has no spatializer.
      */
-    fun spatializer(manager: AudioManager): Map<String, Any?>? {
+    fun spatializer(
+        manager: AudioManager,
+        devices: List<AudioDeviceInfo> = MusicOutputRoute.active(manager),
+    ): Map<String, Any?>? {
         if (Build.VERSION.SDK_INT < 32) return null
         val spatializer = manager.spatializer
+        val allowed = MusicOutputRoute.keepStereo(devices) != true
         return mapOf(
-            "available" to spatializer.isAvailable,
+            "available" to (allowed && spatializer.isAvailable),
             "enabled" to spatializer.isEnabled,
-            "headTracking" to (Build.VERSION.SDK_INT >= 33 && spatializer.isHeadTrackerAvailable),
-            "stereo" to canSpatialize(spatializer, AudioFormat.CHANNEL_OUT_STEREO),
-            "multichannel" to canSpatialize(spatializer, AudioFormat.CHANNEL_OUT_5POINT1),
+            "headTracking" to (allowed && Build.VERSION.SDK_INT >= 33 && spatializer.isHeadTrackerAvailable),
+            "stereo" to (allowed && canSpatialize(spatializer, AudioFormat.CHANNEL_OUT_STEREO)),
+            "multichannel" to (allowed && canSpatialize(spatializer, AudioFormat.CHANNEL_OUT_5POINT1)),
         )
     }
 
@@ -185,7 +177,7 @@ internal object AudioRouteInfo {
         AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_HDMI_ARC, AudioDeviceInfo.TYPE_HDMI_EARC -> "hdmi"
         AudioDeviceInfo.TYPE_DOCK -> "dock"
         AudioDeviceInfo.TYPE_REMOTE_SUBMIX -> "cast"
-        AudioDeviceInfo.TYPE_HEARING_AID -> "hearing_aid"
+        AudioDeviceInfo.TYPE_HEARING_AID, AudioDeviceInfo.TYPE_BLE_HEARING_AID -> "hearing_aid"
         else -> "other"
     }
 }

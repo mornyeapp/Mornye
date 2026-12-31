@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/services/audio_route_info.dart';
 import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/playback_output_volume.dart';
@@ -72,6 +73,7 @@ final systemVolumeWriterProvider = Provider<Future<void> Function(double)>((
       return Future.value();
     }
     if (usbHardwareVolume.value != null) return setUsbHardwareVolume(value);
+    if (Platform.isAndroid) return setAndroidMusicVolume(value);
     final volume = VolumeController.instance;
     volume.showSystemUI = false;
     return volume.setVolume(value.clamp(0, 1));

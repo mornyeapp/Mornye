@@ -12,6 +12,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/services/audio_route_info.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/playback_output_volume.dart';
 import 'package:mornye/services/remote_playback.dart';
@@ -35,6 +36,21 @@ class _Remote extends Fake implements RemotePlayback {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('Android sends the fraction to the active music route', () async {
+    const channel = MethodChannel('com.zarz.mornye/audio_route');
+    final calls = <MethodCall>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => calls.add(call),
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await setAndroidMusicVolume(0.375);
+    expect(calls.single.method, 'setMusicVolume');
+    expect(calls.single.arguments, {'fraction': 0.375});
+  });
 
   test('In-app volume writes suppress the system volume panel', () async {
     const channel = MethodChannel('com.kurenai7968.volume_controller.method');

@@ -19,6 +19,14 @@ import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.nio.ByteBuffer
+import kotlin.math.round
+
+/** Several slider positions can select the same absolute volume on a Bluetooth device. */
+internal fun changedMusicStep(fraction: Double, current: Int, maximum: Int): Int? {
+    if (!fraction.isFinite() || maximum <= 0) return null
+    val step = round(fraction.coerceIn(0.0, 1.0) * maximum).toInt()
+    return step.takeUnless { it == current }
+}
 
 /** Engine-owned (not Activity-owned), so playback survives backgrounding. */
 class UsbBitPerfectPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
@@ -47,6 +55,22 @@ class UsbBitPerfectPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Even
         appContext = binding.applicationContext
         route = MethodChannel(binding.binaryMessenger, "com.zarz.mornye/audio_route")
         route.setMethodCallHandler { call, result ->
+            if (call.method == "setMusicVolume") {
+                runCatching {
+                    val manager = appContext.getSystemService(AudioManager::class.java)
+                    val stream = AudioManager.STREAM_MUSIC
+                    // Read the current route's real level on every write. The device
+                    // or the volume keys may have changed it since the last drag.
+                    val step = changedMusicStep(
+                        requireNotNull(call.argument<Double>("fraction")),
+                        manager.getStreamVolume(stream),
+                        manager.getStreamMaxVolume(stream),
+                    )
+                    if (step != null) manager.setStreamVolume(stream, step, 0)
+                }.onSuccess { result.success(null) }
+                    .onFailure { result.error("music_volume", it.message, null) }
+                return@setMethodCallHandler
+            }
             val read: (Context, String?) -> Any? = when (call.method) {
                 "read" -> AudioRouteInfo::read
                 "channels" -> AudioRouteInfo::channels

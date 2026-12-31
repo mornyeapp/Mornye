@@ -9,11 +9,12 @@ import static org.junit.Assert.assertEquals;
 public class MediaButtonSilenceTest {
     @Test
     public void claimingMediaButtonsHasZeroAmplitudeForEveryFrame() {
-        assertEquals(AudioFormat.ENCODING_PCM_8BIT, MediaButtonSilence.ENCODING);
+        assertEquals(AudioFormat.CHANNEL_OUT_STEREO, MediaButtonSilence.CHANNELS);
+        assertEquals(AudioFormat.ENCODING_PCM_16BIT, MediaButtonSilence.ENCODING);
         byte[] samples = MediaButtonSilence.samples();
-        assertEquals(2048, samples.length);
+        assertEquals(2048 * 2 * 2, samples.length);
         for (byte sample : samples) {
-            assertEquals(0, (sample & 0xff) - 128);
+            assertEquals(0, sample);
         }
     }
 }

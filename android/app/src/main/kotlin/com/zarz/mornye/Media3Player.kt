@@ -3,6 +3,8 @@
 package com.zarz.mornye
 
 import android.content.Context
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.MediaFormat
@@ -44,6 +46,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.IOException
 import xyz.luan.audioplayers.player.EqualizerVolume
+import xyz.luan.audioplayers.player.MusicOutputRoute
 import xyz.luan.audioplayers.player.PlaybackEqualizer
 
 /**
@@ -352,6 +355,22 @@ internal class Media3Player(
 
     /** Auto until Dart sends `setSpatialAudio`. */
     private var spatialAudio = true
+    private val appliedSpatial = Media3SpatialAudio()
+    private val manager = appContext.getSystemService(AudioManager::class.java)
+    private val watchingRoute: Boolean
+    private val checkRoute = Runnable {
+        if (!released && queue.current != null) applySpatialAudio()
+    }
+    private val routes = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>?) = changed()
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>?) = changed()
+
+        private fun changed() {
+            if (released || queue.current == null) return
+            handler.removeCallbacks(checkRoute)
+            handler.postDelayed(checkRoute, 750L)
+        }
+    }
 
     private val positionClock = Media3PositionClock()
     private val tuning = Media3Tuning()
@@ -373,7 +392,7 @@ internal class Media3Player(
         )
             .setLooper(looper)
             // The app owns focus (audio_session) and becoming-noisy handling.
-            .setAudioAttributes(media3AudioAttributes(spatialAudio), false)
+            .setAudioAttributes(media3AudioAttributes(appliedSpatial.enabled), false)
             .setHandleAudioBecomingNoisy(false)
             // Off until Dart sends `setSkipSilence`.
             .setSkipSilenceEnabled(false)
@@ -391,13 +410,15 @@ internal class Media3Player(
         exo.shuffleModeEnabled = false
         // Reserve a stable session. Its mixer layout is known only once the
         // AudioTrack opens, even if an equalizer preset is already saved.
-        val generated = appContext.getSystemService(AudioManager::class.java)?.generateAudioSessionId()
-            ?: AudioManager.ERROR
+        val generated = manager?.generateAudioSessionId() ?: AudioManager.ERROR
         if (generated != AudioManager.ERROR) exo.audioSessionId = generated
         sessionId = exo.audioSessionId
         exo.addListener(this)
         exo.addAnalyticsListener(OutputTrace())
         exo.addAnalyticsListener(ReadingPlace())
+        // A failed listener still leaves the source and resume checks in place.
+        watchingRoute = Build.VERSION.SDK_INT >= 32 && manager != null &&
+            runCatching { manager.registerAudioDeviceCallback(routes, handler) }.isSuccess
     }
 
     /**
@@ -565,6 +586,14 @@ internal class Media3Player(
     fun dispose() {
         if (released) return
         released = true
+        if (watchingRoute) {
+            try {
+                manager?.unregisterAudioDeviceCallback(routes)
+            } catch (_: RuntimeException) {
+                // A retired audio service must not prevent the player from releasing.
+            }
+        }
+        handler.removeCallbacks(checkRoute)
         supersede()
         equalizer.configure(null)
         exo.removeListener(this)
@@ -603,6 +632,7 @@ internal class Media3Player(
         tuning.compatibility = compatibility && isLocal && kind !is Media3SourceKind.Network
         exo.setWakeMode(if (kind is Media3SourceKind.Network) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
         exo.playWhenReady = false
+        applySpatialAudio(reopen = false)
         exo.setMediaSource(source, true)
         retire(queue.replace(item))
         syncMixers()
@@ -618,10 +648,15 @@ internal class Media3Player(
      * skipping it, for a short pause rather than a jump.
      */
     private fun setSpatialAudio(enabled: Boolean) {
-        if (enabled == spatialAudio) return
         spatialAudio = enabled
-        exo.setAudioAttributes(media3AudioAttributes(enabled), false)
-        reopenOutput()
+        applySpatialAudio()
+    }
+
+    private fun applySpatialAudio(reopen: Boolean = true) {
+        val stereo = if (spatialAudio) manager?.let { MusicOutputRoute.keepStereo(it) } else null
+        if (!appliedSpatial.update(spatialAudio, stereo)) return
+        exo.setAudioAttributes(media3AudioAttributes(appliedSpatial.enabled), false)
+        if (reopen) reopenOutput()
     }
 
     /** Decodes from the position heard again, into a new output. */
@@ -733,6 +768,7 @@ internal class Media3Player(
 
     private fun play() {
         stopped = false
+        applySpatialAudio()
         if (exo.playbackState == Player.STATE_ENDED) {
             exo.seekToDefaultPosition()
             currentMixer?.sought(0)
@@ -923,6 +959,7 @@ internal class Media3Player(
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
         if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) return
         advanceTo(mediaItem?.mediaId ?: return)
+        applySpatialAudio()
     }
 
     /** The queued item became current; drop the finished one before it. */

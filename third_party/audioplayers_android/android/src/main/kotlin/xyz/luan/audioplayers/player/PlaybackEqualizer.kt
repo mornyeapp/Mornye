@@ -173,8 +173,12 @@ class PlaybackEqualizer(private val session: Int) : EqualizerEffect {
             return
         }
         val dsp = requireNotNull(effect)
-        for (channel in 0 until channels) {
-            dsp.setInputGainbyChannel(channel, settings.channelGain(channel))
+        if (settings.balance == 0f) {
+            dsp.setInputGainAllChannelsTo(settings.inputGain)
+        } else {
+            for (channel in 0 until channels) {
+                dsp.setInputGainbyChannel(channel, settings.channelGain(channel))
+            }
         }
         settings.cutoffs().forEachIndexed { index, cutoff ->
             dsp.setPreEqBandAllChannelsTo(index, DynamicsProcessing.EqBand(true, cutoff, gains[index]))
