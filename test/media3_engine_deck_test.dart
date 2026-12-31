@@ -63,8 +63,13 @@ class _Deck implements PlaybackDeck, QueuedPlaybackDeck {
   @override
   Future<void> setPlaybackRate(double rate) async => calls.add('rate $rate');
   @override
-  Future<void> setNetworkSource(String url, {bool arriving = false}) async =>
-      calls.add('url $url');
+  Future<void> setNetworkSource(String url, {bool arriving = false}) async {
+    calls.add('url $url');
+    if (failure case final error?) throw error;
+  }
+
+  /// What a stream fails to load with.
+  Object? failure;
   @override
   Future<void> setFileSource(
     String path, {
@@ -139,17 +144,21 @@ void main() {
   late List<_Deck> media3;
   late Media3EngineDeck deck;
 
+  /// What the next media3 deck fails to load a stream with.
+  Object? failure;
+
   Media3EngineDeck create(_Deck primary, List<_Deck> created) =>
       Media3EngineDeck(
         audioplayers: primary,
         createMedia3: () {
-          final deck = _Deck('media3');
+          final deck = _Deck('media3')..failure = failure;
           created.add(deck);
           return deck;
         },
       );
 
   setUp(() {
+    failure = null;
     audioplayers = _Deck('audioplayers');
     media3 = [];
     deck = create(audioplayers, media3);
@@ -316,6 +325,72 @@ void main() {
       expect(deck.activeDeck, same(audioplayers));
     },
   );
+
+  group('podcast episodes', () {
+    const stream = 'https://example.com/episode.mp3';
+    void remember(String location) =>
+        deck.rememberSourceFormat(location, 'mp3', episode: true);
+
+    test('play through media3, streamed, downloaded and queued', () async {
+      remember(stream);
+      await deck.setNetworkSource(stream);
+      expect(deck.activeDeck, same(media3.single));
+      remember('/episode.mp3');
+      expect(
+        await deck.queueNextSource('/episode.mp3', volume: 1, onStarted: () {}),
+        isTrue,
+      );
+      remember('/episode.mp3');
+      await deck.setFileSource('/episode.mp3');
+      expect(deck.activeDeck, same(media3.single));
+      expect(audioplayers.calls, ['stop']);
+    });
+
+    test('leave songs on the platform player', () async {
+      remember('/proc/self/fd/7');
+      deck.rememberSourceFormat('/proc/self/fd/7', 'mp3');
+      await deck.setFileSource('/proc/self/fd/7');
+      remember(stream);
+      await deck.setNetworkSource(stream);
+      await deck.setNetworkSource('https://example.com/song.mp3');
+      expect(deck.activeDeck, same(audioplayers));
+      expect(media3.single.calls, isNot(contains('file /proc/self/fd/7')));
+    });
+
+    test('stay with a chosen direct output', () async {
+      remember('/episode.mp3');
+      await deck.setFileSource(
+        '/episode.mp3',
+        preferBitPerfect: true,
+        directUsb: true,
+      );
+      expect(media3, isEmpty);
+    });
+
+    test('stream on the platform player when media3 cannot decode', () async {
+      failure = const Media3PlaybackException(
+        'unsupported',
+        errorCode: 'ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED',
+      );
+      remember(stream);
+      await deck.setNetworkSource(stream);
+      expect(deck.activeDeck, same(audioplayers));
+      expect(audioplayers.calls, contains('url $stream'));
+    });
+
+    test('report a lost connection at once', () async {
+      failure = const Media3PlaybackException(
+        'offline',
+        errorCode: 'ERROR_CODE_IO_NETWORK_CONNECTION_FAILED',
+      );
+      remember(stream);
+      await expectLater(
+        deck.setNetworkSource(stream),
+        throwsA(isA<Media3PlaybackException>()),
+      );
+      expect(audioplayers.calls, isNot(contains('url $stream')));
+    });
+  });
 
   test('reports what the deck playing now does with speed and pitch', () async {
     var notices = 0;

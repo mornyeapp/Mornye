@@ -623,6 +623,8 @@ class _MixerFile extends DeckSource {
 /// Android's music deck: audioplayers, or media3 while
 /// [playbackMedia3Engine] is on. ALAC and Dolby audio also take media3 for
 /// its bundled decoder. Streamed Opus uses its seekable Ogg extractor.
+/// Podcast episodes take it because it keeps the Wi-Fi awake and never hands
+/// the sound to the audio chip in long steps, as the platform player may.
 /// Live stations take media3 either way: the
 /// platform player never finishes preparing a live AAC stream, whose bitrate
 /// it cannot tell. Sources for the native USB and AAudio
@@ -652,6 +654,10 @@ class Media3EngineDeck extends SwitchingPlaybackDeck implements SongPartsDeck {
 
   final _codecHints = <String, String>{};
   final _softwareDecoderSources = Expando<bool>();
+
+  /// Where the podcast episodes about to load are, and those that loaded.
+  final _episodeHints = <String>{};
+  final _episodeSources = Expando<bool>();
 
   /// The songs media3 did not open for their parts.
   final _refusedParts = Expando<bool>();
@@ -809,6 +815,11 @@ class Media3EngineDeck extends SwitchingPlaybackDeck implements SongPartsDeck {
           : null;
     }
     if (currentMixer != null) return null;
+    return _cannotPlay(error) ? AndroidMixer.mediaPlayer : null;
+  }
+
+  /// Whether media3 opened the source but could not decode or output it.
+  static bool _cannotPlay(Object error) {
     final code = switch (error) {
       Media3PlaybackException(:final errorCode) => errorCode,
       PlatformException(
@@ -827,14 +838,25 @@ class Media3EngineDeck extends SwitchingPlaybackDeck implements SongPartsDeck {
       'ERROR_CODE_PARSING_CONTAINER_MALFORMED' ||
       'ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED' ||
       'ERROR_CODE_AUDIO_TRACK_INIT_FAILED' ||
-      'ERROR_CODE_AUDIO_TRACK_WRITE_FAILED' => AndroidMixer.mediaPlayer,
-      _ => null,
+      'ERROR_CODE_AUDIO_TRACK_WRITE_FAILED' => true,
+      _ => false,
     };
   }
 
   /// A stream gateway URL and an Android file descriptor can both lose the
   /// extension of the song. Use the library codec when it is known.
-  void rememberSourceFormat(String location, String? codec) {
+  /// [episode] tells that a podcast episode is about to load from there.
+  void rememberSourceFormat(
+    String location,
+    String? codec, {
+    bool episode = false,
+  }) {
+    if (episode) {
+      if (_episodeHints.length >= 128) _episodeHints.clear();
+      _episodeHints.add(location);
+    } else {
+      _episodeHints.remove(location);
+    }
     final format =
         mp4AudioContainerExtensions.contains(codec?.trim().toLowerCase())
         ? 'm4a'
@@ -851,7 +873,9 @@ class Media3EngineDeck extends SwitchingPlaybackDeck implements SongPartsDeck {
   Future<void> inspectSource(DeckSource source) async {
     // A descriptor number can be reused for a different song on its next load.
     final format = _codecHints.remove(source.location);
+    final episode = _episodeHints.remove(source.location);
     if (source is _MixerFile) return;
+    if (episode && !source.arriving) _episodeSources[source] = true;
     if (source.preferBitPerfect && await _isDolby(source.location, format)) {
       final channels = await readAudioChannels(source.location) ?? 0;
       if (channels > 2) _surroundSources[source] = channels;
@@ -906,21 +930,25 @@ class Media3EngineDeck extends SwitchingPlaybackDeck implements SongPartsDeck {
   }
 
   /// A song only its parts brought to media3 plays on audioplayers when
-  /// media3 cannot open it.
+  /// media3 cannot open it, and so does a streamed episode it cannot play.
   Future<void> _loadRefusable(DeckSource source) async {
     final load = super.loadSource(source);
     final revision = loadRevision;
     try {
       await load;
     } catch (error) {
-      if (playsOnPrimary ||
-          revision != loadRevision ||
-          !_takesForParts(source) ||
-          _wantsMedia3(source)) {
-        rethrow;
+      if (playsOnPrimary || revision != loadRevision) rethrow;
+      if (source.network &&
+          _episodeSources[source] == true &&
+          _cannotPlay(error)) {
+        _episodeSources[source] = null;
+        if (wantsAlternate(source)) rethrow;
+        _log.w('$switchName could not play an episode: $error');
+      } else {
+        if (!_takesForParts(source) || _wantsMedia3(source)) rethrow;
+        _log.w('$switchName could not take a song apart: $error');
+        _refusedParts[source] = true;
       }
-      _log.w('$switchName could not take a song apart: $error');
-      _refusedParts[source] = true;
       await super.loadSource(source);
     }
   }
@@ -951,6 +979,7 @@ class Media3EngineDeck extends SwitchingPlaybackDeck implements SongPartsDeck {
             surround ||
             (source != null &&
                 ((_softwareDecoderSources[source] ?? false) ||
+                    (_episodeSources[source] ?? false) ||
                     StreamRelay.isLiveAddress(source.location)))) &&
         Media3PlaybackDeck.isAvailable &&
         (surround || !(source?.needsNativeOutput ?? false)) &&

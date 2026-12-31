@@ -129,6 +129,7 @@ void _rememberSourceFormat(
     engine.rememberSourceFormat(
       path,
       media.format ?? fileExtension(media.source),
+      episode: media.kind == MediaKind.episode,
     );
   }
 }
