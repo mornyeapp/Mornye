@@ -442,6 +442,7 @@ class _Scene {
         } else {
           _part(slot);
         }
+        _shadesOn(slot);
       }
     });
   }
@@ -450,8 +451,10 @@ class _Scene {
   void _drawAbove() => _onPage(() {
     if (_turning == null) return;
     _in(LookSlot.cover, (size) => _cover(size, over: true));
+    _shadesOn(LookSlot.cover);
     for (final slot in _order.skip(_order.indexOf(LookSlot.cover) + 1)) {
       _part(slot);
+      _shadesOn(slot);
     }
   });
 
@@ -466,6 +469,32 @@ class _Scene {
       ..translate(-item.w / 2, -item.h / 2);
     draw(Size(item.w, item.h));
     kit.canvas.restore();
+  }
+
+  /// The page's color behind the text that lies on [picture].
+  void _shadesOn(String picture) {
+    final layout = _layout;
+    if (layout == null) return;
+    for (final slot in LookSlot.flat) {
+      final on = lookShadeOn(
+        look,
+        slot,
+        items: _items,
+        layout: layout,
+        art: _art,
+        stickers: page.stickers,
+      );
+      if (on != picture) continue;
+      _in(
+        slot,
+        (size) => LookShadePainter.shade(
+          kit.canvas,
+          Offset.zero & size,
+          colors.surface,
+          lookShadeStrength,
+        ),
+      );
+    }
   }
 
   void _part(String slot) {
@@ -487,28 +516,6 @@ class _Scene {
         ),
       );
       return;
-    }
-    final layout = _layout;
-    final shade = layout == null
-        ? 0.0
-        : lookShadeBehind(
-            look,
-            slot,
-            items: _items,
-            layout: layout,
-            art: _art,
-            stickers: page.stickers,
-          );
-    if (shade > 0) {
-      _in(
-        slot,
-        (size) => LookShadePainter.shade(
-          kit.canvas,
-          Offset.zero & size,
-          colors.surface,
-          shade,
-        ),
-      );
     }
     _in(
       slot,

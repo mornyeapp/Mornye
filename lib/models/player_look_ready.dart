@@ -69,6 +69,14 @@ const _bare = {
   LookPart.gain,
 };
 
+/// A player with nothing but its play buttons on [form]. The other forms have
+/// the usual parts until they are changed as well.
+PlayerLook blankPlayerLook(LookForm form) => PlayerLook(
+  id: PlayerLook.blankId,
+  layout: LookLayout.free,
+  pages: {form: LookPage(parts: const {}, items: lookStart[form]!)},
+);
+
 /// The players that come with the app, the classic one first.
 final List<PlayerLook> readyPlayerLooks = [
   PlayerLook(id: PlayerLook.classicId, pages: _pages()),

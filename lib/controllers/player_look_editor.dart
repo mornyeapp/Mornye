@@ -788,8 +788,10 @@ class PlayerLookEditor extends ChangeNotifier {
   /// Sends the timeline another way: straight or around the cover, which
   /// makes room for it.
   void setPath(LookPath path) {
-    if (path == _look.path) return;
     change((look) {
+      look = _with(look, LookPart.timeline);
+      if (path != LookPath.line) look = _with(look, LookPart.cover);
+      if (path == look.path) return look;
       final to = look.copyWith(path: path);
       if (look.layout != LookLayout.free) return to;
       final page = look.page(form);
@@ -1125,6 +1127,7 @@ class PlayerLookEditor extends ChangeNotifier {
   }
 
   void setClock(LookClock Function(LookClock clock) to) => change((look) {
+    look = _with(look, LookPart.clock);
     final clock = to(look.clock!);
     final next = look.copyWith(clock: clock);
     if (clock.face == look.clock!.face) return next;
@@ -1216,6 +1219,7 @@ class PlayerLookEditor extends ChangeNotifier {
   /// Shows the day another way. A calendar's sheet needs larger letters, and
   /// words get back to the size of the page's own.
   void setDate(LookDate date) => change((look) {
+    look = _with(look, LookPart.date);
     final was = look.clock!.date;
     if (date == was) return look;
     var to = look.copyWith(clock: look.clock!.copyWith(date: date));
@@ -1286,24 +1290,128 @@ class PlayerLookEditor extends ChangeNotifier {
     LookPart.nextSong: LookSlot.next,
   };
 
+  /// The place of the other parts, for one that is added for the first time.
+  static const _starts = {
+    LookPart.cover: LookSlot.cover,
+    LookPart.title: LookSlot.title,
+    LookPart.timeline: LookSlot.line,
+    LookPart.clock: LookSlot.clock,
+    LookPart.date: LookSlot.date,
+    LookPart.controls: LookSlot.buttons,
+    LookPart.lock: LookSlot.lock,
+  };
+
+  /// On a page that began empty, a part whose first place was taken in the
+  /// meantime looks for another.
+  PlayerLook _welcomed(PlayerLook look, String slot) {
+    if (!look.fromBlank || look.layout != LookLayout.free) return look;
+    final page = look.page(form);
+    final start = _places[slot]!;
+    if ((page.items[slot] ?? start) != start) return look;
+    if (slot == LookSlot.cover) return _coverBetween(look, start);
+    if (slot == LookSlot.line && lookCurves(look, page)) return look;
+    final placed = _placed(look, slot, start);
+    final cover = _coverIn(page);
+    final free =
+        !lookShows(look, page, LookSlot.cover) ||
+        !_boxOf(start).overlaps(
+          Rect.fromCenter(
+            center: Offset(cover.cx, cover.cy),
+            width: cover.w,
+            height: cover.w * look.art.tall,
+          ),
+        );
+    return free && _overlap(placed, slot) < .02 ? look : _settled(placed, slot);
+  }
+
+  static Rect _boxOf(LookItem item) =>
+      Rect.fromLTWH(item.left, item.top, item.w, item.h);
+
+  /// The cover as large as it fits between the other parts, close to [start]:
+  /// where it leaves the usual places free that are still empty, or else
+  /// beside what is there. With no room for either it stays under them.
+  PlayerLook _coverBetween(PlayerLook look, LookItem start) {
+    final page = look.page(form);
+    final usual = {
+      LookSlot.parts,
+      for (final MapEntry(:key, :value) in _starts.entries)
+        if (key.isFor(form, lock: look.isLock)) value,
+    };
+    final first = look.isLock ? 48.0 : 90.0;
+    for (final wait in const [true, false]) {
+      final others = [
+        for (final slot in LookSlot.flat)
+          if (lookShows(look, page, slot) || wait && usual.contains(slot))
+            if (page.items[slot] ?? _places[slot] case final at?)
+              _boxOf(
+                slot == LookSlot.line ? at.copyWith(h: at.h + 20) : at,
+              ).inflate(10),
+      ];
+      for (final share in const [1.0, .9, .8, .7, .6, .5, .42]) {
+        final w = start.w * share;
+        final size = Size(w, w * look.art.tall);
+        for (final cx in {start.cx, _w - start.cx}) {
+          for (var step = 0; step * 4 <= _h; step++) {
+            final cy = start.cy + (step.isOdd ? -8 : 8) * ((step + 1) ~/ 2);
+            final box = Rect.fromCenter(
+              center: Offset(cx, cy),
+              width: size.width,
+              height: size.height,
+            );
+            if (box.top < first || box.bottom > _h - 24) continue;
+            if (others.any(box.overlaps)) continue;
+            return _placed(
+              look,
+              LookSlot.cover,
+              start.copyWith(cx: cx, cy: cy, w: w),
+            );
+          }
+        }
+      }
+    }
+    return look;
+  }
+
+  bool shows(LookPart part) => _has(_look, part);
+
+  // The play buttons of a player are always there.
+  bool _has(PlayerLook look, LookPart part) =>
+      part == LookPart.controls && !look.isLock || look.has(form, part);
+
+  /// Changes how [part] looks. One that is not on the page comes with it, so
+  /// that every choice shows.
+  void dress(LookPart part, PlayerLook Function(PlayerLook look) to) =>
+      change((look) => to(_with(look, part)));
+
+  PlayerLook _with(PlayerLook look, LookPart part) {
+    if (_has(look, part)) return look;
+    final page = look.page(form);
+    var to = look.withPage(form, page.copyWith(parts: {...page.parts, part}));
+    if (part.isButton) to = _grown(to);
+    final slot = _slots[part];
+    if (slot == null) {
+      final first = part.isButton
+          ? page.parts.any((part) => part.isButton)
+                ? null
+                : LookSlot.parts
+          : _starts[part];
+      return first == null ? to : _welcomed(to, first);
+    }
+    return look.isLock && slot == LookSlot.lyric
+        ? _tucked(to, slot)
+        : _settled(to, slot);
+  }
+
   void toggle(LookPart part) {
     final adds = !page.parts.contains(part);
-    change((look) {
-      final page = look.page(form);
-      var to = look.withPage(
-        form,
-        page.copyWith(
-          parts: adds ? {...page.parts, part} : ({...page.parts}..remove(part)),
-        ),
-      );
-      if (!adds) return to;
-      if (part.isButton) to = _grown(to);
-      final slot = _slots[part];
-      if (slot == null) return to;
-      return look.isLock && slot == LookSlot.lyric
-          ? _tucked(to, slot)
-          : _settled(to, slot);
-    });
+    change(
+      (look) => adds
+          ? _with(look, part)
+          : look.withPage(
+              form,
+              page.copyWith(parts: {...page.parts}..remove(part)),
+            ),
+    );
     final slot = _slots[part];
     if (slot == null) return;
     select(adds && !isFixed(slot) ? slot : null);
@@ -1312,7 +1420,26 @@ class PlayerLookEditor extends ChangeNotifier {
   /// The player as [layout] would show it.
   PlayerLook inLayout(LookLayout layout) => layout == LookLayout.free
       ? _apart(_look)
-      : _look.copyWith(layout: layout);
+      : _whole(_look).copyWith(layout: layout);
+
+  /// [look] with the parts that only free ones can be without.
+  static PlayerLook _whole(PlayerLook look) {
+    for (final form in LookForm.values) {
+      final page = look.page(form);
+      look = look.withPage(
+        form,
+        page.copyWith(
+          parts: {
+            LookPart.cover,
+            LookPart.title,
+            LookPart.timeline,
+            ...page.parts,
+          },
+        ),
+      );
+    }
+    return look;
+  }
 
   void setLayout(LookLayout layout) {
     if (layout == _look.layout) return;
@@ -1432,12 +1559,16 @@ class PlayerLookEditor extends ChangeNotifier {
   }
 
   /// Puts [picture] in place of every cover, or takes it away again.
-  void setCover(String? picture) => change(
-    (look) => look.copyWith(
-      picture: () => look.picture == picture ? null : picture,
-      art: look.art == LookArt.words ? LookArt.cover : null,
-    ),
-  );
+  void setCover(String? picture) {
+    final again = shows(LookPart.cover) && _look.picture == picture;
+    dress(
+      LookPart.cover,
+      (look) => look.copyWith(
+        picture: () => again ? null : picture,
+        art: look.art == LookArt.words ? LookArt.cover : null,
+      ),
+    );
+  }
 
   /// Whether the chosen part lies over all others.
   bool get isTop => _look.layout == LookLayout.free
@@ -1521,8 +1652,18 @@ class PlayerLookEditor extends ChangeNotifier {
     }
 
     select(null);
-    change(
-      (look) => look.copyWith(
+    change((look) {
+      if (!look.isLock) {
+        look = _whole(look);
+      } else if (page.parts.every(const {LookPart.clock}.contains)) {
+        look = [
+          LookPart.cover,
+          LookPart.title,
+          LookPart.timeline,
+          if (form != LookForm.computer) LookPart.controls,
+        ].fold(look, _with);
+      }
+      return look.copyWith(
         // A lock screen keeps its places: only what stands there changes.
         layout: look.isLock
             ? null
@@ -1572,7 +1713,7 @@ class PlayerLookEditor extends ChangeNotifier {
               art,
             ).elementAt(_random.nextInt(LookFinish.of(art).length)),
         },
-      ),
-    );
+      );
+    });
   }
 }

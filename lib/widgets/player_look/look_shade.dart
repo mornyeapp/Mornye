@@ -38,9 +38,13 @@ bool _meets(LookItem item, Rect at, {required bool round}) {
   ).deflate(math.min(item.w, item.h) * .04).overlaps(at);
 }
 
-/// How much of the page's color the text at [slot] needs behind it because it
-/// lies over the cover or a picture.
-double lookShadeBehind(
+/// How much of the page's color lies behind text on the cover or a picture.
+const lookShadeStrength = .86;
+
+/// The cover or the picture that the text at [slot] lies on, the uppermost one
+/// under it. The page's color goes right over that one and not right under the
+/// text: it is soft and reaches far, and would cover the parts beside it.
+String? lookShadeOn(
   PlayerLook look,
   String slot, {
   required Map<String, LookItem> items,
@@ -52,7 +56,7 @@ double lookShadeBehind(
   if (item == null ||
       slot == LookSlot.clock ||
       !lookTextIsBare(look, slot, layout)) {
-    return 0;
+    return null;
   }
   var at = Rect.fromLTWH(item.left, item.top, item.w, item.h).deflate(4);
   // A line on the very edge of the cover needs nothing behind it.
@@ -65,15 +69,16 @@ double lookShadeBehind(
     for (final sticker in stickers)
       if (sticker.picture != null) sticker.id,
   };
+  String? on;
   for (final name in layout.order) {
-    if (name == slot) return 0;
+    if (name == slot) return on;
     final below = items[name];
     if (below == null) continue;
     final cover = name == LookSlot.cover && art != LookArt.words;
     if (!cover && !pictures.contains(name)) continue;
-    if (_meets(below, at, round: cover && art.round)) return .86;
+    if (_meets(below, at, round: cover && art.round)) on = name;
   }
-  return 0;
+  return on;
 }
 
 /// How a clock with hands lies over the cover.

@@ -181,6 +181,7 @@ class LookOptions extends StatelessWidget {
   Widget _clock(BuildContext context) {
     final l10n = context.l10n;
     final clock = _look.clock!;
+    final shown = editor.shows(LookPart.clock);
     final dye = LookDye.of(cover.primary);
     final height = _phone ? 84.0 : 96.0;
     Widget choice<T extends Object>(
@@ -206,7 +207,7 @@ class LookOptions extends StatelessWidget {
             for (final face in LookFace.values)
               _Tile(
                 label: l10n.lookFaceName(face),
-                chosen: clock.face == face,
+                chosen: shown && clock.face == face,
                 onTap: () =>
                     editor.setClock((clock) => clock.copyWith(face: face)),
                 child: Center(
@@ -242,35 +243,38 @@ class LookOptions extends StatelessWidget {
               ),
           ],
         ),
-        const SizedBox(height: 10),
-        switch (clock.face) {
-          LookFace.round || LookFace.tall || LookFace.dots => choice(
-            LookFill.values,
-            l10n.lookFillName,
-            clock.fill,
-            (clock, fill) => clock.copyWith(fill: fill),
-          ),
-          LookFace.flip => choice(
-            LookCard.values,
-            l10n.lookCardName,
-            clock.card,
-            (clock, card) => clock.copyWith(card: card),
-          ),
-          LookFace.tubes => choice(
-            LookGlow.values,
-            l10n.lookGlowName,
-            clock.glow,
-            (clock, glow) => clock.copyWith(glow: glow),
-          ),
-          LookFace.hands => choice(
-            LookDial.values,
-            l10n.lookDialName,
-            clock.dial,
-            (clock, dial) => clock.copyWith(dial: dial),
-          ),
-        },
+        _Extra(
+          ready: shown,
+          child: switch (clock.face) {
+            LookFace.round || LookFace.tall || LookFace.dots => choice(
+              LookFill.values,
+              l10n.lookFillName,
+              clock.fill,
+              (clock, fill) => clock.copyWith(fill: fill),
+            ),
+            LookFace.flip => choice(
+              LookCard.values,
+              l10n.lookCardName,
+              clock.card,
+              (clock, card) => clock.copyWith(card: card),
+            ),
+            LookFace.tubes => choice(
+              LookGlow.values,
+              l10n.lookGlowName,
+              clock.glow,
+              (clock, glow) => clock.copyWith(glow: glow),
+            ),
+            LookFace.hands => choice(
+              LookDial.values,
+              l10n.lookDialName,
+              clock.dial,
+              (clock, dial) => clock.copyWith(dial: dial),
+            ),
+          },
+        ),
         _Extra(
           shown: clock.face != LookFace.hands,
+          ready: shown,
           child: SettingsSegmentedChoice<LookFlow>(
             options: [
               for (final flow in LookFlow.values)
@@ -286,6 +290,7 @@ class LookOptions extends StatelessWidget {
         ),
         _Extra(
           shown: clock.face.weighs,
+          ready: shown,
           child: _Slide(
             name: l10n.lockLookThickness,
             value: clock.weight,
@@ -303,6 +308,7 @@ class LookOptions extends StatelessWidget {
   Widget _date(BuildContext context) {
     final l10n = context.l10n;
     final date = _look.clock!.date;
+    final shown = editor.shows(LookPart.date);
     final dye = LookDye.of(cover.primary);
     return Column(
       children: [
@@ -313,7 +319,7 @@ class LookOptions extends StatelessWidget {
             for (final to in LookDate.values)
               _Tile(
                 label: l10n.lookDateName(to),
-                chosen: date == to,
+                chosen: shown && date == to,
                 onTap: () => editor.setDate(to),
                 child: Center(
                   child: LayoutBuilder(
@@ -337,8 +343,7 @@ class LookOptions extends StatelessWidget {
               ),
           ],
         ),
-        const SizedBox(height: 10),
-        _aligned(context, LookSlot.date),
+        _Extra(ready: shown, child: _aligned(context, LookSlot.date)),
       ],
     );
   }
@@ -445,6 +450,7 @@ class LookOptions extends StatelessWidget {
     final height = _phone ? 92.0 : 104.0;
     final scheme = Theme.of(context).colorScheme;
     final finishes = LookFinish.of(_look.art).toList();
+    final shown = editor.shows(LookPart.cover);
     return Column(
       children: [
         _Grid(
@@ -454,8 +460,11 @@ class LookOptions extends StatelessWidget {
             for (final art in LookArt.values)
               _Tile(
                 label: l10n.lookArtName(art),
-                chosen: _look.art == art,
-                onTap: () => editor.change((look) => look.copyWith(art: art)),
+                chosen: shown && _look.art == art,
+                onTap: () => editor.dress(
+                  LookPart.cover,
+                  (look) => look.copyWith(art: art),
+                ),
                 child: Center(
                   child: SizedBox(
                     width: height - 38,
@@ -474,7 +483,7 @@ class LookOptions extends StatelessWidget {
               ),
             _Tile(
               label: l10n.playerLookArtOwn,
-              chosen: _look.picture != null,
+              chosen: shown && _look.picture != null,
               onTap: () {
                 host.onUse(LookPictureUse.cover);
                 host.onSection(LookSection.pictures);
@@ -501,18 +510,20 @@ class LookOptions extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 10),
-        SettingsSegmentedChoice<LookFinish>(
-          options: [
-            for (final finish in finishes)
-              SettingsSegmentOption(
-                value: finish,
-                label: l10n.lookFinishName(finish),
-              ),
-          ],
-          selected: _look.finish(_look.art),
-          onChanged: (finish) =>
-              editor.change((look) => look.withFinish(finish)),
+        _Extra(
+          ready: shown,
+          child: SettingsSegmentedChoice<LookFinish>(
+            options: [
+              for (final finish in finishes)
+                SettingsSegmentOption(
+                  value: finish,
+                  label: l10n.lookFinishName(finish),
+                ),
+            ],
+            selected: _look.finish(_look.art),
+            onChanged: (finish) =>
+                editor.change((look) => look.withFinish(finish)),
+          ),
         ),
       ],
     );
@@ -521,6 +532,7 @@ class LookOptions extends StatelessWidget {
   Widget _title(BuildContext context) {
     final l10n = context.l10n;
     final title = LookPlayback.of(context).title;
+    final shown = editor.shows(LookPart.title);
     return Column(
       children: [
         _Grid(
@@ -530,9 +542,11 @@ class LookOptions extends StatelessWidget {
             for (final style in LookTitle.values)
               _Tile(
                 label: l10n.lookTitleName(style),
-                chosen: _look.title == style,
-                onTap: () =>
-                    editor.change((look) => look.copyWith(title: style)),
+                chosen: shown && _look.title == style,
+                onTap: () => editor.dress(
+                  LookPart.title,
+                  (look) => look.copyWith(title: style),
+                ),
                 child: Center(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -547,16 +561,22 @@ class LookOptions extends StatelessWidget {
               ),
           ],
         ),
-        _Extra(shown: _free, child: _aligned(context, LookSlot.title)),
+        _Extra(
+          shown: _free,
+          ready: shown,
+          child: _aligned(context, LookSlot.title),
+        ),
       ],
     );
   }
 
-  Widget _shapes(BuildContext context, String slot, String row) {
+  Widget _shapes(BuildContext context, LookPart part, String row) {
+    final slot = part == LookPart.timeline ? LookSlot.line : LookSlot.buttons;
     final l10n = context.l10n;
     final item = editor.itemOf(slot);
     return _Extra(
       shown: _free && item != null,
+      ready: editor.shows(part),
       child: SettingsSegmentedChoice<LookShape>(
         options: [
           SettingsSegmentOption(value: LookShape.row, label: row),
@@ -582,10 +602,11 @@ class LookOptions extends StatelessWidget {
         if (lookPathOn(path, _look.art) == path) path,
     ];
     final path = lookPathOn(_look.path, _look.art);
+    final shown = editor.shows(LookPart.timeline);
     return Column(
       children: [
         _Extra(
-          shown: lookCurves(_look.copyWith(path: LookPath.circle), editor.page),
+          shown: lookMayCurve(_look),
           under: false,
           child: _Grid(
             across: paths.length,
@@ -594,7 +615,7 @@ class LookOptions extends StatelessWidget {
               for (final to in paths)
                 _Tile(
                   label: l10n.lookPathName(to),
-                  chosen: path == to,
+                  chosen: shown && path == to,
                   onTap: () => editor.setPath(to),
                   child: Center(
                     child: _PathSample(
@@ -614,8 +635,11 @@ class LookOptions extends StatelessWidget {
             for (final line in LookLine.values)
               _Tile(
                 label: l10n.lookLineName(line),
-                chosen: _look.line == line,
-                onTap: () => editor.change((look) => look.copyWith(line: line)),
+                chosen: shown && _look.line == line,
+                onTap: () => editor.dress(
+                  LookPart.timeline,
+                  (look) => look.copyWith(line: line),
+                ),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: Center(
@@ -636,13 +660,14 @@ class LookOptions extends StatelessWidget {
           ],
         ),
         if (!editor.curved)
-          _shapes(context, LookSlot.line, l10n.playerLookLying),
+          _shapes(context, LookPart.timeline, l10n.playerLookLying),
       ],
     );
   }
 
   Widget _buttons(BuildContext context) {
     final l10n = context.l10n;
+    final shown = editor.shows(LookPart.controls);
     return Column(
       children: [
         _Grid(
@@ -652,9 +677,11 @@ class LookOptions extends StatelessWidget {
             for (final style in LookButtons.values)
               _Tile(
                 label: l10n.lookButtonsName(style),
-                chosen: _look.buttons == style,
-                onTap: () =>
-                    editor.change((look) => look.copyWith(buttons: style)),
+                chosen: shown && _look.buttons == style,
+                onTap: () => editor.dress(
+                  LookPart.controls,
+                  (look) => look.copyWith(buttons: style),
+                ),
                 child: Center(
                   child: LayoutBuilder(
                     builder: (context, constraints) => LookTransport(
@@ -666,7 +693,7 @@ class LookOptions extends StatelessWidget {
               ),
           ],
         ),
-        _shapes(context, LookSlot.buttons, l10n.playerLookRow),
+        _shapes(context, LookPart.controls, l10n.playerLookRow),
       ],
     );
   }
@@ -867,9 +894,18 @@ class _Slide extends StatelessWidget {
 /// Room that opens for a choice only some players have, [under] the others
 /// or over them.
 class _Extra extends StatelessWidget {
-  const _Extra({required this.shown, this.under = true, required this.child});
+  const _Extra({
+    this.shown = true,
+    this.ready = true,
+    this.under = true,
+    required this.child,
+  });
 
   final bool shown;
+
+  /// Without the part it is for it keeps its room, dimmed: adding that part
+  /// must not move the choices below, which may be under the finger.
+  final bool ready;
   final bool under;
   final Widget child;
 
@@ -889,7 +925,20 @@ class _Extra extends StatelessWidget {
                 top: under ? 10 : 0,
                 bottom: under ? 0 : 10,
               ),
-              child: child,
+              child: IgnorePointer(
+                ignoring: !ready,
+                child: ExcludeFocus(
+                  excluding: !ready,
+                  child: ExcludeSemantics(
+                    excluding: !ready,
+                    child: AnimatedOpacity(
+                      opacity: ready ? 1 : .38,
+                      duration: motion.duration,
+                      child: child,
+                    ),
+                  ),
+                ),
+              ),
             )
           : const SizedBox(width: double.infinity),
     );

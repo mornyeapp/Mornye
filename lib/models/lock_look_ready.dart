@@ -149,6 +149,16 @@ PlayerLook lockLookTurned(PlayerLook look, {required bool lyrics}) {
 
 const _smallButtons = {LookPart.favorite, LookPart.lyrics};
 
+/// A lock screen with nothing but the time on [form]. The other forms have
+/// the usual parts until they are changed as well.
+PlayerLook blankLockLook(LookForm form) => _lock(
+  PlayerLook.blankId,
+  clock: const LookClock(),
+  pages: {
+    form: LookPage(parts: const {LookPart.clock}, items: lockLookStart[form]!),
+  },
+);
+
 /// The lock screens that come with the app. The first three are drawn by the
 /// app's own page until they are changed: see [lockStyleOf].
 final List<PlayerLook> readyLockLooks = [

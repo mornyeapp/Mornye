@@ -8,11 +8,15 @@ import 'package:mornye/models/player_look.dart';
 /// queue have a small cover, and words have no edge to follow.
 bool lookCurves(PlayerLook look, LookPage page) =>
     look.path != LookPath.line &&
-    look.layout != LookLayout.panel &&
-    look.layout != LookLayout.queue &&
-    look.art != LookArt.words &&
+    lookMayCurve(look) &&
     page.parts.contains(LookPart.cover) &&
     page.parts.contains(LookPart.timeline);
+
+/// Whether the timeline of [look] can go around a cover at all.
+bool lookMayCurve(PlayerLook look) =>
+    look.layout != LookLayout.panel &&
+    look.layout != LookLayout.queue &&
+    look.art != LookArt.words;
 
 /// A disc's edge is a circle.
 LookPath lookPathOn(LookPath path, LookArt art) =>

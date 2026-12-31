@@ -1,6 +1,7 @@
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/look_clock.dart';
 import 'package:mornye/models/player_look.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 
 /// What the players, the lock screens and the choices for them are called.
 extension LookNames on AppLocalizations {
@@ -26,8 +27,26 @@ extension LookNames on AppLocalizations {
     _ => playerLookNameClassic,
   };
 
+  /// What one started from an empty page is called, and that page.
+  String _blank(PlayerLook look) {
+    final made = !look.ready;
+    final name = !look.isLock
+        ? made
+              ? playerLookOwn
+              : playerLookNew
+        : isDesktopPlatform
+        ? made
+              ? lockLookOwnIdle
+              : lockLookNewIdle
+        : made
+        ? lockLookOwn
+        : lockLookNew;
+    return look.number > 1 ? '$name ${look.number}' : name;
+  }
+
   String lookName(PlayerLook look) {
     if (look.name case final name?) return name;
+    if (look.fromBlank) return _blank(look);
     final ready = _ready(look.base ?? look.id);
     if (look.ready) return ready;
     return look.number > 1
@@ -41,6 +60,8 @@ extension LookNames on AppLocalizations {
           '' => playerLookFromFile,
           final by => playerLookMadeBy(by),
         }
+      : look.fromBlank
+      ? playerLookNewAbout
       : look.isLock
       ? _lockAbout(look.id)
       : switch (look.id) {

@@ -329,6 +329,13 @@ void main() {
     // The two are the same picture, which is kept once.
     expect(whole.pictures.where(LookPictures.isOwn), hasLength(1));
 
+    // One that was started from an empty page is known.
+    final started = LookKind.player
+        .blank(LookForm.phone)
+        .copyWith(id: 'blank-1', base: PlayerLook.blankId);
+    final bytes = archive({'mornyePlayer': 1, 'look': started.toJson()});
+    expect((await PlayerLookFile.read(bytes)).base, PlayerLook.blankId);
+
     await refused(Uint8List.fromList(utf8.encode('no zip at all')));
     await refused(archive({'look': look}));
     await refused(archive({'mornyePlayer': 1}));

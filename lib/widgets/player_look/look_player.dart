@@ -247,6 +247,9 @@ class LookPlayer extends StatefulWidget {
 class _LookPlayerState extends State<LookPlayer> {
   LookStage? _stage;
   Map<String, LookPartView>? _heldParts;
+
+  /// The parts that had the page's color behind them so far.
+  final _shaded = <String>{};
   Set<String> _pictures = const {};
   Listenable? _metadata;
   Listenable? _changes;
@@ -480,20 +483,46 @@ class _LookPlayerState extends State<LookPlayer> {
                   curve: around ? curveOn(item) : null,
                 )._duringHold(_heldParts),
               ),
-        shade: lookShadeBehind(
+      );
+    }
+
+    final shaded = {
+      for (final slot in LookSlot.flat)
+        slot: ?lookShadeOn(
           look,
-          name,
+          slot,
           items: items,
           layout: layout,
           art: art,
           stickers: page.stickers,
         ),
-        shadeBelow: switch (items[name]) {
-          final item? => _readable(name, item, layout).h - item.h,
-          null => 0,
-        },
-      );
-    }
+    };
+    _shaded.addAll(shaded.keys);
+    // One that is needed no more fades out where most of them lie.
+    Iterable<Widget> shadesOn(String name) => [
+      for (final slot in LookSlot.flat)
+        if (_shaded.contains(slot) && (shaded[slot] ?? LookSlot.cover) == name)
+          LookPlaced(
+            key: ValueKey(('shade', slot)),
+            item: shaded.containsKey(slot) ? items[slot] : null,
+            shift: shift,
+            jumps:
+                jumps ||
+                widget.held == slot ||
+                layout.curved &&
+                    slot == LookSlot.line &&
+                    widget.held == LookSlot.cover,
+            builder: (context, item) => IgnorePointer(
+              child: CustomPaint(
+                painter: LookShadePainter(
+                  color: scheme.surface,
+                  strength: lookShadeStrength,
+                  below: _readable(slot, item, layout).h - item.h,
+                ),
+              ),
+            ),
+          ),
+    ];
 
     final order = [...layout.order];
     // A turntable's arm reaches over the line around its record.
@@ -537,6 +566,7 @@ class _LookPlayerState extends State<LookPlayer> {
               child: CustomPaint(painter: _TopFade(scheme.surface)),
             ),
           ),
+        ...shadesOn(name),
       ],
     ];
 
@@ -1021,8 +1051,6 @@ class LookPlaced extends StatefulWidget {
     required this.jumps,
     required this.builder,
     this.onTravel,
-    this.shade = 0,
-    this.shadeBelow = 0,
     this.outset = 0,
   });
 
@@ -1030,10 +1058,6 @@ class LookPlaced extends StatefulWidget {
   final LookItem? item;
   final Offset shift;
   final bool jumps;
-  final double shade;
-
-  /// How far down past its item the shade goes on.
-  final double shadeBelow;
 
   /// How far the part reaches past its item on every side.
   final double outset;
@@ -1161,17 +1185,7 @@ class _LookPlacedState extends State<LookPlaced> with TickerProviderStateMixin {
       widget.onTravel?.call(
         _move.isAnimating && widget.item != null ? item : null,
       );
-      Widget child = widget.builder(context, item);
-      if (widget.shade > 0) {
-        child = CustomPaint(
-          painter: LookShadePainter(
-            color: Theme.of(context).colorScheme.surface,
-            strength: widget.shade,
-            below: widget.shadeBelow,
-          ),
-          child: child,
-        );
-      }
+      final child = widget.builder(context, item);
       final outset = widget.outset;
       return Positioned(
         left: item.left + widget.shift.dx - outset,

@@ -160,18 +160,40 @@ void main() {
           .copyOf(desk)
           .copyWith(buttons: LookButtons.joined, name: () => 'Evening');
       notifier.keep(mine);
-      final fresh = notifier.fresh(mine);
+      final fresh = notifier.fresh(mine, LookForm.phone);
       expect((fresh.id, fresh.name), (mine.id, 'Evening'));
       expect(fresh.pages, desk.pages);
       expect(fresh.buttons, desk.buttons);
 
       final theirs = notifier.fresh(
         mine.copyWith(id: 'desk-2', by: () => 'Kim'),
+        LookForm.phone,
       );
       expect((theirs.name, theirs.by), (null, null));
       expect(theirs.number, 1);
       // A ready one is as it came already.
-      expect(notifier.fresh(desk), desk);
+      expect(notifier.fresh(desk, LookForm.phone), desk);
+    });
+
+    test('can start from an empty page', () async {
+      final container = await _container();
+      final notifier = container.read(playerLooksProvider.notifier);
+      PlayerLooks looks() => container.read(playerLooksProvider);
+      for (var i = 0; i < 2; i++) {
+        final blank = LookKind.player.blank(LookForm.phone);
+        notifier.keep(notifier.copyOf(blank).copyWith(id: 'blank-$i'));
+      }
+      expect(looks().own.map((look) => look.number), [1, 2]);
+      expect(looks().all.take(3).map((look) => look.id), [
+        'blank-0',
+        'blank-1',
+        PlayerLook.classicId,
+      ]);
+      expect(PlayerLooks.fromJson(jsonDecode(jsonEncode(looks()))), looks());
+      notifier
+        ..choose('blank-1')
+        ..remove(looks().look);
+      expect(looks().look.isClassic, isTrue);
     });
 
     test('come back from a backup', () async {
@@ -658,6 +680,98 @@ void main() {
       expect(_layOut(editor.look, LookForm.phone).items.keys, [
         LookSlot.buttons,
       ]);
+    });
+
+    test('puts parts beside each other on an empty page', () {
+      const parts = [
+        LookPart.cover,
+        LookPart.title,
+        LookPart.timeline,
+        LookPart.shuffle,
+        LookPart.volume,
+      ];
+      for (final form in LookForm.values) {
+        for (final order in [
+          parts,
+          parts.reversed,
+          [LookPart.lyricLine, LookPart.nextSong, ...parts.take(3)],
+        ]) {
+          open(LookKind.player.blank(form), form);
+          order.forEach(editor.toggle);
+          final page = editor.look.page(form);
+          final cover = page.items[LookSlot.cover]!;
+          final reason = '${form.name}, $order';
+          expect(cover.w, greaterThan(form.height * .16), reason: reason);
+          final title = page.items[LookSlot.title]!;
+          expect(
+            Rect.fromCenter(
+              center: Offset(cover.cx, cover.cy),
+              width: cover.w,
+              height: cover.w,
+            ).overlaps(Rect.fromLTWH(title.left, title.top, title.w, title.h)),
+            isFalse,
+            reason: reason,
+          );
+        }
+      }
+    });
+
+    test('brings a part onto the page with the look chosen for it', () {
+      final blank = LookKind.player.blank(LookForm.phone);
+      open(blank).dress(
+        LookPart.title,
+        (look) => look.copyWith(title: LookTitle.values.last),
+      );
+      expect(editor.look.title, LookTitle.values.last);
+      expect(editor.page.parts, {LookPart.title});
+      // Taken away, it comes back where it was.
+      editor.changePage(
+        (page) => page.copyWith(
+          items: {
+            ...page.items,
+            LookSlot.title: page.items[LookSlot.title]!.copyWith(cy: 200),
+          },
+        ),
+      );
+      editor
+        ..toggle(LookPart.title)
+        ..dress(LookPart.title, (look) => look);
+      expect(editor.page.items[LookSlot.title]!.cy, 200);
+      editor.undo();
+      expect(editor.page.parts, isEmpty);
+
+      // A line around the cover needs both.
+      open(blank).setPath(LookPath.circle);
+      expect(editor.page.parts, {LookPart.cover, LookPart.timeline});
+      expect(editor.curved, isTrue);
+      open(blank).setPath(blank.path);
+      expect(editor.page.parts, {LookPart.timeline});
+
+      open(blank).setCover('asset:moon');
+      editor
+        ..toggle(LookPart.cover)
+        ..setCover('asset:moon');
+      expect(editor.look.picture, 'asset:moon');
+      expect(editor.shows(LookPart.cover), isTrue);
+      editor.setCover('asset:moon');
+      expect(editor.look.picture, isNull);
+    });
+
+    test('gives an empty page its main parts in another layout', () {
+      const whole = {LookPart.cover, LookPart.title, LookPart.timeline};
+      for (final form in LookForm.values) {
+        final blank = LookKind.player.blank(form);
+        for (final layout in LookLayout.values) {
+          open(blank, form).setLayout(layout);
+          expect(
+            editor.page.parts,
+            layout == LookLayout.free ? isEmpty : whole,
+            reason: '${form.name}, ${layout.name}',
+          );
+        }
+        open(blank, form).surprise();
+        expect(editor.page.parts, whole);
+      }
     });
 
     test('puts another player together by chance', () {

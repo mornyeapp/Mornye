@@ -20,4 +20,18 @@ enum LookKind {
     player => readyPlayerLooks,
     lock => readyLockLooks,
   };
+
+  /// The empty page people start one of their own from.
+  PlayerLook blank(LookForm form) => switch (this) {
+    player => blankPlayerLook(form),
+    lock => blankLockLook(form),
+  };
+
+  /// What a copy of [base] looks like before it is changed on [form], or null
+  /// where this version does not know it.
+  PlayerLook? startOf(String? base, LookForm form) => base == PlayerLook.blankId
+      ? blank(form)
+      : ready.where((look) => look.id == base).firstOrNull;
+
+  bool knows(String? base) => startOf(base, LookForm.phone) != null;
 }

@@ -333,8 +333,11 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
   LookPictureUse _use = LookPictureUse.background;
   LookForm? _form;
 
-  LookSection get _first =>
-      widget.kind == LookKind.lock ? LookSection.clock : LookSection.layout;
+  LookSection get _first => _look.fromBlank
+      ? LookSection.parts
+      : widget.kind == LookKind.lock
+      ? LookSection.clock
+      : LookSection.layout;
 
   @override
   void initState() {
@@ -373,6 +376,7 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
     );
     if (form == _form) return;
     _form = form;
+    _source = null;
     // Every form has a page of its own, with its own parts.
     if (_editor case final editor?) {
       editor
@@ -401,8 +405,9 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
 
   // Which player
 
-  // The order includes the user's copies. Keep it for the whole swipe,
-  // including the spring, but pick up an edit immediately, before a rebuild.
+  // The empty page comes first, and the order includes the user's copies.
+  // Keep it for the whole swipe, including the spring, but pick up an edit
+  // immediately, before a rebuild.
   PlayerLooks? _source;
   late List<PlayerLook> _ordered;
   final _previews = <String, LookPreview>{};
@@ -411,7 +416,7 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
   List<PlayerLook> _orderOf(PlayerLooks source) {
     if (!identical(source, _source)) {
       _source = source;
-      _ordered = source.all;
+      _ordered = [widget.kind.blank(_form ?? LookForm.phone), ...source.all];
       _previews.clear();
       _ownPages.clear();
     }
@@ -421,8 +426,11 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
   List<PlayerLook> get _looks => _orderOf(ref.read(_store));
   PlayerLook get _look => _looks[_indexOf(_id)];
 
-  int _indexOf(String id) =>
-      math.max(0, _looks.indexWhere((look) => look.id == id));
+  int _indexOf(String id) {
+    final looks = _looks;
+    final at = looks.indexWhere((look) => look.id == id);
+    return at < 0 ? looks.indexOf(widget.kind.ready.first) : at;
+  }
 
   void _spring(
     AnimationController controller,
@@ -467,11 +475,14 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
   /// Where the cards come to rest.
   int _goal = 0;
 
-  void _go(int to, {double velocity = 0}) {
+  void _go(int to, {double velocity = 0, VoidCallback? then}) {
     _dragFrom = null;
     _goal = to.clamp(0, _looks.length - 1);
-    _spring(_place, _goal.toDouble(), velocity: velocity);
+    _spring(_place, _goal.toDouble(), velocity: velocity, then: then);
   }
+
+  /// Goes to the empty page and opens it.
+  void _startNew() => _go(0, then: _customize);
 
   /// Goes on from where the cards are heading, so that every press counts.
   void _step(int by) => _go(
@@ -537,14 +548,16 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
     for (var i = 0; i < looks.length; i++) {
       final card = room.card(i - _place.value);
       if (!card.inflate(room.gap / 2).contains(at)) continue;
+      if (looks[i].id == PlayerLook.blankId) return _startNew();
       final middle = looks[i].id == _id;
       _go(i);
       return middle ? _take() : null;
     }
   }
 
-  /// Uses the player in the middle.
+  /// Uses the player in the middle. An empty page is none yet.
   void _take() {
+    if (_id == PlayerLook.blankId) return _editing ? _leave() : _customize();
     _arrive();
     _editor
       ?..letGo()
@@ -598,12 +611,14 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
     final look = _look;
     final l10n = context.l10n;
     final chosen = ref.read(_store).chosen == look.id;
-    // The one before it slides into its place.
-    final before = _indexOf(look.id) - 1;
-    _id = _looks[before].id;
+    // The one before it slides into its place, or the next one where that is
+    // the empty page.
+    final at = _indexOf(look.id);
+    final to = math.max(1, at - 1);
+    _id = _looks[at > 1 ? to : at + 1].id;
     notifier.remove(look);
-    _place.value = before + .49;
-    _go(before);
+    _place.value = at > 1 ? to + .49 : to - .49;
+    _go(to);
     showAppSnackBar(
       context,
       content: Text(l10n.playerLookGone(l10n.lookName(look))),
@@ -646,7 +661,7 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
 
   /// [look] as it was before people changed it.
   PlayerLook _fresh(PlayerLook look) {
-    final fresh = ref.read(_store.notifier).fresh(look);
+    final fresh = ref.read(_store.notifier).fresh(look, _form!);
     return look.base == PlayerLook.classicId
         ? classicLookAsSet(fresh, ref.read(settingsProvider))
         : fresh;
@@ -1032,20 +1047,12 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
     );
   }
 
-  /// The app's own page over the one that is put together like it. It gives
-  /// way as that one opens to be changed.
-  Widget _own(
-    PlayerLook look,
-    _Room room,
-    ThemeData theme, {
-    required bool moves,
-  }) => IgnorePointer(
+  /// The app's own page over the one that is put together like it, or the
+  /// plus over an empty one. It gives way as that one opens to be changed.
+  Widget _over(Widget child) => IgnorePointer(
     key: const ValueKey('own'),
     child: ExcludeSemantics(
-      child: FadeTransition(
-        opacity: _edit.drive(_givesWay),
-        child: _ownPage(look, room.form, theme, moves: moves),
-      ),
+      child: FadeTransition(opacity: _edit.drive(_givesWay), child: child),
     ),
   );
 
@@ -1118,10 +1125,20 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
                                 onFixed: _fixed,
                               ),
                       )
-                    else if (!isAppLook(look))
+                    // Under the plus, its buttons would show along the edge.
+                    else if (!isAppLook(look) && look.id != PlayerLook.blankId)
                       _preview(look, room.form, app),
                     if (isAppLook(editor?.look ?? look))
-                      _own(look, room, theme, moves: me && !_editing),
+                      _over(
+                        _ownPage(
+                          look,
+                          room.form,
+                          theme,
+                          moves: me && !_editing,
+                        ),
+                      )
+                    else if ((editor?.look ?? look).id == PlayerLook.blankId)
+                      _over(const _NewCard()),
                   ],
                 ),
               ),
@@ -1341,6 +1358,11 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
                 onSelected: (action) => action(),
                 items: [
                   AppMenuItem(
+                    value: _startNew,
+                    label: l10n.lookName(looks.first),
+                    leading: const Icon(Icons.add),
+                  ),
+                  AppMenuItem(
                     value: () => unawaited(_openFile()),
                     label: lock
                         ? l10n.lockLookOpenFile
@@ -1374,6 +1396,7 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
       about: room.nameHeight > 50,
     );
     final width = room.wide ? 194.0 : math.min((room.w - 56) / 2, 210.0);
+    final blank = look.id == PlayerLook.blankId;
     Widget button(bool primary) {
       final round = Radius.circular(room.buttons / 2);
       const inner = Radius.circular(8);
@@ -1385,7 +1408,7 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
         shape: WidgetStateProperty.resolveWith(
           (states) => RoundedRectangleBorder(
             borderRadius: BorderRadiusDirectional.horizontal(
-              start: primary && !states.contains(WidgetState.pressed)
+              start: primary && !blank && !states.contains(WidgetState.pressed)
                   ? inner
                   : round,
               end: primary || states.contains(WidgetState.pressed)
@@ -1399,7 +1422,7 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
           ? FilledButton(
               style: style,
               onPressed: _take,
-              child: Text(l10n.playerLookUse),
+              child: Text(blank ? l10n.actionCreate : l10n.playerLookUse),
             )
           : FilledButton.tonal(
               style: style,
@@ -1436,9 +1459,16 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
         ),
       ),
     );
-    final buttons = Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [button(false), const SizedBox(width: 4), button(true)],
+    final buttons = AnimatedSwitcher(
+      duration: fade.duration,
+      child: Row(
+        key: ValueKey(blank),
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (!blank) ...[button(false), const SizedBox(width: 4)],
+          button(true),
+        ],
+      ),
     );
     return (shown) => shown <= .01
         ? const []
@@ -1662,6 +1692,40 @@ class _Shown extends StatelessWidget {
           excluding: off,
           child: Opacity(opacity: shown.clamp(0, 1), child: child),
         ),
+      ),
+    );
+  }
+}
+
+/// The card that starts a new one, also as narrow as the cards at the sides.
+class _NewCard extends StatelessWidget {
+  const _NewCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ColoredBox(
+      color: scheme.surfaceContainerHigh,
+      child: LayoutBuilder(
+        builder: (context, room) {
+          final size = math.min(96.0, room.maxWidth * .72);
+          return Center(
+            child: SizedBox.square(
+              dimension: size,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(size * .3),
+                ),
+                child: Icon(
+                  Icons.add,
+                  size: size * .46,
+                  color: scheme.onPrimaryContainer,
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }

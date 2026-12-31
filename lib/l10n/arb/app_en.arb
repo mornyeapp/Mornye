@@ -22333,6 +22333,34 @@
       }
     }
   },
+  "playerLookNew": "New player",
+  "@playerLookNew": {
+    "description": "Card and menu item that start a new player from an empty page"
+  },
+  "lockLookNew": "New lock screen",
+  "@lockLookNew": {
+    "description": "Card and menu item that start a new lock screen from an empty page"
+  },
+  "lockLookNewIdle": "New idle screen",
+  "@lockLookNewIdle": {
+    "description": "As lockLookNew, for the page a computer shows while it is left alone"
+  },
+  "playerLookNewAbout": "Start from scratch",
+  "@playerLookNewAbout": {
+    "description": "Under the name of the card that starts a new player or lock screen"
+  },
+  "playerLookOwn": "My player",
+  "@playerLookOwn": {
+    "description": "Name of a player people started from an empty page; a number can follow"
+  },
+  "lockLookOwn": "My lock screen",
+  "@lockLookOwn": {
+    "description": "Name of a lock screen people started from an empty page; a number can follow"
+  },
+  "lockLookOwnIdle": "My idle screen",
+  "@lockLookOwnIdle": {
+    "description": "As lockLookOwn, for the page a computer shows while it is left alone"
+  },
   "playerLookSampleTitle": "Song title",
   "@playerLookSampleTitle": {
     "description": "Stands for a song's title in a player while nothing plays"

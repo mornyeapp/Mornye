@@ -146,9 +146,7 @@ abstract final class PlayerLookFile {
     if (json['mornyePlayer'] as int > _version) throw const PlayerLookTooNew();
     final look = PlayerLook.fromJson(json['look']);
     if (look == null) throw const FormatException('No player');
-    if (!LookKind.of(look).ready.any((ready) => ready.id == look.base)) {
-      throw const PlayerLookTooNew();
-    }
+    if (!LookKind.of(look).knows(look.base)) throw const PlayerLookTooNew();
 
     check?.call(look);
     final names = <String, String>{};

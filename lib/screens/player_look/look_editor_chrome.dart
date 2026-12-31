@@ -74,7 +74,6 @@ class LookEditorHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final scheme = Theme.of(context).colorScheme;
     return _OnRest(
       editor: editor,
       followSelection: true,
@@ -113,14 +112,7 @@ class LookEditorHeader extends StatelessWidget {
                 child: Semantics(
                   key: ValueKey(title),
                   header: true,
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.titleLarge!.copyWith(color: scheme.onSurface),
-                  ),
+                  child: _BarTitle(title),
                 ),
               ),
             ),
@@ -143,6 +135,41 @@ class LookEditorHeader extends StatelessWidget {
             const SizedBox(width: 6),
             ExpressiveButton(onPressed: onDone, child: Text(l10n.dialogDone)),
           ],
+        );
+      },
+    );
+  }
+}
+
+/// A name in the bar: large where it fits, else smaller in up to two lines.
+class _BarTitle extends StatelessWidget {
+  const _BarTitle(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final large = theme.textTheme.titleLarge!;
+    final scaler = MediaQuery.textScalerOf(context);
+    return LayoutBuilder(
+      builder: (context, room) {
+        final painter = TextPainter(
+          text: TextSpan(text: title, style: large),
+          textDirection: Directionality.of(context),
+          textScaler: scaler,
+          maxLines: 1,
+        )..layout();
+        final fits = painter.width <= room.maxWidth;
+        painter.dispose();
+        return Text(
+          title,
+          maxLines: fits || scaler.scale(1) > 1.3 ? 1 : 2,
+          overflow: TextOverflow.ellipsis,
+          style: (fits ? large : theme.textTheme.titleMedium!).copyWith(
+            height: fits ? null : 1.2,
+            color: theme.colorScheme.onSurface,
+          ),
         );
       },
     );
@@ -181,13 +208,19 @@ class _SectionTabsState extends State<_SectionTabs> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _reveal(jump: true));
+  }
+
+  @override
   void didUpdateWidget(_SectionTabs old) {
     super.didUpdateWidget(old);
     if (old.section == widget.section) return;
     WidgetsBinding.instance.addPostFrameCallback((_) => _reveal());
   }
 
-  void _reveal() {
+  void _reveal({bool jump = false}) {
     if (!mounted || !_scroll.hasClients) return;
     final position = _scroll.position;
     final index = widget.sections.indexOf(widget.section);
@@ -195,7 +228,7 @@ class _SectionTabsState extends State<_SectionTabs> {
         (_left(index) + _widths[index] / 2 - position.viewportDimension / 2)
             .clamp(0.0, position.maxScrollExtent);
     final motion = _spatial(context);
-    if (motion.duration == Duration.zero) return _scroll.jumpTo(to);
+    if (jump || motion.duration == Duration.zero) return _scroll.jumpTo(to);
     _scroll.animateTo(
       to,
       duration: motion.duration,
@@ -496,13 +529,20 @@ class _LookOptionsPaneState extends State<LookOptionsPane> {
   };
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _reveal(jump: true));
+  }
+
+  @override
   void didUpdateWidget(LookOptionsPane old) {
     super.didUpdateWidget(old);
     if (old.section == widget.section) return;
     WidgetsBinding.instance.addPostFrameCallback((_) => _reveal());
   }
 
-  void _reveal() {
+  void _reveal({bool jump = false}) {
+    if (!mounted) return;
     final box = _groups[widget.section]!.currentContext?.findRenderObject();
     if (box == null || !_scroll.hasClients) return;
     final viewport = RenderAbstractViewport.of(box);
@@ -515,7 +555,7 @@ class _LookOptionsPaneState extends State<LookOptionsPane> {
       _scroll.position.maxScrollExtent,
     );
     final motion = _spatial(context);
-    if (motion.duration == Duration.zero) return _scroll.jumpTo(to);
+    if (jump || motion.duration == Duration.zero) return _scroll.jumpTo(to);
     _scroll.animateTo(
       to,
       duration: motion.duration,

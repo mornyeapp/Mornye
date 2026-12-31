@@ -28,6 +28,7 @@ import 'package:mornye/services/player_look_file.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
+import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/desktop/desktop_now_playing.dart';
 import 'package:mornye/widgets/lock_player/lock_player_stage.dart';
 import 'package:mornye/widgets/expressive_button.dart';
@@ -372,7 +373,11 @@ void main() {
       (tester) async {
         await open(tester, still: false, kind: kind);
         await settle(tester);
-        final first = preview(0);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+        await settle(tester);
+        // The last tenth of a pixel takes a moment more.
+        await settle(tester);
+        final first = find.byIcon(Icons.add);
         final centre = tester.getCenter(first);
         final finger = await tester.startGesture(centre);
         for (final x in [-44, -58, -61, -37, -3, 12, 48, 33, 26, 0, -35]) {
@@ -710,6 +715,144 @@ void main() {
     expect(find.text('Another song'), findsWidgets);
     expect(find.text('A song'), findsNothing);
   });
+
+  for (final kind in LookKind.values) {
+    final lock = kind == LookKind.lock;
+    final fresh = lock ? 'New lock screen' : 'New player';
+    final mine = lock ? 'My lock screen' : 'My player';
+
+    testWidgets('starts a ${kind.name} from an empty page', (tester) async {
+      final looks = await open(tester, kind: kind);
+      final before = looks();
+      Finder plus() => find.byIcon(Icons.add);
+      expect(plus(), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await settle(tester);
+      expect(find.text(fresh), findsOneWidget);
+      expect(find.text('Use'), findsNothing);
+      await tester.tap(find.text('Create'));
+      await settle(tester);
+      LookPlayer page() =>
+          tester.widgetList<LookPlayer>(find.byType(LookPlayer)).last;
+      expect(page().look.page(LookForm.phone).parts, {
+        if (lock) LookPart.clock,
+      });
+
+      // Nothing was made yet, so there is nothing to use.
+      await tester.tap(find.text('Done'));
+      await settle(tester);
+      expect(find.byType(PlayerLooksPage), findsOneWidget);
+      expect(looks(), before);
+
+      await tester.tap(find.text('Create'));
+      await settle(tester);
+      await tester.tap(find.widgetWithText(AppChoiceChip, 'Cover'));
+      await settle(tester);
+      // The look of a part brings that part with it.
+      final tab = find.descendant(
+        of: find.byType(SingleChildScrollView),
+        matching: find.text('Title'),
+      );
+      await tester.ensureVisible(tab.first);
+      await tester.tap(tab.first);
+      await settle(tester);
+      expect(find.text('Left').hitTestable(), findsNothing);
+      await tester.tap(find.text('Light'));
+      await settle(tester);
+      expect(find.text('Left').hitTestable(), findsOneWidget);
+      final own = looks().own.single;
+      expect(own.base, PlayerLook.blankId);
+      expect(own.page(LookForm.phone).parts, {
+        if (lock) LookPart.clock,
+        LookPart.cover,
+        LookPart.title,
+      });
+      // Other windows get the usual parts until they are changed as well.
+      expect(own.has(LookForm.computer, LookPart.timeline), isTrue);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(find.text(mine), findsOneWidget);
+      // It leaves room for the next one.
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await settle(tester);
+      expect(find.text(fresh), findsOneWidget);
+
+      await next(tester);
+      await tester.tap(find.text('Use'));
+      await settle(tester);
+      expect(looks().look.id, own.id);
+
+      // Deleted, the usual one is back in use.
+      await tester.tap(find.text('Open'));
+      await settle(tester);
+      final menu = MaterialLocalizations.of(tester.element(find.text('Use')));
+      await tester.tap(find.byTooltip(menu.moreButtonTooltip).hitTestable());
+      await settle(tester);
+      await tester.tap(find.text('Delete'));
+      await settle(tester);
+      expect(looks().own, isEmpty);
+      expect(looks().look, kind.ready.first);
+      expect(find.text(lock ? 'Clock' : 'Classic'), findsOneWidget);
+      expect(find.text('Use'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(seconds: 10));
+    });
+
+    testWidgets(
+      'opens an empty ${kind.name} page from its strip and the menu',
+      (tester) async {
+        final looks = await open(tester, kind: kind);
+        await tester.tap(find.byIcon(Icons.add), warnIfMissed: false);
+        await settle(tester);
+        expect(find.text('Done').hitTestable(), findsOneWidget);
+        expect(find.text(fresh), findsWidgets);
+        await tester.binding.handlePopRoute();
+        await settle(tester);
+
+        await next(tester, 5);
+        final menu = MaterialLocalizations.of(tester.element(find.text('Use')));
+        await tester.tap(find.byTooltip(menu.moreButtonTooltip).hitTestable());
+        await settle(tester);
+        await tester.tap(find.text(fresh).last);
+        await settle(tester);
+        await tester.tap(find.widgetWithText(AppChoiceChip, 'Cover'));
+        await settle(tester);
+        expect(looks().own.single.fromBlank, isTrue);
+        final reset = find.text('Reset to default');
+        await tester.ensureVisible(reset);
+        await tester.tap(reset);
+        await settle(tester);
+        expect(looks().own.single.pages, kind.blank(LookForm.phone).pages);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final kind in LookKind.values) {
+    testWidgets('adding ${kind.name} parts beside the page keeps the choices '
+        'where they are', (tester) async {
+      final looks = await open(tester, size: const Size(1280, 800), kind: kind);
+      await tester.tap(find.byIcon(Icons.add), warnIfMissed: false);
+      await settle(tester);
+      Finder chip(String part) => find.widgetWithText(AppChoiceChip, part);
+      final last = chip('Next song');
+      final before = tester.getTopLeft(last);
+      for (final part in ['Cover', 'Title', 'Timeline', 'Shuffle']) {
+        await tester.tap(chip(part));
+        await settle(tester);
+        expect(tester.getTopLeft(last), before, reason: part);
+      }
+      expect(
+        looks().own.single.page(LookForm.tablet).parts,
+        containsAll(const [
+          LookPart.cover,
+          LookPart.title,
+          LookPart.timeline,
+          LookPart.shuffle,
+        ]),
+      );
+    });
+  }
 
   testWidgets('keeps a change as a copy, which can be undone and deleted', (
     tester,

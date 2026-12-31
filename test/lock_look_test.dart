@@ -207,6 +207,30 @@ void main() {
 
     double shareOf(LookItem item) => item.h / item.w;
 
+    test('fills an empty page by chance, or with what is chosen', () {
+      for (final form in LookForm.values) {
+        final blank = LookKind.lock.blank(form);
+        open(blank, form).surprise();
+        expect(editor.page.parts, {
+          LookPart.clock,
+          LookPart.cover,
+          LookPart.title,
+          LookPart.timeline,
+          if (form != LookForm.computer) LookPart.controls,
+        });
+        editor.undo();
+        expect(editor.look.pages, blank.pages);
+
+        // Also with the one it has already.
+        editor.setDate(blank.clock!.date);
+        expect(editor.shows(LookPart.date), isTrue);
+        editor
+          ..toggle(LookPart.clock)
+          ..setClock((clock) => clock.copyWith(face: LookFace.flip));
+        expect(editor.shows(LookPart.clock), isTrue);
+      }
+    });
+
     test('gives every kind of clock its own proportions', () {
       for (final form in LookForm.values) {
         open(_own('record'), form);

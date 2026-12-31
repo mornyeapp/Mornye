@@ -612,7 +612,8 @@ class PlayerLook {
 
   final String id;
 
-  /// The ready player a copy was made from; null for a ready one.
+  /// The ready player a copy was made from, or [blankId]; null for a ready
+  /// one.
   final String? base;
 
   /// Counts the copies of one [base].
@@ -653,10 +654,16 @@ class PlayerLook {
 
   static const classicId = 'classic';
 
+  /// The empty page that people start one of their own from.
+  static const blankId = 'blank';
+
   bool get ready => base == null;
 
   /// The player as the app always had it, drawn by its own page.
   bool get isClassic => id == classicId;
+
+  /// Whether it is the empty page, or was started from it.
+  bool get fromBlank => (base ?? id) == blankId;
 
   bool get isLock => clock != null;
 

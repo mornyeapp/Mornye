@@ -29,8 +29,11 @@ class PlayerLooks {
   final String chosen;
   final List<PlayerLook> own;
 
-  /// Every one of them, the copies of a ready one right after it.
+  /// Every one of them: first the ones started from an empty page, then the
+  /// ready ones, each with its copies right after it.
   List<PlayerLook> get all => [
+    for (final look in own)
+      if (look.fromBlank) look,
     for (final ready in kind.ready) ...[
       ready,
       for (final look in own)
@@ -59,8 +62,7 @@ class PlayerLooks {
         if (own is List)
           for (final look in own)
             if (PlayerLook.fromJson(look) case final look?
-                when LookKind.of(look) == kind &&
-                    kind.ready.any((ready) => ready.id == look.base))
+                when LookKind.of(look) == kind && kind.knows(look.base))
               look,
       ],
     );
@@ -160,14 +162,14 @@ class PlayerLooksNotifier extends Notifier<PlayerLooks> {
     return number;
   }
 
-  /// [look], one people made, as the ready one it started from. One from a
+  /// [look], one people made, as what it started from on [form]. One from a
   /// file is then no longer its maker's and loses their names.
-  PlayerLook fresh(PlayerLook look) {
+  PlayerLook fresh(PlayerLook look, LookForm form) {
     final base = look.base;
     if (base == null) return look;
     final theirs = look.by != null;
-    return kind.ready
-        .firstWhere((ready) => ready.id == base)
+    return kind
+        .startOf(base, form)!
         .copyWith(
           id: look.id,
           base: base,
@@ -204,11 +206,12 @@ class PlayerLooksNotifier extends Notifier<PlayerLooks> {
     return taken;
   }
 
-  /// Deletes one people made. The one it was made from takes its place.
+  /// Deletes one people made. The one it was made from takes its place, or
+  /// the usual one.
   void remove(PlayerLook look) {
     if (look.ready) return;
     final chosen = state.chosen == look.id;
-    if (chosen) choose(look.base!);
+    if (chosen) choose(look.fromBlank ? kind.ready.first.id : look.base!);
     _set(
       PlayerLooks(
         kind: kind,

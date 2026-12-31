@@ -16,8 +16,8 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 ### Added
 
 - **Mix the song yourself**: *Vocals and instruments* in the menu beside the lyrics sets how loud the singer, drums, bass and the rest play, after a download of about 80 MB.
-- **Put your own player together**: Start from one of twelve designs in the Material style, then move, resize or replace any part, and reset it whenever you like.
-- **Put your own lock screen together**: Eleven looks for Android and for the idle screen on computers, and you can share the player or lock screen you made as a file.
+- **Put your own player together**: Start from scratch or from one of twelve designs in the Material style, then move, resize or replace any part, and reset it whenever you like.
+- **Put your own lock screen together**: Eleven looks and an empty page for Android and for the idle screen on computers, and you can share the player or lock screen you made as a file.
 - **Lyrics word by word**: Where lyrics only light up whole lines, Mornye can find on your device when each word is sung.
 - **Your own colors**: Pick any accent color in the Material style, and one of four palettes that decide how strong it looks.
 - **Choose your animations**: Turn on all of them on a slower device, or only the parts you like.
