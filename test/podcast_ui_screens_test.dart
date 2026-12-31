@@ -1314,7 +1314,8 @@ void main() {
         size: _showPhone,
       );
       expect(find.text('new episode'), findsOneWidget);
-      expect(find.text('January'), findsOneWidget);
+      // The month carries its year once that year is over.
+      expect(find.textContaining('January'), findsOneWidget);
       expect(find.text('Episode 2'), findsOneWidget);
 
       await tester.tap(find.text('New'));
