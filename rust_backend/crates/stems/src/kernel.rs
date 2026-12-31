@@ -32,6 +32,7 @@ pub struct Packs {
     a: Vec<f32>,
     b: Vec<f32>,
     halves: [Vec<u16>; 2],
+    #[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
     exact: bool,
 }
 
@@ -178,6 +179,7 @@ mod backend {
 #[cfg(any(test, not(target_vendor = "apple")))]
 mod packed {
     use super::{Mat, Packs};
+    #[cfg(target_arch = "aarch64")]
     use crate::math::widen;
 
     /// Columns of `a` taken at a time, so a strip of `b` stays in the

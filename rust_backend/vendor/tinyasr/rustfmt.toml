@@ -1,0 +1,2 @@
+# Vendored code keeps its own layout.
+disable_all_formatting = true
