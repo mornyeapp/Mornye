@@ -5098,17 +5098,17 @@
   "@downloadAppleQqMultiPersonDisabled": {
     "description": "Subtitle when multi-person lyrics is off"
   },
-  "downloadAppleElrcWordSync": "Apple Music eLRC Word Sync",
+  "downloadAppleElrcWordSync": "ダウンロード時の歌詞の単語単位の同期",
   "@downloadAppleElrcWordSync": {
-    "description": "Setting for preserving Apple Music word-by-word eLRC timestamps"
+    "description": "Setting for preserving word timing in automatically fetched lyrics"
   },
-  "downloadAppleElrcWordSyncEnabled": "Raw word-by-word timestamps preserved",
+  "downloadAppleElrcWordSyncEnabled": "利用できる場合は単語ごとのタイミングを保存",
   "@downloadAppleElrcWordSyncEnabled": {
-    "description": "Subtitle when Apple Music eLRC word sync is enabled"
+    "description": "Subtitle when automatic lyrics keep word timing"
   },
-  "downloadAppleElrcWordSyncDisabled": "Safer line-by-line Apple Music lyrics",
+  "downloadAppleElrcWordSyncDisabled": "対応している場合は行ごとのタイミングを保存",
   "@downloadAppleElrcWordSyncDisabled": {
-    "description": "Subtitle when Apple Music eLRC word sync is disabled"
+    "description": "Subtitle when automatic lyrics use line timing"
   },
   "downloadFilterContributing": "Filter Contributing Artists",
   "@downloadFilterContributing": {

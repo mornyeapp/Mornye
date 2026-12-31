@@ -5363,17 +5363,17 @@
   "@downloadAppleQqMultiPersonDisabled": {
     "description": "Subtitle when multi-person lyrics is off"
   },
-  "downloadAppleElrcWordSync": "Apple Music eLRC синхронизация слов",
+  "downloadAppleElrcWordSync": "Синхронизация по словам при скачивании",
   "@downloadAppleElrcWordSync": {
-    "description": "Setting for preserving Apple Music word-by-word eLRC timestamps"
+    "description": "Setting for preserving word timing in automatically fetched lyrics"
   },
-  "downloadAppleElrcWordSyncEnabled": "Сохраняются исходные метки времени для каждого слова",
+  "downloadAppleElrcWordSyncEnabled": "Сохранять время каждого слова, если оно доступно",
   "@downloadAppleElrcWordSyncEnabled": {
-    "description": "Subtitle when Apple Music eLRC word sync is enabled"
+    "description": "Subtitle when automatic lyrics keep word timing"
   },
-  "downloadAppleElrcWordSyncDisabled": "Более стабильные построчные тексты Apple Music",
+  "downloadAppleElrcWordSyncDisabled": "Сохранять время каждой строки, если это поддерживается",
   "@downloadAppleElrcWordSyncDisabled": {
-    "description": "Subtitle when Apple Music eLRC word sync is disabled"
+    "description": "Subtitle when automatic lyrics use line timing"
   },
   "downloadFilterContributing": "Фильтр приглашённых исполнителей",
   "@downloadFilterContributing": {

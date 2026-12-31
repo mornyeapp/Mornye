@@ -247,6 +247,7 @@ class _LyricsFinderState extends ConsumerState<LyricsFinder> {
     load: widget.loadProviders,
     fetch: widget.fetch,
     prefer: widget.prefer,
+    preferBestTiming: ref.read(settingsProvider).lyricsPreferBestTiming,
   );
 
   // Results that arrive later update their chip or row. Keep the song's

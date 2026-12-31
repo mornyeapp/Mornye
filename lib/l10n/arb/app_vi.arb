@@ -5409,17 +5409,17 @@
   "@downloadAppleQqMultiPersonDisabled": {
     "description": "Subtitle when multi-person lyrics is off"
   },
-  "downloadAppleElrcWordSync": "Đồng bộ từng chữ eLRC của Apple Music",
+  "downloadAppleElrcWordSync": "Đồng bộ từng từ khi tải xuống",
   "@downloadAppleElrcWordSync": {
-    "description": "Setting for preserving Apple Music word-by-word eLRC timestamps"
+    "description": "Setting for preserving word timing in automatically fetched lyrics"
   },
-  "downloadAppleElrcWordSyncEnabled": "Giữ nguyên mốc thời gian từng chữ gốc",
+  "downloadAppleElrcWordSyncEnabled": "Giữ thời gian của từng từ nếu có",
   "@downloadAppleElrcWordSyncEnabled": {
-    "description": "Subtitle when Apple Music eLRC word sync is enabled"
+    "description": "Subtitle when automatic lyrics keep word timing"
   },
-  "downloadAppleElrcWordSyncDisabled": "Lời bài hát theo từng dòng từ Apple Music",
+  "downloadAppleElrcWordSyncDisabled": "Lưu thời gian của từng dòng nếu được hỗ trợ",
   "@downloadAppleElrcWordSyncDisabled": {
-    "description": "Subtitle when Apple Music eLRC word sync is disabled"
+    "description": "Subtitle when automatic lyrics use line timing"
   },
   "downloadFilterContributing": "Lọc nghệ sĩ góp giọng",
   "@downloadFilterContributing": {

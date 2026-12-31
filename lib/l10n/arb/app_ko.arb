@@ -5222,17 +5222,17 @@
   "@downloadAppleQqMultiPersonDisabled": {
     "description": "Subtitle when multi-person lyrics is off"
   },
-  "downloadAppleElrcWordSync": "Apple Music eLRC 단어 동기화",
+  "downloadAppleElrcWordSync": "다운로드 가사 단어별 동기화",
   "@downloadAppleElrcWordSync": {
-    "description": "Setting for preserving Apple Music word-by-word eLRC timestamps"
+    "description": "Setting for preserving word timing in automatically fetched lyrics"
   },
-  "downloadAppleElrcWordSyncEnabled": "단어별 타임스탬프 원본 유지",
+  "downloadAppleElrcWordSyncEnabled": "가능한 경우 단어별 타이밍 저장",
   "@downloadAppleElrcWordSyncEnabled": {
-    "description": "Subtitle when Apple Music eLRC word sync is enabled"
+    "description": "Subtitle when automatic lyrics keep word timing"
   },
-  "downloadAppleElrcWordSyncDisabled": "더 안전한 Apple Music 가사 (줄 단위)",
+  "downloadAppleElrcWordSyncDisabled": "지원되는 경우 줄별 타이밍 저장",
   "@downloadAppleElrcWordSyncDisabled": {
-    "description": "Subtitle when Apple Music eLRC word sync is disabled"
+    "description": "Subtitle when automatic lyrics use line timing"
   },
   "downloadFilterContributing": "참여 아티스트 필터",
   "@downloadFilterContributing": {

@@ -5393,17 +5393,17 @@
   "@downloadAppleQqMultiPersonDisabled": {
     "description": "Subtitle when multi-person lyrics is off"
   },
-  "downloadAppleElrcWordSync": "Apple Music eLRC 逐字同步",
+  "downloadAppleElrcWordSync": "下載時保留逐字歌詞",
   "@downloadAppleElrcWordSync": {
-    "description": "Setting for preserving Apple Music word-by-word eLRC timestamps"
+    "description": "Setting for preserving word timing in automatically fetched lyrics"
   },
-  "downloadAppleElrcWordSyncEnabled": "保留原始的逐字時間戳記",
+  "downloadAppleElrcWordSyncEnabled": "有逐字時間資訊時保留",
   "@downloadAppleElrcWordSyncEnabled": {
-    "description": "Subtitle when Apple Music eLRC word sync is enabled"
+    "description": "Subtitle when automatic lyrics keep word timing"
   },
-  "downloadAppleElrcWordSyncDisabled": "使用較穩定的 Apple Music 逐行歌詞",
+  "downloadAppleElrcWordSyncDisabled": "支援時儲存逐行時間資訊",
   "@downloadAppleElrcWordSyncDisabled": {
-    "description": "Subtitle when Apple Music eLRC word sync is disabled"
+    "description": "Subtitle when automatic lyrics use line timing"
   },
   "downloadFilterContributing": "篩除共同參與的演唱者",
   "@downloadFilterContributing": {

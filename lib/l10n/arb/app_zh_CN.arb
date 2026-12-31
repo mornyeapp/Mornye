@@ -5253,17 +5253,17 @@
   "@downloadAppleQqMultiPersonDisabled": {
     "description": "Subtitle when multi-person lyrics is off"
   },
-  "downloadAppleElrcWordSync": "Apple Music eLRC逐字同步",
+  "downloadAppleElrcWordSync": "下载时保留逐字歌词",
   "@downloadAppleElrcWordSync": {
-    "description": "Setting for preserving Apple Music word-by-word eLRC timestamps"
+    "description": "Setting for preserving word timing in automatically fetched lyrics"
   },
-  "downloadAppleElrcWordSyncEnabled": "保留原始逐字时间戳",
+  "downloadAppleElrcWordSyncEnabled": "有逐字时间信息时保留",
   "@downloadAppleElrcWordSyncEnabled": {
-    "description": "Subtitle when Apple Music eLRC word sync is enabled"
+    "description": "Subtitle when automatic lyrics keep word timing"
   },
-  "downloadAppleElrcWordSyncDisabled": "更安全的逐行Apple Music歌词",
+  "downloadAppleElrcWordSyncDisabled": "支持时保存逐行时间信息",
   "@downloadAppleElrcWordSyncDisabled": {
-    "description": "Subtitle when Apple Music eLRC word sync is disabled"
+    "description": "Subtitle when automatic lyrics use line timing"
   },
   "downloadFilterContributing": "过滤参与艺术家",
   "@downloadFilterContributing": {

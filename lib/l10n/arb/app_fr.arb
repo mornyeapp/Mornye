@@ -5239,17 +5239,17 @@
   "@downloadAppleQqMultiPersonDisabled": {
     "description": "Subtitle when multi-person lyrics is off"
   },
-  "downloadAppleElrcWordSync": "Synchronisation des paroles Apple Music eLRC",
+  "downloadAppleElrcWordSync": "Synchronisation des paroles téléchargées",
   "@downloadAppleElrcWordSync": {
-    "description": "Setting for preserving Apple Music word-by-word eLRC timestamps"
+    "description": "Setting for preserving word timing in automatically fetched lyrics"
   },
-  "downloadAppleElrcWordSyncEnabled": "Conservation des horodatages bruts mot à mot",
+  "downloadAppleElrcWordSyncEnabled": "Conserver le minutage par mot si disponible",
   "@downloadAppleElrcWordSyncEnabled": {
-    "description": "Subtitle when Apple Music eLRC word sync is enabled"
+    "description": "Subtitle when automatic lyrics keep word timing"
   },
-  "downloadAppleElrcWordSyncDisabled": "Paroles d'Apple Music, ligne par ligne, en toute sécurité",
+  "downloadAppleElrcWordSyncDisabled": "Enregistrer le minutage par ligne si possible",
   "@downloadAppleElrcWordSyncDisabled": {
-    "description": "Subtitle when Apple Music eLRC word sync is disabled"
+    "description": "Subtitle when automatic lyrics use line timing"
   },
   "downloadFilterContributing": "Filtrer les artistes participants",
   "@downloadFilterContributing": {

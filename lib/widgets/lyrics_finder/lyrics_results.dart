@@ -32,7 +32,9 @@ class LyricsProviderResult {
       return LyricsProviderResult(lyrics, LyricsResultKind.instrumental);
     }
     if (_previewLines(lyrics).isEmpty) return none;
-    final synced = result['sync_type'] == 'LINE_SYNCED';
+    final synced =
+        result['sync_type'] == 'LINE_SYNCED' ||
+        result['sync_type'] == 'WORD_SYNCED';
     return LyricsProviderResult(
       lyrics,
       !synced
@@ -49,7 +51,13 @@ class LyricsProviderResult {
     LyricsResultKind.unavailable,
   );
 
-  static final _wordTiming = RegExp(r'<\d+:\d+(?:[.:]\d+)?>');
+  // Only a timestamp starting text on a timed line counts. A closing
+  // timestamp or a time inside a metadata tag is not a word.
+  static final _wordTiming = RegExp(
+    r'^[ \t]*\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\][^\r\n]*?'
+    r'<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>[ \t]*[^\s<\]]',
+    multiLine: true,
+  );
 
   final String lyrics;
   final LyricsResultKind kind;
@@ -109,13 +117,20 @@ class FoundLyrics {
 /// Asks every enabled provider for one song's lyrics and keeps one answer on
 /// show: the best at first, then the one the person picks.
 class LyricsSearch extends ChangeNotifier {
-  LyricsSearch({required this.load, required this.fetch, this.prefer});
+  LyricsSearch({
+    required this.load,
+    required this.fetch,
+    this.prefer,
+    this.preferBestTiming = true,
+  });
 
   final LyricsProviderLoader load;
   final LyricsProviderFetcher fetch;
 
   /// The provider whose answer is shown first when it has one.
   final String? prefer;
+
+  final bool preferBestTiming;
 
   /// Searches at once; the rest wait their turn so a long provider list
   /// does not occupy every native worker.
@@ -126,11 +141,16 @@ class LyricsSearch extends ChangeNotifier {
   static const timedWait = Duration(milliseconds: 2500);
   static const anyWait = Duration(seconds: 6);
 
+  // Allow nearby word timing to beat a line result. A slow source must
+  // not hold up the preview or replace lyrics already being read.
+  static const wordWait = Duration(milliseconds: 350);
+
   List<String>? _providers;
   List<LyricsProviderResult?> _results = const [];
   int? _shown;
   int _run = 0;
   Timer? _timer;
+  Timer? _wordTimer;
   bool _anyTimed = false;
   bool _anyUsable = false;
   bool _disposed = false;
@@ -161,6 +181,8 @@ class LyricsSearch extends ChangeNotifier {
   Future<void> start() async {
     final run = ++_run;
     _timer?.cancel();
+    _wordTimer?.cancel();
+    _wordTimer = null;
     _providers = null;
     _results = const [];
     _shown = null;
@@ -177,11 +199,11 @@ class LyricsSearch extends ChangeNotifier {
     final results = _results = List.filled(providers.length, null);
     _timer = Timer(timedWait, () {
       _anyTimed = true;
-      _settle();
       _timer = Timer(anyWait - timedWait, () {
         _anyUsable = true;
         _settle();
       });
+      _settle();
     });
     notifyListeners();
     var next = 0;
@@ -208,6 +230,7 @@ class LyricsSearch extends ChangeNotifier {
   void show(int index) {
     if (index == _shown || !(_results[index]?.usable ?? false)) return;
     _timer?.cancel();
+    _wordTimer?.cancel();
     _shown = index;
     notifyListeners();
   }
@@ -216,7 +239,10 @@ class LyricsSearch extends ChangeNotifier {
   void _settle() {
     if (_disposed) return;
     _shown ??= _best();
-    if (_shown != null || done) _timer?.cancel();
+    if (_shown != null || done) {
+      _timer?.cancel();
+      _wordTimer?.cancel();
+    }
     notifyListeners();
   }
 
@@ -227,12 +253,22 @@ class LyricsSearch extends ChangeNotifier {
       if (result == null) return null;
       if (result.usable) return preferred;
     }
+    int? line;
     for (final (index, result) in _results.indexed) {
       if (result == null) {
-        if (!_anyTimed) return null;
-      } else if (result.kind.timed) {
+        if (!_anyTimed && line == null) return null;
+      } else if (!preferBestTiming && result.usable) {
         return index;
+      } else if (result.kind == LyricsResultKind.wordSynced) {
+        return index;
+      } else if (result.kind == LyricsResultKind.synced) {
+        line ??= index;
       }
+    }
+    if (line != null) {
+      if (done || _anyTimed) return line;
+      _wordTimer ??= Timer(wordWait, _settle);
+      return _wordTimer!.isActive ? null : line;
     }
     if (!done && !_anyUsable) return null;
     int? first(bool Function(LyricsResultKind kind) test) {
@@ -250,6 +286,7 @@ class LyricsSearch extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _timer?.cancel();
+    _wordTimer?.cancel();
     super.dispose();
   }
 }

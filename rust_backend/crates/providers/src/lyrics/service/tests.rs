@@ -787,6 +787,36 @@ fn instrumental(source: &str) -> LyricsResponse {
 }
 
 #[test]
+fn manual_lyrics_keep_words_without_changing_download_timing_or_cache() {
+    let service = service(|_, request, _| {
+        assert!(!request.options.multi_person_word_by_word);
+        assert!(!request.options.prefer_best_timing);
+        let source = "Extension: example.lyrics";
+        Ok(if request.options.apple_elrc_word_sync {
+            word_synced(source)
+        } else {
+            lyrics(source)
+        })
+    });
+    let options = FetchOptions {
+        apple_elrc_word_sync: false,
+        multi_person_word_by_word: false,
+        prefer_best_timing: false,
+    };
+    let provider = "extension:example.lyrics";
+    service.set_providers(&[provider.into()]).unwrap();
+    service.set_options(options.clone()).unwrap();
+    let lookup = || service.fetch(request(), &|| Ok(())).unwrap();
+    assert!(!lookup().is_word_synced());
+    let picked = service.fetch_from(provider, request(), &|| Ok(())).unwrap();
+    assert!(picked.is_word_synced());
+    assert_eq!(service.options(), options);
+    let cached = lookup();
+    assert!(!cached.is_word_synced());
+    assert!(cached.source.ends_with(" (cached)"));
+}
+
+#[test]
 fn best_timing_takes_a_later_word_synced_result_over_plain_and_line_lyrics() {
     let asked = Arc::new(AtomicUsize::new(0));
     let service = ranked_service({

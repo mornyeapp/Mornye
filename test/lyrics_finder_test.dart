@@ -88,6 +88,7 @@ Future<void> _open(
   bool saves = true,
   bool replaces = false,
   String? prefer,
+  bool preferBestTiming = true,
 }) async {
   debugDesktopPlatformOverride = computer;
   addTearDown(() => debugDesktopPlatformOverride = null);
@@ -97,7 +98,14 @@ Future<void> _open(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [extensionProvider.overrideWith(_NoExtensions.new)],
+      overrides: [
+        extensionProvider.overrideWith(_NoExtensions.new),
+        settingsProvider.overrideWith(
+          () => FixedSettingsNotifier(
+            AppSettings(lyricsPreferBestTiming: preferBestTiming),
+          ),
+        ),
+      ],
       child: MaterialApp(
         theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -160,6 +168,12 @@ void main() {
       LyricsResultKind.wordSynced,
     );
     expect(kind(_timed('Line')), LyricsResultKind.synced);
+    expect(kind(_timed('Line<00:02.00>')), LyricsResultKind.synced);
+    expect(
+      kind({'lyrics': '[00:01.00]<00:01.00>Word', 'sync_type': 'WORD_SYNCED'}),
+      LyricsResultKind.wordSynced,
+    );
+    expect(kind(_timed('Line\n[ar:<00:02.00>Name]')), LyricsResultKind.synced);
     expect(
       kind({'lyrics': 'Line', 'sync_type': 'UNSYNCED'}),
       LyricsResultKind.plain,
@@ -224,6 +238,48 @@ void main() {
       expect(untimed.shown, 1);
     });
 
+    testWidgets('prefer nearby word timing and keep manual choices', (
+      tester,
+    ) async {
+      final later = Completer<Map<String, dynamic>>();
+      final found = await search(tester, {
+        'one': Future.value(_timed('First')),
+        'two': later.future,
+      });
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(found.shown, isNull);
+      later.complete(_timed('<00:01.00>Second <00:01.25>answer'));
+      await tester.pump();
+      expect(found.shown, 1);
+      expect(found.result!.words!.lines.single.words, hasLength(2));
+
+      final delayed = Completer<Map<String, dynamic>>();
+      final picked = await search(tester, {
+        'one': Future.value(_timed('First')),
+        'two': delayed.future,
+      });
+      picked.show(0);
+      delayed.complete(_timed('<00:01.00>Second'));
+      await tester.pump();
+      expect(picked.shown, 0);
+    });
+
+    testWidgets('a late word result does not replace the line preview', (
+      tester,
+    ) async {
+      final later = Completer<Map<String, dynamic>>();
+      final found = await search(tester, {
+        'one': Future.value(_timed('First')),
+        'two': later.future,
+      });
+      await tester.pump(LyricsSearch.wordWait);
+      expect(found.shown, 0);
+      later.complete(_timed('<00:01.00>Second'));
+      await tester.pump();
+      expect(found.shown, 0);
+      expect(found.resultAt(1)?.kind, LyricsResultKind.wordSynced);
+    });
+
     testWidgets('wait a moment for a provider further up', (tester) async {
       final slow = Completer<Map<String, dynamic>>();
       final found = await search(tester, {
@@ -275,6 +331,35 @@ void main() {
       expect(missing.unreachable, isFalse);
     });
   });
+
+  for (final preferBest in [true, false]) {
+    testWidgets(
+      'choosing lyrics keeps word timing with best timing $preferBest',
+      (tester) async {
+        final answers = <FoundLyrics?>[];
+        const enhanced = '<00:01.00>One <00:01.45>two<00:02.00>';
+        await _open(
+          tester,
+          preferBestTiming: preferBest,
+          load: () async => ['extension:first', 'extension:second'],
+          fetch: (id) async =>
+              _timed(id == 'extension:first' ? 'First' : enhanced),
+          onAnswer: answers.add,
+        );
+        expect(_words('First'), preferBest ? findsNothing : findsOneWidget);
+        if (!preferBest) {
+          await tester.ensureVisible(_provider('extension:second'));
+          await tester.tap(_provider('extension:second'));
+          await _frames(tester);
+        }
+        expect(find.textContaining('Word-synced'), findsWidgets);
+        await tester.tap(_take);
+        await tester.pumpAndSettle();
+        expect(answers.single?.provider, 'extension:second');
+        expect(answers.single?.text, '[00:01.00]$enhanced');
+      },
+    );
+  }
 
   testWidgets('a late answer leaves the words already being read in place', (
     tester,

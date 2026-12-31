@@ -5428,17 +5428,17 @@
   "@downloadAppleQqMultiPersonDisabled": {
     "description": "Subtitle when multi-person lyrics is off"
   },
-  "downloadAppleElrcWordSync": "Синхронізація слів eLRC в Apple Music",
+  "downloadAppleElrcWordSync": "Синхронізація за словами для завантажень",
   "@downloadAppleElrcWordSync": {
-    "description": "Setting for preserving Apple Music word-by-word eLRC timestamps"
+    "description": "Setting for preserving word timing in automatically fetched lyrics"
   },
-  "downloadAppleElrcWordSyncEnabled": "Збережено вихідні часові мітки для кожного слова",
+  "downloadAppleElrcWordSyncEnabled": "Зберігати час кожного слова, якщо доступний",
   "@downloadAppleElrcWordSyncEnabled": {
-    "description": "Subtitle when Apple Music eLRC word sync is enabled"
+    "description": "Subtitle when automatic lyrics keep word timing"
   },
-  "downloadAppleElrcWordSyncDisabled": "Безпечніше показ тексту пісень в Apple Music рядок за рядком",
+  "downloadAppleElrcWordSyncDisabled": "Зберігати час кожного рядка, якщо підтримується",
   "@downloadAppleElrcWordSyncDisabled": {
-    "description": "Subtitle when Apple Music eLRC word sync is disabled"
+    "description": "Subtitle when automatic lyrics use line timing"
   },
   "downloadFilterContributing": "Поки що немає постачальників послуг пошуку",
   "@downloadFilterContributing": {

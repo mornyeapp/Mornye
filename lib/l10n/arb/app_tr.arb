@@ -5400,17 +5400,17 @@
   "@downloadAppleQqMultiPersonDisabled": {
     "description": "Subtitle when multi-person lyrics is off"
   },
-  "downloadAppleElrcWordSync": "Apple Music eLRC kelime senkronu",
+  "downloadAppleElrcWordSync": "İndirilen şarkılarda kelime zamanlaması",
   "@downloadAppleElrcWordSync": {
-    "description": "Setting for preserving Apple Music word-by-word eLRC timestamps"
+    "description": "Setting for preserving word timing in automatically fetched lyrics"
   },
-  "downloadAppleElrcWordSyncEnabled": "Ham kelime kelime zaman damgaları korunur",
+  "downloadAppleElrcWordSyncEnabled": "Varsa kelime zamanlamasını koru",
   "@downloadAppleElrcWordSyncEnabled": {
-    "description": "Subtitle when Apple Music eLRC word sync is enabled"
+    "description": "Subtitle when automatic lyrics keep word timing"
   },
-  "downloadAppleElrcWordSyncDisabled": "Daha güvenli satır satır Apple Music şarkı sözleri",
+  "downloadAppleElrcWordSyncDisabled": "Destekleniyorsa satır zamanlamasını kaydet",
   "@downloadAppleElrcWordSyncDisabled": {
-    "description": "Subtitle when Apple Music eLRC word sync is disabled"
+    "description": "Subtitle when automatic lyrics use line timing"
   },
   "downloadFilterContributing": "Katkıda bulunan sanatçıları filtrele",
   "@downloadFilterContributing": {

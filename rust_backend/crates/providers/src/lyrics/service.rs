@@ -337,6 +337,8 @@ impl LyricsService {
     /// Asks one enabled provider directly, for a user choosing between
     /// providers. Skips the cache, negative results, coalescing and the
     /// priority race, so the answer is always that provider's own.
+    /// Keep the best timing available for review, even when automatic
+    /// downloads are configured to save line timing only.
     pub fn fetch_from(
         &self,
         provider: &str,
@@ -350,6 +352,7 @@ impl LyricsService {
             request.options = state.options.clone();
             config::provider_order(&state.providers)
         };
+        request.options.apple_elrc_word_sync = true;
         let provider = lowercase(provider.trim());
         if !config::resolve_order(&configured, &extensions).contains(&provider) {
             return Err(LyricsError::Other(format!(
