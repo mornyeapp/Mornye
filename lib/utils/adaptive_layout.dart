@@ -7,6 +7,7 @@ import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/mornye_tablet_scope.dart';
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
 import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/tv/tv_room.dart' show tvCanvasHeight;
 
 /// Keeps touch-first tablets on the bottom navigation used by phones. A rail
 /// is reserved for genuinely desktop-width windows; the old 600dp threshold
@@ -193,7 +194,8 @@ class _AdaptiveUiScalerState extends State<AdaptiveUiScaler> {
     final size = MediaQuery.sizeOf(context);
     final scale =
         (isAndroidTv
-            ? 1.15
+            // Material's television pages are drawn for one picture height.
+            ? (context.isMornye ? 1.15 : size.height / tvCanvasHeight)
             : adaptiveUiScaleForSize(size, mornye: context.isMornye)) *
         widget.userScale;
     final content = AdaptiveUiScale(

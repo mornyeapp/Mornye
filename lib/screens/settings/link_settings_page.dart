@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
@@ -68,6 +69,9 @@ class LinkSettingsPage extends ConsumerStatefulWidget {
 
 class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
   VoidCallback? _releaseDiscovery;
+
+  /// Whether a remote has gone into the page, while it is only shown.
+  ValueListenable<bool>? _entered;
   var _busy = false;
 
   LinkClientController get _controller =>
@@ -78,11 +82,22 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     super.initState();
     // A part lists no nearby hosts, so it does not search for them.
     if (widget.section != null) return;
-    if (context.getInheritedWidgetOfExactType<SettingsPartScope>() == null) {
+    final entered = context
+        .getInheritedWidgetOfExactType<SettingsPreviewScope>()
+        ?.entered;
+    if (entered != null && !entered.value) {
+      _entered = entered..addListener(_onEntered);
+      unawaited(_searchUnasked());
+    } else if (context.getInheritedWidgetOfExactType<SettingsPartScope>() ==
+        null) {
       _search();
     } else {
       unawaited(_searchUnasked());
     }
+  }
+
+  void _onEntered() {
+    if (_entered!.value) _search();
   }
 
   void _search() => _releaseDiscovery ??= _controller.acquireDiscovery();
@@ -99,6 +114,7 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
 
   @override
   void dispose() {
+    _entered?.removeListener(_onEntered);
     _releaseDiscovery?.call();
     super.dispose();
   }

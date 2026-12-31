@@ -27,6 +27,7 @@ import 'package:mornye/widgets/settings_group.dart'
     show materialPhoneLayout, materialWideLayout;
 import 'package:mornye/widgets/song_menu/menu_kind.dart';
 import 'package:mornye/widgets/song_menu/song_menu_sheet.dart';
+import 'package:mornye/widgets/tv/tv_room.dart' show tvRoom;
 
 export 'package:mornye/widgets/song_menu/menu_kind.dart' show MenuKind;
 export 'package:mornye/widgets/song_menu/song_menu_sheet.dart' show MenuSubject;
@@ -248,8 +249,10 @@ Future<bool> showContextMenu(
   final placed =
       named != null ||
       visible.any((group) => group.any((action) => action.kind != null));
-  if (!keepAnchored &&
-      (materialPhoneLayout(context) || placed && materialWideLayout(context))) {
+  if (tvRoom(context) ||
+      !keepAnchored &&
+          (materialPhoneLayout(context) ||
+              placed && materialWideLayout(context))) {
     return showSongMenu(
       context,
       at: position,

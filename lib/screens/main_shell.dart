@@ -42,6 +42,10 @@ import 'package:mornye/screens/mornye_library_screen.dart';
 import 'package:mornye/screens/player_look/player_looks_page.dart';
 import 'package:mornye/screens/repo_tab.dart';
 import 'package:mornye/screens/queue_tab.dart';
+import 'package:mornye/screens/tv/tv_library_page.dart';
+import 'package:mornye/screens/tv/tv_player_page.dart';
+import 'package:mornye/screens/tv/tv_radio_page.dart';
+import 'package:mornye/screens/tv/tv_search_page.dart';
 import 'package:mornye/screens/settings/donate_page.dart';
 import 'package:mornye/screens/settings/places/place_parts.dart'
     show settingsPartPage;
@@ -80,6 +84,8 @@ import 'package:mornye/widgets/player_look/look_dock.dart';
 import 'package:mornye/widgets/player_underlay.dart';
 import 'package:mornye/widgets/row_player.dart';
 import 'package:mornye/widgets/tablet_navigation_bar.dart';
+import 'package:mornye/widgets/tv/tv_room.dart';
+import 'package:mornye/widgets/tv/tv_room_shell.dart';
 import 'package:mornye/widgets/tv_shell.dart';
 import 'package:mornye/widgets/lazy_tab_view.dart';
 import 'package:mornye/models/home_pin.dart';
@@ -166,7 +172,12 @@ class _MainShellState extends ConsumerState<MainShell>
   late PageController _pageController;
   final _prepareLibrary = ValueNotifier(false);
   final _libraryAhead = ValueNotifier(0);
-  late final _libraryRoot = _LibraryTabRoot(ahead: _libraryAhead);
+  late final Widget _libraryRoot = isAndroidTv
+      ? _TvTabRoot(
+          television: const TvLibraryPage(),
+          child: _LibraryTabRoot(ahead: _libraryAhead),
+        )
+      : _LibraryTabRoot(ahead: _libraryAhead);
   // The fingers on the screen, followed only until the Library is prepared.
   Set<int>? _fingers;
   late final AnimationController _tabJumpTransitionController;
@@ -218,6 +229,9 @@ class _MainShellState extends ConsumerState<MainShell>
   /// registers the back navigator with [ShellNavigationService].
   final GlobalKey<NavigatorState> _settingsTabNavigatorKey =
       GlobalKey<NavigatorState>();
+
+  /// The Material television's rail, which Back leads to.
+  final _tvShell = GlobalKey<TvRoomShellState>();
 
   late final _PreviewStopNavigatorObserver _homePreviewStopObserver;
   late final _PreviewStopNavigatorObserver _libraryPreviewStopObserver;
@@ -1090,12 +1104,22 @@ class _MainShellState extends ConsumerState<MainShell>
     ..primaryFocus?.unfocus()
     ..applyFocusChangesIfNeeded();
 
+  /// The rail, then Home, then out of the app.
+  Future<void> _leaveTvPage(TvRoomShellState shell) async {
+    if (!shell.handleBack()) await PlatformBridge.exitApp();
+  }
+
   Future<void> _handleBackPress() async {
     final rootNavigator = Navigator.of(context, rootNavigator: true);
     final handledByRootNavigator = await rootNavigator.maybePop();
     if (handledByRootNavigator) {
       _lastBackPress = null;
       return;
+    }
+
+    // On the open rail Back is about the rail, not the page behind it.
+    if (_tvShell.currentState case final shell? when shell.railFocused) {
+      return _leaveTvPage(shell);
     }
 
     final currentNavigator = _navigatorForTab(_currentIndex);
@@ -1107,6 +1131,10 @@ class _MainShellState extends ConsumerState<MainShell>
     }
 
     if (!mounted) return;
+
+    if (_tvShell.currentState case final shell?) {
+      return _leaveTvPage(shell);
+    }
 
     // A docked player closes once the pages have nothing left to go back to.
     if (!isDesktopPlatform && desktopInspectorPanel.value != null) {
@@ -1162,8 +1190,10 @@ class _MainShellState extends ConsumerState<MainShell>
       return;
     }
 
+    // SystemNavigator.pop would come back here: MainActivity sends every
+    // Back to Flutter until exitApp.
     if (isAndroidTv) {
-      await SystemNavigator.pop();
+      await PlatformBridge.exitApp();
       return;
     }
 
@@ -1522,7 +1552,7 @@ class _MainShellState extends ConsumerState<MainShell>
           key: const ValueKey('tab-radio'),
           navigatorKey: ShellNavigationService.radioTabNavigatorKey,
           heroAnimationsEnabled: heroAnimationsEnabled,
-          child: const RadioTab(),
+          child: const _TvTabRoot(television: TvRadioPage(), child: RadioTab()),
         ),
       if (showStore)
         _TabNavigator(
@@ -1530,18 +1560,24 @@ class _MainShellState extends ConsumerState<MainShell>
           navigatorKey: _repoTabNavigatorKey,
           observers: [_repoPreviewStopObserver],
           heroAnimationsEnabled: heroAnimationsEnabled,
-          child: const RepoTab(),
+          child: const _TvTabRoot(
+            television: TvPageFrame(child: RepoTab()),
+            child: RepoTab(),
+          ),
         ),
       _TabNavigator(
         key: const ValueKey('tab-search'),
         navigatorKey: _searchTabNavigatorKey,
         observers: [_searchPreviewStopObserver],
         heroAnimationsEnabled: heroAnimationsEnabled,
-        child: const HomeTab(mode: HomeTabMode.search),
+        child: const _TvTabRoot(
+          television: TvSearchPage(),
+          child: HomeTab(mode: HomeTabMode.search),
+        ),
       ),
-      // Without its tab Settings opens as a page. The TV keeps its
-      // categories over the whole screen.
-      if (settingsTab && isAndroidTv)
+      // Without its tab Settings opens as a page. The Mornye style on a TV
+      // keeps its categories over the whole screen.
+      if (settingsTab && isAndroidTv && context.isMornye)
         const SettingsTab(key: ValueKey('tab-settings'))
       else if (settingsTab)
         _TabNavigator(
@@ -1651,6 +1687,39 @@ class _MainShellState extends ConsumerState<MainShell>
     if (isAndroidTv) {
       final body = SelectionOverlayHost(child: pageView);
       final destinations = _navigationDestinations(order);
+      if (tvRoom(context)) {
+        return DownloadQueueFeedback(
+          child: BackButtonListener(
+            onBackButtonPressed: () async {
+              await _handleBackPress();
+              return true;
+            },
+            child: Scaffold(
+              backgroundColor: Colors.transparent,
+              body: _withSelection(
+                (index) => TvRoomShell(
+                  key: _tvShell,
+                  destinations: [
+                    for (final tab in _tvRailOrder)
+                      if (order.indexOf(tab) case final at when at >= 0)
+                        TvDestination(
+                          index: at,
+                          icon: destinations[at].icon,
+                          selectedIcon: destinations[at].selectedIcon!,
+                          label: destinations[at].label,
+                        ),
+                  ],
+                  selected: index.clamp(0, maxIndex),
+                  onSelected: _onNavTap,
+                  onOpenPlayer: (context, from) =>
+                      openTvPlayer(context, from: from),
+                  child: body,
+                ),
+              ),
+            ),
+          ),
+        );
+      }
       return DownloadQueueFeedback(
         child: BackButtonListener(
           onBackButtonPressed: () async {
@@ -2538,6 +2607,27 @@ class _TabShown extends InheritedWidget {
   bool updateShouldNotify(_TabShown oldWidget) => shown != oldWidget.shown;
 }
 
+/// The rail of the Material television. The Store is reached from Settings.
+const _tvRailOrder = [
+  ShellTab.search,
+  ShellTab.home,
+  ShellTab.library,
+  ShellTab.radio,
+  ShellTab.settings,
+];
+
+/// A tab's page made for the television's Material interface, or the page
+/// every other device has.
+class _TvTabRoot extends StatelessWidget {
+  const _TvTabRoot({required this.television, required this.child});
+
+  final Widget television;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => tvRoom(context) ? television : child;
+}
+
 class _HomeTabRoot extends StatelessWidget {
   const _HomeTabRoot();
 
@@ -2545,7 +2635,7 @@ class _HomeTabRoot extends StatelessWidget {
   Widget build(BuildContext context) => OpeningSpot(
     place: OpeningPlace.home,
     hasMusic: homeMayHaveMusic(),
-    child: const HomeTab(),
+    child: tvRoom(context) ? const TvHomePage() : const HomeTab(),
   );
 }
 

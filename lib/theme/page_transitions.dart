@@ -11,6 +11,7 @@ import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/player_underlay.dart' show PageRecede;
 import 'package:mornye/widgets/repainting_scale_transition.dart';
 import 'package:mornye/widgets/repainting_slide_transition.dart';
+import 'package:mornye/widgets/tv/tv_room.dart';
 
 // Every map avoids Flutter's Android default,
 // PredictiveBackPageTransitionsBuilder: its gesture detector mis-routes the
@@ -65,10 +66,14 @@ class SteadyPageRoute<T> extends MaterialPageRoute<T> with SteadyStartRoute<T> {
     BuildContext context,
     Animation<double> animation,
     Animation<double> secondaryAnimation,
-  ) => PageRecede(
-    fill: Theme.of(context).scaffoldBackgroundColor,
-    child: super.buildPage(context, animation, secondaryAnimation),
-  );
+  ) {
+    final page = super.buildPage(context, animation, secondaryAnimation);
+    if (tvRoom(context)) return TvPageFrame(child: page);
+    return PageRecede(
+      fill: Theme.of(context).scaffoldBackgroundColor,
+      child: page,
+    );
+  }
 }
 
 /// Flies covers between the pages of one navigator. Material's own path grows

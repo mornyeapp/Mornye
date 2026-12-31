@@ -50,13 +50,24 @@ enum HomeSection {
 
   /// Whether the section exists at all in the style, with the built-in
   /// [player] or with another app playing, and with the [radio] tab on.
+  /// [television] is the Material Home of a TV, whose shelves are all to
+  /// play from: tools and status are in its Settings and Library.
   bool availableIn({
     required bool mornye,
     bool player = true,
     bool radio = true,
     bool desktop = false,
     bool ios = false,
+    bool television = false,
   }) => switch (this) {
+    downloads ||
+    topPicks ||
+    recentlyPlayed ||
+    shortcuts ||
+    link ||
+    hiRes ||
+    unfinished when television => false,
+    pins when television => true,
     // A DAC or exclusive output plays only through the app's own player,
     // and iOS has neither.
     hiRes => player && !ios,

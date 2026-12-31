@@ -290,6 +290,16 @@ import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/library_genres_provider.dart';
 import 'package:mornye/providers/library_song_reads.dart';
 import 'package:mornye/screens/library_directory_screen.dart';
+import 'package:mornye/screens/tv/tv_collection.dart';
+import 'package:mornye/screens/tv/tv_collection_page.dart';
+import 'package:mornye/screens/tv/tv_player_page.dart';
+import 'package:mornye/widgets/tv/tv_art.dart';
+import 'package:mornye/widgets/tv/tv_controls.dart';
+import 'package:mornye/widgets/tv/tv_item.dart';
+import 'package:mornye/widgets/tv/tv_page_route.dart';
+import 'package:mornye/widgets/tv/tv_room.dart';
+import 'package:mornye/widgets/tv/tv_room_shell.dart';
+import 'package:mornye/widgets/tv/tv_stage.dart';
 
 export 'package:mornye/screens/extension_collection_screens.dart';
 
@@ -315,6 +325,7 @@ part 'home_tab_shelf_pages.dart';
 part 'home_tab_spoken.dart';
 part 'home_tab_stage.dart';
 part 'home_tab_status.dart';
+part 'home_tab_tv.dart';
 part 'home_tab_unfinished.dart';
 part 'home_tab_widgets.dart';
 

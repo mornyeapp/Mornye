@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/models/home_layout.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 
 /// Which sections a style's Home has, and how a move among them is saved.
@@ -30,6 +31,7 @@ class HomeArrangement {
     radio: radio,
     desktop: isDesktopPlatform,
     ios: defaultTargetPlatform == TargetPlatform.iOS,
+    television: isAndroidTv && !mornye,
   );
 
   /// A computer keeps the Shortcuts beside the greeting, where they are only

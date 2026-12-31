@@ -3107,7 +3107,7 @@ class _LibraryAlbumArt extends StatelessWidget {
         );
 }
 
-void _homePlayRepeatTracks(
+Future<void> _homePlayRepeatTracks(
   WidgetRef ref,
   List<HomeRepeatTrack> tracks,
   int index,

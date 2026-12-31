@@ -65,10 +65,13 @@ const _lineEmphasis = Duration(milliseconds: 420);
 /// are not sung yet.
 const _mornyeWaitingOpacity = 0.48, _mornyePendingOpacity = 0.4;
 
-/// Material lyric sizes on desktop, where the lyrics panel is far wider than
-/// a phone. Null keeps the text theme's size (phones and tablets).
-double? get _materialLyricFontSize => isDesktopPlatform ? 32 : null;
-double get _materialBackgroundLyricFontSize => isDesktopPlatform ? 24 : 18;
+/// Whether Material lyrics are read from farther away than on a phone: the
+/// wide panel of a computer, or a television.
+bool get _materialLargeLyrics => isDesktopPlatform || isAndroidTv;
+
+/// Null keeps the text theme's size (phones and tablets).
+double? get _materialLyricFontSize => _materialLargeLyrics ? 32 : null;
+double get _materialBackgroundLyricFontSize => _materialLargeLyrics ? 24 : 18;
 const mornyeLyricsContentInset = 28.0 + MornyePlayerSlider.horizontalInset;
 
 /// How much of the lyrics area's bottom the player's controls cover. The

@@ -77,6 +77,7 @@ import 'package:mornye/services/player_widget_service.dart';
 import 'package:mornye/screens/library_hit_page.dart';
 import 'package:mornye/screens/outside_page.dart';
 import 'package:mornye/screens/now_playing_screen.dart';
+import 'package:mornye/screens/tv/tv_player_page.dart';
 import 'package:mornye/theme/material_motion.dart' show MaterialMotionTier;
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/android_tv.dart';
@@ -101,6 +102,7 @@ import 'package:mornye/widgets/mornye_tablet_shell.dart'
     show restoreMornyeTabletSidebar;
 import 'package:mornye/widgets/opening/app_opening.dart';
 import 'package:mornye/widgets/player_look/look_dock.dart' show LookDock;
+import 'package:mornye/widgets/tv/tv_room.dart' show tvRoom;
 
 final _log = AppLogger('Main');
 _StartupBenchmark? _startupBenchmark;
@@ -434,9 +436,16 @@ void main() {
               await WidgetsBinding.instance.endOfFrame;
               final navigator =
                   AppNavigationService.rootNavigatorKey.currentState;
-              if (navigator != null &&
-                  handler.mediaItem.value != null &&
-                  !LookDock.openBeside()) {
+              final context = navigator?.context;
+              if (navigator == null ||
+                  context == null ||
+                  !context.mounted ||
+                  handler.mediaItem.value == null) {
+                return;
+              }
+              if (tvRoom(context)) {
+                openTvPlayer(context);
+              } else if (!LookDock.openBeside()) {
                 unawaited(
                   navigator.push<void>(
                     NowPlayingRoute(child: const NowPlayingScreen()),

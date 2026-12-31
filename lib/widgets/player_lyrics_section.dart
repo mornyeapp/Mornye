@@ -12,6 +12,7 @@ import 'package:mornye/providers/word_timing_provider.dart';
 import 'package:mornye/services/word_timing/word_times.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
@@ -377,6 +378,8 @@ class PlayerLyricsSection extends ConsumerWidget {
     ParsedLyrics lyrics,
   ) {
     final style = Theme.of(context).textTheme.titleMedium?.copyWith(
+      // A television is read from across the room.
+      fontSize: isAndroidTv ? 22 : null,
       height: 1.6,
       color: colorScheme.onSurface,
     );

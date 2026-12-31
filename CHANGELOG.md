@@ -25,6 +25,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Queued songs play first**: A new switch plays the songs you add right after the current one, in the order you add them.
 - **Automatic pre-amp**: The quietest song in your Library sets the volume, so all songs sound equally loud without clipping.
 - **Software volume for Direct USB** lets you adjust PCM playback with the slider or the phone's volume buttons on Android. You can turn it on separately for each DAC.
+- **Android TV**: The Material style has new pages made for the remote, a player with large lyrics and an idle screen while music plays.
 - **Android Auto**: A Home tab with what you were listening to and your mixes, and *Library* and *Podcasts* start with what is new.
 - **Stereo Dolby on a USB DAC**: AC-4 and E-AC-3 reach the DAC without resampling on Android 14 or later, if your phone can decode them.
 - **Library or online album**: From a song you can now open its album in your Library or the online one.
@@ -72,7 +73,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **iPhone**: An update no longer forgets downloaded episodes or the last queue, and there is a file without widgets for people whose SideStore refuses the normal one.
 - **Tags**: Editing an MP3, WAV or AIFF keeps the fields Mornye does not show.
 - **Computers**: Sleep no longer counts as listening time, and covers appear on Discord sooner.
-- **Android TV**: The frame around the selected item no longer stays behind when the page moves.
+- **Android TV**: Back on Home leaves the app again, and the frame around the selected item no longer stays behind when the page moves.
 
 ## [5.6.1] - 2026-12-28
 

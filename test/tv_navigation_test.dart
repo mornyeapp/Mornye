@@ -1,6 +1,6 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:material_3_expressive/material_3_expressive.dart'
-    show M3EButtonGroup;
+    show M3EButtonGroup, M3ESlider;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,6 +13,7 @@ import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/widgets/app_content_card.dart';
+import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/mornye_level_slider.dart';
@@ -666,6 +667,47 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('the TV shell shows the place Back leads to, Mornye: $mornye', (
+      tester,
+    ) async {
+      final selected = ValueNotifier(8);
+      addTearDown(selected.dispose);
+      await pumpTv(
+        tester,
+        ValueListenableBuilder(
+          valueListenable: selected,
+          builder: (context, index, _) => TvShell(
+            destinations: [
+              for (var place = 0; place < 9; place++)
+                NavigationDestination(
+                  icon: const Icon(Icons.home),
+                  label: 'Place $place',
+                ),
+            ],
+            selectedIndex: index,
+            onSelected: (_) {},
+            child: const Center(child: Text('Content')),
+          ),
+        ),
+        mornye: mornye,
+        productionMetrics: true,
+      );
+      await tester.pumpAndSettle();
+      final rail = tester.getRect(find.byType(SingleChildScrollView));
+      Rect rectOf(int place) => tester.getRect(find.text('Place $place'));
+      void expectShown(int place) {
+        expect(rail.intersect(rectOf(place)), rectOf(place));
+        final focus = FocusManager.instance.primaryFocus!.rect;
+        expect(focus.contains(rectOf(place).center), isTrue);
+      }
+
+      expectShown(8);
+      expect(rectOf(0).top, lessThan(rail.top));
+      selected.value = 0;
+      await tester.pumpAndSettle();
+      expectShown(0);
+    });
+
     testWidgets(
       'shared cards, settings and actions accept OK, Mornye: $mornye',
       (tester) async {
@@ -747,6 +789,8 @@ void main() {
             selected: 'one',
             onChanged: pressed.add,
           ),
+          // The group's unseen copy of itself reaches in here.
+          const SizedBox(height: 40),
           button('Below'),
         ],
       ),
@@ -761,9 +805,95 @@ void main() {
     await key(tester, LogicalKeyboardKey.select);
     expect(pressed, ['three', 'Below']);
     await key(tester, LogicalKeyboardKey.arrowUp);
+    await key(tester, LogicalKeyboardKey.arrowLeft);
+    await key(tester, LogicalKeyboardKey.arrowLeft);
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    await key(tester, LogicalKeyboardKey.select);
+    expect(pressed, ['three', 'Below', 'Below']);
+    pressed.removeLast();
+    await key(tester, LogicalKeyboardKey.arrowUp);
     await key(tester, LogicalKeyboardKey.arrowUp);
     await key(tester, LogicalKeyboardKey.select);
     expect(pressed, ['three', 'Below', 'Above']);
+  });
+
+  testWidgets('the expressive slider keeps only the arrows along it', (
+    tester,
+  ) async {
+    var value = 0.5;
+    var saved = 0.0;
+    final pressed = <String>[];
+    Widget button(String name) =>
+        TextButton(onPressed: () => pressed.add(name), child: Text(name));
+    await pumpTv(
+      tester,
+      StatefulBuilder(
+        builder: (context, setState) => Column(
+          children: [
+            button('Above'),
+            AppSlider(
+              value: value,
+              divisions: 10,
+              onChanged: (next) => setState(() => value = next),
+              onChangeEnd: (next) => saved = next,
+            ),
+            button('Below'),
+          ],
+        ),
+      ),
+    );
+    expect(find.byType(M3ESlider), findsOneWidget);
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    await key(tester, LogicalKeyboardKey.arrowRight);
+    expect(value, closeTo(0.6, 1e-6));
+    expect(saved, closeTo(0.6, 1e-6));
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    await key(tester, LogicalKeyboardKey.select);
+    expect(value, closeTo(0.6, 1e-6));
+    expect(pressed, ['Below']);
+    await key(tester, LogicalKeyboardKey.arrowUp);
+    await key(tester, LogicalKeyboardKey.arrowUp);
+    await key(tester, LogicalKeyboardKey.select);
+    expect(pressed, ['Below', 'Above']);
+  });
+
+  testWidgets('a page starts at its first full control, not at an icon', (
+    tester,
+  ) async {
+    final nodes = {
+      for (final name in ['back', 'below', 'first', 'second'])
+        name: FocusNode(debugLabel: name),
+    };
+    for (final node in nodes.values) {
+      addTearDown(node.dispose);
+    }
+    Widget button(String name) => SizedBox(
+      width: 200,
+      height: 48,
+      child: TextButton(
+        focusNode: nodes[name],
+        onPressed: () {},
+        child: Text(name),
+      ),
+    );
+    await pumpTv(
+      tester,
+      Stack(
+        children: [
+          IconButton(
+            focusNode: nodes['back'],
+            onPressed: () {},
+            icon: const Icon(Icons.arrow_back),
+          ),
+          // Laid out before the row over it.
+          Positioned(left: 40, top: 200, child: button('below')),
+          Positioned(left: 300, top: 100, child: button('second')),
+          Positioned(left: 40, top: 100, child: button('first')),
+        ],
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'first');
   });
 
   testWidgets('Mornye level slider adjusts by remote and releases focus', (

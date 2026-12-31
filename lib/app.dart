@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -56,6 +58,8 @@ import 'package:mornye/widgets/mornye_glass_preparation.dart';
 import 'package:mornye/widgets/opening/app_opening.dart';
 import 'package:mornye/widgets/playback_feedback.dart';
 import 'package:mornye/widgets/theme_reveal.dart';
+import 'package:mornye/widgets/tv/tv_idle_screen.dart';
+import 'package:mornye/widgets/tv/tv_room.dart';
 import 'package:mornye/widgets/tv_navigation.dart';
 
 String initialLocationForAppState({
@@ -88,10 +92,13 @@ final _routerProvider = Provider<GoRouter>((ref) {
     initialLocation: initialLocation,
     routes: [
       GoRoute(path: '/', builder: (context, state) => const MainShell()),
-      GoRoute(path: '/setup', builder: (context, state) => const SetupScreen()),
+      GoRoute(
+        path: '/setup',
+        builder: (context, state) => _tvFramed(context, const SetupScreen()),
+      ),
       GoRoute(
         path: '/tutorial',
-        builder: (context, state) => const TutorialScreen(),
+        builder: (context, state) => _tvFramed(context, const TutorialScreen()),
       ),
     ],
     // Safety net: if a deep link URL (e.g. Spotify/Deezer) somehow reaches
@@ -99,6 +106,9 @@ final _routerProvider = Provider<GoRouter>((ref) {
     errorBuilder: (context, state) => const MainShell(),
   );
 });
+
+Widget _tvFramed(BuildContext context, Widget page) =>
+    tvRoom(context) ? TvPageFrame(child: page) : page;
 
 /// iOS-style fluid scroll on mobile and macOS: momentum glide + bounce instead
 /// of the Android clamping stop. With [androidGlide] the bounce stays and the
@@ -300,16 +310,59 @@ Widget buildAppContent(
       ),
     );
   }
-  if (isAndroidTv) {
-    appContent = ColoredBox(
+  if (isAndroidTv) appContent = _TvPicture(child: appContent);
+  return _AppMaterialMotion(child: _AppMediaQuery(child: appContent));
+}
+
+/// Keeps the app off the edges a television may cut off. Material's pages
+/// reach those edges with their colour and only keep their content away, so
+/// they are told where the edges are.
+class _TvPicture extends StatelessWidget {
+  const _TvPicture({required this.child});
+
+  final Widget child;
+
+  static EdgeInsets _atLeast(EdgeInsets insets, EdgeInsets least) =>
+      EdgeInsets.fromLTRB(
+        math.max(insets.left, least.left),
+        math.max(insets.top, least.top),
+        math.max(insets.right, least.right),
+        math.max(insets.bottom, least.bottom),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final inset = context.isMornye;
+    return ColoredBox(
       color: Theme.of(context).scaffoldBackgroundColor,
-      child: SafeArea(
-        minimum: const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
-        child: TvNavigation(child: appContent),
+      child: Padding(
+        padding: inset
+            ? _atLeast(
+                media.padding,
+                const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
+              )
+            : EdgeInsets.zero,
+        child: MediaQuery(
+          data: inset
+              ? media.removePadding(
+                  removeLeft: true,
+                  removeTop: true,
+                  removeRight: true,
+                  removeBottom: true,
+                )
+              : media.copyWith(
+                  padding: _atLeast(media.padding, tvSafeInsets),
+                  viewPadding: _atLeast(media.viewPadding, tvSafeInsets),
+                ),
+          child: TvIdleScreen(
+            active: !inset,
+            child: TvNavigation(child: child),
+          ),
+        ),
       ),
     );
   }
-  return _AppMaterialMotion(child: _AppMediaQuery(child: appContent));
 }
 
 // The Linux runner can answer after the first frame. Watch only the renderer

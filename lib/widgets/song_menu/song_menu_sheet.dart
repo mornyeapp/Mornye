@@ -24,6 +24,7 @@ import 'package:mornye/widgets/desktop/context_menu.dart'
         WideMenuTransition,
         contextMenuPositionBelow,
         materialPointerMenuRowHeight,
+        menuIconsDiffer,
         menuWindowButtonRow;
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/playlist_pocket/pocket_flight.dart'
@@ -36,9 +37,13 @@ import 'package:mornye/widgets/song_menu/lifted_cover.dart';
 import 'package:mornye/widgets/song_menu/menu_accents.dart';
 import 'package:mornye/widgets/song_menu/menu_buttons.dart';
 import 'package:mornye/widgets/song_menu/menu_kind.dart';
+import 'package:mornye/widgets/tv/tv_cells.dart';
+import 'package:mornye/widgets/tv/tv_item.dart';
+import 'package:mornye/widgets/tv/tv_room.dart';
 
 part 'menu_card.dart';
 part 'pointer_menu.dart';
+part 'tv_menu.dart';
 
 /// What a menu acts on, over its rows: the cover with Play at its corner,
 /// the name, and up to two lines under it.
@@ -184,7 +189,8 @@ class _Chosen {
 }
 
 /// Shows [menu] on Material: a sheet on a phone, a card beside [at] on a
-/// tablet, and on a computer a menu at [at] whose pages open beside it.
+/// tablet, a panel at the side of a television, and on a computer a menu at
+/// [at] whose pages open beside it.
 /// [menu] is built again as what it watches changes, so a menu that stays
 /// open keeps up.
 ///
@@ -204,6 +210,7 @@ Future<bool> showSongMenu(
   Offset? at,
   bool aboveEnd = false,
 }) async {
+  if (tvRoom(context)) return _showTvMenu(context, menu);
   final phone = materialPhoneLayout(context);
   final session = _Session(
     menu,

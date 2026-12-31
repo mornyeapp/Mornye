@@ -27,15 +27,36 @@ class TvShell extends StatefulWidget {
 class _TvShellState extends State<TvShell> {
   final _destinations = <int, FocusNode>{};
 
-  FocusNode _node(int index) => _destinations.putIfAbsent(
-    index,
-    () => FocusNode(debugLabel: 'TV destination $index'),
-  );
+  FocusNode _node(int index) => _destinations.putIfAbsent(index, () {
+    final node = FocusNode(debugLabel: 'TV destination $index');
+    return node..addListener(() => _show(node));
+  });
+
+  /// Back brings the focus here without the arrows that would scroll to it.
+  void _show(FocusNode node) {
+    final context = node.context;
+    if (!node.hasPrimaryFocus || context == null) return;
+    for (final edge in const [
+      ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+    ]) {
+      unawaited(Scrollable.ensureVisible(context, alignmentPolicy: edge));
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     _focusDestination(widget.selectedIndex);
+  }
+
+  @override
+  void didUpdateWidget(TvShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Back changes the place too, not only the rail.
+    if (widget.selectedIndex != oldWidget.selectedIndex) {
+      _focusDestination(widget.selectedIndex);
+    }
   }
 
   void _focusDestination(int index) {
@@ -72,15 +93,19 @@ class _TvShellState extends State<TvShell> {
             color: context.isMornye
                 ? MornyeTheme.controlFill(context)
                 : scheme.surfaceContainer,
-            child: ListView(
+            // Not a lazy list: Back needs a place that scrolled away.
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(8),
-              children: [
-                for (var index = 0; index < widget.destinations.length; index++)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: _destination(context, index),
-                  ),
-              ],
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var at = 0; at < widget.destinations.length; at++)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: _destination(context, at),
+                    ),
+                ],
+              ),
             ),
           ),
         ),

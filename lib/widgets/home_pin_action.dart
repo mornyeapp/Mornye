@@ -9,6 +9,7 @@ import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/home_layout_page.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/home_sections.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
@@ -83,6 +84,7 @@ void _sayWhenPinsHidden(BuildContext context, WidgetRef ref) {
       HomeSection.pins.availableIn(
         mornye: context.isMornye,
         desktop: isDesktopPlatform,
+        television: isAndroidTv && !context.isMornye,
       )
       ? HomeSection.pins
       : HomeSection.shortcuts;

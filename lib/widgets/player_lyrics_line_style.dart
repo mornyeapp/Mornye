@@ -17,7 +17,7 @@ Iterable<(String, TextStyle, List<LyricWord>, bool)> _lyricSupplements(
             (context.isMornye
                 ? (translation ? 18.0 : 22.0) *
                       (_mornyeLyricSize(context) / _mornyeLyricFontSize)
-                : isDesktopPlatform
+                : _materialLargeLyrics
                 ? (translation ? 18.0 : 20.0)
                 : (translation ? 14.0 : 16.0)) *
             (line.isBackground ? 0.8 : 1),

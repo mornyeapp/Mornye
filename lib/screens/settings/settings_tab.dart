@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math' show min;
+import 'dart:math' show max, min;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/constants/app_info.dart';
@@ -41,6 +42,8 @@ import 'package:mornye/screens/settings/places/place_parts.dart'
     show settingsLinkInUseProvider;
 import 'package:mornye/screens/settings/places/settings_places_root.dart';
 import 'package:mornye/screens/settings/playback_settings_page.dart';
+import 'package:mornye/screens/repo_tab.dart';
+import 'package:mornye/screens/settings/tv_idle_settings_page.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/services/app_remote_config_service.dart';
 import 'package:mornye/services/cache_overview.dart';
@@ -62,8 +65,15 @@ import 'package:mornye/widgets/beta_badge.dart';
 import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_part_scope.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/widgets/track_card.dart';
+import 'package:mornye/widgets/tv/tv_cells.dart';
+import 'package:mornye/widgets/tv/tv_room.dart';
+import 'package:mornye/widgets/tv/tv_room_shell.dart';
+import 'package:mornye/widgets/tv_focus_traversal.dart';
+
+part 'settings_tab_tv.dart';
 
 /// Names a Settings page, so the open one stays open when the list changes.
 enum _Page {
@@ -83,6 +93,7 @@ enum _Page {
   app,
   outside,
   lockPlayer,
+  tvIdle,
   keyboard,
   cache,
   backup,
@@ -538,6 +549,16 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
             pageBuilder: () => const LockPlayerSettingsPage(),
           )
         : null;
+    final tvIdle = builtInPlayer && tvRoom(context)
+        ? _Destination(
+            id: _Page.tvIdle,
+            icon: Icons.bedtime_outlined,
+            iconColor: Colors.indigo,
+            title: l10n.lockPlayerIdleTitle,
+            subtitle: '',
+            pageBuilder: () => const TvIdleSettingsPage(),
+          )
+        : null;
     final keyboard = isDesktopPlatform
         ? _Destination(
             id: _Page.keyboard,
@@ -601,7 +622,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
         sources,
         _Group([appearance, playback]),
       ],
-      _Group([app, ?outside, ?lockPlayer, ?keyboard, cache, backup]),
+      _Group([app, ?outside, ?lockPlayer, ?tvIdle, ?keyboard, cache, backup]),
       // Support sits with the pages about the app, after the settings.
       _Group([logs, donate, about]),
     ];
@@ -776,6 +797,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     if (!Platform.isAndroid && !builtInPlayer) {
       ref.watch(settingsLinkInUseProvider);
     }
+    if (!widget.asPage && tvRoom(context)) return _buildTv(context);
     // Settings keeps the desktop scrollbar: without a wheel, a mouse has no
     // other way to reach the lower categories and rows.
     if (_sheetPanes(context)) return _buildSheetPanes(context);
@@ -789,6 +811,51 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
         // Not cached: the list reads strings and insets from this context.
         return _buildList(context);
       },
+    );
+  }
+
+  Widget _buildTv(BuildContext context) {
+    final l10n = context.l10n;
+    final profile = ref.watch(userProfileProvider).value;
+    final name = profile?.name ?? '';
+    final store = ref.watch(
+      settingsProvider.select((s) => s.showExtensionStore),
+    );
+    return _TvSettings(
+      first: _Page.appearance,
+      categories: [
+        (
+          id: 'profile',
+          title: name.isEmpty ? l10n.profileSetUp : name,
+          leading: (_) => ProfileAvatar(
+            name: name,
+            photoPath: profile?.photoPath,
+            size: 28,
+          ),
+          page: () => profile == null
+              ? const SizedBox.shrink()
+              : ProfileSettingsPage(profile: profile),
+        ),
+        for (final group in _groups(context))
+          for (final destination in group.destinations) ...[
+            (
+              id: destination.id,
+              title: destination.title,
+              leading: (color) =>
+                  AppIcon(destination.icon, size: 24, color: color),
+              page: destination.pageBuilder,
+            ),
+            // The rail has no place for it.
+            if (store && destination.id == _Page.extensions)
+              (
+                id: 'store',
+                title: l10n.navStore,
+                leading: (color) =>
+                    AppIcon(Icons.store_outlined, size: 24, color: color),
+                page: () => const RepoTab(),
+              ),
+          ],
+      ],
     );
   }
 

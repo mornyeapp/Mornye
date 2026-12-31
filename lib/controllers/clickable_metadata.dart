@@ -19,6 +19,8 @@ import 'package:mornye/services/connectivity_monitor.dart';
 import 'package:mornye/screens/album_screen.dart';
 import 'package:mornye/screens/extension_collection_screens.dart'
     show ExtensionArtistScreen, ExtensionAlbumScreen;
+import 'package:mornye/screens/tv/tv_collection.dart';
+import 'package:mornye/screens/tv/tv_collection_page.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/services/sqlite_helpers.dart' show libraryAlbumKey;
 import 'package:mornye/theme/page_transitions.dart';
@@ -33,6 +35,8 @@ import 'package:mornye/widgets/album_related_shelves.dart'
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/tv/tv_page_route.dart';
+import 'package:mornye/widgets/tv/tv_room.dart' show tvRoom;
 import 'package:mornye/widgets/tv_focus_traversal.dart';
 import 'package:mornye/widgets/tv_navigation.dart';
 
@@ -548,6 +552,8 @@ void _pushLibraryArtist(BuildContext context, String artist) =>
     pushViaPreferredNavigator(
       context,
       (context) => LibraryArtistScreen(artist: artist),
+      television: (_) =>
+          TvCollectionPage(collection: TvArtistCollection.named(artist)),
     );
 
 /// Opens the Library's page of the artist, or says that the Library has none.
@@ -689,6 +695,8 @@ Future<void> navigateToAlbum(
           context,
           (_) => libraryAlbumPage(library),
           card: card,
+          television: (_) =>
+              TvCollectionPage(collection: TvAlbumCollection(library)),
         );
         return;
       }
@@ -959,13 +967,16 @@ class DetailPage {
 /// also Settings under a page of its own, so the album is immediately visible
 /// instead of being hidden behind it. A [page] that
 /// is already on top is not pushed again. A [card] that was tapped in the
-/// same navigator opens the page with a zoom out of it.
+/// same navigator opens the page with a zoom out of it. [television] takes
+/// the place of [builder] in the television's Material interface.
 void pushViaPreferredNavigator(
   BuildContext context,
   WidgetBuilder builder, {
   DetailPage? page,
   TappedCard? card,
+  WidgetBuilder? television,
 }) {
+  final onTv = television != null && tvRoom(context);
   final currentNavigator = Navigator.of(context);
   final rootNavigator = Navigator.of(context, rootNavigator: true);
   final activeTabNavigator = ShellNavigationService.activeTabNavigator();
@@ -973,7 +984,9 @@ void pushViaPreferredNavigator(
   void push(NavigatorState navigator) {
     if (page != null && DetailPage._isOnTop(navigator, page)) return;
     navigator.push(
-      card == null
+      onTv
+          ? TvPageRoute<void>(builder: television)
+          : card == null
           ? SteadyPageRoute<void>(builder: builder)
           : cardPageRoute<void>(navigator, builder, card: card),
     );
@@ -983,7 +996,9 @@ void pushViaPreferredNavigator(
       identical(currentNavigator, rootNavigator) && activeTabNavigator != null;
 
   if (!shouldRouteToTabNavigator) {
-    push(currentNavigator);
+    // A television's Settings opens its pages beside the list, which is no
+    // room for one of these.
+    push(onTv ? activeTabNavigator ?? currentNavigator : currentNavigator);
     return;
   }
 

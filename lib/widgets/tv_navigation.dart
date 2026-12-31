@@ -1,11 +1,12 @@
 import 'dart:async';
 
 import 'package:material_3_expressive/material_3_expressive.dart'
-    show M3EButtonGroup;
+    show M3EButtonGroup, M3ESlider;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
@@ -52,15 +53,37 @@ class TvFocusable extends StatelessWidget {
     required this.onPressed,
     required this.child,
     this.onMenu,
+    this.focusNode,
+    this.onKeyEvent,
+    this.onFocusChange,
+    this.autofocus = false,
+    this.drawsFocus = false,
   });
 
   final VoidCallback? onPressed;
   final VoidCallback? onMenu;
+  final FocusNode? focusNode;
+
+  /// The arrows of a shelf or list that is one stop for the remote. What it
+  /// leaves ignored moves the focus on.
+  final FocusOnKeyEventCallback? onKeyEvent;
+  final ValueChanged<bool>? onFocusChange;
+  final bool autofocus;
+
+  /// Whether [child] shows the focus itself, without the remote's ring.
+  final bool drawsFocus;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) =>
-      !isAndroidTv || onPressed == null ? child : Focus(child: child);
+  Widget build(BuildContext context) => !isAndroidTv || onPressed == null
+      ? child
+      : Focus(
+          focusNode: focusNode,
+          onKeyEvent: onKeyEvent,
+          onFocusChange: onFocusChange,
+          autofocus: autofocus,
+          child: child,
+        );
 }
 
 /// The keys a remote, gamepad or keyboard presses an item with.
@@ -108,9 +131,36 @@ class _TvNavigationState extends ConsumerState<TvNavigation> {
   void initState() {
     super.initState();
     FocusManager.instance.addListener(_focusChanged);
-    FocusManager.instance.addEarlyKeyEventHandler(_followPress);
+    FocusManager.instance
+      ..addEarlyKeyEventHandler(_followPress)
+      ..addEarlyKeyEventHandler(_leaveSlider);
     _focusChanged();
     WidgetsBinding.instance.addPostFrameCallback(_followFocus);
+  }
+
+  static TraversalDirection? _directionOf(LogicalKeyboardKey key) =>
+      switch (key) {
+        LogicalKeyboardKey.arrowUp => TraversalDirection.up,
+        LogicalKeyboardKey.arrowDown => TraversalDirection.down,
+        LogicalKeyboardKey.arrowLeft => TraversalDirection.left,
+        LogicalKeyboardKey.arrowRight => TraversalDirection.right,
+        _ => null,
+      };
+
+  /// The expressive slider changes with all four arrows, which would hold
+  /// the remote. The two across it move on instead.
+  KeyEventResult _leaveSlider(KeyEvent event) {
+    final direction = _directionOf(event.logicalKey);
+    final focused = FocusManager.instance.primaryFocus;
+    if (direction == null || focused == null) return KeyEventResult.ignored;
+    final axis = switch (direction) {
+      TraversalDirection.up || TraversalDirection.down => Axis.vertical,
+      TraversalDirection.left || TraversalDirection.right => Axis.horizontal,
+    };
+    final slider = focused.context?.findAncestorWidgetOfExactType<M3ESlider>();
+    if (slider == null || slider.axis == axis) return KeyEventResult.ignored;
+    if (event is! KeyUpEvent) _policy.inDirection(focused, direction);
+    return KeyEventResult.handled;
   }
 
   void _focusChanged() {
@@ -163,18 +213,12 @@ class _TvNavigationState extends ConsumerState<TvNavigation> {
       return;
     }
     final scope = primary is FocusScopeNode ? primary : primary?.nearestScope;
-    for (final candidate in scope?.traversalDescendants ?? <FocusNode>[]) {
-      final context = candidate.context;
-      if (candidate is FocusScopeNode ||
-          candidate == _idle ||
-          context == null ||
-          context.widget is EditableText ||
-          context.findAncestorWidgetOfExactType<EditableText>() != null) {
-        continue;
-      }
-      candidate.requestFocus();
-      return;
-    }
+    final start = tvStartOf(
+      (scope?.traversalDescendants ?? const <FocusNode>[]).where(
+        (node) => node != _idle,
+      ),
+    );
+    if (start != null) return start.requestFocus();
     _focusRecoveryAttempts++;
     _scheduleFocusRecovery();
   }
@@ -235,13 +279,7 @@ class _TvNavigationState extends ConsumerState<TvNavigation> {
       return KeyEventResult.handled;
     }
 
-    final direction = switch (key) {
-      LogicalKeyboardKey.arrowUp => TraversalDirection.up,
-      LogicalKeyboardKey.arrowDown => TraversalDirection.down,
-      LogicalKeyboardKey.arrowLeft => TraversalDirection.left,
-      LogicalKeyboardKey.arrowRight => TraversalDirection.right,
-      _ => null,
-    };
+    final direction = _directionOf(key);
     final focused = FocusManager.instance.primaryFocus;
     if (focused == null) return KeyEventResult.ignored;
     if (focused == _idle || focused is FocusScopeNode) {
@@ -398,7 +436,9 @@ class _TvNavigationState extends ConsumerState<TvNavigation> {
   @override
   void dispose() {
     FocusManager.instance.removeListener(_focusChanged);
-    FocusManager.instance.removeEarlyKeyEventHandler(_followPress);
+    FocusManager.instance
+      ..removeEarlyKeyEventHandler(_followPress)
+      ..removeEarlyKeyEventHandler(_leaveSlider);
     _focusRecovery?.cancel();
     _routeMotion?.removeListener(_routeChanged);
     _idle.dispose();
@@ -430,7 +470,11 @@ class _TvNavigationState extends ConsumerState<TvNavigation> {
                     painter: _TvFocusPainter(
                       viewportKey: _viewportKey,
                       idle: _idle,
-                      color: Theme.of(context).colorScheme.primary,
+                      color: context.isMornye
+                          ? Theme.of(context).colorScheme.primary
+                          : Theme.of(context).colorScheme.onSurface,
+                      // Material draws one clear line around the control.
+                      halo: context.isMornye,
                       repaint: _repaint,
                     ),
                   ),
@@ -448,13 +492,21 @@ class _TvNavigationState extends ConsumerState<TvNavigation> {
 Rect? _focusedRect(GlobalKey viewportKey, FocusNode idle) {
   final focus = FocusManager.instance.primaryFocus;
   if (focus == null || focus == idle || focus is FocusScopeNode) return null;
-  final target = focus.context?.findRenderObject();
+  // A control on its way out keeps the focus for a frame, and may not be
+  // asked about its place in the tree any more.
+  final target = (focus.context as Element?)?.renderObject;
   final viewport = viewportKey.currentContext?.findRenderObject();
   if (target is! RenderBox ||
       viewport is! RenderBox ||
       !target.attached ||
       !target.hasSize ||
       !viewport.hasSize) {
+    return null;
+  }
+  if (_TvNavigationState._tileOf(focus)?.drawsFocus ?? false) return null;
+  // A bare field shows its caret alone.
+  final field = focus.context?.findAncestorWidgetOfExactType<TextField>();
+  if (field?.focusNode == focus && (field?.decoration?.isCollapsed ?? false)) {
     return null;
   }
   final rect = MatrixUtils.transformRect(
@@ -469,17 +521,32 @@ class _TvFocusPainter extends CustomPainter {
     required this.viewportKey,
     required this.idle,
     required this.color,
+    required this.halo,
     required Listenable repaint,
   }) : super(repaint: repaint);
 
   final GlobalKey viewportKey;
   final FocusNode idle;
   final Color color;
+  final bool halo;
 
   @override
   void paint(Canvas canvas, Size size) {
     final rect = _focusedRect(viewportKey, idle);
     if (rect == null) return;
+    if (!halo) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          rect.inflate(1.5).intersect((Offset.zero & size).deflate(1.5)),
+          const Radius.circular(14),
+        ),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3
+          ..color = color,
+      );
+      return;
+    }
     final border = RRect.fromRectAndRadius(
       rect.deflate(2),
       const Radius.circular(12),
@@ -501,5 +568,6 @@ class _TvFocusPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_TvFocusPainter oldDelegate) => color != oldDelegate.color;
+  bool shouldRepaint(_TvFocusPainter oldDelegate) =>
+      color != oldDelegate.color || halo != oldDelegate.halo;
 }

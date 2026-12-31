@@ -5,6 +5,23 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+/// Marks a Settings page that a television shows while the remote passes its
+/// name. Until the remote goes into it, it may not bring up a question of
+/// the system.
+class SettingsPreviewScope extends InheritedWidget {
+  const SettingsPreviewScope({
+    super.key,
+    required this.entered,
+    required super.child,
+  });
+
+  final ValueListenable<bool> entered;
+
+  @override
+  bool updateShouldNotify(SettingsPreviewScope oldWidget) =>
+      entered != oldWidget.entered;
+}
+
 /// Marks the pages below as parts of a place of Settings: they give their
 /// rows to its list and leave their header, drawings and page rows out.
 class SettingsPartScope extends InheritedWidget {

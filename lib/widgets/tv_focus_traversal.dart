@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
+import 'package:material_3_expressive/material_3_expressive.dart'
+    show M3EButtonGroup;
 
 /// The text field [node] types into, if it is one.
 EditableTextState? tvTextFieldOf(FocusNode? node) =>
@@ -14,6 +16,70 @@ FocusNode? tvItemOf(Iterable<FocusNode> nodes) => nodes
           node is FocusScopeNode || node.canRequestFocus && !node.skipTraversal,
     )
     .firstOrNull;
+
+/// Where a remote starts among [nodes] when their page names no place: the
+/// first control as the page is read. A lone icon, such as back or clear,
+/// only counts when nothing larger is in sight.
+FocusNode? tvStartOf(Iterable<FocusNode> nodes) {
+  FocusNode? start;
+  for (final node in nodes) {
+    final box = node.context?.findRenderObject();
+    if (node is FocusScopeNode ||
+        box is! RenderBox ||
+        !box.hasSize ||
+        _measures(node) ||
+        tvTextFieldOf(node) != null) {
+      continue;
+    }
+    if (start == null || _startsBefore(node, start)) start = node;
+  }
+  return start;
+}
+
+/// Whether [node] is in the unseen copy of its buttons that a labelled
+/// button group lays out to measure them.
+bool _measures(FocusNode node) {
+  var (unseen, measures) = (false, false);
+  node.context?.visitAncestorElements((element) {
+    final widget = element.widget;
+    if (widget is M3EButtonGroup) {
+      measures = unseen;
+      return false;
+    }
+    if (widget is Opacity && widget.opacity == 0) unseen = true;
+    return widget is! Scrollable;
+  });
+  return measures;
+}
+
+bool _startsBefore(FocusNode a, FocusNode b) {
+  int rank(FocusNode node) => !_inSight(node)
+      ? 2
+      : node.size.longestSide <= 56
+      ? 1
+      : 0;
+  final (rankA, rankB) = (rank(a), rank(b));
+  if (rankA != rankB) return rankA < rankB;
+  final (rectA, rectB) = (a.rect, b.rect);
+  // Controls of one row may differ a little in height.
+  return (rectA.top - rectB.top).abs() > 16
+      ? rectA.top < rectB.top
+      : rectA.left < rectB.left;
+}
+
+/// Whether the list around [node], if any, shows it.
+bool _inSight(FocusNode node) {
+  final view = node.context
+      ?.findAncestorStateOfType<ScrollableState>()
+      ?.context
+      .findRenderObject();
+  return view is! RenderBox ||
+      !view.hasSize ||
+      MatrixUtils.transformRect(
+        view.getTransformTo(null),
+        Offset.zero & view.size,
+      ).overlaps(node.rect);
+}
 
 /// Whether [context] is part of an item a remote already selects.
 bool tvInsideItem(BuildContext context) {
@@ -90,6 +156,9 @@ class TvFocusTraversalPolicy extends ReadingOrderTraversalPolicy {
   @override
   bool inDirection(FocusNode currentNode, TraversalDirection direction) {
     final page = currentNode.nearestScope!;
+    for (final node in page.traversalDescendants.where(_measures).toList()) {
+      node.skipTraversal = true;
+    }
     final edge = page.directionalTraversalEdgeBehavior;
     // Inside the page the framework decides, outside it this policy does.
     page.directionalTraversalEdgeBehavior = TraversalEdgeBehavior.stop;

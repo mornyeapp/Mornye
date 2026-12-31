@@ -439,6 +439,8 @@ class _HomeStageSectionState extends ConsumerState<_HomeStageSection>
 void _openHomePlayer(BuildContext context) {
   if (isDesktopPlatform) {
     openDesktopNowPlaying();
+  } else if (tvRoom(context)) {
+    openTvPlayer(context);
   } else if (!LookDock.openBeside()) {
     Navigator.of(
       context,

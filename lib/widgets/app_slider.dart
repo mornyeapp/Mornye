@@ -238,6 +238,13 @@ class _AppSliderState extends State<AppSlider>
     }
   }
 
+  // A remote can press and release within one frame, before the slider is
+  // built with the new value.
+  void _sampled(double value) {
+    _last = value;
+    widget.onChanged!(value);
+  }
+
   void _commitSample() {
     _endOnRelease = false;
     final value = _last;
@@ -311,7 +318,11 @@ class _AppSliderState extends State<AppSlider>
     }
     final enabled = onChanged != null;
     final live = _live && enabled;
-    final changed = live ? _changed : onChanged;
+    final changed = live
+        ? _changed
+        : enabled && _expressive
+        ? _sampled
+        : onChanged;
     Widget listened(Widget slider) => !live
         ? slider
         : Listener(
@@ -339,7 +350,7 @@ class _AppSliderState extends State<AppSlider>
         vertical ? RotatedBox(quarterTurns: 3, child: slider) : slider,
       );
     }
-    final ended = live ? _expressiveEnded : onChangeEnd;
+    final ended = live ? _expressiveEnded : (_) => _commitSample();
     final trackThickness = widget.trackThickness;
     final thumbLength = widget.thumbLength;
     Widget expressive({double? thickness, double? corner}) =>
