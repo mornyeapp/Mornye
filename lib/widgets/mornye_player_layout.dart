@@ -11,6 +11,7 @@ import 'package:mornye/routes/now_playing_route.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
+import 'package:mornye/widgets/desktop/playing_song_file_actions.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_full_screen_cover_bar.dart';
 import 'package:mornye/widgets/mornye_landscape_player.dart';
@@ -703,10 +704,24 @@ class MornyePlayerLayout extends ConsumerWidget {
         },
       ),
     );
+    final deletableSource = playingDeletableSongSource(mediaItem);
+    Widget deleteButton(double size) => Builder(
+      builder: (buttonContext) => IconButton(
+        tooltip: buttonContext.l10n.dialogDelete,
+        color: colorScheme.onSurface,
+        iconSize: size,
+        icon: const Icon(CupertinoIcons.trash),
+        onPressed: deletableSource == null
+            ? null
+            : () => deletePlayingSong(buttonContext, mediaItem, deletableSource),
+      ),
+    );
     // Only the transforms and the preview's visible height change per frame.
     // Keep the current track's listeners, marquees and buttons as children.
     late final expandedTitle = titleLines(mediaItem, false);
     late final compactTitle = titleLines(mediaItem, true);
+    late final expandedDelete = deleteButton(22);
+    late final compactDelete = deleteButton(_mornyeCompactIconSize - 2);
     late final expandedFavorite = favorite(24);
     late final compactFavorite = favorite(_mornyeCompactIconSize);
     late final expandedMore = more(24);
@@ -770,6 +785,12 @@ class MornyePlayerLayout extends ConsumerWidget {
                   ),
                 ),
               ),
+              if (deletableSource != null)
+                Transform.scale(
+                  scale: iconScale,
+                  filterQuality: transitioning ? FilterQuality.low : null,
+                  child: settledCompact ? compactDelete : expandedDelete,
+                ),
               Transform.scale(
                 scale: iconScale,
                 filterQuality: transitioning ? FilterQuality.low : null,

@@ -38,6 +38,17 @@ String? playingSongFile(MediaItem item) {
   return File(path).existsSync() ? path : null;
 }
 
+/// The local file path or Android SAF content URI of the playing [item] when
+/// it can be deleted from this device. Null for streams, network or Link
+/// sources, CUE virtual tracks, and missing files.
+String? playingDeletableSongSource(MediaItem item) {
+  if (!mediaKindOf(item).isSong) return null;
+  final source = item.extras?['source']?.toString().trim() ?? '';
+  if (source.isEmpty || isCueVirtualPath(source)) return null;
+  if (isContentUri(source)) return source;
+  return playingSongFile(item);
+}
+
 /// Whether the system share sheet takes files: Linux's takes text only.
 bool get playerFileShareSupported =>
     defaultTargetPlatform != TargetPlatform.linux;

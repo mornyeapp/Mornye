@@ -49,6 +49,7 @@ import 'package:mornye/widgets/cover_viewer.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart'
     show DesktopCommand, desktopTooltip;
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
+import 'package:mornye/widgets/desktop/playing_song_file_actions.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/network_offline_actions.dart';
 import 'package:mornye/widgets/link/link_devices_sheet.dart';
@@ -962,6 +963,18 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                       onPressed: () => _showQueueSheet(context, colorScheme),
                     ),
                   ],
+                  if (playingDeletableSongSource(mediaItem)
+                      case final deletableSource?)
+                    AppIconButton(
+                      color: overCover ? Colors.white : null,
+                      tooltip: context.l10n.dialogDelete,
+                      icon: const AppIcon(Icons.delete_outline),
+                      onPressed: () => deletePlayingSong(
+                        context,
+                        mediaItem,
+                        deletableSource,
+                      ),
+                    ),
                   Builder(
                     builder: (button) => AppIconButton(
                       color: overCover ? Colors.white : null,
