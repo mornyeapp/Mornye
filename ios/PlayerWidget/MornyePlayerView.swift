@@ -6,12 +6,17 @@ import WidgetKit
 /// cover, its words and one button, and a list where there is room.
 struct MornyePlayerView: View {
     let entry: PlayerEntry
+    @Environment(\.widgetFamily) private var family
     @Environment(\.widgetRenderingMode) private var mode
     @Environment(\.showsWidgetContainerBackground) private var hasBackground
 
     var body: some View {
         GeometryReader { bounds in
-            MornyePlayerContent(entry: entry, size: bounds.size, bare: mode != .fullColor || !hasBackground)
+            if family == .systemSmall, mode == .fullColor, !hasBackground, entry.state.canPlay {
+                GlancePlayerContent(entry: entry, size: bounds.size)
+            } else {
+                MornyePlayerContent(entry: entry, size: bounds.size, bare: mode != .fullColor || !hasBackground)
+            }
         }
         .containerBackground(for: .widget) { MornyePlayerBackground(entry: entry) }
         .widgetURL(URL(string: "mornye://player"))

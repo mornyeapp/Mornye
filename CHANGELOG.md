@@ -37,6 +37,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Lyrics**: The next line moves up just before it is sung, and *Find lyrics* shows the words before you save them.
 - **A soft blur behind the top bars**: In both styles, instead of a solid bar.
 - **Previous, play and next on every wide widget**: On Android, also on phones with small cells.
+- **The small player widget in CarPlay and StandBy**: Easier to read, with a Next button.
 - **The cover stays beside the lyrics**: On tablets in the Material style.
 - **Songs identified sooner**: *Identify Song* looks for a match after three seconds.
 - **Less battery**: While you use a DAC, and while Mornye Link looks for your computer.

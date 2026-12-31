@@ -105,8 +105,11 @@ struct PlayerWidgetView: View {
     @Environment(\.widgetFamily) private var family
     @Environment(\.widgetContentMargins) private var margins
     @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.showsWidgetContainerBackground) private var hasBackground
 
-    private var isLight: Bool { entry.configuration.appearance == .light }
+    /// CarPlay and StandBy leave the card out, so dark names would lie on their dark screen.
+    private var bare: Bool { renderingMode == .fullColor && !hasBackground }
+    private var isLight: Bool { entry.configuration.appearance == .light && !bare }
     private var foreground: Color { isLight ? Color(red: 0.10, green: 0.09, blue: 0.12) : .white }
     private var background: Color {
         switch entry.configuration.appearance {
@@ -209,7 +212,7 @@ struct PlayerWidgetView: View {
                 .font(.system(size: prominent ? 19 : 20, weight: .semibold))
                 .frame(width: family == .systemSmall ? 36 : 44, height: family == .systemSmall ? 36 : 44)
                 // A tinted widget draws both in one color, which would hide the symbol.
-                .foregroundStyle(prominent && renderingMode != .accented ? background : foreground)
+                .foregroundStyle(prominent && renderingMode != .accented ? bare ? .black : background : foreground)
                 .background(prominent ? foreground.opacity(renderingMode == .accented ? 0.25 : 1) : .clear, in: Circle())
         }
         .buttonStyle(.plain)

@@ -163,7 +163,11 @@ struct CoverPlayerView: View {
 
     var body: some View {
         GeometryReader { bounds in
-            CoverPlayerContent(entry: entry, family: family, size: bounds.size, bare: bare)
+            if family == .systemSmall, mode == .fullColor, !hasBackground, state.canPlay {
+                GlancePlayerContent(entry: entry, size: bounds.size)
+            } else {
+                CoverPlayerContent(entry: entry, family: family, size: bounds.size, bare: bare)
+            }
         }
         .containerBackground(for: .widget) { CoverPlayerBackground(entry: entry, family: family) }
         .widgetURL(URL(string: "mornye://player"))
@@ -496,5 +500,61 @@ struct CoverPlayerContent: View {
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.4)
         .accessibilityLabel(action == "previous" ? "Previous track" : "Next track")
+    }
+}
+
+/// The small size in CarPlay and StandBy, which show it large, in full color and
+/// without its card: big names and big buttons for a glance, in both styles.
+struct GlancePlayerContent: View {
+    let entry: PlayerEntry
+    let size: CGSize
+
+    private var state: PlayerWidgetState { entry.state }
+    private var side: CGFloat { min(size.width, size.height) }
+    private var showsArtist: Bool { entry.configuration.showArtist && !state.artist.isEmpty }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 0) {
+                CoverTile(image: entry.artworkImage, side: side * 0.415, cut: entry.cut, fill: .white.opacity(0.17), corner: side * 0.055) {
+                    MornyeMark().fill(.white.opacity(0.85)).padding(side * 0.1)
+                }
+                Spacer(minLength: 0)
+                VStack(spacing: side * 0.025) {
+                    button("toggle", symbol: state.playing ? "pause.fill" : "play.fill", color: .black, fill: .white)
+                        .accessibilityLabel(state.playing ? "Pause" : "Play")
+                    button("next", symbol: "forward.end.fill", color: .white, fill: .white.opacity(0.2))
+                        .disabled(!state.canNext)
+                        .opacity(state.canNext ? 1 : 0.4)
+                        .accessibilityLabel("Next track")
+                }
+            }
+            Spacer(minLength: 0)
+            Text(state.title.isEmpty ? "Mornye" : state.title)
+                .font(.system(size: side * 0.098, weight: .bold))
+                .lineLimit(showsArtist ? 1 : 2)
+                .minimumScaleFactor(0.85)
+            if showsArtist {
+                Text(state.artist).font(.system(size: side * 0.073)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+            }
+            PlayerLine(state: state).padding(.top, side * 0.045)
+        }
+        .padding(side * 0.077)
+        .frame(width: size.width, height: size.height)
+        .foregroundStyle(.white)
+        .tint(.white)
+        .environment(\.colorScheme, .dark)
+    }
+
+    private func button(_ action: String, symbol: String, color: Color, fill: Color) -> some View {
+        Button(intent: PlayerControlIntent(action)) {
+            Image(systemName: symbol)
+                .font(.system(size: side * 0.08, weight: .bold))
+                .foregroundStyle(color)
+                .frame(width: side * 0.244, height: side * 0.195)
+                .background(fill, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 }
