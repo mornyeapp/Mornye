@@ -62,8 +62,8 @@ NASM_VERSION="3.02"
 NASM_SHA256="87336eba53b4acfe917424ab5d500d2b0054d9f5148d35c2273ccf2cfb712f0d"
 BTBN_BRANCH="9.1"
 # "latest" is replaced daily and drops old branches; month-end autobuilds stay.
-BTBN_TAG="${MORNYE_FFMPEG_BTBN_TAG:-autobuild-2026-11-30-12-45}"
-BTBN_BUILD="${MORNYE_FFMPEG_BTBN_BUILD:-n9.1-7-gb19b76de55}"
+BTBN_TAG="${MORNYE_FFMPEG_BTBN_TAG:-autobuild-2026-12-31-12-43}"
+BTBN_BUILD="${MORNYE_FFMPEG_BTBN_BUILD:-n9.1-70-g8012bd6348}"
 BTBN_REPO="https://github.com/FFmpeg-Builds/FFmpeg-Builds"
 MACOS_MIN_VERSION="12.0"
 
