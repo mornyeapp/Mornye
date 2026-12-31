@@ -85,10 +85,10 @@ packages:
     dependency: "direct main"
     description:
       name: archive
-      sha256: "57670d6054bd89d25a1ad52c56ffb8e126e2bef28302e0d36c9a1368a7e74cce"
+      sha256: "391f231752160a87b9952569cbc03a4001a7bd8782fa9429ea6c4bde077af9b9"
       url: "https://pub.dev"
     source: hosted
-    version: "4.8.0"
+    version: "4.8.3"
   args:
     dependency: transitive
     description:
@@ -441,10 +441,10 @@ packages:
     dependency: "direct main"
     description:
       name: dart_smb2
-      sha256: "4dfe7e695346231e84dafda3c57d68d389c611f961a0e88749000f9f3925c898"
+      sha256: "62bc1aee059fc0df8c3138f310bc3e22c65854f1326e3df1fa33718fd7f975de"
       url: "https://pub.dev"
     source: hosted
-    version: "0.7.2"
+    version: "0.8.2"
   dart_style:
     dependency: transitive
     description:
@@ -523,15 +523,15 @@ packages:
       path: "third_party/ffmpeg_kit_flutter_new_audio"
       relative: true
     source: path
-    version: "4.0.1"
-  ffmpeg_kit_flutter_platform_interface:
+    version: "4.0.2"
+  ffmpeg_kit_flutter_new_platform_interface:
     dependency: transitive
     description:
-      name: ffmpeg_kit_flutter_platform_interface
-      sha256: addf046ae44e190ad0101b2fde2ad909a3cd08a2a109f6106d2f7048b7abedee
+      name: ffmpeg_kit_flutter_new_platform_interface
+      sha256: "06eb218e3f377c6f2f1d172b7126fcf3782831503874c57cc742e699f591732a"
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.1"
+    version: "1.1.0"
   file:
     dependency: transitive
     description:
@@ -830,10 +830,10 @@ packages:
     dependency: transitive
     description:
       name: image
-      sha256: c67d4eaad33702d3f0a9fb4becd90bc770ef2b9ffd10410a73335d8ce00b0b05
+      sha256: c2ea4b4c72d9d54359278cc843848c9b622fb82d0e596043b7ab6018490d56e5
       url: "https://pub.dev"
     source: hosted
-    version: "4.14.0"
+    version: "4.15.1"
   integration_test:
     dependency: "direct dev"
     description: flutter
@@ -939,10 +939,10 @@ packages:
     dependency: "direct main"
     description:
       name: liquid_glass_widgets
-      sha256: ddf8d2207bb7ec9fb200539439683e6efe608278ac854350304b86780ee90eec
+      sha256: dc3cf075315f9ffaa31b4ff68e0deaf4b6b688898280ba829463837720990fec
       url: "https://pub.dev"
     source: hosted
-    version: "1.32.1"
+    version: "1.35.0"
   listen:
     dependency: transitive
     description:
@@ -1232,10 +1232,10 @@ packages:
     dependency: transitive
     description:
       name: petitparser
-      sha256: e26319313eacfffd9bd6050936e8f737348774320a1413df686c5568abfa14f8
+      sha256: c57b021ad4ce3cb6a3bb9b8d7dbd204b4d4326456c06557255dc11d454ed2db5
       url: "https://pub.dev"
     source: hosted
-    version: "7.3.0"
+    version: "7.4.0"
   platform:
     dependency: transitive
     description:
@@ -1597,10 +1597,10 @@ packages:
     dependency: transitive
     description:
       name: sqlite3
-      sha256: "6739b101e64a0e7c882e64aae4bbba985a655a59cbb0fac7d67765e29ae35e24"
+      sha256: ee2510857ac90734df2daed5cf662f75214f5261fb7d18bdc78239e8ec6578d3
       url: "https://pub.dev"
     source: hosted
-    version: "3.9.4"
+    version: "3.9.5"
   stack_trace:
     dependency: transitive
     description:
@@ -1741,10 +1741,10 @@ packages:
     dependency: transitive
     description:
       name: url_launcher_android
-      sha256: b8073b1e5173d63afe1a18985a75896d72f759d3bc1817eb1ae8d26e8527cceb
+      sha256: "354293f20fde990bcab1781d316f25d9b288abe9d0f05eefc544cda9e9a383cc"
       url: "https://pub.dev"
     source: hosted
-    version: "6.3.35"
+    version: "6.3.36"
   url_launcher_ios:
     dependency: transitive
     description:
@@ -1821,10 +1821,10 @@ packages:
     dependency: transitive
     description:
       name: video_player_android
-      sha256: dbae03b7d74b30f2265f0d0c97849b26d2763811bbe6440b93ccd2281041c03a
+      sha256: "3c0a3e6f3f1ce50f94b266af111dd08817efd413df663b127c7709fec30ad5f3"
       url: "https://pub.dev"
     source: hosted
-    version: "2.13.0"
+    version: "2.13.1"
   video_player_avfoundation:
     dependency: transitive
     description:
@@ -1861,10 +1861,10 @@ packages:
     dependency: "direct main"
     description:
       name: volume_controller
-      sha256: a77534cf64fab42c47b7fc7a9fdc85fb8566c9477790bd1de53e3ed7991f0c94
+      sha256: a482f7327777f2df72005eacba5c2a3c8109edd18cb3d48a73beb9164768b476
       url: "https://pub.dev"
     source: hosted
-    version: "3.7.1"
+    version: "3.7.2"
   watcher:
     dependency: transitive
     description:
@@ -1949,10 +1949,10 @@ packages:
     dependency: "direct main"
     description:
       name: xml
-      sha256: e50aca797a31e0cc84de6fad87088c28adc6ea9f0cc41528c4218024e2253f59
+      sha256: cf6694fa75b6b9c360a29240471fd6395ce4516fec8fc9666fed7ab9918ee32b
       url: "https://pub.dev"
     source: hosted
-    version: "7.2.0"
+    version: "7.4.0"
   yaml:
     dependency: transitive
     description:

@@ -19,7 +19,7 @@
 
 import 'dart:io';
 
-import 'package:ffmpeg_kit_flutter_platform_interface/ffmpeg_kit_flutter_platform_interface.dart';
+import 'package:ffmpeg_kit_flutter_new_platform_interface/ffmpeg_kit_flutter_new_platform_interface.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -110,7 +110,7 @@ class FFmpegKitInitializer {
 
     activeLogRedirectionStrategy =
         FFmpegKitFactory.getLogRedirectionStrategy(sessionId) ??
-            activeLogRedirectionStrategy;
+        activeLogRedirectionStrategy;
     final LogCallback? logCallback = FFmpegKitFactory.getLogCallback(sessionId);
 
     if (logCallback != null) {
@@ -235,110 +235,121 @@ class FFmpegKitInitializer {
 
   void _processCompleteCallbackEvent(Map<dynamic, dynamic> event) {
     final int sessionId = event["sessionId"];
-    final AbstractSession? started =
-        FFmpegKitFactory.removeActiveSession(sessionId);
+    final AbstractSession? started = FFmpegKitFactory.removeActiveSession(
+      sessionId,
+    );
     // Android, iOS and macOS send the whole session; Linux and Windows send
     // its id, so it's looked up, which fails once the history has dropped it.
     final Future<Session?> found = event.containsKey("createTime")
         ? Future<Session?>.value(FFmpegKitFactory.mapToSession(event))
         : FFmpegKitConfig.getSession(sessionId).catchError((Object _) => null);
 
-    found.then((Session? current) {
-      if (started != null && current != null) {
-        started.setStartTime(current.getStartTime());
-        if (started is MediaInformationSession &&
-            current is MediaInformationSession) {
-          started.setMediaInformation(current.getMediaInformation());
-        }
-      }
-      // Android, iOS and macOS release the native session once the object
-      // made at its creation is collected, so the callbacks must get that
-      // object, which the app may keep, rather than [current].
-      final Session? session = started ?? current;
-      if (session != null) {
-        if (session.isFFmpeg()) {
-          final ffmpegSession = session as FFmpegSession;
-          final FFmpegSessionCompleteCallback? completeCallback =
-              ffmpegSession.getCompleteCallback();
-
-          if (completeCallback != null) {
-            try {
-              // NOTIFY SESSION CALLBACK DEFINED
-              completeCallback(ffmpegSession);
-            } on Exception catch (e, stack) {
-              print("Exception thrown inside session complete callback. $e");
-              print(stack);
+    found
+        .then((Session? current) {
+          if (started != null && current != null) {
+            started.setStartTime(current.getStartTime());
+            if (started is MediaInformationSession &&
+                current is MediaInformationSession) {
+              started.setMediaInformation(current.getMediaInformation());
             }
           }
+          // Android, iOS and macOS release the native session once the object
+          // made at its creation is collected, so the callbacks must get that
+          // object, which the app may keep, rather than [current].
+          final Session? session = started ?? current;
+          if (session != null) {
+            if (session.isFFmpeg()) {
+              final ffmpegSession = session as FFmpegSession;
+              final FFmpegSessionCompleteCallback? completeCallback =
+                  ffmpegSession.getCompleteCallback();
 
-          final globalFFmpegSessionCompleteCallback =
-              FFmpegKitFactory.getGlobalFFmpegSessionCompleteCallback();
-          if (globalFFmpegSessionCompleteCallback != null) {
-            try {
-              // NOTIFY GLOBAL CALLBACK DEFINED
-              globalFFmpegSessionCompleteCallback(ffmpegSession);
-            } on Exception catch (e, stack) {
-              print("Exception thrown inside global complete callback. $e");
-              print(stack);
+              if (completeCallback != null) {
+                try {
+                  // NOTIFY SESSION CALLBACK DEFINED
+                  completeCallback(ffmpegSession);
+                } on Exception catch (e, stack) {
+                  print(
+                    "Exception thrown inside session complete callback. $e",
+                  );
+                  print(stack);
+                }
+              }
+
+              final globalFFmpegSessionCompleteCallback =
+                  FFmpegKitFactory.getGlobalFFmpegSessionCompleteCallback();
+              if (globalFFmpegSessionCompleteCallback != null) {
+                try {
+                  // NOTIFY GLOBAL CALLBACK DEFINED
+                  globalFFmpegSessionCompleteCallback(ffmpegSession);
+                } on Exception catch (e, stack) {
+                  print("Exception thrown inside global complete callback. $e");
+                  print(stack);
+                }
+              }
+            } else if (session.isFFprobe()) {
+              final ffprobeSession = session as FFprobeSession;
+              final FFprobeSessionCompleteCallback? completeCallback =
+                  ffprobeSession.getCompleteCallback();
+
+              if (completeCallback != null) {
+                try {
+                  // NOTIFY SESSION CALLBACK DEFINED
+                  completeCallback(ffprobeSession);
+                } on Exception catch (e, stack) {
+                  print(
+                    "Exception thrown inside session complete callback. $e",
+                  );
+                  print(stack);
+                }
+              }
+
+              final globalFFprobeSessionCompleteCallback =
+                  FFmpegKitFactory.getGlobalFFprobeSessionCompleteCallback();
+              if (globalFFprobeSessionCompleteCallback != null) {
+                try {
+                  // NOTIFY GLOBAL CALLBACK DEFINED
+                  globalFFprobeSessionCompleteCallback(ffprobeSession);
+                } on Exception catch (e, stack) {
+                  print("Exception thrown inside global complete callback. $e");
+                  print(stack);
+                }
+              }
+            } else if (session.isMediaInformation()) {
+              final mediaInformationSession =
+                  session as MediaInformationSession;
+              final MediaInformationSessionCompleteCallback? completeCallback =
+                  mediaInformationSession.getCompleteCallback();
+
+              if (completeCallback != null) {
+                try {
+                  // NOTIFY SESSION CALLBACK DEFINED
+                  completeCallback(mediaInformationSession);
+                } on Exception catch (e, stack) {
+                  print(
+                    "Exception thrown inside session complete callback. $e",
+                  );
+                  print(stack);
+                }
+              }
+
+              final globalMediaInformationSessionCompleteCallback =
+                  // ignore: lines_longer_than_80_chars
+                  FFmpegKitFactory.getGlobalMediaInformationSessionCompleteCallback();
+              if (globalMediaInformationSessionCompleteCallback != null) {
+                try {
+                  // NOTIFY GLOBAL CALLBACK DEFINED
+                  globalMediaInformationSessionCompleteCallback(
+                    mediaInformationSession,
+                  );
+                } on Exception catch (e, stack) {
+                  print("Exception thrown inside global complete callback. $e");
+                  print(stack);
+                }
+              }
             }
           }
-        } else if (session.isFFprobe()) {
-          final ffprobeSession = session as FFprobeSession;
-          final FFprobeSessionCompleteCallback? completeCallback =
-              ffprobeSession.getCompleteCallback();
-
-          if (completeCallback != null) {
-            try {
-              // NOTIFY SESSION CALLBACK DEFINED
-              completeCallback(ffprobeSession);
-            } on Exception catch (e, stack) {
-              print("Exception thrown inside session complete callback. $e");
-              print(stack);
-            }
-          }
-
-          final globalFFprobeSessionCompleteCallback =
-              FFmpegKitFactory.getGlobalFFprobeSessionCompleteCallback();
-          if (globalFFprobeSessionCompleteCallback != null) {
-            try {
-              // NOTIFY GLOBAL CALLBACK DEFINED
-              globalFFprobeSessionCompleteCallback(ffprobeSession);
-            } on Exception catch (e, stack) {
-              print("Exception thrown inside global complete callback. $e");
-              print(stack);
-            }
-          }
-        } else if (session.isMediaInformation()) {
-          final mediaInformationSession = session as MediaInformationSession;
-          final MediaInformationSessionCompleteCallback? completeCallback =
-              mediaInformationSession.getCompleteCallback();
-
-          if (completeCallback != null) {
-            try {
-              // NOTIFY SESSION CALLBACK DEFINED
-              completeCallback(mediaInformationSession);
-            } on Exception catch (e, stack) {
-              print("Exception thrown inside session complete callback. $e");
-              print(stack);
-            }
-          }
-
-          final globalMediaInformationSessionCompleteCallback = FFmpegKitFactory
-              .getGlobalMediaInformationSessionCompleteCallback();
-          if (globalMediaInformationSessionCompleteCallback != null) {
-            try {
-              // NOTIFY GLOBAL CALLBACK DEFINED
-              globalMediaInformationSessionCompleteCallback(
-                mediaInformationSession,
-              );
-            } on Exception catch (e, stack) {
-              print("Exception thrown inside global complete callback. $e");
-              print(stack);
-            }
-          }
-        }
-      }
-    }).whenComplete(() => _releaseCallbacks(sessionId));
+        })
+        .whenComplete(() => _releaseCallbacks(sessionId));
   }
 
   // Log and statistics events sent before the completion can arrive after it,
@@ -383,9 +394,10 @@ class FFmpegKitInitializer {
     debugPrint("Loading ffmpeg-kit-flutter.");
 
     if (!_listeningToEvents) {
-      _eventChannel
-          .receiveBroadcastStream()
-          .listen(_onEvent, onError: _onError);
+      _eventChannel.receiveBroadcastStream().listen(
+        _onEvent,
+        onError: _onError,
+      );
       _listeningToEvents = true;
     }
 

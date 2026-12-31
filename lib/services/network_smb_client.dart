@@ -484,6 +484,8 @@ Future<Smb2Pool> _pool(NetworkSmbLogin login, {int workers = 1}) =>
       domain: login.domain,
       workers: workers,
       timeout: login.timeout,
+      // The sessions here open a lost connection again, so fail at once.
+      resumeWithin: Duration.zero,
       // Encryption exists only in SMB 3.x, so never fall back to 2.x with it.
       seal: login.encrypt,
       version: login.encrypt ? Smb2Version.any3 : Smb2Version.any,

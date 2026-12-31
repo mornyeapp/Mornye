@@ -17,7 +17,7 @@
  * along with FFmpegKit.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import 'package:ffmpeg_kit_flutter_platform_interface/ffmpeg_kit_flutter_platform_interface.dart';
+import 'package:ffmpeg_kit_flutter_new_platform_interface/ffmpeg_kit_flutter_new_platform_interface.dart';
 import 'package:flutter/services.dart';
 
 import 'ffmpeg_kit_config.dart';
@@ -35,15 +35,13 @@ class MediaInformationJsonParser {
       await FFmpegKitConfig.init();
       return await _platform
           .mediaInformationJsonParserFrom(ffprobeJsonOutput)
-          .then((
-        properties,
-      ) {
-        if (properties == null || properties.isEmpty) {
-          return null;
-        } else {
-          return new MediaInformation(properties);
-        }
-      });
+          .then((properties) {
+            if (properties == null || properties.isEmpty) {
+              return null;
+            } else {
+              return new MediaInformation(properties);
+            }
+          });
     } on PlatformException catch (e, stack) {
       print("Plugin from error: ${e.message}");
       return Future.error("from failed.", stack);

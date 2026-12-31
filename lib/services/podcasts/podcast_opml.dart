@@ -77,7 +77,7 @@ String buildPodcastOpml(
   String title = 'Podcasts',
   DateTime? now,
 }) {
-  final builder = XmlBuilder();
+  final builder = XmlNodeBuilder();
   builder.processing('xml', 'version="1.0" encoding="UTF-8"');
   builder.element(
     'opml',

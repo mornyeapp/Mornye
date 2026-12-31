@@ -17,7 +17,7 @@
  * along with FFmpegKit.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import 'package:ffmpeg_kit_flutter_platform_interface/ffmpeg_kit_flutter_platform_interface.dart';
+import 'package:ffmpeg_kit_flutter_new_platform_interface/ffmpeg_kit_flutter_new_platform_interface.dart';
 import 'package:flutter/services.dart';
 
 import 'ffmpeg_session.dart';
@@ -85,8 +85,9 @@ class FFmpegKitConfig {
   static Future<void> setFontconfigConfigurationPath(String path) async {
     try {
       await init();
-      return await _platform
-          .ffmpegKitConfigSetFontconfigConfigurationPath(path);
+      return await _platform.ffmpegKitConfigSetFontconfigConfigurationPath(
+        path,
+      );
     } on PlatformException catch (e, stack) {
       print("Plugin setFontconfigConfigurationPath error: ${e.message}");
       return Future.error("setFontconfigConfigurationPath failed.", stack);
@@ -375,7 +376,8 @@ class FFmpegKitConfig {
   /// execution results for MediaInformation sessions.
   static void enableMediaInformationSessionCompleteCallback([
     MediaInformationSessionCompleteCallback?
-        mediaInformationSessionCompleteCallback = null,
+        mediaInformationSessionCompleteCallback =
+        null,
   ]) {
     FFmpegKitFactory.setGlobalMediaInformationSessionCompleteCallback(
       mediaInformationSessionCompleteCallback,
@@ -384,8 +386,8 @@ class FFmpegKitConfig {
 
   /// Returns the global MediaInformationSessionCompleteCallback set.
   static MediaInformationSessionCompleteCallback?
-      getMediaInformationSessionCompleteCallback() =>
-          FFmpegKitFactory.getGlobalMediaInformationSessionCompleteCallback();
+  getMediaInformationSessionCompleteCallback() =>
+      FFmpegKitFactory.getGlobalMediaInformationSessionCompleteCallback();
 
   /// Returns the current log level.
   static int getLogLevel() => FFmpegKitFactory.getLogLevel();
@@ -447,7 +449,9 @@ class FFmpegKitConfig {
     try {
       await init();
       return await _platform.ffmpegKitConfigGetSafParameter(
-          uriString, openMode);
+        uriString,
+        openMode,
+      );
     } on PlatformException catch (e, stack) {
       print("Plugin getSafParameter error: ${e.message}");
       return Future.error("getSafParameter failed.", stack);
@@ -469,8 +473,9 @@ class FFmpegKitConfig {
   static Future<void> setSessionHistorySize(int sessionHistorySize) async {
     try {
       await init();
-      return await _platform
-          .ffmpegKitConfigSetSessionHistorySize(sessionHistorySize);
+      return await _platform.ffmpegKitConfigSetSessionHistorySize(
+        sessionHistorySize,
+      );
     } on PlatformException catch (e, stack) {
       print("Plugin setSessionHistorySize error: ${e.message}");
       return Future.error("setSessionHistorySize failed.", stack);
@@ -497,8 +502,8 @@ class FFmpegKitConfig {
     try {
       await init();
       return await _platform.ffmpegKitConfigGetLastSession().then(
-            FFmpegKitFactory.mapToNullableSession,
-          );
+        FFmpegKitFactory.mapToNullableSession,
+      );
     } on PlatformException catch (e, stack) {
       print("Plugin getLastSession error: ${e.message}");
       return Future.error("getLastSession failed.", stack);
@@ -510,8 +515,8 @@ class FFmpegKitConfig {
     try {
       await init();
       return await _platform.ffmpegKitConfigGetLastCompletedSession().then(
-            FFmpegKitFactory.mapToNullableSession,
-          );
+        FFmpegKitFactory.mapToNullableSession,
+      );
     } on PlatformException catch (e, stack) {
       print("Plugin getLastCompletedSession error: ${e.message}");
       return Future.error("getLastCompletedSession failed.", stack);
@@ -603,7 +608,7 @@ class FFmpegKitConfig {
 
   /// Returns all MediaInformation sessions in the session history.
   static Future<List<MediaInformationSession>>
-      getMediaInformationSessions() async {
+  getMediaInformationSessions() async {
     try {
       await FFmpegKitConfig.init();
       return await _platform.ffprobeKitListMediaInformationSessions().then((
@@ -637,18 +642,18 @@ class FFmpegKitConfig {
       return await _platform
           .ffmpegKitConfigGetSessionsByState(sessionState.index)
           .then((sessions) {
-        if (sessions == null) {
-          return List.empty();
-        } else {
-          return sessions
-              .map(
-                (dynamic sessionObject) => FFmpegKitFactory.mapToSession(
-                  sessionObject as Map<dynamic, dynamic>,
-                ),
-              )
-              .toList();
-        }
-      });
+            if (sessions == null) {
+              return List.empty();
+            } else {
+              return sessions
+                  .map(
+                    (dynamic sessionObject) => FFmpegKitFactory.mapToSession(
+                      sessionObject as Map<dynamic, dynamic>,
+                    ),
+                  )
+                  .toList();
+            }
+          });
     } on PlatformException catch (e, stack) {
       print("Plugin getSessionsByState error: ${e.message}");
       return Future.error("getSessionsByState failed.", stack);
@@ -846,7 +851,9 @@ class FFmpegKitConfig {
     try {
       await init();
       return await _platform.ffmpegKitConfigSelectDocumentForRead(
-          type, extraTypes);
+        type,
+        extraTypes,
+      );
     } on PlatformException catch (e, stack) {
       print("Plugin selectDocumentForRead error: ${e.message}");
       return Future.error("selectDocumentForRead failed.", stack);

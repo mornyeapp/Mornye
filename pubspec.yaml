@@ -52,16 +52,16 @@ dependencies:
   qr: ^4.0.1
 
   # Streaming backup archives
-  archive: ^4.8.0
+  archive: ^4.8.3
 
   # UI Components
   cached_network_image: ^4.1.2
   flutter_cache_manager: ^3.6.0
-  liquid_glass_widgets: 1.32.1
+  liquid_glass_widgets: 1.35.0
   cupertino_icons: ^2.0.0
   mornye_symbols:
     path: third_party/mornye_symbols
-  volume_controller: ^3.7.1
+  volume_controller: ^3.7.2
 
   # Material Expressive 3 / Dynamic Color
   dynamic_color: ^2.1.0
@@ -92,16 +92,16 @@ dependencies:
   logger: ^2.8.0
 
   # FFmpeg for audio conversion
-  ffmpeg_kit_flutter_new_audio: 4.0.1
+  ffmpeg_kit_flutter_new_audio: 4.0.2
   # On-device transcription. The speech model is an optional user download.
   whisper_ggml_plus: 1.5.2
   open_filex: ^5.0.0
 
   video_player: ^2.14.1
 
-  xml: ^7.2.0
+  xml: ^7.4.0
   html: ^0.15.8
-  dart_smb2: 0.7.2
+  dart_smb2: 0.8.2
 
   # Notifications
   flutter_local_notifications: ^23.2.0

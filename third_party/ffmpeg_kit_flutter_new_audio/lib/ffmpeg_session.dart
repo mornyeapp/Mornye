@@ -17,7 +17,7 @@
  * along with FFmpegKit.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import 'package:ffmpeg_kit_flutter_platform_interface/ffmpeg_kit_flutter_platform_interface.dart';
+import 'package:ffmpeg_kit_flutter_new_platform_interface/ffmpeg_kit_flutter_new_platform_interface.dart';
 import 'package:flutter/services.dart';
 
 import 'abstract_session.dart';
@@ -72,18 +72,19 @@ class FFmpegSession extends AbstractSession {
       return await FFmpegKitPlatform.instance
           .ffmpegSessionGetAllStatistics(this.getSessionId(), waitTimeout)
           .then((allStatistics) {
-        if (allStatistics == null) {
-          return List.empty();
-        } else {
-          return allStatistics
-              .map(
-                (dynamic statisticsObject) => FFmpegKitFactory.mapToStatistics(
-                  statisticsObject as Map<dynamic, dynamic>,
-                ),
-              )
-              .toList();
-        }
-      });
+            if (allStatistics == null) {
+              return List.empty();
+            } else {
+              return allStatistics
+                  .map(
+                    (dynamic statisticsObject) =>
+                        FFmpegKitFactory.mapToStatistics(
+                          statisticsObject as Map<dynamic, dynamic>,
+                        ),
+                  )
+                  .toList();
+            }
+          });
     } on PlatformException catch (e, stack) {
       print("Plugin getAllStatistics error: ${e.message}");
       return Future.error("getAllStatistics failed.", stack);
@@ -99,18 +100,19 @@ class FFmpegSession extends AbstractSession {
       return await FFmpegKitPlatform.instance
           .ffmpegSessionGetStatistics(this.getSessionId())
           .then((statistics) {
-        if (statistics == null) {
-          return List.empty();
-        } else {
-          return statistics
-              .map(
-                (dynamic statisticsObject) => FFmpegKitFactory.mapToStatistics(
-                  statisticsObject as Map<dynamic, dynamic>,
-                ),
-              )
-              .toList();
-        }
-      });
+            if (statistics == null) {
+              return List.empty();
+            } else {
+              return statistics
+                  .map(
+                    (dynamic statisticsObject) =>
+                        FFmpegKitFactory.mapToStatistics(
+                          statisticsObject as Map<dynamic, dynamic>,
+                        ),
+                  )
+                  .toList();
+            }
+          });
     } on PlatformException catch (e, stack) {
       print("Plugin getStatistics error: ${e.message}");
       return Future.error("getStatistics failed.", stack);

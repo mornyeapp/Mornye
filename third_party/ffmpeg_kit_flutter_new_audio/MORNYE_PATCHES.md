@@ -1,13 +1,13 @@
 # Local FFmpegKit patch
 
-Based on ffmpeg_kit_flutter_new_audio 4.0.1 (license retained in LICENSE).
+Based on ffmpeg_kit_flutter_new_audio 4.0.2 (license retained in LICENSE).
 The upstream `example` app, `test` folder and maintainer `scripts` folder
 are not copied.
 
 The root `pubspec.yaml` overrides the package with this copy
 (`dependency_overrides: ffmpeg_kit_flutter_new_audio: path:
 third_party/ffmpeg_kit_flutter_new_audio`), next to the pinned
-`ffmpeg_kit_flutter_new_audio: 4.0.1`. The app's
+`ffmpeg_kit_flutter_new_audio: 4.0.2`. The app's
 `android/app/build.gradle.kts` compiles against the same
 `com.antonkarpenko:ffmpeg-kit-audio` version as `android/build.gradle` here.
 

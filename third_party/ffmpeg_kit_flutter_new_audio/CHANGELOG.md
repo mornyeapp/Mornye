@@ -1,3 +1,7 @@
+## 4.0.2
+
+* Moved the method channel to `ffmpeg_kit_flutter_new_platform_interface`.
+
 ## 4.0.1
 
 * Updated the Android audio AAR to 3.0.1 and the iOS bundle to 9.1.1-audio.
