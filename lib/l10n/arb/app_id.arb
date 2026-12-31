@@ -13929,6 +13929,7 @@
   "librarySortAscending": "Naik",
   "librarySortDescending": "Turun",
   "playerLookDesign": "Desain pemutar",
+  "playerLookHoldHint": "{player} · Tahan sampul di pemutar untuk mengubahnya",
   "playerLookPlayers": "Pemutar",
   "playerLookCustomize": "Ubah",
   "playerLookUse": "Pakai",

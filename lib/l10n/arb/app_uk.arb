@@ -11759,6 +11759,7 @@
   "librarySortAscending": "за зростанням",
   "librarySortDescending": "за спаданням",
   "playerLookDesign": "Дизайн програвача",
+  "playerLookHoldHint": "{player} · Щоб змінити, утримуйте обкладинку в програвачі",
   "playerLookPlayers": "Програвачі",
   "playerLookCustomize": "Налаштувати",
   "playerLookUse": "Вибрати",

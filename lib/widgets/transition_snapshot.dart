@@ -101,3 +101,37 @@ class NativeSnapshotPainter extends SnapshotPainter {
   @override
   bool shouldRepaint(NativeSnapshotPainter old) => false;
 }
+
+/// [child] as one picture while it is [moving], so a frame does not draw
+/// everything on it again.
+class MovesAsPicture extends StatefulWidget {
+  const MovesAsPicture({super.key, required this.moving, required this.child});
+
+  final bool moving;
+  final Widget child;
+
+  @override
+  State<MovesAsPicture> createState() => _MovesAsPictureState();
+}
+
+class _MovesAsPictureState extends State<MovesAsPicture> {
+  final _picture = TransitionSnapshotController();
+  // It stops between two pixels on the way.
+  final _painter = NativeSnapshotPainter()..filterQuality = FilterQuality.low;
+
+  @override
+  void dispose() {
+    _picture.dispose();
+    _painter.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SnapshotWidget(
+    controller: _picture..active = widget.moving,
+    painter: _painter,
+    mode: SnapshotMode.permissive,
+    autoresize: true,
+    child: widget.child,
+  );
+}

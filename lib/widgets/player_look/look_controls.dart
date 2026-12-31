@@ -411,7 +411,7 @@ class LookTools extends ConsumerWidget {
     LookPart.upNext => Icons.queue_music,
     LookPart.shuffle => Icons.shuffle,
     LookPart.repeat => Icons.repeat,
-    LookPart.devices => Icons.speaker_outlined,
+    LookPart.devices => Icons.speaker_group_outlined,
     LookPart.sleepTimer => Icons.bedtime_outlined,
     LookPart.speed => Icons.speed,
     LookPart.gain => Icons.trending_up,

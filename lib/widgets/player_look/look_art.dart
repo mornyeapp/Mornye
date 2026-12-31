@@ -15,6 +15,7 @@ import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/widgets/player_artwork.dart';
+import 'package:mornye/widgets/player_look/look_arrival.dart';
 import 'package:mornye/widgets/player_look/look_art_painters.dart';
 import 'package:mornye/widgets/player_look/look_near_hit.dart';
 import 'package:mornye/widgets/player_look/look_playback.dart';
@@ -175,6 +176,15 @@ class _LookArtViewState extends ConsumerState<LookArtView>
 
   bool get _still => MaterialMotionScope.reduced(context);
 
+  /// Whether it first shows in place of a player that is there already: on
+  /// the card that player goes over into, or on the player a card becomes.
+  bool get _takesOver {
+    final arrival = context.getInheritedWidgetOfExactType<LookArrival>();
+    if (arrival != null) return arrival.entrance.value < 1;
+    final above = ModalRoute.of(context)?.secondaryAnimation;
+    return above != null && !above.isDismissed;
+  }
+
   AppMotionSpec get _slide => AppMotionSpec(
     AppMotion.spatialSlow(
       context,
@@ -219,9 +229,10 @@ class _LookArtViewState extends ConsumerState<LookArtView>
       }
     }
     _index = playback.index;
-    _now = face;
     final on = playback.playing ? 1.0 : 0.0;
     final lifts = widget.art == LookArt.record || widget.art == LookArt.deck;
+    if (_now == null && lifts && moves && _takesOver) _on.value = _target = on;
+    _now = face;
     if (!moves || !lifts) {
       _target = null;
       if (lifts && _still && (_on.isAnimating || _on.value != on)) {

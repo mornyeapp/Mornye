@@ -54,6 +54,7 @@ import 'package:mornye/widgets/no_scrollbars.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_collection_actions.dart';
 import 'package:mornye/widgets/player_details_sheet.dart';
+import 'package:mornye/widgets/player_hold.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_actions.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
@@ -1115,6 +1116,9 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
       seekPreview: _seekPreview,
       colorScheme: colorScheme,
       decodeSize: decodeSize,
+      onHeld: _isPicture || context.isMornye || !mediaKindOf(mediaItem).isSong
+          ? null
+          : _openLooks,
     );
   }
 
@@ -1420,6 +1424,7 @@ class _PlayerColumn extends StatelessWidget {
     required this.seekPreview,
     required this.colorScheme,
     required this.decodeSize,
+    this.onHeld,
   });
 
   final MediaItem mediaItem;
@@ -1429,6 +1434,9 @@ class _PlayerColumn extends StatelessWidget {
 
   /// The width the cover is decoded at, at least the column's width.
   final double decodeSize;
+
+  /// Holding the cover opens the player's designs.
+  final VoidCallback? onHeld;
 
   @override
   Widget build(BuildContext context) {
@@ -1462,7 +1470,10 @@ class _PlayerColumn extends StatelessWidget {
         ),
         child: mornye
             ? ClipRSuperellipse(borderRadius: corners, child: artwork)
-            : ClipRRect(borderRadius: corners, child: artwork),
+            : PlayerHold(
+                otherwise: onHeld,
+                child: ClipRRect(borderRadius: corners, child: artwork),
+              ),
       );
     }
 

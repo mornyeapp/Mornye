@@ -11479,6 +11479,7 @@
   "librarySortAscending": "aufsteigend",
   "librarySortDescending": "absteigend",
   "playerLookDesign": "Player-Design",
+  "playerLookHoldHint": "{player} · Zum Ändern im Player das Cover gedrückt halten",
   "playerLookPlayers": "Player",
   "playerLookCustomize": "Anpassen",
   "playerLookUse": "Verwenden",

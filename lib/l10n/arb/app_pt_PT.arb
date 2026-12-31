@@ -11500,6 +11500,7 @@
   "librarySortAscending": "crescente",
   "librarySortDescending": "decrescente",
   "playerLookDesign": "Design do leitor",
+  "playerLookHoldHint": "{player} · Mantenha a capa premida no leitor para o alterar",
   "playerLookPlayers": "Leitores",
   "playerLookCustomize": "Personalizar",
   "playerLookUse": "Usar",

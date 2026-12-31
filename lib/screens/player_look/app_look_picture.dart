@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/models/lock_look_ready.dart';
@@ -15,6 +16,7 @@ import 'package:mornye/widgets/desktop/desktop_now_playing.dart';
 import 'package:mornye/widgets/lock_player/lock_player_stage.dart';
 import 'package:mornye/widgets/player_look/look_playback.dart';
 import 'package:mornye/widgets/player_look/look_preview.dart';
+import 'package:mornye/widgets/transition_snapshot.dart';
 
 /// Whether the app draws [look] with a page of its own, as it does until
 /// people change it.
@@ -29,6 +31,7 @@ class AppLookPicture extends StatelessWidget {
     required this.form,
     required this.app,
     required this.moves,
+    this.pictured,
   });
 
   /// One that [isAppLook].
@@ -41,30 +44,43 @@ class AppLookPicture extends StatelessWidget {
   /// Whether it goes along with the music.
   final bool moves;
 
+  /// While it is true, one picture of the player is scaled in its place. A
+  /// lock screen can hold a video, so it stays as it is.
+  final ValueListenable<bool>? pictured;
+
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    final width = media.size.width;
-    final size = Size(width, width / LookPreview.aspectOf(form));
+    final window = media.size;
+    final aspect = LookPreview.aspectOf(form);
+    final style = lockStyleOf(look);
+    // The page as it is in this window, unless its card cut off too much.
+    final size = (window.aspectRatio / aspect - 1).abs() < .06
+        ? window
+        : Size(window.width, window.width / aspect);
     return FittedBox(
       fit: BoxFit.cover,
-      child: RepaintBoundary(
-        child: SizedBox.fromSize(
-          size: size,
-          child: MediaQuery(
-            data: media.copyWith(size: size),
-            child: Theme(
-              data: app,
-              // The cover would fly here from a page that closes.
-              child: HeroMode(
-                enabled: false,
-                child: TickerMode(
-                  enabled: moves,
-                  child: switch (lockStyleOf(look)) {
-                    final style? => _LockScreen(style: style, moves: moves),
-                    // The same one also when it stops or goes on.
-                    null => const _Player(),
-                  },
+      child: ValueListenableBuilder(
+        valueListenable: pictured ?? const AlwaysStoppedAnimation(false),
+        builder: (context, pictured, child) =>
+            MovesAsPicture(moving: pictured && style == null, child: child!),
+        child: RepaintBoundary(
+          child: SizedBox.fromSize(
+            size: size,
+            child: MediaQuery(
+              data: media.copyWith(size: size),
+              child: Theme(
+                data: app,
+                // The cover would fly here from a page that closes.
+                child: HeroMode(
+                  enabled: false,
+                  child: TickerMode(
+                    enabled: moves,
+                    child: style != null
+                        ? _LockScreen(style: style, moves: moves)
+                        // The same one also when it stops or goes on.
+                        : const _Player(),
+                  ),
                 ),
               ),
             ),

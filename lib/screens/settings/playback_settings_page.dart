@@ -1912,13 +1912,16 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     context,
   ).push(slidePageRoute<void>(page: const ListeningStatisticsScreen()));
 
-  Widget _playerDesignRow() => SettingsItem(
-    icon: Icons.palette_outlined,
-    title: context.l10n.playerLookDesign,
-    subtitle: context.l10n.lookName(ref.watch(playerLooksProvider).look),
-    onTap: () => openPlayerLooks(context),
-    showDivider: false,
-  );
+  Widget _playerDesignRow() {
+    final name = context.l10n.lookName(ref.watch(playerLooksProvider).look);
+    return SettingsItem(
+      icon: Icons.palette_outlined,
+      title: context.l10n.playerLookDesign,
+      subtitle: isAndroidTv ? name : context.l10n.playerLookHoldHint(name),
+      onTap: () => openPlayerLooks(context),
+      showDivider: false,
+    );
+  }
 
   Widget _listeningStatsRow() => SettingsItem(
     icon: Icons.insights_outlined,

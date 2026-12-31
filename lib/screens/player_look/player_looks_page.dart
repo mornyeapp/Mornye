@@ -28,6 +28,7 @@ import 'package:mornye/services/look_pictures.dart';
 import 'package:mornye/services/player_look_file.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -39,41 +40,67 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_first_run.dart';
 import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
+import 'package:mornye/widgets/player_hold.dart';
+import 'package:mornye/widgets/player_look/look_arrival.dart';
 import 'package:mornye/widgets/player_look/look_names.dart';
 import 'package:mornye/widgets/player_look/look_playback.dart';
 import 'package:mornye/widgets/player_look/look_player.dart';
 import 'package:mornye/widgets/player_look/look_preview.dart';
 import 'package:mornye/widgets/player_look/look_sticker.dart';
+import 'package:mornye/widgets/transition_snapshot.dart';
 
 /// Opens the players, or the lock screens, to choose from. From the player
-/// itself it shrinks into its card; [customize] opens the one in use to
-/// change it. [show] is the id of the one in the middle. [onGone] is called
-/// once the page has left the screen.
+/// itself it shrinks into its card, also from where a finger [held] it;
+/// [customize] opens the one in use to change it. [show] is the id of the
+/// one in the middle. [onGone] is called once the page has left the screen.
 Future<void> openPlayerLooks(
   BuildContext context, {
   LookKind kind = LookKind.player,
   bool fromPlayer = false,
+  bool held = false,
   bool customize = false,
   String? show,
   VoidCallback? onGone,
 }) {
-  final route = PlayerLooksRoute(
-    motion: MaterialMotionScope.reduced(context)
-        ? const AppMotionSpec(Duration.zero, Curves.linear)
-        : AppMotion.spatialSlow(
-            context,
-            const AppMotionSpec(
-              Duration(milliseconds: 460),
-              Curves.easeInOutCubicEmphasized,
-            ),
-          ),
-    kind: kind,
-    fromPlayer: fromPlayer,
-    customize: customize,
-    show: show,
-  );
+  const still = AppMotionSpec(Duration.zero, Curves.linear);
+  final reduced = MaterialMotionScope.reduced(context);
+  final route = fromPlayer
+      ? PlayerLooksRoute(
+          motion: reduced
+              ? still
+              : AppMotion.spatialSlow(
+                  context,
+                  const AppMotionSpec(
+                    Duration(milliseconds: 460),
+                    Curves.easeInOutCubicEmphasized,
+                  ),
+                ),
+          closing: reduced ? still : AppMotion.materialPage,
+          kind: kind,
+          held: held && !reduced,
+          customize: customize,
+          show: show,
+        )
+      : _pageOf(kind, customize: customize, show: show);
   if (onGone != null) unawaited(route.completed.then((_) => onGone()));
   return Navigator.of(context, rootNavigator: true).push(route);
+}
+
+/// The players, or the lock screens, as one more page of the app.
+SteadyPageRoute<void> _pageOf(
+  LookKind kind, {
+  bool customize = false,
+  String? show,
+}) {
+  late final SteadyPageRoute<void> route;
+  return route = SteadyPageRoute(
+    builder: (_) => PlayerLooksPage(
+      kind: kind,
+      arrival: route.entranceAnimation!,
+      customize: customize,
+      show: show,
+    ),
+  );
 }
 
 /// Keeps the player or the lock screen in the file at [path] and shows it
@@ -100,20 +127,62 @@ Future<void> openPlayerLookFile(
   }
 }
 
-class PlayerLooksRoute extends PageRoute<void> {
+/// The player that fills the window goes over into its card.
+class PlayerLooksRoute extends PageRoute<void> with SteadyStartRoute<void> {
   PlayerLooksRoute({
     required this.motion,
+    required this.closing,
     this.kind = LookKind.player,
-    this.fromPlayer = false,
+    this.held = false,
     this.customize = false,
     this.show,
   });
 
   final AppMotionSpec motion;
+  final AppMotionSpec closing;
   final LookKind kind;
-  final bool fromPlayer;
+  final bool held;
   final bool customize;
   final String? show;
+
+  /// The page takes the player's place while both look the same and stand
+  /// still. Faded while its card moves, everything on it was seen twice.
+  static const _swap = Duration(milliseconds: 60);
+
+  static Duration _with(Duration moves) =>
+      moves == Duration.zero ? moves : moves + _swap;
+
+  /// How much of [spec]'s time the swap takes.
+  static double _share(AppMotionSpec spec) => spec.duration == Duration.zero
+      ? 1
+      : _swap.inMicroseconds / _with(spec.duration).inMicroseconds;
+
+  static Curve _moves(AppMotionSpec spec, Curve curve) =>
+      spec.duration == Duration.zero
+      ? curve
+      : Interval(_share(spec), 1, curve: curve);
+
+  // [animation] reads as finished while the page is measured for a Hero.
+  late final _entrance = CurvedAnimation(
+    parent: entranceAnimation!,
+    curve: _moves(motion, motion.curve),
+    reverseCurve: _moves(closing, closing.leaving),
+  );
+  late final _shown = CurvedAnimation(
+    parent: entranceAnimation!,
+    curve: Interval(0, _share(motion)),
+    reverseCurve: Interval(0, _share(closing)),
+  );
+
+  @override
+  bool get smoothFrameGaps => true;
+
+  @override
+  void dispose() {
+    _entrance.dispose();
+    _shown.dispose();
+    super.dispose();
+  }
 
   @override
   Color? get barrierColor => null;
@@ -125,7 +194,10 @@ class PlayerLooksRoute extends PageRoute<void> {
   bool get maintainState => true;
 
   @override
-  Duration get transitionDuration => motion.duration;
+  Duration get transitionDuration => _with(motion.duration);
+
+  @override
+  Duration get reverseTransitionDuration => _with(closing.duration);
 
   @override
   Widget buildPage(
@@ -134,9 +206,9 @@ class PlayerLooksRoute extends PageRoute<void> {
     Animation<double> secondaryAnimation,
   ) => PlayerLooksPage(
     kind: kind,
-    entrance: fromPlayer
-        ? animation.drive(CurveTween(curve: motion.curve))
-        : kAlwaysCompleteAnimation,
+    entrance: _entrance,
+    arrival: _entrance,
+    held: held,
     customize: customize,
     show: show,
   );
@@ -147,14 +219,7 @@ class PlayerLooksRoute extends PageRoute<void> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => FadeTransition(
-    opacity: animation.drive(
-      CurveTween(
-        curve: fromPlayer ? const Interval(0, .3) : const Interval(0, .6),
-      ),
-    ),
-    child: child,
-  );
+  ) => FadeTransition(opacity: _shown, child: child);
 }
 
 /// Where everything stands in a window.
@@ -256,6 +321,10 @@ class _Room {
   /// How far a finger goes from one card to the next.
   late final double step = hero.width / 2 + gap + small / 2;
 
+  /// Whether a card [away] places from the middle is on the screen at rest,
+  /// with two more for the next swipe.
+  bool shows(num away) => card(away.toDouble()).left <= w + small * 2;
+
   /// The card [away] places from the middle while the chooser is shown.
   Rect card(double away) {
     final far = away.abs();
@@ -274,6 +343,8 @@ class PlayerLooksPage extends ConsumerStatefulWidget {
     super.key,
     this.kind = LookKind.player,
     this.entrance = kAlwaysCompleteAnimation,
+    this.arrival = kAlwaysCompleteAnimation,
+    this.held = false,
     this.customize = false,
     this.show,
   });
@@ -282,6 +353,12 @@ class PlayerLooksPage extends ConsumerStatefulWidget {
 
   /// From the player filling the window, at 0, to its card.
   final Animation<double> entrance;
+
+  /// Until the page is there, at 1.
+  final Animation<double> arrival;
+
+  /// Whether a finger already made the player smaller ([PlayerHoldStage]).
+  final bool held;
   final bool customize;
 
   /// The player in the middle at first, in place of the one in use.
@@ -294,13 +371,23 @@ class PlayerLooksPage extends ConsumerStatefulWidget {
 class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
     with TickerProviderStateMixin, LookAddedPictures {
   late final _place = AnimationController.unbounded(vsync: this);
-  late final _edit = AnimationController.unbounded(vsync: this);
-  late final _arrange = AnimationController.unbounded(vsync: this);
+  // These begin with a frame that builds a lot, which must not eat them.
+  late final _steady = SteadyStartTicks(this, smoothGaps: true);
+  late final _edit = AnimationController.unbounded(vsync: _steady);
+  late final _arrange = AnimationController.unbounded(vsync: _steady);
+  late final _sides = AnimationController.unbounded(vsync: _steady);
+
+  /// Whether the app's own page on a card changes its size. Drawing it whole
+  /// takes longer than a frame on a tablet, or over the one made of parts.
+  late final _scales = ValueNotifier(widget.entrance.isAnimating);
+  void _scaling(AnimationStatus _) =>
+      _scales.value = _edit.isAnimating || widget.entrance.isAnimating;
   late final Listenable _moves = Listenable.merge([
     widget.entrance,
     _place,
     _edit,
     _arrange,
+    _sides,
   ]);
   final _focus = FocusNode();
   late final ProviderContainer _container;
@@ -322,11 +409,28 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
   /// A changed ready player goes on as its copy: the card stays the same.
   final _cards = <String, Key>{};
 
-  /// The players beside it come a moment later, so the page opens smoothly.
-  bool _neighbours = false;
+  /// How many of the players beside it are built, the nearest first. They
+  /// wait until nothing moves, one a frame, and then come in together.
+  int _beside = 0;
+  static const _all = 1 << 20;
+
+  /// Too little to see. What comes in next is drawn like this first, so its
+  /// pictures and letters are ready when it moves.
+  static const _faint = 1 / 255;
+  late _Room _room;
+
+  /// Whether the card has been in its place, and closes from there.
+  bool _entered = false;
+
+  /// Whether the player was taken from the editor, and the page closes.
+  bool _taken = false;
 
   PlayerLookEditor? _editor;
   bool _editing = false;
+
+  /// Whether [_editor] waits under a finger on the button that opens it.
+  bool _prepared = false;
+
   bool _arranging = false;
   bool _still = false;
   late LookSection _section = _first;
@@ -347,13 +451,53 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
     _place
       ..value = _indexOf(_id).toDouble()
       ..addListener(_slid);
+    widget.arrival.addListener(_arrived);
+    _edit.addStatusListener(_scaling);
+    widget.entrance.addStatusListener(_scaling);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (widget.customize) _customize();
-      Timer(const Duration(milliseconds: 90), () {
-        if (mounted) setState(() => _neighbours = true);
-      });
+      _arrived();
     });
+  }
+
+  void _arrived() {
+    if (widget.arrival.value < .98 || _beside > 0) return;
+    widget.arrival.removeListener(_arrived);
+    unawaited(_bringSides());
+  }
+
+  Future<void> _bringSides() async {
+    if (!_still) {
+      var seen = 0;
+      while (_room.shows(seen + 1)) {
+        seen++;
+      }
+      while (mounted && _beside < seen * 2) {
+        if (!_edit.isAnimating) setState(() => _beside++);
+        await WidgetsBinding.instance.endOfFrame;
+      }
+      // They come in as one picture each, so with their covers on it.
+      final covers = PaintingBinding.instance.imageCache;
+      for (
+        var frames = 0;
+        mounted && covers.pendingImageCount > 0 && frames < 20;
+        frames++
+      ) {
+        await WidgetsBinding.instance.endOfFrame;
+      }
+    }
+    if (mounted) _showSides();
+  }
+
+  void _showSides({bool now = false}) {
+    if (_beside == _all) return;
+    setState(() => _beside = _all);
+    if (now) {
+      _sides.value = 1;
+    } else {
+      _spring(_sides, 1, stiffness: 380, ratio: 1);
+    }
   }
 
   @override
@@ -361,6 +505,7 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
     super.didChangeDependencies();
     _still = MaterialMotionScope.reduced(context);
     if (_still) {
+      if (_sides.isAnimating) _sides.value = 1;
       if (_place.isAnimating) _arrive();
       if (_arrange.isAnimating) _arrange.value = _arranging ? 1 : 0;
       if (_edit.isAnimating) {
@@ -395,9 +540,13 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
       ..._container.read(playerLooksProvider).look.pictures,
       ..._container.read(lockLookProvider).pictures,
     });
+    widget.arrival.removeListener(_arrived);
     _place.dispose();
     _edit.dispose();
     _arrange.dispose();
+    _sides.dispose();
+    widget.entrance.removeStatusListener(_scaling);
+    _scales.dispose();
     _editor?.dispose();
     _focus.dispose();
     super.dispose();
@@ -417,8 +566,11 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
     if (!identical(source, _source)) {
       _source = source;
       _ordered = [widget.kind.blank(_form ?? LookForm.phone), ...source.all];
-      _previews.clear();
-      _ownPages.clear();
+      // A change to one leaves the pictures of the others as they are.
+      bool gone(String id, PlayerLook look) =>
+          !_ordered.any((other) => identical(other, look));
+      _previews.removeWhere((id, picture) => gone(id, picture.look));
+      _ownPages.removeWhere((id, picture) => gone(id, picture.look));
     }
     return _ordered;
   }
@@ -477,6 +629,7 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
 
   void _go(int to, {double velocity = 0, VoidCallback? then}) {
     _dragFrom = null;
+    if (to != _place.value) _showSides(now: true);
     _goal = to.clamp(0, _looks.length - 1);
     _spring(_place, _goal.toDouble(), velocity: velocity, then: then);
   }
@@ -506,6 +659,10 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
     _dragFrom = at.round();
     final edge = at.clamp(0.0, _looks.length - 1.0);
     _unresisted = edge + (at - edge) * 4;
+  }
+
+  void _dragStart() {
+    if (_dragFrom != null) _showSides(now: true);
   }
 
   void _dragCards(DragUpdateDetails details, _Room room) {
@@ -563,6 +720,10 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
       ?..letGo()
       ..endRun();
     ref.read(_store.notifier).choose(_id);
+    if (_editing) {
+      _taken = true;
+      _leave();
+    }
     Navigator.of(context).pop();
   }
 
@@ -573,14 +734,11 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
   void _showAny(PlayerLook look) {
     final kind = LookKind.of(look);
     if (kind == widget.kind) return _show(look.id);
-    final route = ModalRoute.of(context)! as PlayerLooksRoute;
+    final route = ModalRoute.of(context);
     _editor?.endRun();
     unawaited(
-      (Navigator.of(
-        context,
-      )..popUntil((other) => other == route)).pushReplacement(
-        PlayerLooksRoute(motion: route.motion, kind: kind, show: look.id),
-      ),
+      (Navigator.of(context)..popUntil((other) => other == route))
+          .pushReplacement(_pageOf(kind, show: look.id)),
     );
   }
 
@@ -690,23 +848,47 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
     );
   }
 
+  PlayerLookEditor _editorOfShown() {
+    final look = _look;
+    return _editorOf(
+      look.isClassic
+          ? classicLookAsSet(look, ref.read(settingsProvider))
+          : look,
+    );
+  }
+
+  /// Builds the choices while the finger is still down: they take longer
+  /// than a frame, and nothing moves yet.
+  void _prepare() {
+    if (_editor != null || _place.isAnimating) return;
+    setState(() {
+      _editor = _editorOfShown();
+      _prepared = true;
+      _section = _first;
+    });
+  }
+
+  /// The finger left; its tap, if it was one, comes right after this.
+  void _unprepare() => scheduleMicrotask(() {
+    if (!_prepared) return;
+    _prepared = false;
+    _finishLeaving();
+  });
+
   void _customize() {
     if (_editing) return;
     if (isDesktopPlatform) DesktopFirstRun.takesFolders = true;
     _arrive();
     _place.value = _indexOf(_id).toDouble();
-    _editor?.dispose();
-    final look = _look;
+    final prepared = _prepared;
+    _prepared = false;
+    if (!prepared) _editor?.dispose();
     setState(() {
-      _editor = _editorOf(
-        look.isClassic
-            ? classicLookAsSet(look, ref.read(settingsProvider))
-            : look,
-      );
+      if (!prepared) _editor = _editorOfShown();
       _editing = true;
       _section = _first;
     });
-    _spring(_edit, 1, stiffness: 170, ratio: .94);
+    _spring(_edit, 1, velocity: _edit.velocity, stiffness: 170, ratio: .94);
   }
 
   void _leave() {
@@ -715,7 +897,14 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
       ..endRun()
       ..select(null);
     setState(() => _editing = false);
-    _spring(_edit, 0, stiffness: 170, ratio: .94, then: _finishLeaving);
+    _spring(
+      _edit,
+      0,
+      velocity: _edit.velocity,
+      stiffness: 170,
+      ratio: .94,
+      then: _finishLeaving,
+    );
   }
 
   void _finishLeaving() {
@@ -981,7 +1170,7 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
     final looks = _orderOf(ref.watch(_store));
     final media = MediaQuery.of(context);
     final inTitleBar = desktopTitleBarInContentFor(context);
-    final room = _Room(
+    final room = _room = _Room(
       window: media.size,
       padding: media.padding,
       form: _form!,
@@ -1048,11 +1237,26 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
   }
 
   /// The app's own page over the one that is put together like it, or the
-  /// plus over an empty one. It gives way as that one opens to be changed.
-  Widget _over(Widget child) => IgnorePointer(
+  /// plus over an empty one. It [gives] way as that one opens to be changed.
+  Widget _over(Widget child, {required bool gives}) => IgnorePointer(
     key: const ValueKey('own'),
     child: ExcludeSemantics(
-      child: FadeTransition(opacity: _edit.drive(_givesWay), child: child),
+      child: AnimatedBuilder(
+        animation: Listenable.merge([_edit, widget.entrance]),
+        builder: (context, child) => Opacity(
+          opacity: !gives
+              ? 1
+              : math.max(
+                  _givesWay.transform(_edit.value),
+                  // Done leads to the page itself, not to the one of parts.
+                  _taken
+                      ? ((1 - widget.entrance.value) / .3).clamp(0.0, 1.0)
+                      : 0,
+                ),
+          child: child,
+        ),
+        child: child,
+      ),
     ),
   );
 
@@ -1075,11 +1279,14 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
       form: form,
       app: app,
       moves: moves,
+      pictured: _scales,
     );
   }
 
+  // Their titles and covers stand in different places. A quick change while
+  // the card is fastest, both ways, is not seen as two pages.
   static final _givesWay = Animatable<double>.fromCallback(
-    (e) => 1 - (e / .6).clamp(0.0, 1.0),
+    (e) => 1 - ((e - .32) / .28).clamp(0.0, 1.0),
   );
 
   /// One player; the one in the middle can be changed.
@@ -1090,56 +1297,69 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
     final editing = editor != null && _editing;
     late final scale =
         (_arranging ? room.arranged : room.edited).width / room.form.width;
-    return Theme(
-      data: base,
-      child: LookStill(
-        still: !me,
-        child: IgnorePointer(
-          ignoring: !editing,
-          child: ExcludeFocus(
-            child: ExcludeSemantics(
-              excluding: !editing,
-              child: ListenableBuilder(
-                listenable: editor ?? _never,
-                builder: (context, _) => Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (editor != null)
-                      LookPreview(
-                        key: const ValueKey('look'),
-                        look: editor.look,
-                        form: room.form,
-                        app: app,
-                        held: editor.held,
-                        overlay: !editing
-                            ? null
-                            : (context, frame) => LookEditLayer(
-                                editor: editor,
-                                frame: frame,
-                                scale: scale,
-                                radius: room.editRadius,
-                                shown:
-                                    editor.selected ??
-                                    (_arranging ? null : _section.slot),
-                                onPick: _picked,
-                                onFixed: _fixed,
-                              ),
-                      )
-                    // Under the plus, its buttons would show along the edge.
-                    else if (!isAppLook(look) && look.id != PlayerLook.blankId)
-                      _preview(look, room.form, app),
-                    if (isAppLook(editor?.look ?? look))
-                      _over(
-                        _ownPage(
-                          look,
-                          room.form,
-                          theme,
-                          moves: me && !_editing,
-                        ),
-                      )
-                    else if ((editor?.look ?? look).id == PlayerLook.blankId)
-                      _over(const _NewCard()),
-                  ],
+    final bar = isDesktopPlatform ? 48.0 : _Room.bar;
+    return LookArrival(
+      entrance: me ? widget.entrance : kAlwaysCompleteAnimation,
+      window: room.window,
+      top:
+          bar +
+          (isDesktopPlatform
+              ? math.max(0, (desktopTitleBarHeightFor(context) - bar) / 2)
+              : room.padding.top),
+      bottom: isDesktopPlatform ? 0 : room.padding.bottom,
+      child: Theme(
+        data: base,
+        child: LookStill(
+          still: !me,
+          child: IgnorePointer(
+            ignoring: !editing,
+            child: ExcludeFocus(
+              child: ExcludeSemantics(
+                excluding: !editing,
+                child: ListenableBuilder(
+                  listenable: editor ?? _never,
+                  builder: (context, _) => Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (editor != null)
+                        LookPreview(
+                          key: const ValueKey('look'),
+                          look: editor.look,
+                          form: room.form,
+                          app: app,
+                          held: editor.held,
+                          overlay: !editing
+                              ? null
+                              : (context, frame) => LookEditLayer(
+                                  editor: editor,
+                                  frame: frame,
+                                  scale: scale,
+                                  radius: room.editRadius,
+                                  shown:
+                                      editor.selected ??
+                                      (_arranging ? null : _section.slot),
+                                  onPick: _picked,
+                                  onFixed: _fixed,
+                                ),
+                        )
+                      // Under the plus, its buttons would show along the edge.
+                      else if (!isAppLook(look) &&
+                          look.id != PlayerLook.blankId)
+                        _preview(look, room.form, app),
+                      if (isAppLook(editor?.look ?? look))
+                        _over(
+                          _ownPage(
+                            look,
+                            room.form,
+                            theme,
+                            moves: me && !_editing,
+                          ),
+                          gives: me,
+                        )
+                      else if ((editor?.look ?? look).id == PlayerLook.blankId)
+                        _over(const _NewCard(), gives: me),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1162,11 +1382,11 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
     // edge, their width and the half-step before the middle changes.
     final reach = (room.w * .5 / (room.small + room.gap)).ceil() + 4;
     final order = [
-      if (_neighbours)
-        for (var distance = reach; distance > 0; distance--) ...[
-          if (at >= distance) at - distance,
-          if (at + distance < looks.length) at + distance,
-        ],
+      for (var distance = reach; distance > 0; distance--) ...[
+        if (at >= distance && _beside >= distance * 2) at - distance,
+        if (at + distance < looks.length && _beside > distance * 2 - 2)
+          at + distance,
+      ],
       at,
     ];
     final chooser = _chooser(context, room, looks, at, app);
@@ -1174,13 +1394,25 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
         ? null
         : _editorParts(context, room, _editor!, app, cover);
     final window = Offset.zero & room.window;
+    final held = PlayerHoldStage.heldIn(window);
     return AnimatedBuilder(
       animation: _moves,
       builder: (context, _) {
         final p = _still ? 1.0 : widget.entrance.value;
         final open = p.clamp(0.0, 1.0);
+        if (p >= 1) _entered = true;
+        final fromHold = widget.held && !_entered;
         final e = _edit.value;
         final e1 = e.clamp(0.0, 1.0);
+        final waits = _beside < _all && !_editing && !_taken;
+        final sides = waits ? 1.0 : _sides.value.clamp(0.0, 1.0);
+        final pictured =
+            !_place.isAnimating &&
+            _dragFrom == null &&
+            (_prepared ||
+                _sides.isAnimating ||
+                _edit.isAnimating ||
+                widget.entrance.isAnimating);
         final edited = _editor == null
             ? room.hero
             : Rect.lerp(room.edited, room.arranged, _arrange.value)!;
@@ -1191,64 +1423,88 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
               () {
                 final away = i - _place.value;
                 final me = i == at;
+                if (!me && !room.shows(away.abs())) return null;
                 var rect = room.card(away);
+                var shown = 1.0;
                 if (me) {
-                  rect = Rect.lerp(window, Rect.lerp(rect, edited, e), p)!;
+                  rect = Rect.lerp(
+                    fromHold ? held : window,
+                    Rect.lerp(rect, edited, e),
+                    p,
+                  )!;
                 } else {
+                  shown = _taken
+                      ? 0
+                      : waits
+                      ? _faint
+                      : (1 - e1) * sides;
+                  final out = (e1 * .5 + (1 - open) * .7) * room.w;
                   rect = rect.shift(
-                    Offset(away.sign * (e1 * .5 + (1 - open) * .7) * room.w, 0),
+                    Offset(
+                      away.sign * (out + (1 - sides) * room.small * 1.5),
+                      0,
+                    ),
                   );
                 }
-                final shown = me ? 1.0 : 1 - e1;
-                if (!me &&
-                    (shown <= .02 ||
-                        rect.right < -room.small * 2 ||
-                        rect.left > room.w + room.small * 2)) {
-                  return null;
-                }
+                // They stay built while another one is changed: coming back,
+                // all of them would be built again in the middle of a move.
+                final hidden =
+                    shown <= .02 && !waits ||
+                    rect.right < 0 ||
+                    rect.left > room.w;
                 final id = looks[i].id;
-                final radius =
-                    lerpDouble(
-                      _Room.cardRadius,
-                      room.editRadius,
-                      me ? e1 : 0,
-                    )! *
-                    (me ? open : 1);
+                final radius = lerpDouble(
+                  fromHold ? PlayerHoldStage.corner : 0,
+                  lerpDouble(_Room.cardRadius, room.editRadius, me ? e1 : 0),
+                  me ? open : 1,
+                )!;
                 return Positioned.fromRect(
                   key: _cards[id] ??= UniqueKey(),
                   rect: rect,
-                  child: Opacity(
-                    opacity: shown,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(radius),
-                      // Seen on OpenGL: parts beside a narrow card escaped
-                      // the clip alone. A layer ends at the card's edge.
-                      clipBehavior: me
-                          ? Clip.antiAlias
-                          : Clip.antiAliasWithSaveLayer,
-                      // One in the page's own color still ends somewhere.
-                      child: DecoratedBox(
-                        position: DecorationPosition.foreground,
-                        decoration: BoxDecoration(
+                  child: Offstage(
+                    offstage: hidden,
+                    child: Opacity(
+                      opacity: hidden ? 1 : shown,
+                      child: MovesAsPicture(
+                        moving: !me && pictured,
+                        child: ClipRRect(
                           borderRadius: BorderRadius.circular(radius),
-                          border: Border.all(
-                            color: Theme.of(context).colorScheme.outlineVariant
-                                .withValues(alpha: me ? open : 1),
+                          // Seen on OpenGL: parts beside a narrow card escaped
+                          // the clip alone. A layer ends at the card's edge.
+                          clipBehavior: me
+                              ? Clip.antiAlias
+                              : Clip.antiAliasWithSaveLayer,
+                          // One in the page's own color still ends somewhere.
+                          child: DecoratedBox(
+                            position: DecorationPosition.foreground,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(radius),
+                              border: Border.all(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .outlineVariant
+                                    .withValues(alpha: me ? open : 1),
+                              ),
+                            ),
+                            child: card(i),
                           ),
                         ),
-                        child: card(i),
                       ),
                     ),
                   ),
                 );
               }(),
             ...chooser(
-              ((open - .7) / .3).clamp(0.0, 1.0) * (1 - (e1 * 2.4)).clamp(0, 1),
+              _taken
+                  ? 0
+                  : ((open - .7) / .3).clamp(0.0, 1.0) *
+                        (1 - (e1 * 2.4)).clamp(0, 1),
             ),
             if (editor != null)
               ...editor(
-                ((e * 1.6 - .6).clamp(0.0, 1.0) * open).toDouble(),
-                e,
+                (e * 1.6 - .6).clamp(0.0, 1.0) *
+                    ((open - .7) / .3).clamp(0.0, 1.0),
+                e - (1 - open),
                 _arrange.value,
               ),
           ].nonNulls.toList(),
@@ -1424,10 +1680,15 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
               onPressed: _take,
               child: Text(blank ? l10n.actionCreate : l10n.playerLookUse),
             )
-          : FilledButton.tonal(
-              style: style,
-              onPressed: _customize,
-              child: Text(l10n.playerLookCustomize),
+          : Listener(
+              onPointerDown: (_) => _prepare(),
+              onPointerUp: (_) => _unprepare(),
+              onPointerCancel: (_) => _unprepare(),
+              child: FilledButton.tonal(
+                style: style,
+                onPressed: _customize,
+                child: Text(l10n.playerLookCustomize),
+              ),
             );
     }
 
@@ -1453,6 +1714,7 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
             room,
           ),
           onHorizontalDragDown: (_) => _catchCards(),
+          onHorizontalDragStart: (_) => _dragStart(),
           onHorizontalDragUpdate: (details) => _dragCards(details, room),
           onHorizontalDragCancel: _cancelSwipe,
           onHorizontalDragEnd: (details) => _dragEnd(details, room),
@@ -1584,14 +1846,23 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
       ],
     );
     return (shown, e, moved) {
+      if (_prepared) (shown, e) = (_faint, 1);
       final away = moved.clamp(0.0, 1.0);
+      final down = 1 - e + moved;
+      // It answers a finger before it stands quite still.
+      final pictured =
+          _prepared ||
+          down > .03 && (_edit.isAnimating || _arrange.isAnimating);
       return [
         _bar(context, room, shown, head),
         if (room.wide) ...[
           Positioned.fromRect(
             key: const ValueKey('pane'),
             rect: room.pane.shift(Offset((1 - e) * 200, 0)),
-            child: _Shown(shown: shown, child: options),
+            child: _Shown(
+              shown: shown,
+              child: MovesAsPicture(moving: pictured, child: options),
+            ),
           ),
           Positioned(
             key: const ValueKey('toolbar'),
@@ -1630,21 +1901,30 @@ class _PlayerLooksPageState extends ConsumerState<PlayerLooksPage>
             top: room.edited.bottom - 64,
             child: _Shown(shown: shown * (1 - away), child: move),
           ),
-          if (1 - e + moved < .99)
-            Positioned(
-              key: const ValueKey('sheet'),
-              left: 0,
-              right: 0,
-              top: room.sheetTop + (1 - e + moved) * (room.h - room.sheetTop),
-              height: room.h - room.sheetTop + 40,
-              child: IgnorePointer(
-                ignoring: !_editing || _arranging,
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 40),
-                  child: options,
+          // Built before it comes up, and kept while the parts are moved.
+          Positioned(
+            key: const ValueKey('sheet'),
+            left: 0,
+            right: 0,
+            top: room.sheetTop + down * (room.h - room.sheetTop),
+            height: room.h - room.sheetTop + 40,
+            child: Offstage(
+              offstage: down >= .99,
+              child: ExcludeFocus(
+                excluding: !_editing || _arranging,
+                child: IgnorePointer(
+                  ignoring: !_editing || _arranging,
+                  child: Opacity(
+                    opacity: _prepared ? _faint : 1,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 40),
+                      child: MovesAsPicture(moving: pictured, child: options),
+                    ),
+                  ),
                 ),
               ),
             ),
+          ),
           if (away > .02)
             Positioned(
               key: const ValueKey('toolbar'),

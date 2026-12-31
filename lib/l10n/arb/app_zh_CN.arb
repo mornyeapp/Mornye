@@ -18140,6 +18140,7 @@
   "librarySortAscending": "升序",
   "librarySortDescending": "降序",
   "playerLookDesign": "播放器设计",
+  "playerLookHoldHint": "{player} · 在播放器中长按封面即可更改",
   "playerLookPlayers": "播放器",
   "playerLookCustomize": "自定义",
   "playerLookUse": "使用",

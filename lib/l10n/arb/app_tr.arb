@@ -11738,6 +11738,7 @@
   "librarySortAscending": "Artan",
   "librarySortDescending": "Azalan",
   "playerLookDesign": "Oynatıcı tasarımı",
+  "playerLookHoldHint": "{player} · Değiştirmek için oynatıcıda kapağı basılı tutun",
   "playerLookPlayers": "Oynatıcılar",
   "playerLookCustomize": "Özelleştir",
   "playerLookUse": "Kullan",

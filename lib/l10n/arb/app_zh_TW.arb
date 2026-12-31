@@ -11720,6 +11720,7 @@
   "librarySortAscending": "遞增",
   "librarySortDescending": "遞減",
   "playerLookDesign": "播放器設計",
+  "playerLookHoldHint": "{player} · 在播放器中長按封面即可變更",
   "playerLookPlayers": "播放器",
   "playerLookCustomize": "自訂",
   "playerLookUse": "使用",

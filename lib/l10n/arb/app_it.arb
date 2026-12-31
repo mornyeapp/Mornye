@@ -11729,6 +11729,7 @@
   "librarySortAscending": "Crescente",
   "librarySortDescending": "Decrescente",
   "playerLookDesign": "Design del lettore",
+  "playerLookHoldHint": "{player} · Tieni premuta la copertina nel lettore per cambiarlo",
   "playerLookPlayers": "Lettori",
   "playerLookCustomize": "Personalizza",
   "playerLookUse": "Usa",

@@ -11433,6 +11433,7 @@
   "librarySortAscending": "昇順",
   "librarySortDescending": "降順",
   "playerLookDesign": "プレーヤーのデザイン",
+  "playerLookHoldHint": "{player} · 再生画面でジャケットを長押しすると変更できます",
   "playerLookPlayers": "プレーヤー",
   "playerLookCustomize": "カスタマイズ",
   "playerLookUse": "使う",

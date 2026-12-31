@@ -11557,6 +11557,7 @@
   "librarySortAscending": "오름차순",
   "librarySortDescending": "내림차순",
   "playerLookDesign": "플레이어 디자인",
+  "playerLookHoldHint": "{player} · 재생 화면에서 커버를 길게 눌러 변경하세요",
   "playerLookPlayers": "플레이어",
   "playerLookCustomize": "꾸미기",
   "playerLookUse": "사용",

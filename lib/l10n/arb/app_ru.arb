@@ -11694,6 +11694,7 @@
   "librarySortAscending": "по возрастанию",
   "librarySortDescending": "по убыванию",
   "playerLookDesign": "Дизайн плеера",
+  "playerLookHoldHint": "{player} · Чтобы изменить, удерживайте обложку в плеере",
   "playerLookPlayers": "Плееры",
   "playerLookCustomize": "Настроить",
   "playerLookUse": "Выбрать",

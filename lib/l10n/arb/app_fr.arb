@@ -11574,6 +11574,7 @@
   "librarySortAscending": "croissant",
   "librarySortDescending": "décroissant",
   "playerLookDesign": "Design du lecteur",
+  "playerLookHoldHint": "{player} · Maintenez la pochette dans le lecteur pour le modifier",
   "playerLookPlayers": "Lecteurs",
   "playerLookCustomize": "Personnaliser",
   "playerLookUse": "Utiliser",

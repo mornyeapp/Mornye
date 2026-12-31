@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/routes/now_playing_route.dart';
 import 'package:mornye/widgets/player_drag_region.dart';
+import 'package:mornye/widgets/player_hold.dart';
 import 'package:mornye/widgets/player_track_swipe.dart';
 import 'package:mornye/widgets/up_next/up_next_stage.dart';
 
@@ -76,7 +77,8 @@ class _PlayerQueueSwipeRegionState extends State<PlayerQueueSwipeRegion> {
 }
 
 /// Artwork forwards vertical drags inside scroll views to the player route.
-/// Upwards they fold the player into its queue, where it does that.
+/// Upwards they fold the player into its queue, where it does that. Held, it
+/// opens the player's designs.
 class PlayerArtworkDragRegion extends StatelessWidget {
   const PlayerArtworkDragRegion({super.key, required this.child});
 
@@ -85,6 +87,7 @@ class PlayerArtworkDragRegion extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final route = NowPlayingRoute.routeOf(context);
+    final child = PlayerHold(child: this.child);
     if (route is! NowPlayingRoute) return PlayerTrackSwipeRegion(child: child);
     final pageHeight = MediaQuery.sizeOf(context).height;
     if (UpNextScope.maybeOf(context) != null) {

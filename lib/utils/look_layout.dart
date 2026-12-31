@@ -98,6 +98,12 @@ class LookStage {
     );
   }
 
+  /// Where a point of the form's page is in the window.
+  Offset pointOf(Offset point) =>
+      origin +
+      Offset(point.dx * _across, _header + (point.dy - _header) * _down) *
+          scale;
+
   /// [place], the other way.
   LookItem lift(LookItem item) {
     final header = _header;

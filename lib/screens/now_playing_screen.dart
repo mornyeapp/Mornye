@@ -69,6 +69,7 @@ import 'package:mornye/widgets/lyrics_screen_awake.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_collection_actions.dart';
 import 'package:mornye/widgets/player_gesture_regions.dart';
+import 'package:mornye/widgets/player_hold.dart';
 import 'package:mornye/widgets/player_look/look_controls.dart';
 import 'package:mornye/widgets/player_look/look_dock.dart';
 import 'package:mornye/widgets/player_look/look_names.dart';
@@ -648,18 +649,27 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                         app: app,
                         lyrics: player,
                       )
-                    : UpNextHost(
-                        key: _upNext,
-                        // A very short window keeps the sheet.
-                        enabled:
-                            mediaItem != null &&
-                            !_isPicture &&
-                            !widget.embedded &&
-                            materialPhonePlayer(context) &&
-                            !materialPlayerShort(context),
-                        hints: _currentPage == 0,
-                        onActivityChanged: _onQueueActivityChanged,
-                        child: Builder(builder: player),
+                    : PlayerHoldStage(
+                        onHeld:
+                            _isPicture ||
+                                widget.embedded ||
+                                isAndroidTv ||
+                                !mediaKindOf(mediaItem).isSong
+                            ? null
+                            : _openHeldLooks,
+                        child: UpNextHost(
+                          key: _upNext,
+                          // A very short window keeps the sheet.
+                          enabled:
+                              mediaItem != null &&
+                              !_isPicture &&
+                              !widget.embedded &&
+                              materialPhonePlayer(context) &&
+                              !materialPlayerShort(context),
+                          hints: _currentPage == 0,
+                          onActivityChanged: _onQueueActivityChanged,
+                          child: Builder(builder: player),
+                        ),
                       ),
               ),
             ),
@@ -700,28 +710,34 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       );
       return AnnotatedRegion<SystemUiOverlayStyle>(
         value: lookBars(Theme.of(context)),
-        child: ColoredBox(
-          color: scheme.surface,
-          child: FadeTransition(
-            opacity: _materialContentOpacity(context, route),
-            child: PlayerMorphPart(
-              role: PlayerMorphRole.page,
-              child: PlayerMovesWhole(
-                child: LookCovered(
-                  covered: _currentPage == 1,
-                  over: lyrics,
-                  page: PageRecede(
-                    child: SleepTimerDim(
-                      child: _lookHost(
-                        context,
-                        mediaItem,
-                        scheme,
-                        onLyrics: _toggleMaterialLyrics,
-                        onQueue: () => _showQueueSheet(context, scheme),
-                        onCustomize: _openLooks,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [const PlayerNextArtworkPrewarmer(), page],
+        child: PlayerHoldStage(
+          onHeld: _openHeldLooks,
+          child: ColoredBox(
+            color: scheme.surface,
+            child: FadeTransition(
+              opacity: _materialContentOpacity(context, route),
+              child: PlayerMorphPart(
+                role: PlayerMorphRole.page,
+                child: PlayerMovesWhole(
+                  child: LookCovered(
+                    covered: _currentPage == 1,
+                    over: lyrics,
+                    page: PageRecede(
+                      child: SleepTimerDim(
+                        child: _lookHost(
+                          context,
+                          mediaItem,
+                          scheme,
+                          onLyrics: _toggleMaterialLyrics,
+                          onQueue: () => _showQueueSheet(context, scheme),
+                          onCustomize: _openLooks,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              const PlayerNextArtworkPrewarmer(),
+                              page,
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -737,12 +753,13 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
 
   /// The page where the player is chosen and changed. One that docks beside
   /// the pages then takes this page's place.
-  Future<void> _openLooks() async {
+  Future<void> _openLooks({bool held = false}) async {
     final docked = widget.docked != null;
     final before = ref.read(dockedPlayerLookProvider);
     await openPlayerLooks(
       context,
       fromPlayer: !docked,
+      held: held,
       // On a phone the page first shows the new player, then makes way.
       onGone: () {
         if (mounted && !docked && before == null && LookDock.openBelow()) {
@@ -752,6 +769,8 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     );
     if (mounted && !docked && LookDock.openBeside()) _minimize();
   }
+
+  Future<void> _openHeldLooks() => _openLooks(held: true);
 
   /// The running sleep timer in the bar, or else its [title]. The timer has
   /// one place on the screen, which a picture must not take.

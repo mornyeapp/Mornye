@@ -16,6 +16,7 @@ import 'package:mornye/utils/look_text.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/indexed_extent_sliver.dart';
 import 'package:mornye/widgets/player_artwork.dart';
+import 'package:mornye/widgets/player_look/look_arrival.dart';
 import 'package:mornye/widgets/player_look/look_controls.dart';
 import 'package:mornye/widgets/player_look/look_ground.dart';
 import 'package:mornye/widgets/player_look/look_playback.dart';
@@ -291,131 +292,142 @@ class _LookQueueState extends ConsumerState<LookQueue>
             fit: StackFit.expand,
             children: [
               LookGround(background: look.background, header: top * scale),
-              ClipRect(
-                child: OverflowBox(
-                  alignment: Alignment.topLeft,
-                  minWidth: 0,
-                  minHeight: 0,
-                  maxWidth: double.infinity,
-                  maxHeight: double.infinity,
-                  child: Transform.scale(
-                    scale: scale,
-                    alignment: Alignment.topLeft,
-                    child: SizedBox.fromSize(
-                      size: page,
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          Positioned(
-                            left: 0,
-                            right: 0,
-                            top: top,
-                            bottom: 0,
-                            child: look.background == null
-                                ? CustomPaint(
-                                    foregroundPainter: _QueueEdges(
-                                      scheme.surface,
-                                      _topEdge,
-                                      tools == null ? 0 : _bottomEdge,
-                                    ),
-                                    child: list,
-                                  )
-                                : ShaderMask(
-                                    blendMode: BlendMode.dstIn,
-                                    shaderCallback: (rect) => LinearGradient(
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                      colors: const [
-                                        Color(0x00000000),
-                                        Color(0xff000000),
-                                        Color(0xff000000),
-                                        Color(0x00000000),
-                                      ],
-                                      stops: [
-                                        0,
-                                        _topEdge / rect.height,
-                                        tools == null
-                                            ? 1
-                                            : 1 - _bottomEdge / rect.height,
-                                        1,
-                                      ],
-                                    ).createShader(rect),
-                                    child: list,
-                                  ),
-                          ),
-                          if (tools != null)
-                            Positioned(
-                              left: tools.left,
-                              top: tools.top,
-                              width: tools.w,
-                              height: tools.h,
-                              child: DecoratedBox(
-                                decoration: ShapeDecoration(
-                                  color: scheme.surfaceContainerHigh,
-                                  shape: const StadiumBorder(),
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(8),
-                                  child: LookTools(
-                                    parts: _parts,
-                                    style: look.buttons,
-                                    size: Size(tools.w - 16, 48),
-                                    bare: true,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          if (widget.overlay case final overlay?)
-                            Positioned.fill(
-                              child: overlay(
-                                context,
-                                LookFrame(
-                                  stage: stage,
-                                  letters: _letters,
-                                  shift: Offset.zero,
-                                  order: const [...LookSlot.all],
-                                  items: {
-                                    for (final MapEntry(:key, :value)
-                                        in items.entries)
-                                      key: value.copyWith(
-                                        cx: value.cx + left,
-                                        cy: value.cy + cardTop,
-                                      ),
-                                    LookSlot.parts: ?tools,
-                                  },
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                left: insets.left,
-                right: insets.right,
-                top: insets.top,
-                height: header.height,
-                child: Row(
+              LookArriving(
+                form: widget.form,
+                child: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    const SizedBox(width: 4),
-                    header.leading,
-                    const SizedBox(width: 4),
-                    Expanded(
-                      // Two lines in a header of a set height.
-                      child: MediaQuery.withClampedTextScaling(
-                        maxScaleFactor: 1.25,
-                        child: _QueueEnds(
-                          left: last - _index,
-                          rest: _index < last
-                              ? _before.last - _before[_index + 1]
-                              : Duration.zero,
+                    ClipRect(
+                      child: OverflowBox(
+                        alignment: Alignment.topLeft,
+                        minWidth: 0,
+                        minHeight: 0,
+                        maxWidth: double.infinity,
+                        maxHeight: double.infinity,
+                        child: Transform.scale(
+                          scale: scale,
+                          alignment: Alignment.topLeft,
+                          child: SizedBox.fromSize(
+                            size: page,
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                Positioned(
+                                  left: 0,
+                                  right: 0,
+                                  top: top,
+                                  bottom: 0,
+                                  child: look.background == null
+                                      ? CustomPaint(
+                                          foregroundPainter: _QueueEdges(
+                                            scheme.surface,
+                                            _topEdge,
+                                            tools == null ? 0 : _bottomEdge,
+                                          ),
+                                          child: list,
+                                        )
+                                      : ShaderMask(
+                                          blendMode: BlendMode.dstIn,
+                                          shaderCallback: (rect) =>
+                                              LinearGradient(
+                                                begin: Alignment.topCenter,
+                                                end: Alignment.bottomCenter,
+                                                colors: const [
+                                                  Color(0x00000000),
+                                                  Color(0xff000000),
+                                                  Color(0xff000000),
+                                                  Color(0x00000000),
+                                                ],
+                                                stops: [
+                                                  0,
+                                                  _topEdge / rect.height,
+                                                  tools == null
+                                                      ? 1
+                                                      : 1 -
+                                                            _bottomEdge /
+                                                                rect.height,
+                                                  1,
+                                                ],
+                                              ).createShader(rect),
+                                          child: list,
+                                        ),
+                                ),
+                                if (tools != null)
+                                  Positioned(
+                                    left: tools.left,
+                                    top: tools.top,
+                                    width: tools.w,
+                                    height: tools.h,
+                                    child: DecoratedBox(
+                                      decoration: ShapeDecoration(
+                                        color: scheme.surfaceContainerHigh,
+                                        shape: const StadiumBorder(),
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(8),
+                                        child: LookTools(
+                                          parts: _parts,
+                                          style: look.buttons,
+                                          size: Size(tools.w - 16, 48),
+                                          bare: true,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                if (widget.overlay case final overlay?)
+                                  Positioned.fill(
+                                    child: overlay(
+                                      context,
+                                      LookFrame(
+                                        stage: stage,
+                                        letters: _letters,
+                                        shift: Offset.zero,
+                                        order: const [...LookSlot.all],
+                                        items: {
+                                          for (final MapEntry(:key, :value)
+                                              in items.entries)
+                                            key: value.copyWith(
+                                              cx: value.cx + left,
+                                              cy: value.cy + cardTop,
+                                            ),
+                                          LookSlot.parts: ?tools,
+                                        },
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                    ...header.trailing,
-                    const SizedBox(width: 4),
+                    Positioned(
+                      left: insets.left,
+                      right: insets.right,
+                      top: insets.top,
+                      height: header.height,
+                      child: Row(
+                        children: [
+                          const SizedBox(width: 4),
+                          header.leading,
+                          const SizedBox(width: 4),
+                          Expanded(
+                            // Two lines in a header of a set height.
+                            child: MediaQuery.withClampedTextScaling(
+                              maxScaleFactor: 1.25,
+                              child: _QueueEnds(
+                                left: last - _index,
+                                rest: _index < last
+                                    ? _before.last - _before[_index + 1]
+                                    : Duration.zero,
+                              ),
+                            ),
+                          ),
+                          ...header.trailing,
+                          const SizedBox(width: 4),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),

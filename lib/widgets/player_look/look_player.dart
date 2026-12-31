@@ -18,6 +18,8 @@ import 'package:mornye/utils/look_curve.dart';
 import 'package:mornye/utils/look_layout.dart';
 import 'package:mornye/utils/look_text.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/player_hold.dart';
+import 'package:mornye/widgets/player_look/look_arrival.dart';
 import 'package:mornye/widgets/player_look/look_art.dart';
 import 'package:mornye/widgets/player_look/look_clock.dart';
 import 'package:mornye/widgets/player_look/look_clock_painters.dart';
@@ -578,68 +580,82 @@ class _LookPlayerState extends State<LookPlayer> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              LookGround(
-                background: look.background,
-                header: header == null ? widget.status : top,
-                texts: look.background == null
-                    ? const []
-                    : [
-                        for (final name in LookSlot.flat)
-                          if (lookTextIsBare(look, name, layout) &&
-                              items[name] != null)
-                            _windowRect(
-                              _readable(name, items[name]!, layout),
-                              stage,
-                            ),
-                        if (curve != null)
-                          for (final time in curve.times(
-                            Offset(line!.cx, line.cy),
-                          ))
-                            _windowRect(
-                              LookItem.box(
-                                time.left,
-                                time.top,
-                                time.width,
-                                time.height,
+              // Also where a page has no cover, or a small one.
+              PlayerHold(
+                child: LookGround(
+                  background: look.background,
+                  header: header == null ? widget.status : top,
+                  texts: look.background == null
+                      ? const []
+                      : [
+                          for (final name in LookSlot.flat)
+                            if (lookTextIsBare(look, name, layout) &&
+                                items[name] != null)
+                              _windowRect(
+                                _readable(name, items[name]!, layout),
+                                stage,
                               ),
-                              stage,
-                            ),
-                      ],
-              ),
-              // Parts keep the sizes of their form's page, and the whole
-              // page is scaled.
-              ClipRect(
-                child: OverflowBox(
-                  alignment: Alignment.topLeft,
-                  minWidth: 0,
-                  minHeight: 0,
-                  maxWidth: double.infinity,
-                  maxHeight: double.infinity,
-                  child: Transform.scale(
-                    scale: stage.scale,
-                    alignment: Alignment.topLeft,
-                    child: SizedBox.fromSize(
-                      size: view,
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          ...parts,
-                          if (widget.overlay case final overlay?)
-                            Positioned.fill(child: overlay(context, frame)),
+                          if (curve != null)
+                            for (final time in curve.times(
+                              Offset(line!.cx, line.cy),
+                            ))
+                              _windowRect(
+                                LookItem.box(
+                                  time.left,
+                                  time.top,
+                                  time.width,
+                                  time.height,
+                                ),
+                                stage,
+                              ),
                         ],
+                ),
+              ),
+              LookArriving(
+                form: widget.form,
+                lock: look.isLock,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // Parts keep the sizes of their form's page, and the whole
+                    // page is scaled.
+                    ClipRect(
+                      child: OverflowBox(
+                        alignment: Alignment.topLeft,
+                        minWidth: 0,
+                        minHeight: 0,
+                        maxWidth: double.infinity,
+                        maxHeight: double.infinity,
+                        child: Transform.scale(
+                          scale: stage.scale,
+                          alignment: Alignment.topLeft,
+                          child: SizedBox.fromSize(
+                            size: view,
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                ...parts,
+                                if (widget.overlay case final overlay?)
+                                  Positioned.fill(
+                                    child: overlay(context, frame),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                    if (header != null)
+                      Positioned(
+                        left: widget.insets.left,
+                        right: widget.insets.right,
+                        top: widget.insets.top,
+                        height: header.height,
+                        child: _header(context, header, layout, page),
+                      ),
+                  ],
                 ),
               ),
-              if (header != null)
-                Positioned(
-                  left: widget.insets.left,
-                  right: widget.insets.right,
-                  top: widget.insets.top,
-                  height: header.height,
-                  child: _header(context, header, layout, page),
-                ),
             ],
           ),
         ),
@@ -970,8 +986,8 @@ class _Ground extends StatelessWidget {
   }
 }
 
-/// A cover answers a long press and, where no disc turns under the finger, a
-/// swipe to the next or the previous song.
+/// A cover answers a hold and, where no disc turns under the finger, a swipe
+/// to the next or the previous song.
 class _Cover extends StatelessWidget {
   const _Cover({
     required this.enabled,
@@ -990,7 +1006,6 @@ class _Cover extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       excludeFromSemantics: true,
-      onLongPress: LookHost.of(context)?.onCustomize,
       onHorizontalDragEnd: !swipes
           ? null
           : (details) {
@@ -998,7 +1013,10 @@ class _Cover extends StatelessWidget {
               if (speed.abs() < 280) return;
               speed < 0 ? playback.skipNext() : playback.skipPrevious();
             },
-      child: child,
+      child: PlayerHold(
+        otherwise: LookHost.of(context)?.onCustomize,
+        child: child,
+      ),
     );
   }
 }

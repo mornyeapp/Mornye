@@ -102,6 +102,8 @@ void main() {
     bool still = true,
     LookKind kind = LookKind.player,
     AppSettings settings = const AppSettings(),
+    bool fromPlayer = false,
+    bool held = false,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -130,7 +132,12 @@ void main() {
           ),
           home: Builder(
             builder: (context) => TextButton(
-              onPressed: () => openPlayerLooks(context, kind: kind),
+              onPressed: () => openPlayerLooks(
+                context,
+                kind: kind,
+                fromPlayer: fromPlayer,
+                held: held,
+              ),
               child: const Text('Open'),
             ),
           ),
@@ -142,13 +149,15 @@ void main() {
     );
     await tester.tap(find.text('Open'));
     await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
+    if (!fromPlayer) await tester.pump(const Duration(seconds: 1));
     return () => container.read(looksProviderOf(kind));
   }
 
   Future<void> settle(WidgetTester tester) async {
-    for (var i = 0; i < 6; i++) {
-      await tester.pump(const Duration(milliseconds: 120));
+    // Motion leaves out its slow first frames, and the players beside the
+    // middle one come a frame apart.
+    for (var i = 0; i < 18; i++) {
+      await tester.pump(const Duration(milliseconds: 90));
     }
   }
 
@@ -169,6 +178,129 @@ void main() {
     await settle(tester);
     expect(looks().chosen, 'record');
     expect(find.byType(PlayerLooksPage), findsNothing);
+  });
+
+  for (final held in [false, true]) {
+    testWidgets('from the player${held ? ' under a finger' : ''} its card '
+        'only fades while it stands still', (tester) async {
+      await open(tester, still: false, fromPlayer: true, held: held);
+      final page = find.byType(AppLookPicture, skipOffstage: false).last;
+      final start = held ? 412 * .95 : 412.0;
+      double shown() => tester
+          .widget<FadeTransition>(
+            find
+                .ancestor(
+                  of: find.byType(PlayerLooksPage, skipOffstage: false),
+                  matching: find.byType(FadeTransition, skipOffstage: false),
+                )
+                .first,
+          )
+          .opacity
+          .value;
+      final widths = <double>[];
+      void look(double full) {
+        final width = tester.getSize(page).width;
+        widths.add(width);
+        if (shown() < 1) expect(width, closeTo(full, .01));
+      }
+
+      expect(shown(), lessThan(1));
+      for (var i = 0; i < 90; i++) {
+        look(start);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(widths.first, closeTo(start, .01));
+      final rest = widths.last;
+      expect(rest, lessThan(412 * .7));
+      expect(shown(), 1);
+      // No step is much longer than the one before it.
+      for (var i = 2; i < widths.length; i++) {
+        expect(
+          (widths[i] - widths[i - 1]).abs(),
+          lessThan((widths[i - 1] - widths[i - 2]).abs() + 9),
+        );
+      }
+
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pump();
+      widths.clear();
+      while (find.byType(PlayerLooksPage).evaluate().isNotEmpty) {
+        look(412);
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(widths.length, lessThan(60));
+      }
+      expect(widths.first, closeTo(rest, .01));
+      expect(widths.last, closeTo(412, .01));
+    });
+  }
+
+  testWidgets('changing a player keeps the others and readies its choices', (
+    tester,
+  ) async {
+    final looks = await open(tester, still: false);
+    await settle(tester);
+    final beside = find.byWidgetPredicate(
+      (widget) => widget is LookPreview && widget.look.id == looks().all[1].id,
+      skipOffstage: false,
+    );
+    final built = tester.element(beside);
+    expect(tester.getRect(beside).left, lessThan(412));
+
+    final choices = find.byType(LookOptionsSheet, skipOffstage: false);
+    final button = tester.getCenter(find.text('Customize'));
+    final left = await tester.startGesture(button);
+    await tester.pump();
+    expect(choices, findsOneWidget);
+    await left.cancel();
+    await tester.pump();
+    expect(choices, findsNothing);
+
+    // Out of sight under the finger, with nothing left to build on the way.
+    final finger = await tester.startGesture(button);
+    await tester.pump();
+    final early = tester.element(choices);
+    await finger.up();
+    await tester.pump();
+    expect(tester.element(choices), same(early));
+    expect(find.byType(LookOptionsSheet), findsNothing);
+    final sheet = tester.element(choices);
+    await settle(tester);
+    expect(find.byType(LookOptionsSheet), findsOneWidget);
+    expect(tester.element(choices), same(sheet));
+    // The other one waits, unseen.
+    expect(beside.hitTestable(), findsNothing);
+    expect(tester.element(beside), same(built));
+
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(choices, findsNothing);
+    expect(tester.element(beside), same(built));
+    expect(tester.getRect(beside).left, lessThan(412));
+  });
+
+  testWidgets('Done goes from the editor straight to the player', (
+    tester,
+  ) async {
+    final looks = await open(tester, still: false, fromPlayer: true);
+    await settle(tester);
+    await tester.tap(find.text('Customize'));
+    await settle(tester);
+    await tester.tap(find.text('Done'));
+    await tester.pump();
+    expect(looks().chosen, PlayerLook.classicId);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      // The chooser does not flash by on the way.
+      expect(find.text('Use'), findsNothing);
+    }
+    // Long before it fills the window, it is the page it leads to.
+    final own = find.byType(AppLookPicture);
+    expect(tester.getSize(own).width, lessThan(400));
+    final shows = find.ancestor(of: own, matching: find.byType(Opacity));
+    expect(tester.widget<Opacity>(shows.first).opacity, 1);
+    await settle(tester);
+    expect(find.byType(PlayerLooksPage), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   Finder card(Type page) => find.descendant(
@@ -194,9 +326,23 @@ void main() {
     await settle(tester);
     final gone = find.ancestor(
       of: find.byType(AppLookPicture),
-      matching: find.byType(FadeTransition),
+      matching: find.byType(Opacity),
     );
-    expect(tester.widget<FadeTransition>(gone.first).opacity.value, 0);
+    expect(tester.widget<Opacity>(gone.first).opacity, 0);
+    // The empty one beside it is drawn whole again on the way back.
+    final own = find.byKey(const ValueKey('own'), skipOffstage: false);
+    double shown(int i) => tester
+        .widget<Opacity>(
+          find
+              .descendant(
+                of: own.at(i),
+                matching: find.byType(Opacity, skipOffstage: false),
+                skipOffstage: false,
+              )
+              .first,
+        )
+        .opacity;
+    expect([for (var i = 0; i < 2; i++) shown(i)], unorderedEquals([0, 1]));
     final parts = tester
         .widgetList<LookPlayer>(find.byType(LookPlayer))
         .first
@@ -516,7 +662,7 @@ void main() {
     ) async {
       await open(tester, kind: kind);
       await settle(tester);
-      expect(find.byType(LookPartView), findsWidgets);
+      expect(find.byType(LookPartView, skipOffstage: false), findsWidgets);
       final store = LookPictures.instance;
       final rebuilt = await builtWidgets(() async {
         for (final id in ['asset:mug', 'asset:toy', 'asset:moon']) {
@@ -611,8 +757,7 @@ void main() {
     expect(looks().chosen, 'turntable');
     expect(route.isCurrent, isFalse);
     expect(route.animation!.status, AnimationStatus.reverse);
-    await tester.pump(route.reverseTransitionDuration);
-    await tester.pump(const Duration(milliseconds: 16));
+    await settle(tester);
     expect(find.byType(PlayerLooksPage), findsNothing);
   });
 

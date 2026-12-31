@@ -11800,6 +11800,7 @@
   "librarySortAscending": "ascendente",
   "librarySortDescending": "descendente",
   "playerLookDesign": "Diseño del reproductor",
+  "playerLookHoldHint": "{player} · Mantén pulsada la portada en el reproductor para cambiarlo",
   "playerLookPlayers": "Reproductores",
   "playerLookCustomize": "Personalizar",
   "playerLookUse": "Usar",

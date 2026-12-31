@@ -22270,6 +22270,15 @@
   "@playerLookDesign": {
     "description": "Row in Settings and in the player's menu that opens the choice of players"
   },
+  "playerLookHoldHint": "{player} · Hold the cover in the player to change it",
+  "@playerLookHoldHint": {
+    "description": "Under Player design in Settings: the name of the player in use, and how to get to this page from the player itself",
+    "placeholders": {
+      "player": {
+        "type": "String"
+      }
+    }
+  },
   "playerLookPlayers": "Players",
   "@playerLookPlayers": {
     "description": "Title of the page with the players to choose from"

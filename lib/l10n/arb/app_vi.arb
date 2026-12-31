@@ -11741,6 +11741,7 @@
   "librarySortAscending": "Tăng dần",
   "librarySortDescending": "Giảm dần",
   "playerLookDesign": "Thiết kế trình phát",
+  "playerLookHoldHint": "{player} · Nhấn giữ ảnh bìa trong trình phát để thay đổi",
   "playerLookPlayers": "Trình phát",
   "playerLookCustomize": "Tùy chỉnh",
   "playerLookUse": "Dùng",
