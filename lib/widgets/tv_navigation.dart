@@ -98,6 +98,7 @@ class _TvNavigationState extends ConsumerState<TvNavigation> {
   final _repaint = ValueNotifier<int>(0);
   final _policy = TvFocusTraversalPolicy();
   bool _repaintPending = false;
+  Rect? _ring;
   Timer? _focusRecovery;
   int _focusRecoveryAttempts = 0;
   Listenable? _routeMotion;
@@ -109,6 +110,7 @@ class _TvNavigationState extends ConsumerState<TvNavigation> {
     FocusManager.instance.addListener(_focusChanged);
     FocusManager.instance.addEarlyKeyEventHandler(_followPress);
     _focusChanged();
+    WidgetsBinding.instance.addPostFrameCallback(_followFocus);
   }
 
   void _focusChanged() {
@@ -193,6 +195,18 @@ class _TvNavigationState extends ConsumerState<TvNavigation> {
       if (mounted) _repaint.value++;
     });
     WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  /// Checks after every drawn frame where the focused control is: a page can
+  /// move it without a scroll, such as when something above it grows.
+  void _followFocus(Duration _) {
+    if (!mounted) return;
+    final ring = _focusedRect(_viewportKey, _idle);
+    if (ring != _ring) {
+      _ring = ring;
+      _repaint.value++;
+    }
+    WidgetsBinding.instance.addPostFrameCallback(_followFocus);
   }
 
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
@@ -430,6 +444,26 @@ class _TvNavigationState extends ConsumerState<TvNavigation> {
   );
 }
 
+/// Where the focused control is in the viewport, or null when none shows.
+Rect? _focusedRect(GlobalKey viewportKey, FocusNode idle) {
+  final focus = FocusManager.instance.primaryFocus;
+  if (focus == null || focus == idle || focus is FocusScopeNode) return null;
+  final target = focus.context?.findRenderObject();
+  final viewport = viewportKey.currentContext?.findRenderObject();
+  if (target is! RenderBox ||
+      viewport is! RenderBox ||
+      !target.attached ||
+      !target.hasSize ||
+      !viewport.hasSize) {
+    return null;
+  }
+  final rect = MatrixUtils.transformRect(
+    target.getTransformTo(viewport),
+    Offset.zero & target.size,
+  ).intersect(Offset.zero & viewport.size);
+  return rect.isEmpty || !rect.isFinite ? null : rect;
+}
+
 class _TvFocusPainter extends CustomPainter {
   _TvFocusPainter({
     required this.viewportKey,
@@ -444,21 +478,8 @@ class _TvFocusPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final focus = FocusManager.instance.primaryFocus;
-    if (focus == null || focus == idle || focus is FocusScopeNode) return;
-    final target = focus.context?.findRenderObject();
-    final viewport = viewportKey.currentContext?.findRenderObject();
-    if (target is! RenderBox ||
-        viewport is! RenderBox ||
-        !target.attached ||
-        !target.hasSize) {
-      return;
-    }
-    final rect = MatrixUtils.transformRect(
-      target.getTransformTo(viewport),
-      Offset.zero & target.size,
-    ).intersect(Offset.zero & size);
-    if (rect.isEmpty || !rect.isFinite) return;
+    final rect = _focusedRect(viewportKey, idle);
+    if (rect == null) return;
     final border = RRect.fromRectAndRadius(
       rect.deflate(2),
       const Radius.circular(12),

@@ -63,6 +63,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **iPhone**: An update no longer forgets downloaded episodes or the last queue, and there is a file without widgets for people whose SideStore refuses the normal one.
 - **Tags**: Editing an MP3, WAV or AIFF keeps the fields Mornye does not show.
 - **Computers**: Sleep no longer counts as listening time, and covers appear on Discord sooner.
+- **Android TV**: The frame around the selected item no longer stays behind when the page moves.
 
 ## [5.6.1] - 2026-12-28
 

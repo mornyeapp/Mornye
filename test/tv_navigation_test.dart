@@ -535,6 +535,50 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the focus ring follows a control that moves without a scroll', (
+    tester,
+  ) async {
+    final above = ValueNotifier<double>(0);
+    addTearDown(above.dispose);
+    await pumpTv(
+      tester,
+      Column(
+        children: [
+          ValueListenableBuilder(
+            valueListenable: above,
+            builder: (_, height, _) => SizedBox(height: height),
+          ),
+          TextButton(
+            autofocus: true,
+            onPressed: () {},
+            child: const Text('Shuffle'),
+          ),
+        ],
+      ),
+    );
+    final ring = tester
+        .widgetList<CustomPaint>(
+          find.descendant(
+            of: find.byType(TvNavigation),
+            matching: find.byType(CustomPaint),
+          ),
+        )
+        .map((paint) => paint.painter)
+        .singleWhere(
+          (painter) => '${painter.runtimeType}' == '_TvFocusPainter',
+        )!;
+    var repaints = 0;
+    void count() => repaints++;
+    ring.addListener(count);
+    addTearDown(() => ring.removeListener(count));
+    above.value = 120;
+    await tester.pump();
+    expect(repaints, 1);
+    await tester.pump();
+    await tester.pump();
+    expect(repaints, 1);
+  });
+
   testWidgets('media keys work without activating the selected control', (
     tester,
   ) async {
