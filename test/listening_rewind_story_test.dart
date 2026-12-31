@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoButton, CupertinoIcons;
+import 'package:flutter/rendering.dart' show OffsetLayer;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -89,6 +90,15 @@ class _MeasuredStage extends RewindStage {
       foreground: foreground,
     );
   }
+}
+
+/// Keeps the texts that are drawn on it.
+class _TextCanvas extends Fake implements Canvas {
+  final texts = <({int rows, double height})>[];
+
+  @override
+  void drawParagraph(ui.Paragraph paragraph, Offset offset) =>
+      texts.add((rows: paragraph.numberOfLines, height: paragraph.height));
 }
 
 RewindStage _storyStage(WidgetTester tester) {
@@ -296,6 +306,8 @@ Future<void> _waitForShare(
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   group('the Rewind stage', () {
     test('picks up the cover hue after painting fallback tones', () async {
       final covers = _Palette();
@@ -610,6 +622,108 @@ void main() {
       expect(tester.binding.hasScheduledFrame, isFalse);
       await tester.pump(const Duration(minutes: 1));
       expect(_page(tester), _year.length - 1);
+    });
+  }
+
+  group('a number that counts up', () {
+    for (final (language, rtl, write) in [
+      (
+        'English',
+        false,
+        (int n) => 'You found $n new artist${n == 1 ? '' : 's'}',
+      ),
+      ('Chinese', false, (int n) => n == 1 ? '你发现了1位新艺术家' : '你发现了 $n 位新艺术家'),
+      ('right to left', true, (int n) => 'وجدت $n من الفنانين الجدد'),
+    ]) {
+      test('keeps the title in its rows ($language)', () async {
+        final font = File('assets/fonts/GoogleSansFlex.ttf').readAsBytesSync();
+        await (FontLoader(
+          'Rewind',
+        )..addFont(Future.value(ByteData.sublistView(font)))).load();
+        final stage = RewindStage(RewindCovers())
+          ..rtl = rtl
+          ..setFonts(
+            const TextStyle(fontFamily: 'Rewind'),
+            const TextStyle(fontFamily: 'Rewind'),
+          );
+        for (final width
+            in language == 'Chinese' ? [220.0, 300.0] : [220.0, 364.0]) {
+          for (final total in [678, 1111]) {
+            var count = total;
+            final words = RewindWords(stage, [
+              RewindLine.headline(
+                write(total),
+                live: () => write(count),
+                lines: 3,
+              ),
+            ], color: const Color(0xFF000000))..layout(width);
+            ({int rows, double height}) drawn() {
+              final canvas = _TextCanvas();
+              words.paint(canvas, Offset.zero, 60);
+              return canvas.texts.single;
+            }
+
+            final whole = drawn();
+            expect(whole.rows, greaterThan(1));
+            for (count = 1; count < total; count++) {
+              expect(drawn(), whole, reason: '$count of $total at $width');
+            }
+            words.dispose();
+          }
+        }
+        stage.dispose();
+        stage.covers.dispose();
+      });
+    }
+  });
+
+  for (final (size, mornye) in [
+    (_phone, false),
+    (_phone, true),
+    (const Size(1280, 800), false),
+  ]) {
+    testWidgets('going back, a page dissolves into what it came out of '
+        '($size, Mornye: $mornye)', (tester) async {
+      await _open(tester, size: size, mornye: mornye, still: false);
+      await _run(tester, 1);
+      Future<ByteData> picture() async => (await tester.runAsync(() async {
+        final layer =
+            tester.binding.renderViews.single.debugLayer! as OffsetLayer;
+        final image = await layer.toImage(Offset.zero & size, pixelRatio: .1);
+        final pixels = await image.toByteData();
+        image.dispose();
+        return pixels!;
+      }))!;
+      // The doors, the ranking of the artists and the ranking of the songs.
+      for (final page in [4, 5, 8]) {
+        while (_page(tester) < page + 2) {
+          await _next(tester);
+          await _run(tester, .8);
+        }
+        await _next(tester, back: true);
+        await _run(tester, .3);
+        var last = await picture();
+        for (var frame = 0; frame < 30; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          final now = await picture();
+          var changed = 0;
+          for (var i = 0; i < now.lengthInBytes; i += 4) {
+            var by = 0;
+            for (var part = 0; part < 3; part++) {
+              by += (now.getUint8(i + part) - last.getUint8(i + part)).abs();
+            }
+            if (by > 90) changed++;
+          }
+          expect(
+            changed * 400 / now.lengthInBytes,
+            lessThan(2),
+            reason: 'percent of the window, page $page, frame $frame',
+          );
+          last = now;
+        }
+        await _run(tester, .2);
+      }
+      await tester.pumpWidget(const SizedBox());
     });
   }
 

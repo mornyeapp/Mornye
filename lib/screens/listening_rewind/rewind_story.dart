@@ -579,20 +579,38 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
     _paintPage(brush, under, 1);
     if (along > .0004 && under < last) {
       final page = _pages[under + 1];
-      if (!_stage.mornye) {
-        for (final (i, color) in page.edges.indexed) {
-          final ahead = (i == 0 ? .12 : .06) * math.sin(along * math.pi);
-          canvas.drawPath(
-            page.reveal((along + ahead).clamp(0.0, 1.0), _pages[under]),
-            Paint()..color = color,
-          );
-        }
+      final before = _pages[under];
+      final edges = [
+        if (!_stage.mornye)
+          for (final (i, color) in page.edges.indexed)
+            (
+              color,
+              page.reveal(
+                (along + (i == 0 ? .12 : .06) * math.sin(along * math.pi))
+                    .clamp(0.0, 1.0),
+                before,
+              ),
+            ),
+      ];
+      final window = page.reveal(along, before);
+      final there = page.opensFrom(before)
+          ? smooth(segment(along, 0, .24))
+          : 1.0;
+      if (there < 1) {
+        canvas.saveLayer(
+          (edges.firstOrNull?.$2 ?? window).getBounds().inflate(1),
+          Paint()..color = Color.fromRGBO(0, 0, 0, there),
+        );
+      }
+      for (final (color, path) in edges) {
+        canvas.drawPath(path, Paint()..color = color);
       }
       canvas
         ..save()
-        ..clipPath(page.reveal(along, _pages[under]));
+        ..clipPath(window);
       _paintPage(brush, under + 1, along);
       canvas.restore();
+      if (there < 1) canvas.restore();
     }
     if (shown > 0) {
       canvas.saveLayer(null, Paint()..color = Color.fromRGBO(0, 0, 0, shown));

@@ -698,7 +698,7 @@ class RewindWords {
           rows = last!.$2;
         } else {
           last?.$2.dispose();
-          rows = _Rows(this, line, _painter(line, text, size, width), size);
+          rows = whole.of(text, width);
           _live[line] = (text, rows);
         }
       }
@@ -777,42 +777,99 @@ typedef _Placed = ({
 
 /// A text, and each of its rows by itself while they come in.
 class _Rows {
-  _Rows(this.words, this.line, this.whole, this.size);
+  _Rows(this.words, this.line, this.whole, this.size, [this._texts]);
 
   final RewindWords words;
   final RewindLine line;
   final TextPainter whole;
   final double size;
 
+  /// What each row says, for a text broken like another one.
+  final List<String>? _texts;
+
+  /// The rows of [text], this text with a smaller number in it. They break
+  /// where these do, so no word changes its row while the number counts.
+  _Rows of(String text, double width) {
+    final texts = count == 1 ? null : _brokenAlike(text);
+    return _Rows(
+      words,
+      line,
+      words._painter(
+        line,
+        texts?.join('\n') ?? text,
+        size,
+        texts == null ? width : double.infinity,
+      ),
+      size,
+      texts,
+    );
+  }
+
+  /// [text] in as many rows as this one, or null if it reads differently.
+  List<String>? _brokenAlike(String text) {
+    final full = whole.text!.toPlainText();
+    final sameWords =
+        ' '.allMatches(full).length == ' '.allMatches(text).length;
+    final rows = <String>[];
+    var from = 0;
+    for (final at in _starts.skip(1)) {
+      final before = full.substring(0, at);
+      final int to;
+      if (sameWords && before.endsWith(' ')) {
+        to = ' '
+            .allMatches(text)
+            .elementAt(' '.allMatches(before).length - 1)
+            .end;
+      } else if (text.endsWith(full.substring(at))) {
+        to = text.length - (full.length - at);
+      } else if (text.startsWith(before)) {
+        to = at;
+      } else {
+        return null;
+      }
+      if (to <= from) return null;
+      rows.add(text.substring(from, to).trim());
+      from = to;
+    }
+    return rows..add(text.substring(from).trim());
+  }
+
   late final int count = whole.computeLineMetrics().length;
   List<TextPainter>? _each;
 
   List<TextPainter> get each => _each ??= _split();
 
+  /// Where each row starts in a text that wrapped by itself.
+  late final List<int> _starts = () {
+    final starts = [0];
+    while (starts.length < count) {
+      final at = starts.last;
+      starts.add(
+        math.max(at + 1, whole.getLineBoundary(TextPosition(offset: at)).end),
+      );
+    }
+    return starts;
+  }();
+
   List<TextPainter> _split() {
     if (count == 1) return [whole];
     final text = whole.text!.toPlainText();
-    final rows = <TextPainter>[];
-    var at = 0;
-    for (var i = 0; i < count; i++) {
-      final end = i == count - 1
-          ? text.length
-          : math.max(
-              at + 1,
-              whole.getLineBoundary(TextPosition(offset: at)).end,
-            );
-      rows.add(
+    final texts =
+        _texts ??
+        [
+          for (final (i, at) in _starts.indexed)
+            text.substring(at, i == count - 1 ? null : _starts[i + 1]).trim(),
+        ];
+    return [
+      for (final row in texts)
         words._painter(
           line,
-          text.substring(at, end).trim(),
+          row,
           size,
-          words._width,
+          _texts == null ? words._width : double.infinity,
           lines: 1,
         ),
-      );
-      at = end;
-    }
-    return rows;
+    ];
   }
 
   void dispose() {

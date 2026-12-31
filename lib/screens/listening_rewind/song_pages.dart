@@ -291,6 +291,9 @@ class TopSongPage extends RewindPage with RewindHeading {
           );
   }
 
+  @override
+  bool opensFrom(RewindPage before) => before is SongsPage;
+
   /// The first song's cover grows until it is the page.
   @override
   Path reveal(double f, RewindPage before) {

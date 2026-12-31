@@ -176,6 +176,10 @@ abstract class RewindPage {
   /// after [before].
   Path reveal(double f, RewindPage before);
 
+  /// Whether it opens out of something on the page [before]. It dissolves
+  /// into that, which would else jump into view as the page is gone.
+  bool opensFrom(RewindPage before) => false;
+
   /// Runs each time the page comes in over [before].
   void enter(RewindPage? before) {}
 

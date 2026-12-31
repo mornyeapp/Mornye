@@ -54,6 +54,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Artists on Android 13 and older**: Their albums open again.
 - **Extensions**: Canceling one download no longer fails others that wait for the same sign-in.
 - **Connection changes**: Search, lyrics and covers no longer hang after a change between Wi-Fi and mobile data.
+- **Rewind**: The title keeps its lines while the number counts up, and going back no longer makes the doors and covers jump.
 - **Hi-Res Authenticity**: It recognizes songs that were Opus or a resampled MP3 before, and says when it cannot tell.
 - **Mornye Link**: It keeps to your streaming quality, and a new app icon also appears while a phone is paired.
 - **Podcasts, audiobooks and radio**: Shows you left stay away, a paused book stays paused, and more episodes can be cast.

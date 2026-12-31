@@ -380,6 +380,9 @@ class ArtistsPage extends RewindPage with RewindHeading, _ArtistTones {
   double get firstRadius => math.min(band(0).height * .37, 150);
 
   @override
+  bool opensFrom(RewindPage before) => before is DiscoveriesPage;
+
+  @override
   Path reveal(double f, RewindPage before) {
     if (before is! DiscoveriesPage) return sunrise(f);
     // Through the open door in the middle.
@@ -558,6 +561,9 @@ class TopArtistPage extends RewindPage with RewindHeading, _ArtistTones {
 
   /// The foot of the name, over the share.
   double get _underName => underWords - words.heightFrom(2) - 58;
+
+  @override
+  bool opensFrom(RewindPage before) => before is ArtistsPage;
 
   @override
   Path reveal(double f, RewindPage before) {
