@@ -49,6 +49,9 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 - **USB DAC, direct**: It no longer pauses every song after a second on some phones.
 - **Hearing aids on Android** now keep stereo playback when connected as separate left and right devices.
+- **Downloaded songs on Android** can play again when the phone changes a file's ID but keeps its name and folder, even when playback starts in the background.
+- **Galaxy A11 on Android 12** now uses a safer playback mode to avoid a crash when adding equalizer filters.
+- **Zorin OS with NVIDIA 580** uses Mesa when available to avoid a black window at startup.
 - **Find lyrics** now preserves word-by-word timing when you save a result.
 - **Download missing songs** keeps looking if the first album it finds has an incomplete track list.
 - **Songs that stopped by themselves**: On Android, a song now plays on when its tags or lyrics are saved, when you unlock the phone and when the hi-res output fails.
