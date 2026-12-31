@@ -4,6 +4,7 @@
 #import <sys/stat.h>
 #if TARGET_OS_IOS
 #import <CommonCrypto/CommonDigest.h>
+#import <dlfcn.h>
 #endif
 
 // If you'd like to help, please see the TODO comments below, then open a
@@ -52,11 +53,48 @@ static id movingCover = nil;
 static NSString *movingCoverKey = nil;
 static struct stat movingCoverFile;
 static NSUInteger movingCoverGeneration = 0;
+
+// iOS takes the sender of a song from the signature. CarPlay's full page drops
+// it when re-signing left another app ID there, so name this app instead.
+static void nameNowPlayingApp(void) {
+    // Private calls, looked up by name: without them nothing changes.
+    CFTypeRef (*createTask)(CFAllocatorRef) = dlsym(RTLD_DEFAULT, "SecTaskCreateFromSelf");
+    CFTypeRef (*copyEntitlement)(CFTypeRef, CFStringRef, CFErrorRef *) =
+        dlsym(RTLD_DEFAULT, "SecTaskCopyValueForEntitlement");
+    if (!createTask || !copyEntitlement) return;
+    CFTypeRef task = createTask(kCFAllocatorDefault);
+    if (!task) return;
+    id signedID = CFBridgingRelease(copyEntitlement(task, CFSTR("application-identifier"), NULL));
+    CFRelease(task);
+    NSString *bundleID = [NSBundle mainBundle].bundleIdentifier;
+    if (![signedID isKindOfClass:[NSString class]] ||
+        ![AudioServicePlugin applicationIdentifier:signedID differsFromBundleID:bundleID]) return;
+
+    void *mediaRemote = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_LAZY);
+    if (!mediaRemote) return;
+    void *(*localOrigin)(void) = dlsym(mediaRemote, "MRMediaRemoteGetLocalOrigin");
+    void (*setParentApplication)(void *, CFStringRef) = dlsym(mediaRemote, "MRMediaRemoteSetParentApplication");
+    if (localOrigin && setParentApplication) {
+        setParentApplication(localOrigin(), (__bridge CFStringRef)bundleID);
+    }
+}
 #endif
 
 @implementation AudioServicePlugin {
     FlutterMethodChannel *_channel;
 }
+
+#if TARGET_OS_IOS
++ (BOOL)applicationIdentifier:(NSString *)applicationIdentifier differsFromBundleID:(NSString *)bundleID {
+    if (!applicationIdentifier.length || !bundleID.length) return NO;
+    // The app ID starts with the ten characters of the signing team.
+    NSRange dot = [applicationIdentifier rangeOfString:@"."];
+    NSString *signedBundleID = dot.location == 10
+        ? [applicationIdentifier substringFromIndex:11]
+        : applicationIdentifier;
+    return ![signedBundleID isEqualToString:bundleID];
+}
+#endif
 
 + (void)registerWithRegistrar:(NSObject<FlutterPluginRegistrar>*)registrar {
     @synchronized(self) {
@@ -81,6 +119,7 @@ static NSUInteger movingCoverGeneration = 0;
                       binaryMessenger:[registrar messenger]];
             [registrar addMethodCallDelegate:instance channel:handlerChannel];
 #if TARGET_OS_IOS
+            nameNowPlayingApp();
             for (NSNotificationName name in @[
                 NSProcessInfoPowerStateDidChangeNotification,
                 UIAccessibilityReduceMotionStatusDidChangeNotification,

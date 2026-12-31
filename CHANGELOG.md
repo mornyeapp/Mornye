@@ -72,6 +72,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Mornye Link**: It keeps to your streaming quality, and a new app icon also appears while a phone is paired.
 - **Podcasts, audiobooks and radio**: Shows you left stay away, a paused book stays paused, and more episodes can be cast.
 - **iPhone**: An update no longer forgets downloaded episodes or the last queue, and there is a file without widgets for people whose SideStore refuses the normal one.
+- **CarPlay**: The full *Now Playing* page should no longer stay empty in copies of Mornye that were signed for another app ID.
 - **Tags**: Editing an MP3, WAV or AIFF keeps the fields Mornye does not show.
 - **Computers**: Sleep no longer counts as listening time, covers appear on Discord sooner, and on Linux the window keeps its size after the mini player.
 - **Android TV**: Back on Home leaves the app again, and the frame around the selected item no longer stays behind when the page moves.

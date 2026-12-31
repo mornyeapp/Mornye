@@ -120,6 +120,20 @@ class RunnerTests: XCTestCase {
         XCTAssertNil(center.nowPlayingInfo)
     }
 
+    func testOnlyACopySignedForAnotherAppNamesItselfToNowPlaying() {
+        func differs(_ applicationIdentifier: String?, _ bundleID: String? = "example.player") -> Bool {
+            AudioServicePlugin.applicationIdentifier(applicationIdentifier, differsFromBundleID: bundleID)
+        }
+        XCTAssertFalse(differs("ABC123DEF4.example.player"))
+        XCTAssertFalse(differs("ABC123DEF4.example.player.ABC123DEF4", "example.player.ABC123DEF4"))
+        XCTAssertFalse(differs("example.player"))
+        XCTAssertFalse(differs(nil))
+        XCTAssertFalse(differs("ABC123DEF4.example.player", nil))
+        XCTAssertTrue(differs("ABC123DEF4.example.signer"))
+        XCTAssertTrue(differs("ABC123DEF4.*"))
+        XCTAssertTrue(differs("ABC123DEF4.example.player.ABC123DEF4"))
+    }
+
     func testPlayerWidgetUsesTheAuthorizedGroupAfterSigning() throws {
         let original = "group.example.player"
         let renamed = original + ".ABC123DEF4"

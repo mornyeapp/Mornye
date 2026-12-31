@@ -151,6 +151,13 @@ from the upstream package are not vendored.
   The item identifier is a digest so private paths stay out of Now Playing.
   `setQueueCount` sends only changes in queue length. The plugin pairs the
   count with the playback state's absolute index when it is in range.
+- iOS: `nameNowPlayingApp` names the app itself as the sender of its songs
+  when the signature carries another app ID, as re-signing can leave it. iOS
+  takes the sender from the `application-identifier` entitlement, and
+  CarPlay's full Now Playing page drops songs whose sender is not the bundle
+  ID it opened. The dashboard card has no such check. It runs once, before
+  the first song, and calls the private `MRMediaRemoteSetParentApplication`,
+  looked up by name. A copy whose IDs match never calls it.
 - iOS 26: `AudioService.setMovingCover()` offers a local video as the moving
   cover of one item. AudioServicePlugin.m publishes it under
   `MPNowPlayingInfoProperty1x1AnimatedArtwork` or `3x4AnimatedArtwork` by the

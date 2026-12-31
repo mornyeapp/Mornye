@@ -9,6 +9,11 @@
 
 @property (readonly, nonatomic) FlutterMethodChannel *channel;
 
+#if TARGET_OS_IOS
+// Whether a signature with this app ID names another app than bundleID.
++ (BOOL)applicationIdentifier:(NSString *)applicationIdentifier differsFromBundleID:(NSString *)bundleID;
+#endif
+
 @end
 
 enum AudioProcessingState {
