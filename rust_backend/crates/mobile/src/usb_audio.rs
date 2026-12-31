@@ -1,6 +1,6 @@
 //! Android-owned USB permission and a bounded, mixer-free USB audio transport.
-//! No resampling or gain processing occurs at this boundary: a song whose
-//! rate the DAC refuses passes through [`UsbResampler`] before it gets here.
+//! Optional software volume attenuates PCM only. A song whose rate the DAC
+//! refuses passes through [`UsbResampler`] before it gets here.
 
 #[cfg(any(test, target_os = "android"))]
 mod descriptors;
@@ -10,6 +10,8 @@ mod framing;
 mod losses;
 #[cfg(any(test, target_os = "android"))]
 mod pcm_boundary;
+#[cfg(any(test, target_os = "android"))]
+mod pcm_volume;
 #[cfg(any(test, target_os = "android"))]
 mod queue_fit;
 mod resample;
@@ -222,6 +224,17 @@ impl UsbDirectOutput {
     pub fn set_volume(&self, db: f64) -> Result<UsbHardwareVolume, UsbAudioError> {
         #[cfg(target_os = "android")]
         return self.output.set_volume(db).map_err(Into::into);
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = db;
+            unreachable!("Android-only constructor")
+        }
+    }
+
+    /// Set the software attenuation separately from the DAC's hardware volume.
+    pub fn set_pcm_volume(&self, db: f64) -> Result<(), UsbAudioError> {
+        #[cfg(target_os = "android")]
+        return self.output.set_pcm_volume(db).map_err(Into::into);
         #[cfg(not(target_os = "android"))]
         {
             let _ = db;

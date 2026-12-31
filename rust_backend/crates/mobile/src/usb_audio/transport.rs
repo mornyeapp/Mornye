@@ -6,6 +6,7 @@ use super::{
     framing::{BASE_TRANSFERS, MAX_PACKETS, TransferWindow},
     losses::{self, Completions, Losses, Outcome},
     pcm_boundary::{Boundary, Stop},
+    pcm_volume::PcmVolume,
     queue_fit::QueueFit,
     settle,
     volume::{self, Volume},
@@ -36,6 +37,7 @@ struct State {
     delivery: UsbDelivery,
     error: Option<String>,
     volume: UsbHardwareVolume,
+    pcm_volume: PcmVolume,
     volume_requests: VecDeque<VolumeRequest>,
 }
 struct VolumeRequest {
@@ -230,6 +232,14 @@ impl Output {
     }
     pub fn volume(&self) -> UsbHardwareVolume {
         self.shared.0.lock().unwrap().volume.clone()
+    }
+    pub fn set_pcm_volume(&self, db: f64) -> Result<(), String> {
+        let mut s = self.shared.0.lock().unwrap();
+        if s.closed || s.error.is_some() || s.flush != s.flushed {
+            return Err("USB output unavailable".into());
+        }
+        let playing = s.playing;
+        s.pcm_volume.set(db, &self.format, playing)
     }
     pub fn set_volume(&self, db: f64) -> Result<UsbHardwareVolume, String> {
         let (reply, result) = mpsc::sync_channel(1);
@@ -787,6 +797,7 @@ impl Session {
                 continue;
             }
             if !started {
+                s.pcm_volume.settle();
                 last_feedback = Instant::now();
                 begun = last_feedback;
                 started = true;
@@ -879,8 +890,12 @@ impl Session {
                     &mut next_marker,
                 );
                 let mut next_boundary = boundary;
+                let mut next_volume = s.pcm_volume;
                 let consumed = if pcm {
-                    next_boundary.render(&mut slot.bytes[..total], available, &self.format)
+                    let bytes = &mut slot.bytes[..total];
+                    let consumed = next_boundary.render(bytes, available, &self.format);
+                    next_volume.apply(bytes, &self.format);
+                    consumed
                 } else {
                     available
                 };
@@ -907,6 +922,7 @@ impl Session {
                 }
                 s.bytes.drain(..consumed);
                 boundary = next_boundary;
+                s.pcm_volume = next_volume;
                 marker = next_marker;
                 clock = next_clock;
                 slot.music_frames = (consumed / frame) as u64;

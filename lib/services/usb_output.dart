@@ -16,6 +16,8 @@ class UsbOutput {
   const UsbOutput({
     required this.connected,
     this.name,
+    this.directId,
+    this.directName,
     this.androidPassesSongs = true,
   });
 
@@ -25,11 +27,18 @@ class UsbOutput {
       final String name when name.trim().isNotEmpty => name.trim(),
       _ => null,
     },
+    directId: map['directId'] as int?,
+    directName: map['directName'] as String?,
     androidPassesSongs: map['passesSongs'] != false,
   );
 
   final bool connected;
   final String? name;
+
+  /// Two USB DACs can share a product name. Refresh the settings whenever
+  /// the attachment selected by the direct driver changes.
+  final int? directId;
+  final String? directName;
 
   /// Android 14 or later.
   final bool androidPassesSongs;
@@ -39,10 +48,13 @@ class UsbOutput {
       other is UsbOutput &&
       other.connected == connected &&
       other.name == name &&
+      other.directId == directId &&
+      other.directName == directName &&
       other.androidPassesSongs == androidPassesSongs;
 
   @override
-  int get hashCode => Object.hash(connected, name, androidPassesSongs);
+  int get hashCode =>
+      Object.hash(connected, name, directId, directName, androidPassesSongs);
 }
 
 /// The USB output now; null where nothing reports one, or not yet.

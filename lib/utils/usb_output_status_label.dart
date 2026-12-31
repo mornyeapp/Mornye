@@ -16,6 +16,8 @@ String usbOutputStatusLabel(
   'cancelled' => l10n.usbOutputCancelled,
   'dsd_unsupported' => l10n.usbDsdUnsupported,
   'volume_unavailable' => l10n.usbVolumeUnavailable,
+  'software_volume_dsd' => l10n.usbSoftwareVolumeDsd,
+  'software_volume_failed' => l10n.usbSoftwareVolumeFailed,
   'exclusive_unavailable' => l10n.dapExclusiveUnavailable,
   'permission_denied' => l10n.usbPermissionDenied,
   'permission_declined' => l10n.usbPermissionDeclined,

@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/services/music_playback_deck.dart'
-    show UsbDsdUnavailable;
+    show UsbDsdUnavailable, UsbOutputUnavailable;
 import 'package:mornye/services/music_player_runtime.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/user_facing_error.dart';
@@ -334,6 +334,15 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('direct USB output'), findsNothing);
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    for (final (code, label) in [
+      ('software_volume_failed', l10n.usbSoftwareVolumeFailed),
+      ('software_volume_dsd', l10n.usbSoftwareVolumeDsd),
+    ]) {
+      await fail(UsbOutputUnavailable(code).toString());
+      expect(find.text(label), findsOneWidget);
+      expect(find.textContaining(code), findsNothing);
+    }
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

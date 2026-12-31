@@ -92,7 +92,23 @@ class UsbBitPerfectPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Even
         usbOutput.setStreamHandler(UsbOutputEvents(appContext).also { usbOutputEvents = it })
     }
 
+    private fun directPlayback(): UsbDirectPlayback =
+        direct ?: UsbDirectPlayback(appContext) { event ->
+            main.post { sink?.success(event) }
+        }.also { direct = it }
+
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        if (call.method == "volumeProfile" || call.method == "setSoftwareVolume") {
+            // Settings can ask for access before opening any track. Do not
+            // change which playback engine owns the transport commands.
+            directPlayback().command(call) { value, error ->
+                main.post {
+                    if (error == null) result.success(value)
+                    else result.error("usb_volume", error, null)
+                }
+            }
+            return
+        }
         if (call.method == "outputPresent") {
             // AAudio exclusive opens the phone's own output; an unreadable answer counts as present.
             val phoneOutput = call.argument<Boolean>("direct") != true && call.argument<Boolean>("dapExclusive") == true
@@ -124,11 +140,7 @@ class UsbBitPerfectPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Even
             if (useHiRes && hiRes == null) {
                 hiRes = HiResPlayback(appContext) { event -> main.post { sink?.success(event) } }
             }
-            if (useDirect && direct == null) {
-                direct = UsbDirectPlayback(appContext) { event ->
-                    main.post { sink?.success(event) }
-                }
-            }
+            if (useDirect) directPlayback()
             if (!useHiRes && !useDirect && Build.VERSION.SDK_INT >= 34 && engine == null) {
                 engine = UsbPcmPlayback(appContext) { event -> main.post { sink?.success(event) } }
             }

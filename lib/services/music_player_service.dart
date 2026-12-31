@@ -157,8 +157,8 @@ class PlaybackProcessing {
   /// Linear volume of the listener's gain, on top of [normalizationGain].
   final double gain;
 
-  /// A verified native direct path that bypasses the system mixer and DSP.
-  /// Desktop exclusive output may still apply software processing.
+  /// A verified native path that bypasses the system mixer. Direct USB
+  /// may still attenuate PCM when software volume is enabled.
   final bool direct;
 
   /// AutoMix tempo matching; 1 outside a transition.
@@ -1239,7 +1239,9 @@ class MusicPlayerHandler extends BaseAudioHandler
     if (_disposed || media == null || !media.kind.isLive || _userPaused) {
       return false;
     }
-    if (error is CastUnsupportedMedia) return false;
+    if (error is CastUnsupportedMedia || error is UsbOutputUnavailable) {
+      return false;
+    }
     // One drop can report both a completion and an error.
     if (_liveRetryTimer != null) return true;
     final started = _liveStartedAt;
@@ -3675,8 +3677,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       if (androidMixer == null &&
           _settings.usbBitPerfect &&
           _dependencies.isAndroid) {
-        // The USB output plays whole local files only: a song that streams
-        // goes through Android's mixer, at the level the DAC was left on.
+        // Only whole files can use the Direct USB transport.
         final scheme = Uri.tryParse(media.source)?.scheme ?? '';
         final kind = scheme.isEmpty ? 'file' : scheme;
         final format = file.bitDepth != null && file.sampleRate != null
@@ -3711,6 +3712,22 @@ class MusicPlayerHandler extends BaseAudioHandler
           usbDitherHighPass: _settings.usbDitherHighPass,
           requiresDsd: _requiresDsd(file),
         );
+      }
+      if (_dependencies.isAndroid &&
+          _settings.usbBitPerfect &&
+          _settings.usbDirect &&
+          !_player.isDirect &&
+          _isCurrentPlayRequest(generation, media)) {
+        try {
+          await UsbVolumeProfile.checkMixerFallback();
+        } on UsbOutputUnavailable {
+          if (_isCurrentPlayRequest(generation, media)) {
+            usbAudioStatus.value = const UsbAudioStatus(
+              reason: 'software_volume_failed',
+            );
+          }
+          rethrow;
+        }
       }
       opening = false;
       var start = position ?? Duration.zero;

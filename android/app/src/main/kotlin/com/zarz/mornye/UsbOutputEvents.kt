@@ -66,14 +66,20 @@ internal class UsbOutputEvents(context: Context) : EventChannel.StreamHandler {
             mapOf(
                 "connected" to (output != null),
                 "name" to output?.name,
+                "directId" to output?.direct?.deviceId,
+                "directName" to output?.direct?.let { outputName(it.productName, Build.MODEL) },
                 "passesSongs" to (Build.VERSION.SDK_INT >= 34),
             ),
         )
     }
 
-    internal class Attached(val name: String?)
+    internal class Attached(val name: String?, val direct: UsbDevice? = null)
 
     internal companion object {
+        fun directDevice(manager: UsbManager, activeId: Int? = null): UsbDevice? =
+            manager.deviceList.values.filter { activeId == null || it.deviceId == activeId }
+                .filter(::playsAudio).minByOrNull { it.deviceId }
+
         /** The attached USB audio output, by either view Android offers, or null. */
         fun attached(context: Context): Attached? {
             val known = context.getSystemService(AudioManager::class.java)
@@ -81,10 +87,11 @@ internal class UsbOutputEvents(context: Context) : EventChannel.StreamHandler {
                 .firstOrNull {
                     it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET
                 }
-            if (known != null) return Attached(outputName(known.productName, Build.MODEL))
-            return context.getSystemService(UsbManager::class.java).deviceList.values
-                .firstOrNull(::playsAudio)
-                ?.let { Attached(outputName(it.productName, Build.MODEL)) }
+            // AudioManager can list a different DAC first, particularly
+            // while the direct driver owns one of two identical devices.
+            val direct = directDevice(context.getSystemService(UsbManager::class.java))
+            if (known == null && direct == null) return null
+            return Attached(outputName(known?.productName ?: direct?.productName, Build.MODEL), direct)
         }
 
         private fun playsAudio(device: UsbDevice) = (0 until device.interfaceCount).any {

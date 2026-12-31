@@ -3,17 +3,17 @@
 Android USB host transport for local FLAC/WAV PCM, uncompressed DSF/DSDIFF and
 lossless WavPack DSD.
 The existing Android 14 preferred-mixer path remains available. Direct USB is
-opt-in under Settings > Playback > Hi-res and bit-perfect audio.
+opt-in under Settings > Sound > Output or in Playback on the other layouts.
 
 ## Ownership and playback
 
-- Android asks for USB permission; the engine, not the Activity, owns the
-  connection. Permission denial and absent hardware leave PCM on normal output.
+- Android asks for USB permission. The engine owns the connection across
+  Activity changes. Without a DAC, PCM plays on the ordinary output.
 - One Rust worker owns libusb, its claimed interfaces, and the isochronous
   transfers. The decoded audio queue holds 1.5 seconds (minimum 256 KiB).
   To cover brief scheduling delays, the worker keeps more than its original
   four transfers on the bus, extended by complete transfers of music only.
-  The transport applies no resampling or gain.
+  An optional PCM attenuator runs just before each transfer is submitted.
 - `queue_fit.rs` decides how much audio that is. A DAC nothing is known about
   starts at 28 ms. A queue that ran dry with music waiting goes one step
   deeper (16, 24, 28, 64 ms); one that stopped the phone's USB controller goes
@@ -55,8 +55,8 @@ opt-in under Settings > Playback > Hi-res and bit-perfect audio.
 - Pause/seek discard queued audio and reopen the decoder position at the last
   completed frame. Disconnect pauses playback; it never redirects active USB
   playback to the speaker. Pending permission requests can be cancelled by Next.
-- ReplayGain, AutoMix, software volume and playback-rate processing are bypassed
-  while USB mode is selected. Volume is controlled at the DAC's USB Feature Unit.
+- ReplayGain, AutoMix and playback-rate processing are bypassed while USB
+  mode is selected. The DAC's USB Feature Unit controls volume by default.
 
 ## Hardware volume
 
@@ -71,16 +71,35 @@ opt-in under Settings > Playback > Hi-res and bit-perfect audio.
   on the same attached device, respecting a hardware knob lowered externally.
   Remove remembered levels on detach. This is attenuation, not a guarantee of
   safe acoustic output for every amplifier/headphone combination.
-- The Mornye player slider and Playback settings control verified DAC
-  volume. They never modify DSD/DoP samples or apply software gain. Phone volume
-  buttons may not affect direct USB output.
+- The player slider, output settings and phone volume buttons share the active
+  control. Hardware volume never changes the digital samples.
 - At session end, including after a pause, cancel outstanding transfers and
   select streaming alternate 0 before restoring the connection level. Skip the
   increase if either step fails. Keep the control interface until read-back
   completes and leave the playing level alone between tracks.
 - Warn before enabling the mode. A DAC without verified hardware volume stays
-  paused unless the user explicitly enables fixed-volume output after a second
-  warning. A failure after direct-USB preparation never redirects to the speaker.
+  paused until the listener selects software volume for PCM or explicitly
+  accepts fixed volume. A failure after direct-USB preparation never redirects
+  to the speaker.
+
+## Optional software volume
+
+- Disabled by default. This can also be enabled for a DAC that acknowledges
+  hardware commands without changing its output. Hardware startup limits and
+  handback still apply. Pause and confirm before removing software attenuation.
+- Android stores the selected step in private preferences per vendor, product
+  and hashed serial number. An initial selection starts at -48 dB. Identical
+  dongles without a serial share a profile and reopen no louder than -48 dB
+  after disconnection. Set the next starting level before opening a track.
+- The range is -96 through 0 dB in 0.5 dB steps. The lowest step mutes.
+  At 0 dB the attenuator leaves every byte unchanged. Audio Info still checks
+  the source and resampling before reporting bit-perfect playback.
+- Apply the level before the first frame. Slew live changes over about 5 ms,
+  advancing only after successful USB submissions. The gain acts on outgoing
+  transfers so changes also affect music already in the decoded audio queue.
+- With this control enabled, native DSD and DoP are refused. A mixer fallback
+  would lose the cut, so playback stops. Until Android grants access to the
+  serial, that safeguard applies to any saved profile for the same model.
 
 ## DSD
 

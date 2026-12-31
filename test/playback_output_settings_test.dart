@@ -13,7 +13,10 @@ import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/usb_output.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
+import 'package:mornye/widgets/app_slider.dart';
+import 'package:mornye/widgets/player_volume_control.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -102,11 +105,35 @@ void main() {
     debugAndroidAudioSettingsOverride = null;
     debugDesktopPlatformOverride = null;
     usbOutput.value = null;
+    usbHardwareVolume.value = null;
     usbAudioStatus.value = const UsbAudioStatus();
   });
 
   group('on Android', () {
     setUp(() => debugAndroidAudioSettingsOverride = true);
+
+    test('software volume search leads to the DAC in both styles', () {
+      for (final mornye in [true, false]) {
+        final entries = SettingsSearchCatalog(
+          _l10n,
+          androidAudio: true,
+          mornye: mornye,
+        ).playback;
+        final entry = entries.singleWhere(
+          (item) =>
+              item.title ==
+              (mornye ? _l10n.usbBitPerfect : _l10n.outputUsbDirect),
+        );
+        expect(
+          entry.matches(SettingsSearchQuery(_l10n.usbSoftwareVolume)),
+          isTrue,
+        );
+        expect(
+          playbackSectionFor(_l10n, entry.title),
+          PlaybackSettingsSection.output,
+        );
+      }
+    });
 
     testWidgets('a DAC asks for its volume before it is chosen', (
       tester,
@@ -148,9 +175,159 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('software volume can be chosen before opening the DAC', (
+      tester,
+    ) async {
+      const channel = MethodChannel('com.zarz.mornye/usb_pcm');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      var access = false;
+      var enabled = false;
+      var db = -48.0;
+      final changes = <bool>[];
+      final writes = <Map<dynamic, dynamic>>[];
+      final unexpected = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        final args = call.arguments as Map;
+        switch (call.method) {
+          case 'volumeProfile':
+            if (args['request'] == true) {
+              access = args['deviceId'] == 11;
+            }
+          case 'setSoftwareVolume':
+            writes.add(args);
+            if (args['db'] case final double requested) {
+              if (enabled && access) db = requested;
+            } else {
+              enabled = args['enabled'] as bool;
+              changes.add(enabled);
+            }
+          default:
+            unexpected.add(call.method);
+        }
+        return {
+          'deviceId': 11,
+          'access': access,
+          'software': enabled,
+          if (enabled)
+            'volume': {
+              'deviceId': 11,
+              'software': true,
+              'available': true,
+              'minDb': -96.0,
+              'maxDb': 0.0,
+              'currentDb': db,
+              'stepDb': 0.5,
+            },
+        };
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      usbOutput.value = _dac;
+      await _pump(
+        tester,
+        settings: const AppSettings(usbBitPerfect: true, usbDirect: true),
+      );
+      expect(access, isFalse);
+      expect(_shows(_l10n.usbSoftwareVolumeAccess), isTrue);
+      await _tap(tester, _l10n.usbSoftwareVolume);
+      expect(access, isTrue);
+      expect(changes, isEmpty);
+      expect(_shows(_l10n.usbSoftwareVolumeHint), isTrue);
+      await _tap(tester, _l10n.usbSoftwareVolume);
+      expect(changes, [true]);
+      expect(find.textContaining('-48.0 dB'), findsWidgets);
+      final slider = tester.widget<AppSlider>(
+        find.descendant(
+          of: find.byType(PlayerVolumeControl),
+          matching: find.byType(AppSlider),
+        ),
+      );
+      slider.onChanged!(0.25);
+      slider.onChangeEnd?.call(0.25);
+      await tester.pumpAndSettle();
+      expect(db, -72.0);
+      expect(find.textContaining('-72.0 dB'), findsWidgets);
+      expect(usbHardwareVolume.value, isNull);
+      await _tap(tester, _l10n.usbSoftwareVolume);
+      expect(_shows(_l10n.usbSoftwareVolumeOff), isTrue);
+      await _tap(tester, _l10n.dialogCancel);
+      expect(changes, [true]);
+      await _tap(tester, _l10n.usbSoftwareVolume);
+      await _tap(tester, _l10n.usbVolumeAccept);
+      expect(changes, [true, false]);
+      expect(writes, [
+        {'deviceId': 11, 'enabled': true},
+        {'deviceId': 11, 'db': -72.0},
+        {'deviceId': 11, 'enabled': false},
+      ]);
+      expect(unexpected, isEmpty);
+      expect(usbHardwareVolume.value, isNull);
+    });
+
+    testWidgets('Direct USB refreshes a second DAC with the same name', (
+      tester,
+    ) async {
+      const channel = MethodChannel('com.zarz.mornye/usb_pcm');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      UsbOutput attached(int id) => UsbOutput.fromMap({
+        'connected': true,
+        'name': 'Mixer DAC',
+        'directName': 'Direct DAC',
+        'directId': id,
+      });
+      final requested = <int?>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        final id = usbOutput.value?.directId;
+        requested.add(id);
+        return {'deviceId': id, 'access': id == 9, 'software': false};
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      usbOutput.value = attached(9);
+      await _pump(
+        tester,
+        settings: const AppSettings(usbBitPerfect: true, usbDirect: true),
+      );
+      expect(_shows('Direct DAC'), isTrue);
+      expect(_shows(_l10n.usbSoftwareVolumeHint), isTrue);
+      usbOutput.value = attached(10);
+      await tester.pumpAndSettle();
+      expect(requested, [9, 10]);
+      expect(_shows(_l10n.usbSoftwareVolumeAccess), isTrue);
+    });
+
+    testWidgets('Direct USB shows the current software level and mute', (
+      tester,
+    ) async {
+      usbOutput.value = _dac;
+      void adjust(double db) {
+        usbHardwareVolume.value = UsbVolumeState({
+          'deviceId': 42,
+          'token': 234,
+          'minDb': -96,
+          'maxDb': 0,
+          'currentDb': db,
+          'stepDb': 0.5,
+          'software': true,
+          'available': true,
+        });
+      }
+
+      adjust(-48.0);
+      await _pump(
+        tester,
+        settings: const AppSettings(usbBitPerfect: true, usbDirect: true),
+      );
+      expect(_shows(_l10n.usbHardwareVolume), isFalse);
+      expect(find.textContaining('-48.0 dB'), findsWidgets);
+      adjust(-96.0);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('−∞ dB'), findsWidgets);
+      expect(find.textContaining('-48.0 dB'), findsNothing);
+    });
+
     testWidgets('each way has the values that work for it', (tester) async {
       usbOutput.value = _dac;
       final direct = [
+        _l10n.usbSoftwareVolume,
         _l10n.usbHardwareVolume,
         _l10n.usbMaxSampleRate,
         _l10n.usbDsdOverPcm,

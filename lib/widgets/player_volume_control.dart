@@ -24,7 +24,7 @@ import 'package:mornye/widgets/playback_route_label.dart'
 
 export 'package:mornye/providers/system_volume_provider.dart';
 
-/// System (or USB hardware) volume slider for the player and USB settings.
+/// Volume slider for the player and USB settings.
 /// Mornye draws its glass slider between speaker glyphs; Material draws the
 /// expressive slider between volume icons.
 class PlayerVolumeControl extends ConsumerStatefulWidget {
@@ -35,7 +35,12 @@ class PlayerVolumeControl extends ConsumerStatefulWidget {
     this.trackOnly = false,
     this.levelBelow = false,
     this.upright = false,
+    this.dac,
   });
+
+  /// The settings page targets only its DAC, even while another device
+  /// plays or before a song opens the USB output.
+  final ({UsbVolumeState level, Future<void> Function(double) write})? dac;
 
   /// Material only: stands and fills from the bottom, in a tall box.
   final bool upright;
@@ -84,12 +89,17 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
   }
 
   Object get _route {
+    if (widget.dac case final control?) {
+      final level = control.level;
+      return (level.deviceId, level.token, level.software);
+    }
     final remote = ref.read(soundsBesideRemoteProvider)
         ? null
         : ref.read(activeRemotePlaybackProvider);
     return remote ??
         (
           usbHardwareVolume.value?.token,
+          usbHardwareVolume.value?.software,
           useFineVolume,
           usbAudioStatus.value.device,
           CastOutput.instance.deviceId,
@@ -131,10 +141,11 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
   void _request(double value) {
     if (_gestureRoute != null && _gestureRoute != _route) return;
     final remote =
+        widget.dac == null &&
         !ref.read(soundsBesideRemoteProvider) &&
         ref.read(activeRemotePlaybackProvider) != null;
+    final usb = widget.dac?.level ?? usbHardwareVolume.value;
     if (!remote) {
-      final usb = usbHardwareVolume.value;
       if (usb != null) {
         value = usb.snap(value);
       } else if (useFineVolume) {
@@ -150,7 +161,7 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
       to: value,
       level: level,
     );
-    final intervals = remote ? null : usbHardwareVolume.value?.intervals;
+    final intervals = remote ? null : usb?.intervals;
     final limited = step.value < value && intervals != null
         ? (step.value * intervals).floor() / intervals
         : step.value;
@@ -196,12 +207,13 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
     final remote = ref.read(soundsBesideRemoteProvider)
         ? null
         : ref.read(activeRemotePlaybackProvider);
-    final Future<void> Function(double) write = remote != null
-        ? remote.setVolume
-        : (useFineVolume
-              ? (double value) =>
-                    FinePlayerVolume.instance.setPercent((value * 100).round())
-              : ref.read(systemVolumeWriterProvider));
+    final Future<void> Function(double) write =
+        widget.dac?.write ??
+        remote?.setVolume ??
+        (useFineVolume
+            ? (double value) =>
+                  FinePlayerVolume.instance.setPercent((value * 100).round())
+            : ref.read(systemVolumeWriterProvider));
     final route = _route;
     try {
       // Send changes during the gesture. If the platform is still processing
@@ -216,7 +228,7 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
         try {
           await write(value);
         } catch (error) {
-          AppLogger('PlayerVolume').w('Could not set system volume: $error');
+          AppLogger('PlayerVolume').w('Could not set volume: $error');
         }
       }
     } finally {
@@ -227,15 +239,20 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
 
   @override
   Widget build(BuildContext context) {
-    if (fineVolumeAvailable) ref.watch(wirelessOutputNameProvider);
+    if (widget.dac == null && fineVolumeAvailable) {
+      ref.watch(wirelessOutputNameProvider);
+    }
     // While another device plays in this one's place, the slider sets its
     // volume. While this one sounds too, it sets this one's.
     final remote =
+        widget.dac == null &&
         ref.watch(activeRemotePlaybackProvider) != null &&
         !ref.watch(soundsBesideRemoteProvider);
     final usb = remote
         ? null
-        : ref.watch(usbVolumeProvider).value ?? usbHardwareVolume.value;
+        : widget.dac?.level ??
+              ref.watch(usbVolumeProvider).value ??
+              usbHardwareVolume.value;
     final fine = !remote && usb == null && fineVolumeAvailable
         ? ref.watch(fineVolumeProvider).value
         : null;
@@ -261,12 +278,14 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
         : 0.05;
     String percentage(double volume) => usb == null
         ? '${(volume * 100).round()}%'
-        : '${(usb.minDb + usb.snap(volume) * (usb.maxDb - usb.minDb)).toStringAsFixed(2)} dB';
+        : usb.dbLabel(usb.minDb + usb.snap(volume) * (usb.maxDb - usb.minDb));
     final control = Semantics(
       label: usb == null
           ? fine == null
                 ? context.l10n.nowPlayingVolume
                 : context.l10n.precisePlayerVolume
+          : usb.software
+          ? context.l10n.usbSoftwareVolume
           : context.l10n.usbHardwareVolume,
       slider: true,
       enabled: volume != null,

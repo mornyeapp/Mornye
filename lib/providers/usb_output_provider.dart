@@ -30,6 +30,54 @@ final usbStatusProvider = _mirror(() => usbAudioStatus);
 /// The volume control of the DAC that Direct USB runs.
 final usbVolumeProvider = _mirror(() => usbHardwareVolume);
 
+/// Opening the output page only reads the choice. Android asks for USB
+/// permission from an explicit tap or the ordinary playback flow.
+final usbVolumeProfileProvider =
+    AsyncNotifierProvider.autoDispose<
+      UsbVolumeProfileController,
+      UsbVolumeProfile?
+    >(UsbVolumeProfileController.new);
+
+class UsbVolumeProfileController extends AsyncNotifier<UsbVolumeProfile?> {
+  @override
+  Future<UsbVolumeProfile?> build() async {
+    final (deviceId, token, software) = ref.watch(
+      usbVolumeProvider.select(
+        (value) => (value?.deviceId, value?.token, value?.software),
+      ),
+    );
+    if (deviceId != null) {
+      return UsbVolumeProfile(
+        deviceId: deviceId,
+        token: token,
+        access: true,
+        software: software == true,
+      );
+    }
+    if (ref.watch(usbOutputProvider)?.connected != true) return null;
+    return UsbVolumeProfile.read();
+  }
+
+  Future<void> setSavedLevel(int deviceId, double fraction) async {
+    final profile = state.value;
+    if (profile == null || profile.deviceId != deviceId || state.isLoading) {
+      return;
+    }
+    try {
+      final next = await profile.setSavedLevel(fraction);
+      if (!ref.mounted || !identical(state.value, profile)) return;
+      if (next?.savedLevel == null) {
+        ref.invalidateSelf();
+      } else {
+        state = AsyncData(next);
+      }
+    } on Exception {
+      if (ref.mounted && identical(state.value, profile)) ref.invalidateSelf();
+      rethrow;
+    }
+  }
+}
+
 /// How the last song left on a computer that holds its output.
 final exclusiveOutputStatusProvider = _mirror(() => playbackExclusiveStatus);
 

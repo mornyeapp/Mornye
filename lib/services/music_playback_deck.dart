@@ -44,12 +44,18 @@ final usbHardwareVolume = ValueNotifier<UsbVolumeState?>(null);
 class UsbVolumeState {
   UsbVolumeState(Map<dynamic, dynamic> data)
     : available = data['available'] == true,
+      deviceId = data['deviceId'] as int?,
+      software = data['software'] == true,
+      blocked = data['blocked'] as bool?,
       minDb = (data['minDb'] as num?)?.toDouble() ?? -90,
       maxDb = (data['maxDb'] as num?)?.toDouble() ?? 0,
       currentDb = (data['currentDb'] as num?)?.toDouble() ?? 0,
       stepDb = (data['stepDb'] as num?)?.toDouble(),
       token = (data['token'] as num?)?.toInt() ?? 0;
   final bool available;
+  final int? deviceId;
+  final bool software;
+  final bool? blocked;
   final double minDb, maxDb, currentDb;
   final double? stepDb;
   int? get intervals {
@@ -72,20 +78,148 @@ class UsbVolumeState {
   }
 
   final int token;
+  String dbLabel(double value) => software && value <= minDb
+      ? '−∞ dB'
+      : '${value.toStringAsFixed(software ? 1 : 2)} dB';
+
   double get fraction => available && maxDb > minDb
       ? ((currentDb - minDb) / (maxDb - minDb)).clamp(0, 1)
       : 0;
 }
 
+/// Settings may configure a dongle before the first song. The device ID
+/// identifies this attachment only. Android keeps the saved level private.
+class UsbVolumeProfile {
+  const UsbVolumeProfile({
+    required this.deviceId,
+    required this.access,
+    required this.software,
+    this.token,
+    this.savedLevel,
+  });
+
+  final int deviceId;
+  final bool access;
+  final bool software;
+  final int? token;
+  final UsbVolumeState? savedLevel;
+
+  /// Some inputs, such as live streams and surround, skip the USB decoder.
+  /// The system mixer cannot carry over a Direct USB PCM level.
+  static Future<void> checkMixerFallback() async {
+    try {
+      if ((await read())?.software != true) return;
+    } on MissingPluginException {
+      // Older runtimes have no per-DAC levels.
+      return;
+    } on PlatformException {
+      // The selected level could not be checked. Keep the output quiet.
+    }
+    throw UsbOutputUnavailable('software_volume_failed');
+  }
+
+  static Future<UsbVolumeProfile?> read({int? requestFor}) async {
+    final reply = await AudioplayersPlaybackDeck._channel
+        .invokeMapMethod<String, dynamic>('volumeProfile', {
+          if (requestFor != null) ...{'deviceId': requestFor, 'request': true},
+        });
+    return _parse(reply, requestFor);
+  }
+
+  static UsbVolumeProfile? _parse(
+    Map<String, dynamic>? reply,
+    int? requestFor,
+  ) {
+    final id = reply?['deviceId'];
+    if (id is! int || (requestFor != null && requestFor != id)) return null;
+    final volume = reply?['volume'];
+    final token = volume is Map ? volume['token'] as int? : null;
+    return UsbVolumeProfile(
+      deviceId: id,
+      access: reply?['access'] == true,
+      software: reply?['software'] == true,
+      token: token,
+      savedLevel:
+          token == null &&
+              volume is Map &&
+              volume['deviceId'] == id &&
+              volume['software'] == true &&
+              reply?['software'] == true
+          ? UsbVolumeState(volume)
+          : null,
+    );
+  }
+
+  /// Adjust the level for the next start without changing Android's route.
+  Future<UsbVolumeProfile?> setSavedLevel(double fraction) async {
+    final level = savedLevel;
+    if (level == null ||
+        !fraction.isFinite ||
+        usbHardwareVolume.value != null) {
+      return null;
+    }
+    final db = level.minDb + level.snap(fraction) * (level.maxDb - level.minDb);
+    if (db == level.currentDb) return this;
+    final reply = await AudioplayersPlaybackDeck._channel
+        .invokeMapMethod<String, dynamic>('setSoftwareVolume', {
+          'deviceId': deviceId,
+          'db': db,
+        });
+    return _parse(reply, deviceId);
+  }
+
+  /// Returns a refusal reason, or null when the selected DAC accepted the change.
+  Future<String?> select(bool enabled) async {
+    if (!access || token != usbHardwareVolume.value?.token) {
+      return 'route_changed';
+    }
+    final reply = await AudioplayersPlaybackDeck._channel
+        .invokeMapMethod<String, dynamic>('setSoftwareVolume', {
+          'deviceId': deviceId,
+          'token': ?token,
+          'enabled': enabled,
+        });
+    if (reply?['reason'] case final String reason) return reason;
+    if (reply?['deviceId'] != deviceId ||
+        reply?['software'] != enabled ||
+        token != usbHardwareVolume.value?.token) {
+      return 'route_changed';
+    }
+    if (token != null) {
+      final result = reply?['volume'];
+      if (result is! Map ||
+          result['token'] != token ||
+          result['deviceId'] != deviceId ||
+          result['software'] != enabled) {
+        return 'route_changed';
+      }
+      _requestedUsbVolume = null;
+      final volume = UsbVolumeState(result);
+      usbHardwareVolume.value = volume;
+      if (volume.blocked == true) {
+        usbAudioStatus.value = const UsbAudioStatus(
+          reason: 'volume_unavailable',
+        );
+      } else if (usbAudioStatus.value.reason == 'volume_unavailable') {
+        usbAudioStatus.value = const UsbAudioStatus(reason: 'ready');
+      }
+    }
+    return null;
+  }
+}
+
 // A held key can repeat before the DAC replies. Keep its target in dB so
 // several presses can also cross a step on a coarsely quantized DAC.
-({int token, double db})? _requestedUsbVolume;
+({int token, double db, bool software})? _requestedUsbVolume;
 
 Future<void> adjustUsbHardwareVolume(int direction) async {
   final state = usbHardwareVolume.value;
   if (state == null || !state.available || direction == 0) return;
   final previous = _requestedUsbVolume;
-  final db = previous != null && previous.token == state.token
+  final db =
+      previous != null &&
+          previous.token == state.token &&
+          previous.software == state.software
       ? previous.db
       : state.currentDb;
   final target = (db + direction.sign * (state.stepDb ?? 2)).clamp(
@@ -97,7 +231,7 @@ Future<void> adjustUsbHardwareVolume(int direction) async {
 
 Future<void> setUsbHardwareVolume(double fraction) async {
   final state = usbHardwareVolume.value;
-  if (state == null || !state.available) return;
+  if (state == null || !state.available || !fraction.isFinite) return;
   await _writeUsbVolume(
     state,
     state.minDb + state.snap(fraction) * (state.maxDb - state.minDb),
@@ -105,22 +239,30 @@ Future<void> setUsbHardwareVolume(double fraction) async {
 }
 
 Future<void> _writeUsbVolume(UsbVolumeState state, double db) async {
-  final request = (token: state.token, db: db);
+  final request = (token: state.token, db: db, software: state.software);
   _requestedUsbVolume = request;
   try {
     final result = await AudioplayersPlaybackDeck._channel
         .invokeMapMethod<String, dynamic>('volume', {
           'token': state.token,
           'db': db,
+          if (state.software) 'software': true,
         });
-    if (usbHardwareVolume.value?.token != state.token) return;
+    if (usbHardwareVolume.value?.token != state.token ||
+        usbHardwareVolume.value?.software != state.software) {
+      return;
+    }
     if (_requestedUsbVolume == request &&
         result != null &&
+        (result['software'] == true) == state.software &&
         result['token'] == state.token) {
       usbHardwareVolume.value = UsbVolumeState(result);
     }
   } on PlatformException {
-    if (usbHardwareVolume.value?.token != state.token) return;
+    if (usbHardwareVolume.value?.token != state.token ||
+        usbHardwareVolume.value?.software != state.software) {
+      return;
+    }
     if (_requestedUsbVolume == request) _requestedUsbVolume = null;
     rethrow;
   }
@@ -183,6 +325,8 @@ class UsbAudioStatus {
     'no_usb',
     'dsd_unsupported',
     'volume_unavailable',
+    'software_volume_dsd',
+    'software_volume_failed',
     'route_changed',
     'decode_failed',
   }.contains(reason);
@@ -972,7 +1116,7 @@ class AudioplayersPlaybackDeck implements PlaybackDeck, SongPartsDeck {
           // A DAC level that falls from one song to the next shows here:
           // what the DAC read when opened against what the app set last.
           if (response?['volumeTrace'] case final Map<Object?, Object?> trace
-              when volume is Map) {
+              when volume is Map && volume['software'] != true) {
             _log.i(
               'DAC volume: connected at ${trace['connectedDb']} dB, '
               'remembered ${trace['rememberedDb']} dB, '
@@ -998,6 +1142,10 @@ class AudioplayersPlaybackDeck implements PlaybackDeck, SongPartsDeck {
           '${detail == null || detail.isEmpty ? '' : ': $detail'}',
         );
         if (response?['fatal'] == true) {
+          if (usbAudioStatus.value.reason == 'software_volume_dsd' ||
+              usbAudioStatus.value.reason == 'software_volume_failed') {
+            throw UsbOutputUnavailable(usbAudioStatus.value.reason);
+          }
           throw UsbDsdUnavailable();
         }
       } on PlatformException catch (error) {
@@ -1241,7 +1389,10 @@ class AudioplayersPlaybackDeck implements PlaybackDeck, SongPartsDeck {
       return;
     }
     _cancelIdleRelease();
-    if (_volumeBlocked) {
+    final control = usbHardwareVolume.value;
+    if (control?.token == _token
+        ? control?.blocked ?? _volumeBlocked
+        : _volumeBlocked) {
       usbAudioStatus.value = const UsbAudioStatus(reason: 'volume_unavailable');
       throw UsbOutputUnavailable(
         'DAC hardware volume unavailable; check audio output settings',

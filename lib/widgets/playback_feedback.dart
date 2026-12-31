@@ -14,6 +14,10 @@ import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 /// problem as its settings row does, else says the song failed.
 String _playbackErrorText(BuildContext context, String message) {
   final l10n = context.l10n;
+  if (message.contains('software_volume_dsd')) return l10n.usbSoftwareVolumeDsd;
+  if (message.contains('software_volume_failed')) {
+    return l10n.usbSoftwareVolumeFailed;
+  }
   if (!materialPhoneLayout(context)) {
     return l10n.snackbarCannotOpenFile(context.friendlyError(message));
   }

@@ -2425,6 +2425,51 @@ void main() {
     expect(levels.last, -36.0);
   });
 
+  test(
+    'Android volume buttons use half-dB software steps on Direct USB',
+    () async {
+      const channel = MethodChannel('com.zarz.mornye/usb_pcm');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      const dac = {
+        'token': 82,
+        'deviceId': 42,
+        'available': true,
+        'software': true,
+        'minDb': -96.0,
+        'maxDb': 0.0,
+        'stepDb': 0.5,
+      };
+      final levels = <double>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'volume');
+        final args = call.arguments as Map;
+        expect(args['token'], dac['token']);
+        expect(args['software'], isTrue);
+        levels.add(args['db'] as double);
+        return {...dac, 'currentDb': levels.last};
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      addTearDown(() => usbHardwareVolume.value = null);
+      final handler = await _runtime(isAndroid: true).initialize();
+      usbHardwareVolume.value = UsbVolumeState({...dac, 'currentDb': -48.0});
+      RemoteAndroidPlaybackInfo info() =>
+          handler.androidPlaybackInfo.value as RemoteAndroidPlaybackInfo;
+      expect(info().maxVolume, 192);
+      expect(info().volume, 96);
+      await handler.androidAdjustRemoteVolume(AndroidVolumeDirection.raise);
+      expect(info().volume, 97);
+      await handler.androidAdjustRemoteVolume(AndroidVolumeDirection.lower);
+      await handler.androidSetRemoteVolume(193);
+      await handler.androidAdjustRemoteVolume(AndroidVolumeDirection.raise);
+      await handler.androidSetRemoteVolume(0);
+      await handler.androidAdjustRemoteVolume(AndroidVolumeDirection.lower);
+      expect(levels, [-47.5, -48, 0, -96]);
+      expect(info().volume, 0);
+      expect(usbHardwareVolume.value?.dbLabel(levels.last), '−∞ dB');
+    },
+  );
+
   test('a receiver without a volume level gets no remote volume', () async {
     const channel = MethodChannel('volume-cast-test');
     final messenger =
@@ -6009,6 +6054,54 @@ void main() {
       messenger.setMockMethodCallHandler(usb, null);
       directUsbHandover.reset();
     });
+
+    test(
+      'a mixer fallback cannot bypass the software volume of a DAC',
+      () async {
+        addTearDown(() => usbAudioStatus.value = const UsbAudioStatus());
+        messenger.setMockMethodCallHandler(usb, (call) async {
+          calls.add(call.method);
+          if (call.method == 'volumeProfile') {
+            return {'deviceId': 13, 'access': false, 'software': true};
+          }
+          return null;
+        });
+        final deck = _Deck();
+        final handler = await _runtime(
+          settings: settings.copyWith(usbAllowFixedVolume: true),
+          isAndroid: true,
+          createDeck: (_) => deck,
+        ).initialize();
+        final folder = await Directory.systemTemp.createTemp('usb-fallback-');
+        addTearDown(() => folder.delete(recursive: true));
+        final local = await File('${folder.path}/track.flac').writeAsBytes([4]);
+        for (final item in [
+          PlayableMedia(
+            id: 'file',
+            source: local.path,
+            title: 'Song',
+            artist: 'Artist',
+          ),
+          const PlayableMedia(
+            id: 'station',
+            source: 'https://example.invalid/live',
+            title: 'Station',
+            artist: 'Radio',
+            kind: MediaKind.radio,
+          ),
+        ]) {
+          calls.clear();
+          await handler.setQueueAndPlay([item]);
+          expect(calls.where((call) => call == 'volumeProfile'), hasLength(1));
+          expect(usbAudioStatus.value.reason, 'software_volume_failed');
+          expect(deck.state, isNot(PlaybackDeckState.playing));
+          expect(
+            handler.playbackState.value.errorMessage,
+            contains('software_volume_failed'),
+          );
+        }
+      },
+    );
 
     for (final paused in [false, true]) {
       test('clearing a ${paused ? 'paused' : 'playing'} task waits for '

@@ -86,9 +86,10 @@ extension _OutputPart on _PlaybackSettingsPageState {
       ),
       _manualGroup(
         visible: output == PlaybackOutput.usbDirect,
-        title: dac?.name ?? l10n.outputUsbDac,
+        title: dac?.directName ?? dac?.name ?? l10n.outputUsbDac,
         children: [
-          _usbHardwareVolumeItem(),
+          const _UsbSoftwareVolumeRow(),
+          _usbVolumeRow(material: true),
           _maxRateRow(),
           _bitDepthRow(),
           _usbDsdRow(),

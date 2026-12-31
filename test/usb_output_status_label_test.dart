@@ -25,10 +25,13 @@ void main() {
           'android_version',
           'permission_denied',
           'permission_declined',
+          'software_volume_dsd',
+          'software_volume_failed',
+          'volume_unavailable',
         ])
           usbOutputStatusLabel(l10n, UsbAudioStatus(reason: reason)),
       ];
-      expect(labels.toSet(), hasLength(15));
+      expect(labels.toSet(), hasLength(18));
       expect(
         usbOutputStatusLabel(l10n, const UsbAudioStatus(reason: 'active')),
         l10n.usbBitPerfectFallback,

@@ -28,14 +28,16 @@ AudioBitPerfectStatus audioBitPerfectStatus({
   double normalizationGain = 1,
   double tempo = 1,
   double softwareVolume = 1,
+  double usbSoftwareDb = 0,
   bool lossySource = false,
   bool resampled = false,
 }) {
   if (directActive) {
     if (lossySource) return AudioBitPerfectStatus.lossySource;
-    return resampled
-        ? AudioBitPerfectStatus.resampled
-        : AudioBitPerfectStatus.verified;
+    if (resampled) return AudioBitPerfectStatus.resampled;
+    return usbSoftwareDb == 0
+        ? AudioBitPerfectStatus.verified
+        : AudioBitPerfectStatus.processed;
   }
   if (!exclusiveActive) return AudioBitPerfectStatus.systemMixed;
   if ([

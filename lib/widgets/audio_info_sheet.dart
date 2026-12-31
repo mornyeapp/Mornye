@@ -258,6 +258,7 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
   Listenable _buildFactsListenable() => Listenable.merge([
     widget.metadata,
     usbAudioStatus,
+    usbHardwareVolume,
     playbackEqualizer,
     playbackExclusiveStatus,
     playbackExclusiveOutput,
@@ -289,6 +290,7 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
         route: _route,
         stream: _stream,
         usb: usbAudioStatus.value,
+        usbVolume: usbHardwareVolume.value,
         equalizer: playbackEqualizer.value,
         processing: musicPlayerRuntime.handler?.processing,
         settings: musicPlayerRuntime.settings,
@@ -701,6 +703,7 @@ class _AudioFacts {
     required this.route,
     required this.stream,
     required this.usb,
+    required this.usbVolume,
     required this.equalizer,
     required this.processing,
     required this.settings,
@@ -717,6 +720,11 @@ class _AudioFacts {
   final AudioRouteInfo? route;
   final AudioRouteStream? stream;
   final UsbAudioStatus usb;
+  final UsbVolumeState? usbVolume;
+  UsbVolumeState? get _softwareControl =>
+      direct && usb.driver == 'usb_direct' && usbVolume?.software == true
+      ? usbVolume
+      : null;
   final EqualizerSettings equalizer;
   final PlaybackProcessing? processing;
   final AppSettings settings;
@@ -968,6 +976,7 @@ class _AudioFacts {
         (processing?.normalizationGain ?? 1) * (processing?.gain ?? 1),
     tempo: processing?.autoMixRate ?? 1,
     softwareVolume: softwareVolume,
+    usbSoftwareDb: _softwareControl?.currentDb ?? 0,
     lossySource: usb.lossy,
     resampled: usb.outputSampleRate != null,
   );
@@ -1104,7 +1113,9 @@ class _AudioFacts {
         ),
       if (route?.headTracking == true)
         _Fact(l10n.audioInfoHeadTracking, l10n.audioInfoSupported),
-      if (route?.fixedVolume == true || direct)
+      if (_softwareControl case final level?)
+        _Fact(l10n.usbSoftwareVolume, level.dbLabel(level.currentDb))
+      else if (route?.fixedVolume == true || direct)
         _Fact(l10n.nowPlayingVolume, l10n.audioInfoFixedVolume)
       else if (volume != null)
         _Fact(

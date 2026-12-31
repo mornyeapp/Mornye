@@ -1161,6 +1161,7 @@ class SettingsSearchCatalog {
                    'dop',
                    'bit-perfect',
                    l10n.usbHardwareVolume,
+                   l10n.usbSoftwareVolume,
                    l10n.usbMaxSampleRate,
                    l10n.usbDsdOverPcm,
                    l10n.usbDitherType,
@@ -1193,12 +1194,14 @@ class SettingsSearchCatalog {
                  icon: Icons.usb,
                  title: l10n.usbBitPerfect,
                  subtitle: l10n.usbBitPerfectDescription,
-                 keywords: const [
+                 keywords: [
                    'usb',
                    'dac',
                    'dsd',
                    'dop',
                    'hardware volume',
+                   l10n.usbHardwareVolume,
+                   l10n.usbSoftwareVolume,
                  ],
                ),
                SettingsSearchEntry(

@@ -80,22 +80,11 @@ impl Boundary {
     }
 
     fn write(&self, out: &mut [u8], format: &UsbOutputFormat, step: usize, steps: usize) {
-        // Smoothstep has zero slope at both ends. USB PCM is signed,
-        // little-endian and left-justified in each 2, 3 or 4 byte subslot.
+        // Smoothstep has zero slope at both ends.
         let t = step as f64 / steps as f64;
         let gain = t * t * (3.0 - 2.0 * t);
-        let width = usize::from(format.subslot);
-        let shift = 32 - format.bits;
-        for (dst, src) in out
-            .chunks_exact_mut(width)
-            .zip(self.last.chunks_exact(width))
-        {
-            let mut word = [0u8; 4];
-            word[4 - width..].copy_from_slice(src);
-            let sample = i32::from_le_bytes(word) >> shift;
-            let scaled = (f64::from(sample) * gain).round() as i32;
-            dst.copy_from_slice(&(scaled << shift).to_le_bytes()[4 - width..]);
-        }
+        out.copy_from_slice(&self.last[..out.len()]);
+        super::pcm_volume::scale(out, format, gain);
     }
 }
 

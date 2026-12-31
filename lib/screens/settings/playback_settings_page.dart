@@ -62,7 +62,8 @@ import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/beta_badge.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/player_look/look_names.dart';
-import 'package:mornye/widgets/player_volume_control.dart';
+import 'package:mornye/widgets/player_volume_control.dart'
+    hide usbVolumeProvider;
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -160,6 +161,7 @@ PlaybackSettingsSection playbackSectionFor(
         l10n.spatialAudio: output,
         l10n.usbBitPerfect: output,
         l10n.usbDirect: output,
+        l10n.usbSoftwareVolume: output,
         l10n.dapExclusive: output,
         l10n.outputUsbDac: output,
         l10n.outputUsbDirect: output,
@@ -619,11 +621,12 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
             if (settings.usbBitPerfect) ...[
               _usbDirectRow(),
               if (settings.usbDirect) ...[
+                const _UsbSoftwareVolumeRow(),
                 _usbDsdRow(),
                 _usbMaxRateRow(),
                 _usbDitherRow(),
                 _usbFixedVolumeRow(),
-                _usbHardwareVolumeRow(),
+                _usbVolumeRow(),
               ],
               _dapExclusiveRow(),
             ],
@@ -1846,55 +1849,74 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     },
   );
 
-  /// The DAC's own volume as a row like the others, for a phone.
-  Widget _usbHardwareVolumeItem() => ValueListenableBuilder<UsbVolumeState?>(
-    valueListenable: usbHardwareVolume,
-    builder: (context, volume, _) => SettingsItem(
-      icon: Icons.speaker_group_outlined,
-      title: context.l10n.usbHardwareVolume,
-      subtitle: volume == null
-          ? context.l10n.usbBitPerfectPending
-          : volume.available
-          ? [
-              '${volume.currentDb} dB',
-              if (volume.stepDb case final step?)
-                context.l10n.usbVolumeResolution(step.toString()),
-            ].join(' · ')
-          : context.l10n.usbVolumeUnavailable,
-      footer: volume?.available == true
-          ? PlayerVolumeControl(foreground: colorScheme.onSurface)
-          : null,
-      showChevron: false,
-    ),
-  );
+  String _usbVolumeTitle(UsbVolumeState? volume) => volume?.software == true
+      ? context.l10n.nowPlayingVolume
+      : context.l10n.usbHardwareVolume;
 
-  Widget _usbHardwareVolumeRow() => ValueListenableBuilder<UsbVolumeState?>(
-    valueListenable: usbHardwareVolume,
-    builder: (context, volume, _) => Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            context.l10n.usbHardwareVolume,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          Text(
-            volume == null
-                ? context.l10n.usbBitPerfectPending
-                : volume.available
-                ? [
-                    '${volume.currentDb} dB',
-                    if (volume.stepDb case final step?)
-                      context.l10n.usbVolumeResolution(step.toString()),
-                  ].join(' · ')
-                : context.l10n.usbVolumeUnavailable,
-          ),
-          if (volume?.available == true)
-            PlayerVolumeControl(foreground: colorScheme.onSurface),
-        ],
-      ),
-    ),
+  String _usbVolumeDescription(UsbVolumeState? volume) {
+    if (volume == null) return context.l10n.usbBitPerfectPending;
+    if (!volume.available) {
+      return volume.blocked == false
+          ? context.l10n.audioInfoFixedVolume
+          : context.l10n.usbVolumeUnavailable;
+    }
+    return [
+      volume.software
+          ? volume.dbLabel(volume.currentDb)
+          : '${volume.currentDb} dB',
+      if (volume.stepDb case final step?)
+        context.l10n.usbVolumeResolution(step.toString()),
+    ].join(' · ');
+  }
+
+  Widget _usbVolumeRow({bool material = false}) => Consumer(
+    builder: (context, ref, _) {
+      final live = ref.watch(usbVolumeProvider);
+      final profile = ref.watch(usbVolumeProfileProvider);
+      final volume =
+          live ?? (profile.isLoading ? null : profile.value?.savedLevel);
+      final slider = volume == null || !volume.available
+          ? null
+          : PlayerVolumeControl(
+              foreground: colorScheme.onSurface,
+              dac: (
+                level: volume,
+                write: (fraction) async {
+                  if (live == null) {
+                    await ref
+                        .read(usbVolumeProfileProvider.notifier)
+                        .setSavedLevel(volume.deviceId!, fraction);
+                  } else if (usbHardwareVolume.value?.token == live.token &&
+                      usbHardwareVolume.value?.software == live.software) {
+                    await setUsbHardwareVolume(fraction);
+                  }
+                },
+              ),
+            );
+      if (material) {
+        return SettingsItem(
+          icon: Icons.speaker_group_outlined,
+          title: _usbVolumeTitle(volume),
+          subtitle: _usbVolumeDescription(volume),
+          footer: slider,
+          showChevron: false,
+        );
+      }
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              _usbVolumeTitle(volume),
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            Text(_usbVolumeDescription(volume)),
+            ?slider,
+          ],
+        ),
+      );
+    },
   );
 
   Widget _dapExclusiveRow() => SettingsSwitchItem(
@@ -1930,6 +1952,93 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     onTap: _openListeningStats,
     showDivider: false,
   );
+}
+
+/// Direct USB can be configured before the first song, even for a DAC
+/// whose hardware volume appears to work but has no audible effect.
+class _UsbSoftwareVolumeRow extends ConsumerStatefulWidget {
+  const _UsbSoftwareVolumeRow();
+
+  @override
+  ConsumerState<_UsbSoftwareVolumeRow> createState() =>
+      _UsbSoftwareVolumeRowState();
+}
+
+class _UsbSoftwareVolumeRowState extends ConsumerState<_UsbSoftwareVolumeRow> {
+  bool _busy = false;
+
+  Future<void> _change(UsbVolumeProfile profile, bool? enabled) async {
+    if (_busy) return;
+    final l10n = context.l10n;
+    setState(() => _busy = true);
+    String? message;
+    try {
+      if (enabled == null) {
+        final granted = await UsbVolumeProfile.read(
+          requestFor: profile.deviceId,
+        );
+        if (granted?.access != true) message = l10n.usbSoftwareVolumeAccess;
+      } else {
+        if (!enabled &&
+            !await showAppConfirmDialog(
+              context,
+              title: l10n.usbVolumeWarningTitle,
+              message: l10n.usbSoftwareVolumeOff,
+              confirmLabel: l10n.usbVolumeAccept,
+              cancelIsDefault: true,
+              filled: false,
+            )) {
+          return;
+        }
+        if (!mounted) return;
+        final reason = await profile.select(enabled);
+        message = switch (reason) {
+          null => null,
+          'pause_required' => l10n.usbSoftwareVolumeOff,
+          'software_volume_dsd' => l10n.usbSoftwareVolumeDsd,
+          _ => l10n.usbSoftwareVolumeFailed,
+        };
+      }
+    } on Exception {
+      message = l10n.usbSoftwareVolumeFailed;
+    } finally {
+      if (mounted) {
+        ref.invalidate(usbVolumeProfileProvider);
+        setState(() => _busy = false);
+      }
+    }
+    if (mounted && message != null) {
+      showAppSnackBar(context, content: Text(message));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final result = ref.watch(usbVolumeProfileProvider);
+    final profile = result.value;
+    if (profile != null && !profile.access) {
+      return SettingsItem(
+        icon: Icons.volume_down_outlined,
+        title: l10n.usbSoftwareVolume,
+        subtitle: l10n.usbSoftwareVolumeAccess,
+        onTap: _busy ? null : () => _change(profile, null),
+      );
+    }
+    return SettingsSwitchItem(
+      icon: Icons.volume_down_outlined,
+      title: l10n.usbSoftwareVolume,
+      subtitle: result.hasError
+          ? l10n.usbSoftwareVolumeFailed
+          : profile == null && !result.isLoading
+          ? l10n.usbBitPerfectNoDevice
+          : l10n.usbSoftwareVolumeHint,
+      value: profile?.software ?? false,
+      onChanged: _busy || profile == null || result.isLoading
+          ? null
+          : (enabled) => _change(profile, enabled),
+    );
+  }
 }
 
 /// The level, one of [loudVolumeLevels], above which the volume bar asks
