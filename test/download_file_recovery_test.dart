@@ -172,6 +172,33 @@ void main() {
     },
   );
 
+  test('playback finds a reissued FLAC URI in the same SAF folder', () async {
+    const reissued = '$oldTree/document/reissued';
+    final history = _History(oldUri);
+    history.item!['safRepaired'] = true;
+    final recovery = DownloadFileRecovery(
+      history: history,
+      preferences: () async => preferences,
+      exists: (path) async => path == reissued,
+      inspect: (requests) async {
+        final request = requests.single;
+        expect(request['tree_uri'], oldTree);
+        expect(request['exact_relative_dir'], isTrue);
+        expect(request['relative_dir'], 'Artist/Album');
+        expect(request['file_names'], ['Song.flac']);
+        return [
+          {...found(), 'uri': reissued},
+        ];
+      },
+    );
+    const settings = AppSettings(storageMode: 'saf', downloadTreeUri: oldTree);
+    expect(await recovery.recover(oldUri, settings: settings), reissued);
+    expect(history.item!['filePath'], reissued);
+    expect(history.item!['downloadTreeUri'], oldTree);
+    expect(history.item!['hasLyrics'], isTrue);
+    expect(history.writes, 1);
+  });
+
   test('same filename in another album is never accepted', () async {
     final history = _History(oldUri);
     final recovery = DownloadFileRecovery(

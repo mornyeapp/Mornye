@@ -100,7 +100,6 @@ class DownloadFileRecovery {
       source,
       name: item.safFileName,
       directory: item.safRelativeDir,
-      treeUri: item.downloadTreeUri,
     );
     if (repair == null || repair.path == source) return null;
     final updated = await _history.updateFilePath(
@@ -178,14 +177,18 @@ class DownloadFolderSearch {
     String source, {
     String? name,
     String? directory,
-    String? treeUri,
+    String? inspectedTreeUri,
   }) async {
     if (!source.startsWith('/') && !isContentUri(source)) return null;
     final settings = _settings;
     final saf =
         settings.storageMode == 'saf' && settings.downloadTreeUri.isNotEmpty;
-    // The original SAF tree has already been inspected.
-    if (saf && isContentUri(source) && treeUri == settings.downloadTreeUri) {
+    // Only a full history inspection has already searched this folder.
+    // Playback checked the saved document ID, which a provider can replace
+    // without changing the name or location of the audio file.
+    if (saf &&
+        isContentUri(source) &&
+        inspectedTreeUri == settings.downloadTreeUri) {
       return null;
     }
     final relativePaths = <String>{};

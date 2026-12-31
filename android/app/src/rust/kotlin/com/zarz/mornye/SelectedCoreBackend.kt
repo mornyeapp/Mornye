@@ -513,7 +513,8 @@ internal object RustCoreBackend : CoreBackend {
         prefix: String,
         suffix: String,
     ): File {
-        owner()
+        // A media session can open a document before the extension manager
+        // starts. initialize() already owns the private, process-wide workspace.
         return workspace.createTemporaryFile(prefix, suffix)
     }
 

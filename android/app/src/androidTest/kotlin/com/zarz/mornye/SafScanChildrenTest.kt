@@ -4,15 +4,23 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.DocumentsContract
+import androidx.annotation.OptIn
 import androidx.documentfile.provider.DocumentFile
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSourceInputStream
+import androidx.media3.datasource.DataSpec
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
 import java.io.IOException
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -159,6 +167,49 @@ class SafScanChildrenTest {
                 .put("relative_dir", "").put("current_uri", "").put("file_names", JSONArray().put(name)))
         }
         return JSONObject(context.inspectSafFiles(requests.toString())).getJSONArray("results")
+    }
+
+    @OptIn(UnstableApi::class)
+    @Test
+    fun replacedFlacOpensByExactPathWithoutAnActivityOrTreeScan() {
+        val root = reset()
+        val old = requireNotNull(root.findFile("Song.flac"))
+        val bytes = InstrumentationRegistry.getInstrumentation().context.assets
+            .open("gapless-a.flac").use { it.readBytes() }
+        requireNotNull(context.contentResolver.openOutputStream(old.uri, "wt")).use { it.write(bytes) }
+        val stale = old.uri.toString()
+        assertTrue(old.renameTo("Song.flac"))
+        assertNotEquals(stale, old.uri.toString())
+        assertNull(SafPlaybackLeases.open(context, stale))
+
+        val request = JSONObject().put("key", "song").put("tree_uri", treeUri.toString())
+            .put("relative_dir", "").put("current_uri", "").put("exact_relative_dir", true)
+            .put("file_names", JSONArray().put("Song.flac"))
+        val queries = stats().getInt("children")
+        val response = context.inspectSafFiles(JSONArray().put(request).toString())
+        val uri = JSONObject(response).getJSONArray("results").getJSONObject(0).getString("uri")
+        assertEquals(old.uri.toString(), uri)
+        assertEquals(queries + 1, stats().getInt("children"))
+        val lease = requireNotNull(SafPlaybackLeases.open(context, uri))
+        val source = try {
+            val kind = Media3SourceKind.classify(lease.getValue("path"), isLocal = true)
+            DescriptorSource.duplicate((kind as Media3SourceKind.Descriptor).fd)
+        } finally {
+            SafPlaybackLeases.close(lease.getValue("token"))
+        }
+        try {
+            DataSourceInputStream(source.createDataSource(), DataSpec(Uri.parse(uri))).use {
+                assertArrayEquals(bytes, it.readBytes())
+            }
+        } finally {
+            source.retire()
+        }
+        val copy = requireNotNull(context.copyUriToTemp(createCoreBackend(context), Uri.parse(uri)))
+        try {
+            assertArrayEquals(bytes, File(copy).readBytes())
+        } finally {
+            File(copy).delete()
+        }
     }
 
     @Test

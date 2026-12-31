@@ -163,7 +163,7 @@ internal suspend fun MainActivity.handleResolveSafFile(call: MethodCall, result:
     result.success(response)
 }
 
-internal suspend fun MainActivity.handleInspectSafFiles(call: MethodCall, result: MethodChannel.Result) {
+internal suspend fun Context.handleInspectSafFiles(call: MethodCall, result: MethodChannel.Result) {
     val requestsJson = call.argument<String>("requests_json") ?: "[]"
     val response = withContext(Dispatchers.IO) {
         inspectSafFiles(requestsJson)
@@ -171,7 +171,11 @@ internal suspend fun MainActivity.handleInspectSafFiles(call: MethodCall, result
     result.success(response)
 }
 
-internal suspend fun MainActivity.handleSafCopyToTemp(call: MethodCall, result: MethodChannel.Result) {
+internal suspend fun Context.handleSafCopyToTemp(
+    call: MethodCall,
+    result: MethodChannel.Result,
+    coreBackend: CoreBackend,
+) {
     val uriStr = call.argument<String>("uri") ?: ""
     val tempPath = withContext(Dispatchers.IO) {
         copyUriToTemp(coreBackend, Uri.parse(uriStr))

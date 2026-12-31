@@ -54,6 +54,8 @@ internal object SharedEngineChannels {
                     when (call.method) {
                         "safExists" -> context.handleSafExists(call, result)
                         "safExistsBatch" -> context.handleSafExistsBatch(call, result)
+                        "inspectSafFiles" -> context.handleInspectSafFiles(call, result)
+                        "safCopyToTemp" -> context.handleSafCopyToTemp(call, result, createCoreBackend(context))
                         "safOpenPlaybackLease" -> context.handleSafOpenPlaybackLease(call, result)
                         "safClosePlaybackLease" -> handleSafClosePlaybackLease(call, result)
                         "readFileMetadata" -> context.handleReadFileMetadata(call, result, createCoreBackend(context))

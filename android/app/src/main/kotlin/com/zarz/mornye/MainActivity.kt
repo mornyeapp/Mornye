@@ -763,7 +763,7 @@ open class MainActivity: DiscordRpcActivity() {
                         "safStat" -> handleSafStat(call, result)
                         "resolveSafFile" -> handleResolveSafFile(call, result)
                         "inspectSafFiles" -> handleInspectSafFiles(call, result)
-                        "safCopyToTemp" -> handleSafCopyToTemp(call, result)
+                        "safCopyToTemp" -> handleSafCopyToTemp(call, result, selectedBackend)
                         "safOpenPlaybackLease" -> handleSafOpenPlaybackLease(call, result)
                         "safClosePlaybackLease" -> handleSafClosePlaybackLease(call, result)
                         "safCreateFromPath" -> handleSafCreateFromPath(call, result)

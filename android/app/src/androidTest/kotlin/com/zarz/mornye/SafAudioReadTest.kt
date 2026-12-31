@@ -63,6 +63,8 @@ class SafAudioReadTest {
             assertEquals("Tree scan", metadata.getString("trackName"))
             assertEquals(44100, metadata.getInt("sampleRate"))
             val bytes = file.readBytes()
+            val fromNullProvider = denied.readSafAudio(document, { null }, File::readBytes)
+            assertTrue(requireNotNull(fromNullProvider).contentEquals(bytes))
             assertTrue(requireNotNull(denied.openSafAudioStream(document)).use { it.readBytes().contentEquals(bytes) })
             val lease = requireNotNull(SafPlaybackLeases.open(denied, document.toString()))
             try {
@@ -71,6 +73,7 @@ class SafAudioReadTest {
                 SafPlaybackLeases.close(lease.getValue("token"))
             }
             granted = false
+            assertNull(denied.readSafAudio(document, { null }, File::readBytes))
             assertNull(SafPlaybackLeases.open(denied, document.toString()))
         } finally {
             file.delete()

@@ -131,6 +131,7 @@ void main() {
       required Set<String> copied,
       List<int>? lookups,
       List<int>? checks,
+      void Function()? onLookup,
       Set<String> unknown = const {},
       Set<String> returned = const {},
       Set<String> incomplete = const {},
@@ -170,6 +171,7 @@ void main() {
                 .cast<Map<String, dynamic>>();
         if (requests.first['tree_uri'] == newTree) {
           lookups?.add(requests.length);
+          onLookup?.call();
         }
         String name(Map<String, dynamic> request) =>
             (request['file_names'] as List).first as String;
@@ -194,6 +196,68 @@ void main() {
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     }
+
+    test('a play tap repairs a changed document ID before pruning', () async {
+      final lookups = <int>[];
+      storage(oldFolder: 'missing', copied: {'Song.flac'}, lookups: lookups);
+      final song = picked('song', 'Song.flac').copyWith(
+        filePath: '$newTree/document/retired',
+        downloadTreeUri: newTree,
+      );
+      final history = InspectionHistory([song]);
+      final notifier = history
+          .open(safFolders: true)
+          .read(downloadHistoryProvider.notifier);
+      expect(await notifier.settleMissingDownload(song), newUri('Song.flac'));
+      expect(history.rows['song']?.filePath, newUri('Song.flac'));
+      expect(lookups, [1]);
+    });
+
+    test('a late SAF lookup cannot play a removed download', () async {
+      final song = picked('song', 'Song.flac').copyWith(
+        filePath: '$newTree/document/retired',
+        downloadTreeUri: newTree,
+      );
+      final history = InspectionHistory([song]);
+      storage(
+        oldFolder: 'missing',
+        copied: {'Song.flac'},
+        onLookup: () => history.rows.remove(song.id),
+      );
+      final notifier = history
+          .open(safFolders: true)
+          .read(downloadHistoryProvider.notifier);
+      expect(await notifier.settleMissingDownload(song), isNull);
+      expect(history.rows, isEmpty);
+    });
+
+    test('a file that returned during a tap needs no folder search', () async {
+      final lookups = <int>[];
+      storage(oldFolder: 'missing', copied: {'Song.flac'}, lookups: lookups);
+      final song = picked(
+        'song',
+        'Song.flac',
+      ).copyWith(filePath: newUri('Song.flac'), downloadTreeUri: newTree);
+      final history = InspectionHistory([song]);
+      final notifier = history
+          .open(safFolders: true)
+          .read(downloadHistoryProvider.notifier);
+      expect(await notifier.settleMissingDownload(song), song.filePath);
+      expect(lookups, isEmpty);
+      expect(history.writes, 0);
+    });
+
+    test('cleanup does not search an inspected SAF tree twice', () async {
+      final lookups = <int>[];
+      storage(oldFolder: 'missing', copied: {}, lookups: lookups);
+      final song = picked(
+        'gone',
+        'Gone.flac',
+      ).copyWith(filePath: newUri('Gone.flac'), downloadTreeUri: newTree);
+      final history = InspectionHistory([song]);
+      expect(await run(history), (relinked: 0, missing: 1));
+      expect(lookups, [1]);
+    });
 
     test('preview leaves a moved download unchanged until cleanup', () async {
       storage(oldFolder: 'missing', copied: {'Copied.opus'});

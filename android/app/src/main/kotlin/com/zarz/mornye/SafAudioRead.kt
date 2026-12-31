@@ -64,16 +64,20 @@ private fun Context.grantedAudioFile(uri: Uri): File? {
     return safTreeAudioFile(safVolumeDirectory(uri) ?: return null, parts[1], parts[3])
 }
 
-private inline fun <T> Context.readSafAudio(
+internal inline fun <T : Any> Context.readSafAudio(
     uri: Uri,
     openDocument: () -> T?,
     openFile: (File) -> T,
-): T? = try {
-    openDocument()
-} catch (failure: Exception) {
-    if (failure !is SecurityException && failure !is FileNotFoundException) throw failure
-    val file = grantedAudioFile(uri) ?: throw failure
-    openFile(file)
+): T? {
+    val document = try {
+        openDocument()
+    } catch (failure: Exception) {
+        if (failure !is SecurityException && failure !is FileNotFoundException) throw failure
+        val file = grantedAudioFile(uri) ?: throw failure
+        return openFile(file)
+    }
+    // A provider that just stopped can return null instead of throwing.
+    return document ?: grantedAudioFile(uri)?.let(openFile)
 }
 
 internal fun Context.openSafAudioDescriptor(uri: Uri): ParcelFileDescriptor? = readSafAudio(
