@@ -2447,15 +2447,16 @@ class MusicPlayerHandler extends BaseAudioHandler
         }
       }
     }
-    if (!media.isContentUri) {
+    if (!media.isContentUri || !_dependencies.isAndroid) {
       if (_runtime.arrivingFile(media.source) case final arriving?) {
         return arriving.url;
       }
       // A song a paired phone sent whose received copy is gone: the phone
       // sends it again, else it is unavailable.
       try {
-        return await _dependencies.recoverMissingFile(media.source) ??
-            media.source;
+        final recovered = await _dependencies.recoverMissingFile(media.source);
+        if (recovered != null) return recovered;
+        if (!media.isContentUri) return media.source;
       } catch (error) {
         _log.w('Song file is gone and could not be fetched again: $error');
         return null;
