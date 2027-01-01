@@ -2185,6 +2185,7 @@ _HomeCover _homeAlbumCover(
       position: position,
       title: album.name,
       subtitle: album.artist,
+      coverFrom: tile,
       groups: [
         _homeListActions(context.l10n, play: play, open: open, shuffles: false),
         [
