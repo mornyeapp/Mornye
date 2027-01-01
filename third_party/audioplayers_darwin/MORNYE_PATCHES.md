@@ -83,7 +83,8 @@ the file opens. Changing tracks discards the pending seek.
 
 A `setSpatialAudio` method (argument `enabled`) sets
 `allowedAudioSpatializationFormats` (iOS 14, macOS 11 and later) on the
-player's current item and on every item it creates afterwards:
+player's current item, the incoming item during a mixer handover, and
+every item it creates afterwards:
 `.monoStereoAndMultichannel` when true (the default), none when false.
 Upstream leaves AVFoundation's audio-only default, multichannel only. A
 missing value returns a `DarwinAudioError`. AVFoundation does not document

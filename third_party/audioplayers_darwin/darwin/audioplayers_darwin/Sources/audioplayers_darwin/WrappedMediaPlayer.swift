@@ -55,6 +55,7 @@ enum ReleaseMode: String {
   /// player notices when its plan is out of date.
   private var transportChanges = 0
   private var handingOver = false
+  private var handoverItem: AVPlayerItem?
   /// The song has to stay on this very player: a route may have been chosen
   /// for it.
   var keepsPlayer = false
@@ -155,6 +156,9 @@ enum ReleaseMode: String {
     let rate = player.rate
     guard rate > 0, player.timeControlStatus == .playing, let timebase = old.timebase else { return false }
     let item = AVPlayerItem(asset: old.asset)
+    // A setting change during preparation or the fade must reach both players.
+    handoverItem = item
+    defer { handoverItem = nil }
     Self.applyTimePitch(followsRate: pitchFollowsRate, to: item)
     Self.applySpatialAudio(spatialAudio, to: item)
     let place = CMTimeAdd(old.currentTime(), CMTime(seconds: lead * Double(rate), preferredTimescale: 90_000))
@@ -296,6 +300,7 @@ enum ReleaseMode: String {
   func setSpatialAudio(_ enabled: Bool) {
     spatialAudio = enabled
     if let item = player.currentItem { Self.applySpatialAudio(enabled, to: item) }
+    if let handoverItem { Self.applySpatialAudio(enabled, to: handoverItem) }
   }
 
   /// Audio-only items otherwise default to multichannel only.
