@@ -692,9 +692,9 @@ class AudioplayersPlaybackDeck implements PlaybackDeck, SongPartsDeck {
 
   final bool _spatialAudioAvailable;
 
-  /// Both forks start a player with spatialization allowed; only a change
-  /// from that is sent.
-  bool _spatialAudioSent = true;
+  /// Both forks start with spatialization allowed. A failed write leaves
+  /// the native value unknown, even if the preference returns to its default.
+  bool? _spatialAudioSent = true;
   Future<void> _spatialAudioWrite = Future.value();
 
   void _spatialAudioChanged() {
@@ -707,9 +707,8 @@ class AudioplayersPlaybackDeck implements PlaybackDeck, SongPartsDeck {
     if (!_spatialAudioAvailable || _disposed) return;
     final enabled = playbackSpatialAudio.value;
     if (enabled == _spatialAudioSent) return;
-    _spatialAudioSent = enabled;
     try {
-      await _ordinary.getDuration();
+      await _ordinary.getDuration().timeout(const Duration(seconds: 3));
       if (_disposed) return;
       await _effects
           .invokeMethod<void>('setSpatialAudio', {
@@ -717,7 +716,9 @@ class AudioplayersPlaybackDeck implements PlaybackDeck, SongPartsDeck {
             'enabled': enabled,
           })
           .timeout(const Duration(seconds: 3));
+      _spatialAudioSent = enabled;
     } catch (error) {
+      _spatialAudioSent = null;
       _log.w('Spatial audio setting unavailable: $error');
     }
   }

@@ -104,16 +104,35 @@ final class DeferredSeekItem: AVPlayerItem {
     let events = AudioPlayersStreamHandler()
     let wrapper = WrappedMediaPlayer(
       reference: AudioplayersDarwinPlugin(), eventHandler: events, player: native)
+    wrapper.setSpatialAudio(false)
     let first = Preparation(wrapper, url: firstURL.path)
     try await waitFor("Native source did not finish preparation") { first.result != nil }
     guard case .success = first.result, events.preparedCount == 1, wrapper.getDuration() == 1000,
       let oldItem = native.currentItem
     else { throw Failure.message("Native source did not prepare successfully") }
 
+    if #available(macOS 11.0, *) {
+      guard oldItem.allowedAudioSpatializationFormats.isEmpty else {
+        throw Failure.message("The first item ignored the disabled spatial audio setting")
+      }
+      wrapper.setSpatialAudio(true)
+      guard oldItem.allowedAudioSpatializationFormats == .monoStereoAndMultichannel else {
+        throw Failure.message("Enabling spatial audio did not update the current item")
+      }
+      wrapper.setSpatialAudio(false)
+      guard oldItem.allowedAudioSpatializationFormats.isEmpty else {
+        throw Failure.message("Disabling spatial audio did not update the current item")
+      }
+    }
     wrapper.resume()
     // Delivery queues a MainActor task. Replace the item before that task runs.
     NotificationCenter.default.post(name: .AVPlayerItemDidPlayToEndTime, object: oldItem)
     try await wrapper.setSourceUrl(url: secondURL.path, isLocal: true)
+    if #available(macOS 11.0, *) {
+      guard native.currentItem?.allowedAudioSpatializationFormats.isEmpty == true else {
+        throw Failure.message("The replacement item lost the disabled spatial audio setting")
+      }
+    }
     try await Task.sleep(nanoseconds: 50_000_000)
     guard events.completedCount == 0, native.currentItem != nil else {
       throw Failure.message("The old item's queued completion affected its replacement")
