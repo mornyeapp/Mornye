@@ -22,6 +22,9 @@ class SongMixerTest {
 
     /** Moved by hand in tests of how long things take, else the real one. */
     @Volatile private var time = -1L
+
+    /** What an engine that waits has seen of [time]. */
+    @Volatile private var seen = Long.MAX_VALUE
     @Volatile private var playing = false
     private val lag = PartsLag()
 
@@ -133,7 +136,12 @@ class SongMixerTest {
                 if (delay > 0) Thread.sleep(delay)
             } else {
                 val done = time + delay
-                while (time < done && !stopped) Thread.sleep(0, 100_000)
+                while (!stopped) {
+                    seen = time
+                    if (seen >= done) break
+                    Thread.sleep(0, 100_000)
+                }
+                seen = Long.MAX_VALUE
             }
             if (stopped) return null
             val count = min(source.piece, heard.size - given)
@@ -177,7 +185,7 @@ class SongMixerTest {
         val gone = mutableListOf<Boolean>()
         while (place < to * rate) {
             time += 20
-            Thread.sleep(1)
+            letWorkersCatchUp()
             val told = place - (early * rate).toInt()
             if (!admits(told.toLong(), rate, 1, lands)) continue
             val heard = play(song, place, step, told, jumped = lands)
@@ -198,6 +206,18 @@ class SongMixerTest {
         vocals: Double = 1.0, drums: Double = 1.0, bass: Double = 1.0, other: Double = 1.0,
         armed: Boolean = false, model: String? = "model",
     ) = PartsOrder(PartLevels(vocals, drums, bass, other), armed, model)
+
+    /** Keeps the clock of the test still while a busy computer holds up a worker. */
+    private fun letWorkersCatchUp() {
+        Thread.sleep(1)
+        val threads = arrayOfNulls<Thread>(Thread.activeCount() + 8)
+        val workers = threads.take(Thread.enumerate(threads))
+            .filter { it?.name == "Mornye song parts" }
+        val end = System.nanoTime() + 2_000_000_000
+        while (System.nanoTime() < end &&
+            (seen < time || workers.any { it?.state == Thread.State.RUNNABLE })
+        ) Thread.sleep(0, 100_000)
+    }
 
     private fun SongMixer.awaitState(state: SongMixer.State) {
         val limit = System.nanoTime() + 5_000_000_000
