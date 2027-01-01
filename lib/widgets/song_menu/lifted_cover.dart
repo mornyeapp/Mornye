@@ -69,7 +69,8 @@ class LiftedCover {
         if (picture != null &&
             size.shortestSide >= _smallest &&
             size.longestSide <= largest &&
-            size.longestSide < size.shortestSide * 1.15) {
+            (!largest.isFinite ||
+                size.longestSide < size.shortestSide * 1.15)) {
           found = LiftedCover._(object, box, picture.clone(), corner);
           return;
         }
@@ -79,7 +80,7 @@ class LiftedCover {
 
     final here = context as Element;
     if (_isRow(here, tallest)) look(here, null, 0, null);
-    if (found != null) return found;
+    if (found != null || !largest.isFinite) return found;
     var below = here;
     here.visitAncestorElements((ancestor) {
       if (!_isRow(ancestor, tallest)) return false;
