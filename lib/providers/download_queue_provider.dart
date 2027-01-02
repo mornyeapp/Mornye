@@ -244,7 +244,7 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
       DownloadVerificationWaitCoordinator();
   final DownloadRetryBackoff _rateLimitBackoff = DownloadRetryBackoff();
   final _providerCooldown = DownloadProviderCooldown();
-  final Set<String> _rateLimitRetriedItemIds = {};
+  final Map<String, int> _rateLimitRetryCounts = {};
   String? _activeNativeWorkerRunId;
   bool get _hasActiveAndroidNativeWorker =>
       Platform.isAndroid && _activeNativeWorkerRunId?.isNotEmpty == true;
@@ -1483,7 +1483,7 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
     }
     _locallyCancelledItemIds.remove(id);
     _verificationRetryGuard.clearItem(id);
-    _rateLimitRetriedItemIds.remove(id);
+    _rateLimitRetryCounts.remove(id);
 
     // Purge stale ReplayGain entry for this track so a re-scan doesn't
     // produce duplicate entries that bias album gain.
@@ -1563,7 +1563,7 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
             return item;
           }
           _verificationRetryGuard.clearItem(item.id);
-          _rateLimitRetriedItemIds.remove(item.id);
+          _rateLimitRetryCounts.remove(item.id);
           return item.resetToQueued().copyWith(
             error: null,
             errorType: null,
@@ -1892,9 +1892,11 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
     final networkOnlyQueue = state.items
         .where((item) => item.status == DownloadStatus.queued)
         .every((item) => item.networkDownloadFolder.isNotEmpty);
-    if (!networkOnlyQueue && settings.useExtensionProviders) {
+    if (settings.useExtensionProviders) {
       // Cold browser callbacks and restored downloads share initialization.
       // An empty list while loading must not be treated as removed providers.
+      // Network downloads still need their download provider to be resolved,
+      // so they must wait for extensions too.
       await ref.read(extensionProvider.notifier).ensureInitialized();
       if (!_canContinueQueueSetup) return;
       settings = ref.read(settingsProvider);
@@ -2128,7 +2130,13 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
         iosDownloadBookmarkAccess = null;
       }
     }
-    final stoppedWhilePaused = state.isPaused;
+    // The provider can be disposed while the loop is still unwinding. Native
+    // teardown must still run in that case, but Riverpod's `state` is
+    // unreadable once unmounted, so snapshot what teardown needs while mounted
+    // and fall back to safe defaults afterwards.
+    final mountedOnExit = ref.mounted;
+    final stoppedWhilePaused = mountedOnExit && state.isPaused;
+    final queuedCount = mountedOnExit ? state.queuedCount : 0;
     final keepConnectivityMonitoring =
         stoppedWhilePaused && _networkPausedByWifiOnly;
 
@@ -2142,7 +2150,7 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
       try {
         await PlatformBridge.stopDownloadService(
           pausedSongs: stoppedWhilePaused && _pausedFromSystem
-              ? state.queuedCount
+              ? queuedCount
               : 0,
         );
         _log.d('Foreground service stopped');
@@ -2157,7 +2165,7 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
           (_pausedFromSystem || _iosBackgroundExecutionExpired);
       await _notificationService.endIosDownloadWork(
         success: !stoppedWhilePaused,
-        pausedSongs: waitsOutside ? state.queuedCount : 0,
+        pausedSongs: waitsOutside ? queuedCount : 0,
       );
     }
 
@@ -2178,6 +2186,7 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
       await PlatformBridge.releaseNativeMemory();
     }
 
+    if (!ref.mounted) return;
     _log.i(
       'Queue stats - completed: $_completedInSession, failed: $_failedInSession, totalAtStart: $_totalQueuedAtStart',
     );
@@ -2194,11 +2203,13 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
         _log.w('Failed to show queue completion notification: $error');
       }
 
-      final settings = ref.read(settingsProvider);
-      if (settings.autoExportFailedDownloads && _failedInSession > 0) {
-        final exportPath = await exportFailedDownloads();
-        if (exportPath != null) {
-          _log.i('Auto-exported failed downloads to: $exportPath');
+      if (ref.mounted) {
+        final settings = ref.read(settingsProvider);
+        if (settings.autoExportFailedDownloads && _failedInSession > 0) {
+          final exportPath = await exportFailedDownloads();
+          if (exportPath != null) {
+            _log.i('Auto-exported failed downloads to: $exportPath');
+          }
         }
       }
     } else if (!stoppedWhilePaused && _totalQueuedAtStart > 0) {
@@ -2220,6 +2231,7 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
     // expiration guards that arrived after an individual worker's finally
     // block, otherwise the safely requeued item would be filtered forever on
     // the next queue run.
+    if (!ref.mounted) return;
     _pausePendingItemIds.removeWhere(
       (id) => state.lookup.byItemId[id]?.status == DownloadStatus.queued,
     );
@@ -2260,18 +2272,26 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
         onFinished: (id) =>
             PlatformBridge.clearItemProgress(id).catchError((_) {}),
       ).run();
-      _log.d(
-        state.isPaused
-            ? 'Queue is paused and no active download remains'
-            : 'No more items to process',
-      );
+      if (ref.mounted) {
+        _log.d(
+          state.isPaused
+              ? 'Queue is paused and no active download remains'
+              : 'No more items to process',
+        );
+      }
     } finally {
       _stopProgressPolling();
-      final remainingIds = state.items.map((item) => item.id).toSet();
-      _locallyCancelledItemIds.removeWhere((id) => !remainingIds.contains(id));
-      _pausePendingItemIds.removeWhere((id) => !remainingIds.contains(id));
-      _verificationRetryGuard.retainItems(remainingIds);
-      _rateLimitRetriedItemIds.removeWhere((id) => !remainingIds.contains(id));
+      if (ref.mounted) {
+        final remainingIds = state.items.map((item) => item.id).toSet();
+        _locallyCancelledItemIds.removeWhere(
+          (id) => !remainingIds.contains(id),
+        );
+        _pausePendingItemIds.removeWhere((id) => !remainingIds.contains(id));
+        _verificationRetryGuard.retainItems(remainingIds);
+        _rateLimitRetryCounts.removeWhere(
+          (id, _) => !remainingIds.contains(id),
+        );
+      }
     }
   }
 }

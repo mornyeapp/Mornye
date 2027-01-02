@@ -146,6 +146,7 @@ void main() {
   Future<File> prepare({
     String dir = 'Artist/Album/',
     bool lyrics = false,
+    String destination = folder,
   }) async {
     final work = await staging.workDirectory('item');
     final audio = await File(
@@ -156,7 +157,7 @@ void main() {
     }
     await staging.save('item', {
       'localPath': audio.path,
-      'folder': folder,
+      'folder': destination,
       'relativeDir': dir,
     });
     return audio;
@@ -234,6 +235,166 @@ void main() {
     await publish();
     expect(dav.files.keys, ['/music/Original/Song #1.flac']);
   });
+
+  test(
+    'journal from another installation is re-homed to owned audio',
+    () async {
+      final file = await prepare(lyrics: true);
+      final work = await staging.workDirectory('item');
+      final journalFile = File('${work.path}/ready.json');
+      final data =
+          jsonDecode(await journalFile.readAsString()) as Map<String, dynamic>;
+      data['localPath'] =
+          '/old/flatpak/support/network_downloads/abc/Song #1.flac';
+      await journalFile.writeAsString(jsonEncode(data));
+
+      final rebased = (await staging.read('item'))!;
+      expect(rebased['localPath'], file.path);
+      final persisted =
+          jsonDecode(await journalFile.readAsString()) as Map<String, dynamic>;
+      expect(persisted['localPath'], file.path);
+
+      await publish();
+      expect(
+        dav.files['/music/Artist/Album/Song #1.flac'],
+        await file.readAsBytes(),
+      );
+      expect(
+        utf8.decode(dav.files['/music/Artist/Album/Song #1.lrc']!),
+        '[00:01.00]Lyrics',
+      );
+    },
+  );
+
+  test(
+    'journal can adopt audio still present outside this installation',
+    () async {
+      final work = await staging.workDirectory('item');
+      final external = await File(
+        '${temp.path}/external/Song #1.flac',
+      ).create(recursive: true).then((f) => f.writeAsBytes([4, 5, 6]));
+      await File('${temp.path}/external/Song #1.lrc').writeAsString('lyrics');
+      await File('${work.path}/ready.json').writeAsString(
+        jsonEncode({
+          'localPath': external.path,
+          'folder': folder,
+          'relativeDir': 'Imported/',
+        }),
+      );
+
+      final data = (await staging.read('item'))!;
+      expect(data['localPath'], '${work.path}/Song #1.flac');
+      expect(await File(data['localPath'] as String).readAsBytes(), [4, 5, 6]);
+      await publish();
+      expect(dav.files['/music/Imported/Song #1.flac'], [4, 5, 6]);
+      expect(utf8.decode(dav.files['/music/Imported/Song #1.lrc']!), 'lyrics');
+    },
+  );
+
+  test(
+    'missing prepared audio is discarded so a fresh download can run',
+    () async {
+      final work = await staging.workDirectory('item');
+      await File('${work.path}/ready.json').writeAsString(
+        jsonEncode({
+          'localPath': '/missing/elsewhere/gone.flac',
+          'folder': folder,
+          'relativeDir': 'Old/',
+        }),
+      );
+
+      expect(await staging.read('item'), isNull);
+      expect(await work.exists(), isFalse);
+
+      await prepare();
+      await publish();
+      expect(dav.files.containsKey('/music/Artist/Album/Song #1.flac'), isTrue);
+    },
+  );
+
+  test('journal whose owned audio disappeared is discarded', () async {
+    final file = await prepare();
+    final work = await staging.workDirectory('item');
+    await file.delete();
+
+    expect(await staging.read('item'), isNull);
+    expect(await work.exists(), isFalse);
+  });
+
+  test(
+    'corrupt journal is discarded instead of blocking the queue item',
+    () async {
+      final work = await staging.workDirectory('item');
+      await File('${work.path}/ready.json').writeAsString('{not json');
+
+      expect(await staging.read('item'), isNull);
+      expect(await work.exists(), isFalse);
+    },
+  );
+
+  test(
+    'fresh download inside owned staging survives prepareCompletion',
+    () async {
+      final work = await staging.workDirectory('item');
+      final audio = await File(
+        '${work.path}/Song #1.flac',
+      ).writeAsBytes([1, 2, 3]);
+      await File('${work.path}/Song #1.lrc').writeAsString('Lyrics');
+      await staging.prepareCompletion(
+        id: 'item',
+        localPath: audio.path,
+        folder: folder,
+        relativeDir: 'Artist/Album/',
+        quality: '24-bit/96kHz',
+        track: {'id': 'track'},
+        externalLrcWritten: true,
+        result: {'service': 'provider'},
+      );
+
+      expect(await audio.exists(), isTrue);
+      await publish();
+      expect(dav.files['/music/Artist/Album/Song #1.flac'], [1, 2, 3]);
+      expect(
+        utf8.decode(dav.files['/music/Artist/Album/Song #1.lrc']!),
+        'Lyrics',
+      );
+    },
+  );
+
+  test(
+    'journal-less leftovers are cleared so a fresh download can reuse names',
+    () async {
+      final work = await staging.workDirectory('item');
+      await File('${work.path}/01 - Song.flac').writeAsBytes([1, 2, 3]);
+
+      expect(await staging.read('item'), isNull);
+      expect(await work.exists(), isFalse);
+    },
+  );
+
+  test('journal-less empty work directory is left in place', () async {
+    final work = await staging.workDirectory('item');
+
+    expect(await staging.read('item'), isNull);
+    expect(await work.exists(), isTrue);
+  });
+
+  test(
+    'save adopts an already owned output when the external copy is gone',
+    () async {
+      final work = await staging.workDirectory('item');
+      final owned = await File('${work.path}/owned.flac').writeAsBytes([9, 8]);
+      await staging.save('item', {
+        'localPath': '/gone/external/owned.flac',
+        'folder': folder,
+        'relativeDir': 'A/',
+      });
+
+      final data = (await staging.read('item'))!;
+      expect(data['localPath'], owned.path);
+      expect(await owned.readAsBytes(), [9, 8]);
+    },
+  );
 
   test(
     'write probe creates and removes its own file; permission errors remain errors',
@@ -517,6 +678,49 @@ void main() {
       );
       expect(await file.exists(), true);
       expect(dav.files, isEmpty);
+    },
+  );
+
+  test(
+    'prepared download follows a removed connection to its replacement',
+    () async {
+      await prepare(dir: 'Artist/Album/');
+      await storage.remove('nas');
+      await storage.save(
+        NetworkConnection(
+          id: 'nas2',
+          name: 'NAS',
+          protocol: NetworkProtocol.webdav,
+          address: 'http://127.0.0.1:${dav.server.port}/music/',
+          username: 'user',
+          password: 'secret',
+        ),
+      );
+      final recovered = await staging.recoverFolder('item', 'network://nas2/');
+      expect(recovered, 'network://nas2/');
+      final journal = (await staging.read('item'))!;
+      expect(journal['folder'], 'network://nas2/');
+      expect(journal['target'], isNull);
+      await staging.publish('item', checkpoint: () {}, progress: (_, _) {});
+      expect(dav.files['/music/Artist/Album/Song #1.flac'], isNotEmpty);
+    },
+  );
+
+  test('prepared download stays on a writable original connection', () async {
+    await prepare();
+    final recovered = await staging.recoverFolder('item', 'network://other/');
+    expect(recovered, folder);
+    expect((await staging.read('item'))!['folder'], folder);
+  });
+
+  test(
+    'prepared download stays put when the fallback is not writable',
+    () async {
+      await prepare(destination: 'network://gone/');
+      final recovered = await staging.recoverFolder('item', 'network://gone/');
+      expect(recovered, 'network://gone/');
+      expect((await staging.read('item'))!['folder'], 'network://gone/');
+      expect(dav.puts, 0);
     },
   );
 

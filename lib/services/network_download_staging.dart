@@ -29,17 +29,67 @@ class NetworkDownloadStaging {
   Future<Map<String, dynamic>?> read(String id) async {
     final dir = await workDirectory(id);
     final journal = File(p.join(dir.path, 'ready.json'));
-    if (!await journal.exists()) return null;
-    final data = Map<String, dynamic>.from(
-      jsonDecode(await journal.readAsString()) as Map,
-    );
-    final local = data['localPath'] as String;
-    if (!p.isWithin(dir.path, local) || !await File(local).exists()) {
-      throw StateError(
-        'Prepared network download is missing. Remove it from the queue and download again.',
+    if (!await journal.exists()) {
+      // Files left by an interrupted attempt occupy the names the downloader
+      // publishes exclusively, so a fresh download would fail with "file
+      // exists". Without a journal nothing here is reusable; clear it.
+      if (!await dir.list().isEmpty) {
+        await _discardDirectory(dir);
+      }
+      return null;
+    }
+    Map<String, dynamic> data;
+    try {
+      data = Map<String, dynamic>.from(
+        jsonDecode(await journal.readAsString()) as Map,
       );
+    } catch (_) {
+      await _discardDirectory(dir);
+      return null;
+    }
+    final rawLocal = data['localPath'];
+    if (rawLocal is! String || rawLocal.isEmpty) {
+      await _discardDirectory(dir);
+      return null;
+    }
+    var local = rawLocal;
+    if (!p.isWithin(dir.path, local)) {
+      // A journal written by another installation (for example a Flatpak
+      // build) points at that installation's support directory. Re-home it to
+      // this installation's copy of the file when one exists.
+      final owned = p.join(dir.path, p.basename(local));
+      if (await File(owned).exists()) {
+        local = owned;
+      } else if (await File(local).exists()) {
+        await File(local).copy(owned);
+        final lyrics = File(p.setExtension(local, '.lrc'));
+        if (await lyrics.exists()) {
+          await lyrics.copy(p.setExtension(owned, '.lrc'));
+        }
+        local = owned;
+      } else {
+        await _discardDirectory(dir);
+        return null;
+      }
+      data = {...data, 'localPath': local};
+      await _writeJournal(dir, data);
+    } else if (!await File(local).exists()) {
+      // The audio was removed externally; drop the unusable journal so the
+      // queue can perform a fresh download instead of failing forever.
+      await _discardDirectory(dir);
+      return null;
     }
     return data;
+  }
+
+  Future<void> _writeJournal(Directory dir, Map<String, dynamic> data) async {
+    final temp = File(p.join(dir.path, 'ready.json.tmp'));
+    await temp.writeAsString(jsonEncode(data), flush: true);
+    await temp.rename(p.join(dir.path, 'ready.json'));
+  }
+
+  Future<void> _discardDirectory(Directory dir) async {
+    if (await dir.exists()) await dir.delete(recursive: true);
   }
 
   /// Keep the first finalized output and destination across upload retries.
@@ -54,7 +104,23 @@ class NetworkDownloadStaging {
     required bool externalLrcWritten,
     required Map<String, dynamic> result,
   }) async {
-    if (await read(id) != null) return;
+    // Inspect an existing journal without cleanup: a fresh download lives in
+    // this directory with its journal not written yet, so read() would throw
+    // the finished audio away as "journal-less leftovers".
+    final dir = await workDirectory(id);
+    final journal = File(p.join(dir.path, 'ready.json'));
+    if (await journal.exists()) {
+      try {
+        final existing = jsonDecode(await journal.readAsString());
+        if (existing is Map &&
+            existing['localPath'] is String &&
+            await File(existing['localPath'] as String).exists()) {
+          return;
+        }
+      } catch (_) {
+        // A corrupt journal is replaced below with this fresh completion.
+      }
+    }
     await save(id, {
       'localPath': localPath,
       'folder': folder,
@@ -98,16 +164,18 @@ class NetworkDownloadStaging {
     if (!p.isWithin(dir.path, original)) {
       // A post-processing extension may return its own temporary output.
       final owned = p.join(dir.path, p.basename(original));
-      await File(original).copy(owned);
-      final lyrics = File(p.setExtension(original, '.lrc'));
-      if (await lyrics.exists()) {
-        await lyrics.copy(p.setExtension(owned, '.lrc'));
+      if (!(await File(original).exists()) && await File(owned).exists()) {
+        // The output was already re-homed by an earlier save.
+      } else {
+        await File(original).copy(owned);
+        final lyrics = File(p.setExtension(original, '.lrc'));
+        if (await lyrics.exists()) {
+          await lyrics.copy(p.setExtension(owned, '.lrc'));
+        }
       }
       data = {...data, 'localPath': owned};
     }
-    final temp = File(p.join(dir.path, 'ready.json.tmp'));
-    await temp.writeAsString(jsonEncode(data), flush: true);
-    await temp.rename(p.join(dir.path, 'ready.json'));
+    await _writeJournal(dir, data);
   }
 
   Future<String> publish(
@@ -155,6 +223,36 @@ class NetworkDownloadStaging {
       );
     }
     return target;
+  }
+
+  /// Redirects a prepared download away from a removed or read-only folder to
+  /// [fallback], such as the currently configured network download folder.
+  Future<String> recoverFolder(String id, String fallback) async {
+    final data = await read(id);
+    if (data == null) return fallback;
+    final folder = data['folder'] as String? ?? '';
+    final connections = await _storage.connections();
+    if (_writableFolder(folder, connections)) return folder;
+    if (!_writableFolder(fallback, connections)) return folder;
+    data['folder'] = fallback;
+    data.remove('target');
+    await save(id, data);
+    return fallback;
+  }
+
+  bool _writableFolder(String folder, List<NetworkConnection> connections) {
+    final uri = Uri.tryParse(folder);
+    if (uri == null ||
+        uri.scheme != 'network' ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasPort ||
+        uri.hasQuery ||
+        uri.hasFragment ||
+        (uri.path.isNotEmpty && !uri.path.endsWith('/'))) {
+      return false;
+    }
+    return connections.any((c) => c.id == uri.host && c.writable);
   }
 
   Future<void> discard(String id) async {
