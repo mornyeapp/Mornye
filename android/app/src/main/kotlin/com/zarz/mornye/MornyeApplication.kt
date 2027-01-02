@@ -34,6 +34,7 @@ class MornyeApplication : Application() {
         AudioServicePlugin.setFlutterEngineArguments(flutterRendererShellArgs())
         AudioServicePlugin.setFlutterEngineConfigurator(SharedEngineChannels::configure)
         AudioServicePlugin.setQueueArtResolver(CoverContentProvider.queueArtResolver(this))
+        AudioServicePlugin.setPlaybackCapsuleObserver(OplusPlaybackCapsule)
         AudioServicePlugin.setResourceResolver { resource ->
             when (resource) {
                 "mipmap/ic_launcher" -> R.mipmap.ic_launcher

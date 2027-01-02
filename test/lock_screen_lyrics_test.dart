@@ -1070,5 +1070,31 @@ void main() {
       expect(state.playing, isTrue);
       await h.close();
     });
+
+    testWidgets('attaches lyric capsule extras and clears them on revert', (
+      tester,
+    ) async {
+      final h = _Harness(tester)..session.enabled = true;
+      await h.play('a', 'Song');
+      await h.lock(true);
+      await h.elapse(1);
+
+      final lyricRequest = h.os.requests.last as SetMediaItemRequest;
+      expect(lyricRequest.mediaItem.extras?['mornye_lyric_line'], 'First line');
+      expect(lyricRequest.mediaItem.extras?['mornye_original_title'], 'Song');
+      expect(
+        lyricRequest.mediaItem.extras?['mornye_original_artist'],
+        'Artist',
+      );
+
+      await h.close();
+      final revertedRequest = h.os.requests.last as SetMediaItemRequest;
+      expect(revertedRequest.mediaItem.title, 'Song');
+      expect(
+        revertedRequest.mediaItem.extras?.containsKey('mornye_lyric_line') ??
+            false,
+        isFalse,
+      );
+    });
   });
 }

@@ -66,7 +66,12 @@ internal object DownloadNotices {
     }
 
     /** The notification of a run; [again] runs when a cover it lacked is there. */
-    fun running(context: Context, moment: DownloadMoment, again: () -> Unit): NotificationCompat.Builder {
+    fun running(
+        context: Context,
+        moment: DownloadMoment,
+        oplusActions: List<OplusCapsuleAction> = emptyList(),
+        again: () -> Unit,
+    ): NotificationCompat.Builder {
         val look = OutsideLook.read(context)
         val run = moment.run
         val songs = moment.songs
@@ -100,13 +105,16 @@ internal object DownloadNotices {
         } else {
             moment.title.ifEmpty { context.getString(R.string.download_widget_downloading) }
         }
+        val header = runHeader(context, run)
         return OutsideNotices.builder(context, CHANNEL_ID)
             .setContentIntent(context.downloadsContentIntent())
             .showRun(
                 context, title, detail(context, moment), NoticePictures.cover(context, now, look.shape), bar,
                 live = moment.moves, chip = liveChipText(run, look.count),
+                subText = header,
+                oplusActions = oplusActions,
             )
-            .setSubText(runHeader(context, run))
+            .setSubText(header)
             .setShowWhen(false)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
