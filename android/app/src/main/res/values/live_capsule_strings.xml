@@ -1,0 +1,8 @@
+<resources>
+    <string name="playback_capsule_channel_name">Playback live capsule</string>
+    <string name="playback_capsule_channel_description">Shows current track or lyrics in the status bar capsule on supported phones</string>
+    <string name="playback_capsule_previous">Previous</string>
+    <string name="playback_capsule_play">Play</string>
+    <string name="playback_capsule_pause">Pause</string>
+    <string name="playback_capsule_next">Next</string>
+</resources>

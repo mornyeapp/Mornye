@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.RectF
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.util.TypedValue
 import android.view.View
@@ -59,24 +60,44 @@ internal class RunBar(
 private const val ROW_HEIGHT = 84f
 private const val LINE_HEIGHT = 32f
 
-// SystemUI on OPPO can fail to inflate notification_run after an update
-// (#1283). The failure is reported after notify returns and kills the app.
+// SystemUI on OPPO, OnePlus, and realme (OPLUS) can fail to inflate notification_run
+// after an update (#1283). The failure is reported after notify returns and kills the app.
 internal fun supportsRunViews(manufacturer: String, brand: String): Boolean =
-    !manufacturer.equals("oppo", ignoreCase = true) && !brand.equals("oppo", ignoreCase = true)
+    !isOplusBrand(manufacturer, brand)
 
 /**
  * Shows [title], [text] and [bar]. Android 16 and later draws the line itself
- * and, if [live], a chip in the status bar. Android 12 to 15 gets the app's
- * own drawing where supported. Other devices use the system progress bar.
+ * and, if [live], a chip in the status bar. On ColorOS 17 / OxygenOS 17 (API 37+),
+ * also attaches Fluid Cloud capsule and card template extras. Android 12 to 15
+ * gets the app's own drawing where supported. Other devices use the system progress bar.
  */
 internal fun NotificationCompat.Builder.showRun(
     context: Context, title: String, text: String, picture: Bitmap?, bar: RunBar, live: Boolean, chip: String?,
     allowCustomViews: Boolean = supportsRunViews(Build.MANUFACTURER, Build.BRAND),
+    subText: String? = null,
+    oplusActions: List<OplusCapsuleAction> = emptyList(),
+    isOplus: Boolean = isOplusDevice(),
 ): NotificationCompat.Builder {
     setContentTitle(title).setContentText(text).setLargeIcon(picture)
     if (live) {
         setRequestPromotedOngoing(true)
         chip?.let(::setShortCriticalText)
+        if (Build.VERSION.SDK_INT >= OPLUS_CUSTOM_TEMPLATE_MIN_SDK && isOplus && !chip.isNullOrBlank()) {
+            val capsuleIcon = Icon.createWithBitmap(scaleCapsuleBitmap(picture ?: bar.tracker))
+            val cardLines = listOfNotNull(text.ifBlank { null }, subText?.ifBlank { null })
+            attachOplusLiveAlertTemplate(
+                icon = capsuleIcon,
+                iconExtraKey = "mornye_run_capsule_icon",
+                leftText = null,
+                rightText = chip,
+                title = title,
+                lines = cardLines,
+                criticalContent = text.ifBlank { subText.orEmpty() },
+                actions = oplusActions.take(2),
+                actionPiPrefix = "mornye_run_capsule_action_",
+                isOplus = isOplus,
+            )
+        }
     }
     val dark = OutsideArt.isDark(context)
     when {

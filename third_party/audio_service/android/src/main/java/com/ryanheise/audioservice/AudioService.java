@@ -391,6 +391,7 @@ public class AudioService extends MediaBrowserServiceCompat {
         // The notification goes with the foreground state, in one call: once
         // the app's task is gone, Android ends the process the moment the
         // service leaves the foreground, before a later cancel is sent.
+        AudioServicePlugin.notifyPlaybackCapsuleStopped(this);
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
         releaseWakeLock();
         deactivateMediaSession();
@@ -668,8 +669,11 @@ public class AudioService extends MediaBrowserServiceCompat {
         if (oldProcessingState != AudioProcessingState.idle && processingState == AudioProcessingState.idle) {
             // TODO: Handle completed state as well?
             stop();
-        } else if (processingState != AudioProcessingState.idle && notificationChanged) {
-            updateNotification();
+        } else {
+            notifyPlaybackCapsule();
+            if (processingState != AudioProcessingState.idle && notificationChanged) {
+                updateNotification();
+            }
         }
     }
 
@@ -810,6 +814,25 @@ public class AudioService extends MediaBrowserServiceCompat {
         }
     }
 
+    private void notifyPlaybackCapsule() {
+        boolean active = processingState != AudioProcessingState.idle
+                && processingState != AudioProcessingState.completed;
+        PendingIntent previousIntent = buildMediaButtonPendingIntent(PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS);
+        PendingIntent playPauseIntent = buildMediaButtonPendingIntent(
+                playing ? PlaybackStateCompat.ACTION_PAUSE : PlaybackStateCompat.ACTION_PLAY);
+        PendingIntent nextIntent = buildMediaButtonPendingIntent(PlaybackStateCompat.ACTION_SKIP_TO_NEXT);
+        AudioServicePlugin.notifyPlaybackCapsuleChanged(
+                this,
+                playing,
+                active,
+                mediaMetadata,
+                artBitmap,
+                contentIntent,
+                previousIntent,
+                playPauseIntent,
+                nextIntent);
+    }
+
     private void enterPlayingState() {
         ContextCompat.startForegroundService(this, new Intent(AudioService.this, AudioService.class));
         if (!mediaSession.isActive())
@@ -818,6 +841,7 @@ public class AudioService extends MediaBrowserServiceCompat {
         acquireWakeLock();
         mediaSession.setSessionActivity(contentIntent);
         internalStartForeground();
+        notifyPlaybackCapsule();
     }
 
     private void exitPlayingState() {
@@ -826,6 +850,7 @@ public class AudioService extends MediaBrowserServiceCompat {
         } else {
             releaseWakeLock();
         }
+        notifyPlaybackCapsule();
     }
 
     private void exitForegroundState() {
@@ -882,6 +907,7 @@ public class AudioService extends MediaBrowserServiceCompat {
         }
         // Force cancellation of the notification
         getNotificationManager().cancel(NOTIFICATION_ID);
+        AudioServicePlugin.notifyPlaybackCapsuleStopped(this);
     }
 
     private void releaseMediaSession() {
@@ -1011,6 +1037,7 @@ public class AudioService extends MediaBrowserServiceCompat {
         if (Build.VERSION.SDK_INT < 33 || !notificationCreated || !sameContent) {
             updateNotification();
         }
+        notifyPlaybackCapsule();
     }
 
     private static boolean hasMediaId(PlaybackStateCompat state, String mediaId) {

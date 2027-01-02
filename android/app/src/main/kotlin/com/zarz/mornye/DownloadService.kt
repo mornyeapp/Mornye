@@ -1896,15 +1896,34 @@ class DownloadService : Service() {
     private fun isQueuePausedByUser(): Boolean = nativeWorkerRunActive && isNativeWorkerUserPaused()
 
     private fun buildNotification(moment: DownloadMoment): Notification {
-        val builder = DownloadNotices.running(this, moment) {
-            coverHandler.removeCallbacks(coverRefresh)
-            coverHandler.postDelayed(coverRefresh, COVER_REFRESH_MS)
-        }
         val runId = nativeWorkerRunId
         val nativeCancel = if (nativeWorkerRunActive && runId.isNotBlank()) {
             cancelReceiver?.button(runId)
         } else {
             null
+        }
+        val toggleAction = if (moment.paused) {
+            OplusCapsuleAction(
+                getString(R.string.download_notification_resume),
+                workControlIntent(WorkControlReceiver.ACTION_RESUME),
+            )
+        } else {
+            OplusCapsuleAction(
+                getString(R.string.download_notification_pause),
+                workControlIntent(WorkControlReceiver.ACTION_PAUSE),
+            )
+        }
+        val cancelAction = OplusCapsuleAction(
+            getString(R.string.download_notification_cancel),
+            nativeCancel ?: workControlIntent(WorkControlReceiver.ACTION_CANCEL),
+        )
+        val builder = DownloadNotices.running(
+            this,
+            moment,
+            oplusActions = listOf(toggleAction, cancelAction),
+        ) {
+            coverHandler.removeCallbacks(coverRefresh)
+            coverHandler.postDelayed(coverRefresh, COVER_REFRESH_MS)
         }
         builder.addDownloadControls(this, moment.paused, nativeCancel)
 

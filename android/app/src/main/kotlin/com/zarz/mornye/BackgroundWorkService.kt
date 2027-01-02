@@ -291,12 +291,21 @@ class BackgroundWorkService : Service() {
             start = start,
             end = end,
         )
+        val header = runHeader(this, run)
+        val cancelAction = work.cancelKind?.let { cancelKind ->
+            OplusCapsuleAction(
+                getString(R.string.download_notification_cancel),
+                workControlIntent(WorkControlReceiver.ACTION_CANCEL_WORK, cancelKind),
+            )
+        }
         val builder = OutsideNotices.builder(this, CHANNEL_ID)
             .showRun(
                 this, work.title, work.text.lineSequence().first(), badge(NoticePictures.BADGE), bar,
                 live = work.live, chip = liveChipText(run, look.count),
+                subText = header,
+                oplusActions = listOfNotNull(cancelAction),
             )
-            .setSubText(runHeader(this, run))
+            .setSubText(header)
             .setShowWhen(false)
             .setContentIntent(mainActivityContentIntent())
             .setOngoing(true)

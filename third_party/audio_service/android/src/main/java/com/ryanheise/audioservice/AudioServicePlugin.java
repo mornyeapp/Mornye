@@ -105,6 +105,60 @@ public class AudioServicePlugin implements FlutterPlugin, ActivityAware {
         queueArtResolver = resolver;
     }
 
+    /** Optional host observer for mirroring playback state into OEM live capsules. */
+    public interface PlaybackCapsuleObserver {
+        void onPlaybackChanged(
+                Context context,
+                boolean playing,
+                boolean active,
+                MediaMetadataCompat metadata,
+                android.graphics.Bitmap artBitmap,
+                android.app.PendingIntent contentIntent,
+                android.app.PendingIntent previousIntent,
+                android.app.PendingIntent playPauseIntent,
+                android.app.PendingIntent nextIntent);
+
+        void onPlaybackStopped(Context context);
+    }
+
+    private static volatile PlaybackCapsuleObserver playbackCapsuleObserver;
+
+    public static void setPlaybackCapsuleObserver(PlaybackCapsuleObserver observer) {
+        playbackCapsuleObserver = observer;
+    }
+
+    static void notifyPlaybackCapsuleChanged(
+            Context context,
+            boolean playing,
+            boolean active,
+            MediaMetadataCompat metadata,
+            android.graphics.Bitmap artBitmap,
+            android.app.PendingIntent contentIntent,
+            android.app.PendingIntent previousIntent,
+            android.app.PendingIntent playPauseIntent,
+            android.app.PendingIntent nextIntent) {
+        PlaybackCapsuleObserver observer = playbackCapsuleObserver;
+        if (observer != null) {
+            observer.onPlaybackChanged(
+                    context,
+                    playing,
+                    active,
+                    metadata,
+                    artBitmap,
+                    contentIntent,
+                    previousIntent,
+                    playPauseIntent,
+                    nextIntent);
+        }
+    }
+
+    static void notifyPlaybackCapsuleStopped(Context context) {
+        PlaybackCapsuleObserver observer = playbackCapsuleObserver;
+        if (observer != null) {
+            observer.onPlaybackStopped(context);
+        }
+    }
+
     static int resolveResourceId(Context context, String resource) {
         if (resource == null) return 0;
         if (resourceResolver != null) {

@@ -824,6 +824,12 @@ class LockScreenLyrics extends MediaSessionProxy {
     final item = request.mediaItem;
     // The system shows the display fields first where an item has them.
     final (text: line, keepTitle: keep) = sent;
+    final extras = <String, dynamic>{
+      ...?item.extras,
+      'mornye_lyric_line': line,
+      'mornye_original_title': item.title,
+      if (item.artist != null) 'mornye_original_artist': item.artist,
+    };
     return SetMediaItemRequest(
       mediaItem: MediaItemMessage(
         id: item.id,
@@ -843,7 +849,7 @@ class LockScreenLyrics extends MediaSessionProxy {
         displayDescription: item.displayDescription,
         rating: item.rating,
         isLive: item.isLive,
-        extras: item.extras,
+        extras: extras,
       ),
     );
   }

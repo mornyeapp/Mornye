@@ -11,6 +11,9 @@ class LiveUpdateTest {
     fun oppoUsesSystemProgressForEitherDeviceIdentifier() {
         assertFalse(supportsRunViews("OPPO", "other"))
         assertFalse(supportsRunViews("other", "Oppo"))
+        assertFalse(supportsRunViews("OnePlus", "other"))
+        assertFalse(supportsRunViews("other", "oneplus"))
+        assertFalse(supportsRunViews("realme", "other"))
         assertTrue(supportsRunViews("Google", "google"))
         assertTrue(supportsRunViews("other", "other"))
     }
