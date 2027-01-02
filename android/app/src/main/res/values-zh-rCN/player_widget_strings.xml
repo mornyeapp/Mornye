@@ -23,6 +23,13 @@
     <string name="player_widget_layout">布局</string>
     <string name="player_widget_layout_covers">封面</string>
     <string name="player_widget_layout_covers_description">你的封面被裁成各种形状，空间足够时还会显示后续歌曲。</string>
+    <string name="player_widget_layout_mornye">Cupertino</string>
+    <string name="player_widget_layout_mornye_description">以封面颜色为底的卡片，空间足够时还会显示后续歌曲。</string>
+    <string name="player_widget_now_playing">正在播放</string>
+    <string name="player_widget_next_songs">接下来</string>
+    <string name="player_widget_recently_played">最近播放</string>
+    <string name="player_widget_album">专辑</string>
+    <string name="player_widget_song">歌曲</string>
     <string name="player_widget_shape">封面形状</string>
     <string name="player_widget_shape_app">与应用中一致</string>
     <string name="player_widget_shape_shapes">柔和形状</string>
