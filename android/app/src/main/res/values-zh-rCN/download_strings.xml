@@ -1,0 +1,44 @@
+<resources>
+    <plurals name="download_notification_waiting">
+        <item quantity="other">%1$d 首歌曲等待中</item>
+    </plurals>
+    <plurals name="download_notification_done">
+        <item quantity="other">已下载 %1$d 首歌曲</item>
+    </plurals>
+    <plurals name="download_notification_partly">
+        <item quantity="other">已下载 %1$d 首歌曲，%2$d 首失败</item>
+    </plurals>
+    <plurals name="download_notification_none">
+        <item quantity="other">%1$d 首歌曲无法下载</item>
+    </plurals>
+    <plurals name="download_notification_album">
+        <item quantity="other">%2$s 的 %1$d 首歌曲</item>
+    </plurals>
+    <plurals name="download_notification_more">
+        <item quantity="other">%1$s、%2$s 和另外 %3$d 首</item>
+    </plurals>
+    <plurals name="download_notification_verify_hint">
+        <item quantity="other">在 Mornye 里快速确认一下，%1$d 首歌曲就会继续下载</item>
+    </plurals>
+    <string name="download_notification_two">%1$s 和 %2$s</string>
+    <string name="download_notification_at">%1$d / %2$d</string>
+    <string name="download_notification_left">还剩 %1$s</string>
+    <string name="download_notification_ready">%1$s 已下载</string>
+    <string name="download_notification_lost">未能下载：%1$s</string>
+    <string name="download_notification_paused">下载已暂停</string>
+    <string name="download_notification_open">打开 Mornye 继续</string>
+    <string name="download_notification_pause">暂停</string>
+    <string name="download_notification_resume">继续</string>
+    <string name="download_notification_cancel">取消</string>
+    <string name="download_notification_retry">重试</string>
+    <string name="download_notification_play">播放</string>
+    <string name="download_notification_show">打开</string>
+    <string name="download_notification_check">立即检查</string>
+    <string name="download_notification_preparing">正在准备…</string>
+    <string name="download_notification_finalizing">正在写入标签…</string>
+    <string name="download_notification_wifi">正在等待 Wi-Fi…</string>
+    <string name="download_notification_rate_limited">服务要求放慢速度，稍后重试…</string>
+    <string name="download_notification_verify">需要验证</string>
+    <string name="download_notification_verify_title">下载正在等你处理</string>
+    <string name="tile_recognize">识别歌曲</string>
+</resources>

@@ -1,5 +1,1238 @@
 {
   "extensionsUnsecuredStorage": "使用不安全的扩展存储",
+  "deviceTransfer": "传输到设备",
+  "@deviceTransfer": {
+    "description": "Library action to copy local songs to a portable player or storage card"
+  },
+  "deviceTransferPick": "选择播放器或 SD 卡上的文件夹",
+  "@deviceTransferPick": {
+    "description": "Destination folder picker for a one-way transfer"
+  },
+  "deviceTransferFirmware": "请选择 .rockbox 之外的文件夹。该文件夹存放播放器固件。",
+  "@deviceTransferFirmware": {
+    "description": "The selected folder is reserved for Rockbox system files"
+  },
+  "deviceTransferLayout": "歌曲将放入 Music，并按艺人和专辑分组。相同文件会被跳过。原文件会保留在此处。",
+  "@deviceTransferLayout": {
+    "description": "How portable player transfers organize files"
+  },
+  "deviceTransferPreset": "播放器",
+  "@deviceTransferPreset": {
+    "description": "Choose a portable player preset"
+  },
+  "deviceTransferOther": "其他播放器",
+  "@deviceTransferOther": {
+    "description": "General portable player preset"
+  },
+  "deviceTransferRockbox": "更短的路径，以及有封面时 500 px 的 cover.jpg",
+  "@deviceTransferRockbox": {
+    "description": "What the Rockbox preset changes"
+  },
+  "deviceTransferWalkman": "Music 中的 M3U 播放列表，以及以各专辑文件夹命名的 JPEG",
+  "@deviceTransferWalkman": {
+    "description": "Sony Walkman NW-A306 playlist and cover conventions"
+  },
+  "deviceTransferFiio": "所选文件夹中的 M3U8 播放列表，以及各专辑文件夹中的 cover.jpg",
+  "@deviceTransferFiio": {
+    "description": "FiiO X5 II external playlist and cover locations"
+  },
+  "deviceTransferGeneric": "Music 中的 M3U8 播放列表，不附带单独的封面文件",
+  "@deviceTransferGeneric": {
+    "description": "What the general portable player preset does"
+  },
+  "deviceTransferFormat": "音频格式",
+  "@deviceTransferFormat": {
+    "description": "Format used for copies on the player"
+  },
+  "deviceTransferOriginal": "原文件",
+  "@deviceTransferOriginal": {
+    "description": "Copy audio files without re-encoding"
+  },
+  "deviceTransferPlaylist": "保存 {format} 播放列表",
+  "@deviceTransferPlaylist": {
+    "description": "Include a relative playlist with the copied files",
+    "placeholders": {
+      "format": {
+        "type": "String"
+      }
+    }
+  },
+  "deviceTransferRefresh": "更新 Mornye 在此处创建的播放列表。歌曲绝不会被删除。",
+  "@deviceTransferRefresh": {
+    "description": "Only an earlier export of this collection can be replaced"
+  },
+  "deviceTransferSpace": "{space} 可用",
+  "@deviceTransferSpace": {
+    "description": "Free space on the target player",
+    "placeholders": {
+      "space": {
+        "type": "String"
+      }
+    }
+  },
+  "deviceTransferSpaceUnknown": "可用空间未知",
+  "@deviceTransferSpaceUnknown": {
+    "description": "The folder provider did not report storage capacity"
+  },
+  "deviceTransferUnavailable": "{count} 首不可用或仅在线",
+  "@deviceTransferUnavailable": {
+    "description": "Number of tracks that cannot be copied",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "deviceTransferStart": "传输",
+  "@deviceTransferStart": {
+    "description": "Start transferring the selected songs"
+  },
+  "deviceTransferEmpty": "请先下载歌曲。只有本地音频文件可以传输。",
+  "@deviceTransferEmpty": {
+    "description": "No local files to copy"
+  },
+  "deviceTransferError": "无法访问播放器。请检查连接、文件夹权限和可用空间。",
+  "@deviceTransferError": {
+    "description": "The device transfer could not start or complete"
+  },
+  "deviceTransferResult": "已复制 {copied}，已存在 {skipped}，失败 {failed}",
+  "@deviceTransferResult": {
+    "description": "Summary of portable player transfer",
+    "placeholders": {
+      "copied": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "deviceTransferStopped": "传输已停止。已完成的副本已保留。",
+  "@deviceTransferStopped": {
+    "description": "Portable player transfer cancelled"
+  },
+  "deviceTransferListFailed": "播放列表未更新。",
+  "@deviceTransferListFailed": {
+    "description": "Skipped playlist update after a partial or failed transfer"
+  },
+  "deviceTransferArtFailed": "部分专辑封面无法保存。",
+  "@deviceTransferArtFailed": {
+    "description": "One or more separate cover images failed to transfer"
+  },
+  "folderPlaylistSave": "另存为播放列表",
+  "@folderPlaylistSave": {
+    "description": "Menu action of a playlist file found in a Library folder: copy its songs into a playlist of the app. Also the title of the name prompt"
+  },
+  "folderPlaylistSaved": "已将 {count, plural, =1{1 首歌曲} other{{count} 首歌曲}} 保存为 {name}。之后对该文件的更改不会同步过来。",
+  "@folderPlaylistSaved": {
+    "description": "Snackbar after a playlist file was copied into a playlist of the app",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "queueListSkipped": "{message}。{count, plural, =1{已跳过 1 首没有文件的歌曲} other{已跳过 {count} 首没有文件的歌曲}}",
+  "@queueListSkipped": {
+    "description": "Snackbar after a whole playlist was queued while some songs have no file. {message} is 'Playing next' or 'Added to queue'",
+    "placeholders": {
+      "message": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "queueListNoFiles": "这些歌曲都没有可播放的文件",
+  "@queueListNoFiles": {
+    "description": "Snackbar when a playlist was to be queued but no song in it has a file"
+  },
+  "networkDownloadsLocalAgain": "下载将再次保存到此设备。",
+  "@networkDownloadsLocalAgain": {
+    "description": "Snackbar after removing the network connection that downloads were saved to"
+  },
+  "queueClear": "清除后续歌曲",
+  "@queueClear": {
+    "description": "Up Next menu entry that removes every song after the current one from the play queue"
+  },
+  "queueCleared": "接下来没有歌曲了",
+  "@queueCleared": {
+    "description": "Message after every upcoming song was removed from the play queue; it offers Undo"
+  },
+  "queueUndo": "撤销",
+  "@queueUndo": {
+    "description": "Button in the message after clearing the play queue that puts the songs back"
+  },
+  "queuePrevious": "上一个队列",
+  "@queuePrevious": {
+    "description": "Up Next menu entry that plays the queue again that something else replaced; the current queue takes its place"
+  },
+  "queuePreviousGone": "找不到上一个队列中的歌曲",
+  "@queuePreviousGone": {
+    "description": "Message when none of the previous queue's files exist any more"
+  },
+  "playbackSeekBar": "播放位置",
+  "@playbackSeekBar": {
+    "description": "Screen reader name of the player's seek bar"
+  },
+  "collectionFindInList": "在此列表中查找",
+  "@collectionFindInList": {
+    "description": "Row of the More menu, or tooltip of the search button, of an opened playlist, Loved, Wishlist or folder on a phone; opens a field that narrows the page's songs to the ones that match"
+  },
+  "optionsSettingsTab": "设置标签页",
+  "@optionsSettingsTab": {
+    "description": "Switch that puts Settings in the navigation bar of a phone or tablet; the Radio tab is hidden while it is on"
+  },
+  "optionsSettingsTabSubtitle": "在导航栏中用设置代替电台",
+  "@optionsSettingsTabSubtitle": {
+    "description": "Subtitle of the Settings tab switch"
+  },
+  "aboutBackendContributor": "提供了许多 API 和后端资源。对项目帮助巨大！",
+  "@aboutBackendContributor": {
+    "description": "Role description for the contributor who provided many of the app's APIs and backend resources"
+  },
+  "setupAppFolderNotAllowed": "应用无法在此文件夹中保存。请选择 Documents 或此设备上的其他文件夹。",
+  "@setupAppFolderNotAllowed": {
+    "description": "Error when the folder picked on iOS is inside the app's own storage where files cannot be saved"
+  },
+  "setupFolderLibraryNote": "此文件夹中已有的音乐将添加到你的乐库。",
+  "@setupFolderLibraryNote": {
+    "description": "Note under the folder a person chose in setup: its existing music is scanned into the Library"
+  },
+  "setupRestoreMessage": "以下所有内容都将放入此设备。你将在接下来的步骤中选择其下载文件夹。",
+  "@setupRestoreMessage": {
+    "description": "Message of the dialog that asks to restore a backup during the first setup, above the list of what the backup holds"
+  },
+  "choiceRecommended": "推荐",
+  "@choiceRecommended": {
+    "description": "Spoken and shown as a tooltip on the star that marks a chip or option as the recommended choice"
+  },
+  "snackbarPlaybackFailed": "无法播放这首歌曲。{error}",
+  "@snackbarPlaybackFailed": {
+    "description": "Snackbar on a phone when the playing song failed; the reason follows",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "errorStateTitle": "出错了",
+  "@errorStateTitle": {
+    "description": "Title of a failure whose own message is too technical to show first"
+  },
+  "errorStateDetails": "详情",
+  "@errorStateDetails": {
+    "description": "Button that shows or hides the technical message of a failure"
+  },
+  "errorStateCopyDetails": "复制详情",
+  "@errorStateCopyDetails": {
+    "description": "Tooltip of the button that copies the technical message of a failure"
+  },
+  "albumLoadFailedTitle": "无法加载此专辑",
+  "@albumLoadFailedTitle": {
+    "description": "Title of an album page whose songs failed to load"
+  },
+  "artistLoadFailedTitle": "无法加载此艺人",
+  "@artistLoadFailedTitle": {
+    "description": "Title of an artist page whose releases failed to load"
+  },
+  "artistMoreAlbumsFailed": "无法加载更多专辑",
+  "@artistMoreAlbumsFailed": {
+    "description": "Row under an artist's albums when the next page failed to load"
+  },
+  "libraryAlbumsLoadFailed": "无法读取你的专辑",
+  "@libraryAlbumsLoadFailed": {
+    "description": "Title when the Library albums could not be read"
+  },
+  "libraryEmptySongsTitle": "暂无歌曲",
+  "@libraryEmptySongsTitle": {
+    "description": "Title of the empty Library songs page on a phone"
+  },
+  "libraryEmptyAlbumsTitle": "暂无专辑",
+  "@libraryEmptyAlbumsTitle": {
+    "description": "Title of the empty Library albums page on a phone"
+  },
+  "libraryEmptySongsMessage": "下载歌曲或添加音乐文件夹来填充你的乐库。",
+  "@libraryEmptySongsMessage": {
+    "description": "Message of the empty Library songs and albums pages on a phone"
+  },
+  "libraryArtistsEmptyTitle": "暂无艺人",
+  "@libraryArtistsEmptyTitle": {
+    "description": "Title of the empty Library artists page on a phone"
+  },
+  "libraryGenresEmptyTitle": "暂无流派",
+  "@libraryGenresEmptyTitle": {
+    "description": "Title of the empty Library genres page on a phone"
+  },
+  "libraryNoActiveDownloadsMessage": "你下载的歌曲在完成前会显示在这里。",
+  "@libraryNoActiveDownloadsMessage": {
+    "description": "Message of the empty downloads page on a phone"
+  },
+  "listeningStatsEmptyTitle": "暂无播放记录",
+  "@listeningStatsEmptyTitle": {
+    "description": "Title of the listening statistics with nothing recorded"
+  },
+  "listeningStatsRecordingOffTitle": "记录已关闭",
+  "@listeningStatsRecordingOffTitle": {
+    "description": "Title of the listening statistics while recording is turned off"
+  },
+  "cacheLoadFailedTitle": "无法读取缓存大小",
+  "@cacheLoadFailedTitle": {
+    "description": "Title when the cache page could not measure its folders"
+  },
+  "errorNoConnection": "无法连接。请检查你的网络连接。",
+  "@errorNoConnection": {
+    "description": "Error when a server cannot be reached at all"
+  },
+  "errorKeyringUnavailable": "无法打开系统密钥环。请解锁后重试。",
+  "@errorKeyringUnavailable": {
+    "description": "Error on Linux when the system keyring, which stores passwords, is locked or missing"
+  },
+  "errorOperationFailed": "操作无法完成。请重试。",
+  "@errorOperationFailed": {
+    "description": "Error without any known reason"
+  },
+  "errorNoPlayableAudio": "未找到可播放的音频。请检查文件，或重新复制一次。",
+  "@errorNoPlayableAudio": {
+    "description": "A local song cannot be decoded, for example after an incomplete file transfer"
+  },
+  "errorCancelled": "操作已取消。",
+  "@errorCancelled": {
+    "description": "Shown when an operation was cancelled before it finished"
+  },
+  "extensionAlbumOpenFailed": "无法打开此专辑。请检查连接后重试。",
+  "@extensionAlbumOpenFailed": {
+    "description": "Notice on a phone when an extension album page failed to load"
+  },
+  "extensionPlaylistOpenFailed": "无法打开此播放列表。请检查连接后重试。",
+  "@extensionPlaylistOpenFailed": {
+    "description": "Notice on a phone when an extension playlist page failed to load"
+  },
+  "extensionArtistOpenFailed": "无法打开此艺人。请检查连接后重试。",
+  "@extensionArtistOpenFailed": {
+    "description": "Notice on a phone when an extension artist page failed to load"
+  },
+  "selectionButtonsTitle": "选择时的按钮",
+  "@selectionButtonsTitle": {
+    "description": "Settings row and page title: which actions the selection bar keeps in view while songs are selected"
+  },
+  "selectionButtonsSubtitle": "选择歌曲时哪些操作保持可见",
+  "@selectionButtonsSubtitle": {
+    "description": "Settings row subtitle for the selection bar's buttons"
+  },
+  "selectionButtonsCustomize": "自定义按钮",
+  "@selectionButtonsCustomize": {
+    "description": "Last entry of the selection bar's More panel: opens the page that chooses the bar's buttons"
+  },
+  "selectionButtonsHint": "将操作拖入栏中以使其保持可见。在不提供该操作的地方，下一个操作会顶替其位置。",
+  "@selectionButtonsHint": {
+    "description": "Hint under the drawing of the selection bar on the page that chooses its buttons"
+  },
+  "selectionButtonsHintHere": "此顺序适用于所有选择场景。上方是你来时的栏，其中仅包含它提供的操作。",
+  "@selectionButtonsHintHere": {
+    "description": "Hint under the drawing when the page is opened from a selection bar's More panel; the drawing then shows that bar"
+  },
+  "selectionButtonsNotHere": "此处不提供",
+  "@selectionButtonsNotHere": {
+    "description": "Short note on a row whose action the selection bar the page was opened from does not offer"
+  },
+  "selectionButtonsInBar": "栏中",
+  "@selectionButtonsInBar": {
+    "description": "Heading of the actions the selection bar shows"
+  },
+  "selectionButtonsInMore": "“更多”中",
+  "@selectionButtonsInMore": {
+    "description": "Heading of the actions the selection bar keeps in its More panel"
+  },
+  "selectionButtonsReset": "重置按钮",
+  "@selectionButtonsReset": {
+    "description": "Action and dialog title: the selection bar's buttons go back to the ones it came with"
+  },
+  "selectionButtonsResetMessage": "选择栏将恢复为默认按钮。",
+  "@selectionButtonsResetMessage": {
+    "description": "Dialog message when resetting the selection bar's buttons"
+  },
+  "selectionButtonRemoveFromList": "从列表中移除",
+  "@selectionButtonRemoveFromList": {
+    "description": "Name of the action that takes songs out of a playlist, Loved or the Wishlist, on the page that chooses the selection bar's buttons"
+  },
+  "storeRepoKeyringUnavailable": "扩展需要系统密钥环，但无法打开。请解锁后重试，或在 {settings} > {extensions} 中开启「{setting}」。",
+  "@storeRepoKeyringUnavailable": {
+    "description": "Add repository form on Linux - shown when the system keyring is locked or missing",
+    "placeholders": {
+      "setting": {
+        "type": "String",
+        "description": "Title of the switch, from extensionsUnsecuredStorage"
+      },
+      "settings": {
+        "type": "String",
+        "description": "Name of the Settings page"
+      },
+      "extensions": {
+        "type": "String",
+        "description": "Name of the Extensions page in Settings"
+      }
+    }
+  },
+  "donateTitle": "捐赠",
+  "@donateTitle": {
+    "description": "Title of the page with the ways to support the app"
+  },
+  "donateLinksUnavailable": "目前无法提供捐赠链接。",
+  "@donateLinksUnavailable": {
+    "description": "Donate page, shown in place of the donation methods"
+  },
+  "donateRecentSupporters": "最近的支持者",
+  "@donateRecentSupporters": {
+    "description": "Donate page, heading over the names of people who donated lately"
+  },
+  "donateNoSupporters": "暂无最近的支持者可显示。",
+  "@donateNoSupporters": {
+    "description": "Donate page, shown when there are no names to list"
+  },
+  "donateThanks": "感谢你的慷慨支持！",
+  "@donateThanks": {
+    "description": "Donate page, thanks beside the supporters' names"
+  },
+  "donateGoodToKnow": "须知",
+  "@donateGoodToKnow": {
+    "description": "Donate page, heading over notes about what donations are for"
+  },
+  "donateGoalReached": "已达成目标",
+  "@donateGoalReached": {
+    "description": "Donate page, shown when the monthly goal is met"
+  },
+  "donateSourceManual": "其他捐赠",
+  "@donateSourceManual": {
+    "description": "Donate page, donations counted by hand, listed beside the platforms' names"
+  },
+  "downloadPartConverting": "转换",
+  "@downloadPartConverting": {
+    "description": "Title of the phone settings page for automatic conversion and the fake Hi-Res check"
+  },
+  "downloadPartNetwork": "网络",
+  "@downloadPartNetwork": {
+    "description": "Label of the group with the download network and downloads at once"
+  },
+  "downloadPartFallback": "如果下载失败",
+  "@downloadPartFallback": {
+    "description": "Label of the group with Auto Fallback, Fallback Extensions and exporting failed downloads"
+  },
+  "settingsTroubleshooting": "故障排除",
+  "@settingsTroubleshooting": {
+    "description": "Section label over a settings page's rarely needed fixes: the download network part's compatibility, local network access and link region rows, and App settings' verification browser and detailed logging"
+  },
+  "downloadNativeWorkerHint": "如果离开应用后下载停止，请开启",
+  "@downloadNativeWorkerHint": {
+    "description": "One line under Native download worker in the Troubleshooting group, saying when to turn it on"
+  },
+  "downloadNetworkCompatibilityModeHint": "如果在屏蔽或过滤服务的网络上下载失败，请开启",
+  "@downloadNetworkCompatibilityModeHint": {
+    "description": "One line under Network Compatibility Mode in the Troubleshooting group, saying when to turn it on"
+  },
+  "downloadAllowLocalNetworkHint": "如果要使用自己网络中的代理或 DNS 服务器，请开启",
+  "@downloadAllowLocalNetworkHint": {
+    "description": "One line under Allow Local Network Access in the Troubleshooting group, saying when to turn it on"
+  },
+  "downloadAutoConvertHint": "仅在转换成功后才会替换原文件",
+  "@downloadAutoConvertHint": {
+    "description": "One line under Auto-convert after download on a phone, where a drawing shows the conversion"
+  },
+  "downloadRedownloadFakeHiResHint": "替换升采样过的 Hi-Res 文件；检查失败时保留原文件",
+  "@downloadRedownloadFakeHiResHint": {
+    "description": "One line under Re-download fake Hi-Res on a phone, where a drawing shows the check"
+  },
+  "appearanceSoftLightBackground": "更柔和的背景",
+  "@appearanceSoftLightBackground": {
+    "description": "Material theme switch for a less bright background in light mode"
+  },
+  "appearanceSoftLightBackgroundSubtitle": "在浅色模式下，页面和卡片使用稍深的色调。",
+  "@appearanceSoftLightBackgroundSubtitle": {
+    "description": "Explains which surfaces the softer background changes"
+  },
+  "appearanceSeasonalDecoration": "节日飘雪",
+  "@appearanceSeasonalDecoration": {
+    "description": "Toggle in Appearance for the light snowfall animation the Material style shows behind its pages around Christmas and New Year"
+  },
+  "appearanceSeasonalDecorationSubtitle": "12月15日至31日的轻柔飘雪",
+  "@appearanceSeasonalDecorationSubtitle": {
+    "description": "Subtitle for the holiday decoration toggle; the dates are fixed"
+  },
+  "appearanceSeasonalDecorationIconSubtitle": "12月15日至31日轻柔飘雪，应用图标还会戴上圣诞帽",
+  "@appearanceSeasonalDecorationIconSubtitle": {
+    "description": "Subtitle for the holiday decoration toggle on Android while it also changes the home screen icon; the dates are fixed"
+  },
+  "appearancePlayerWidget": "自定义播放器小组件",
+  "appearancePlayerWidgetSubtitle": "更改主屏幕小组件的主题、布局、透明度和艺人名称",
+  "appearancePlayerWidgetUnavailable": "无法打开播放器小组件编辑器。",
+  "appearanceInterfaceSizeShort": "尺寸越小，按钮也越难点按",
+  "@appearanceInterfaceSizeShort": {
+    "description": "One line under the Interface size slider on a phone, where a drawing shows the size"
+  },
+  "appearanceAnimationSpeedShort": "歌词始终与歌曲保持同步",
+  "@appearanceAnimationSpeedShort": {
+    "description": "One line under the Animation speed slider on a phone, where a drawing shows the speed"
+  },
+  "appearanceForceBlurShort": "所有设备都使用毛玻璃栏。可能会影响性能",
+  "@appearanceForceBlurShort": {
+    "description": "One line under Always use blur effects on a phone"
+  },
+  "optionsAutoUpdateExtensionsShort": "在后台更新，且仅在没有下载进行时",
+  "@optionsAutoUpdateExtensionsShort": {
+    "description": "One line under Update extensions automatically on a phone"
+  },
+  "appSettingsUpdates": "更新",
+  "@appSettingsUpdates": {
+    "description": "Section label over the app and extension update options on a phone"
+  },
+  "appearancePartLayout": "布局与主页",
+  "@appearancePartLayout": {
+    "description": "Title of the Appearance part with Interface size, the status bar, the Library view and Home's sections"
+  },
+  "appearancePartTextMotion": "文字与动效",
+  "@appearancePartTextMotion": {
+    "description": "Title of the Appearance part with the app's font, animations and blur"
+  },
+  "appearanceGroupFont": "字体",
+  "@appearanceGroupFont": {
+    "description": "Section label over the app font options"
+  },
+  "appearanceGroupMotion": "动效",
+  "@appearanceGroupMotion": {
+    "description": "Section label over the animation options"
+  },
+  "appearanceGroupEffects": "效果",
+  "@appearanceGroupEffects": {
+    "description": "Section label over the blur option"
+  },
+  "appSettingsDownloadHistory": "下载历史",
+  "@appSettingsDownloadHistory": {
+    "description": "Section label over saving, clearing and cleaning up the download history in App settings"
+  },
+  "cacheRepairArtwork": "修复缺失封面",
+  "cacheRepairArtworkDesc": "使用你的音乐文件或原始 CSV，补全下载和播放列表中缺失的封面。现有封面和音频文件保持不变。",
+  "cacheRepairArtworkCsv": "选择 CSV",
+  "cacheRepairArtworkLocal": "使用已下载文件",
+  "cacheRepairArtworkLocalHint": "取自每首已下载歌曲文件中保存的封面",
+  "@cacheRepairArtworkLocalHint": {
+    "description": "Repair missing artwork prompt: says what the Use downloads choice takes covers from"
+  },
+  "cacheRepairArtworkCsvHint": "取自你导入的 CSV 的 Album Image URL 列中的封面",
+  "@cacheRepairArtworkCsvHint": {
+    "description": "Repair missing artwork prompt: says what the Choose CSV choice takes covers from"
+  },
+  "cacheRepairArtworkKeeps": "你已有的封面和音频文件保持不变。",
+  "@cacheRepairArtworkKeeps": {
+    "description": "Repair missing artwork prompt: the closing line under the two choices"
+  },
+  "cacheRepairArtworkNoImages": "未找到图片 URL。请选择包含 Album Image URL 列的 CSV。",
+  "cacheRepairArtworkResult": "已为 {downloads, plural, =1{1 个下载} other{{downloads} 个下载}}和 {entries, plural, =1{1 个播放列表条目} other{{entries} 个播放列表条目}}恢复封面。",
+  "@cacheRepairArtworkResult": {
+    "placeholders": {
+      "downloads": {
+        "type": "int"
+      },
+      "entries": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadAgain": "重新下载",
+  "@downloadAgain": {
+    "description": "Selection action, dialog title and cleanup choice: download the songs whose file is gone once more. The selection action appends their number in parentheses"
+  },
+  "downloadAgainMessage": "{count, plural, =1{这首歌曲的文件已丢失。将根据你的下载设置在线查找并重新下载。} other{{count} 首歌曲的文件已丢失。将根据你的下载设置在线查找并重新下载。}}\n\n仅下载可靠匹配的歌曲。没有可靠匹配的歌曲会原样保留在你的乐库中。",
+  "@downloadAgainMessage": {
+    "description": "Confirmation before songs whose file is gone are matched online and downloaded again",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadAgainQueuedWithSkipped": "{addedCount, plural, =1{已将 1 首曲目加入队列} other{已将 {addedCount} 首曲目加入队列}}。{skippedCount, plural, =1{1 首没有可靠匹配的歌曲保持原样} other{{skippedCount} 首没有可靠匹配的歌曲保持原样}}",
+  "@downloadAgainQueuedWithSkipped": {
+    "description": "Snackbar after some songs whose file is gone were queued and the others had no reliable online match",
+    "placeholders": {
+      "addedCount": {
+        "type": "int"
+      },
+      "skippedCount": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadAgainNoMatch": "{count, plural, =1{未找到可靠的在线匹配。这首歌曲将保留在你的乐库中。} other{未找到可靠的在线匹配。这些歌曲将保留在你的乐库中。}}",
+  "@downloadAgainNoMatch": {
+    "description": "Snackbar when none of the songs whose file is gone has a reliable online match",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadAgainAlreadyQueued": "{count, plural, =1{这首歌曲已在下载队列中} other{这些歌曲已在下载队列中}}",
+  "@downloadAgainAlreadyQueued": {
+    "description": "Snackbar when every song whose file is gone already waits in the download queue",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryCleanupDownloadAgainSubtitle": "{count, plural, =1{在线查找这首歌曲并重新下载} other{在线查找这 {count} 首歌曲并重新下载}}",
+  "@libraryCleanupDownloadAgainSubtitle": {
+    "description": "Under the Download again choice of Cleanup Missing Files, with the number of songs whose file is gone",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryCleanupRemove": "从乐库中移除",
+  "@libraryCleanupRemove": {
+    "description": "Choice of Cleanup Missing Files: take the entries of songs whose file is gone out of the Library"
+  },
+  "libraryCleanupRemoveSubtitle": "{count, plural, =1{移除 1 首文件已丢失歌曲的条目} other{移除 {count} 首文件已丢失歌曲的条目}}",
+  "@libraryCleanupRemoveSubtitle": {
+    "description": "Under the Remove from Library choice of Cleanup Missing Files, with the number of songs whose file is gone",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "selectionEditDetails": "编辑详情",
+  "@selectionEditDetails": {
+    "description": "Action for selected songs, and the title of its sheet: type an artist, album, genre and so on once for all of them"
+  },
+  "editDetailsMixed": "各不相同",
+  "@editDetailsMixed": {
+    "description": "Hint in an empty field of Edit details when the selected songs have different values there"
+  },
+  "editDetailsHint": "仅保存你更改的字段。清空的字段会保留当前值。",
+  "@editDetailsHint": {
+    "description": "Note above the fields of Edit details for selected songs"
+  },
+  "editDetailsProgress": "正在保存详情...",
+  "@editDetailsProgress": {
+    "description": "Progress title while the values typed in Edit details are written to the selected songs"
+  },
+  "selectionFindLyrics": "查找歌词",
+  "@selectionFindLyrics": {
+    "description": "Action for selected songs, and the title of its dialogs: look up lyrics online for the songs that have none"
+  },
+  "findLyricsFailed": "{count, plural, =1{1 首歌曲无法读取或保存。} other{{count} 首歌曲无法读取或保存。}}",
+  "@findLyricsFailed": {
+    "description": "Line in the result of Find lyrics",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "librarySectionDisplay": "显示",
+  "@librarySectionDisplay": {
+    "description": "Local Library settings on a phone - label over the view, labels, album rows and artist pictures in the Display and gestures part"
+  },
+  "librarySectionGestures": "点按与滑动",
+  "@librarySectionGestures": {
+    "description": "Local Library settings on a phone - label over what a tap and a swipe on a song do, in the Display and gestures part"
+  },
+  "librarySectionTools": "工具",
+  "@librarySectionTools": {
+    "description": "Local Library settings on a phone - title of the part with duplicates, rescans and cleanup"
+  },
+  "libraryArtistPicturesShort": "通过你的扩展按名称查找，因此可能显示同名的另一位艺人",
+  "@libraryArtistPicturesShort": {
+    "description": "Local Library settings on a phone - the one-line description of Find artist pictures, keeping its warning"
+  },
+  "audioAnalysisChannelNumber": "声道 {channel}",
+  "@audioAnalysisChannelNumber": {
+    "description": "Short numbered audio channel label for the spectrogram, exported image and statistics. Channel numbers start at 1.",
+    "placeholders": {
+      "channel": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastDirectoryErrorTitle": "无法加载节目",
+  "@podcastDirectoryErrorTitle": {
+    "description": "Title of the notice when a show search or chart failed; the reason follows under it"
+  },
+  "downloadServerBusy": "服务器繁忙。请稍后再试。",
+  "@downloadServerBusy": {
+    "description": "Download stopped after waiting for server capacity"
+  },
+  "downloadClockSkew": "请检查设备的日期和时间。开启自动设置时间后重试。",
+  "@downloadClockSkew": {
+    "description": "Download paused because the device clock is out of sync"
+  },
+  "filesNamesTitle": "文件名",
+  "@filesNamesTitle": {
+    "description": "Files & Folders on a phone: header of the group with the filename formats"
+  },
+  "filesReorganizeHint": "移动并重命名文件，使其符合你当前的规则",
+  "@filesReorganizeHint": {
+    "description": "Files & Folders on a phone: one-line description of Apply Rules to Existing Files"
+  },
+  "backupRestoreHint": "替换此设备上的设置和乐库",
+  "@backupRestoreHint": {
+    "description": "Backup & Restore on a phone: one-line description of the row that picks a backup file to restore"
+  },
+  "equalizerReadFailed": "无法读取已保存的均衡器设置。",
+  "@equalizerReadFailed": {
+    "description": "Note on the equalizer page when its stored settings could not be read"
+  },
+  "equalizerSaveFailed": "无法保存均衡器设置。",
+  "@equalizerSaveFailed": {
+    "description": "Note on the equalizer page when its settings could not be stored"
+  },
+  "equalizerBandCount": "{count, plural, =1{1 段} other{{count} 段}}",
+  "@equalizerBandCount": {
+    "description": "How many bands the graphic equalizer has, under the preset's name",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "trackOptionCopy": "复制",
+  "@trackOptionCopy": {
+    "description": "Track menu row that opens the copy choices (title, artist, album, link)"
+  },
+  "trackOptionCopyAlbum": "复制专辑",
+  "@trackOptionCopyAlbum": {
+    "description": "Track menu action that copies the album name"
+  },
+  "trackOptionCopyTrackInfo": "复制曲目信息",
+  "@trackOptionCopyTrackInfo": {
+    "description": "Library menu action to copy the title, artist, album, duration and file name of one song"
+  },
+  "playbackSound": "声音",
+  "@playbackSound": {
+    "description": "Title of the phone settings page for volume, loudness and audio output"
+  },
+  "playbackLoudness": "响度",
+  "@playbackLoudness": {
+    "description": "Heading of the volume normalization group on the Volume settings page"
+  },
+  "playbackVolumeBar": "音量条",
+  "@playbackVolumeBar": {
+    "description": "Heading of the group for how the player's volume bar behaves: loud volume warning and finer steps"
+  },
+  "playbackEngine": "播放引擎",
+  "@playbackEngine": {
+    "description": "Heading of the group with the new playback engine and skip silence"
+  },
+  "playbackOwnArtwork": "你自己的封面",
+  "@playbackOwnArtwork": {
+    "description": "Heading of the group that shows covers from a folder of the user's own image files"
+  },
+  "gaplessPlaybackHint": "歌曲之间没有静音",
+  "@gaplessPlaybackHint": {
+    "description": "One-line subtitle of the Gapless playback switch on a phone"
+  },
+  "autoMixHint": "按节拍将一首歌曲融入下一首",
+  "@autoMixHint": {
+    "description": "One-line subtitle of the AutoMix switch on a phone"
+  },
+  "playbackNormalizationHint": "让每首歌曲以相近的响度播放",
+  "@playbackNormalizationHint": {
+    "description": "One-line subtitle of the Volume normalization switch on a phone"
+  },
+  "playbackNormalizationBoostHint": "也调高安静的歌曲。其峰值可能削波。",
+  "@playbackNormalizationBoostHint": {
+    "description": "One-line subtitle of the normalization boost switch on a phone; keeps the clipping warning"
+  },
+  "precisePlayerVolumeShortHint": "播放器音量以 1% 步进调整。手机按键仍设置系统音量。",
+  "@precisePlayerVolumeShortHint": {
+    "description": "One-line subtitle of the Precise player volume switch on a phone"
+  },
+  "confirmLoudVolumeHint": "音量条超过你设定的级别前先询问。按键不受影响。",
+  "@confirmLoudVolumeHint": {
+    "description": "Subtitle of the Confirm loud volume switch on a phone"
+  },
+  "spatialAudioHint": "在支持的耳机和扬声器上，声音环绕着你",
+  "@spatialAudioHint": {
+    "description": "One-line subtitle of the Spatial audio switch on a phone"
+  },
+  "newPlaybackEngineHint": "应用自带的引擎。如果歌曲听起来不对劲，请将其关闭。",
+  "@newPlaybackEngineHint": {
+    "description": "Subtitle of the New playback engine switch on a phone"
+  },
+  "skipSilenceHint": "跳过静音部分。开启时歌曲以 16 位播放。",
+  "@skipSilenceHint": {
+    "description": "Subtitle of the Skip silence switch on a phone"
+  },
+  "usbDsdOverPcmHint": "仅适用于支持 DoP 的 DAC。其他 DAC 可能播放出噪声。",
+  "@usbDsdOverPcmHint": {
+    "description": "Subtitle of the DSD over PCM switch on a phone; keeps the noise warning"
+  },
+  "usbMaxSampleRateHint": "如果 DAC 播放高解析歌曲时没有声音，请降低它",
+  "@usbMaxSampleRateHint": {
+    "description": "Line under the chosen rate of the Highest sample rate row on a phone"
+  },
+  "usbDitherPlainHint": "将添加的噪声均匀分布在所有频率上",
+  "@usbDitherPlainHint": {
+    "description": "Description of plain TPDF dither on a phone"
+  },
+  "usbDitherHighPassHint": "将添加的噪声移至更难听到的高频",
+  "@usbDitherHighPassHint": {
+    "description": "Description of high-pass TPDF dither on a phone"
+  },
+  "usbFixedVolumeHint": "适用于应用无法设置音量的 DAC。没有音量控制的耳机请保持关闭。",
+  "@usbFixedVolumeHint": {
+    "description": "Subtitle of the fixed-volume USB output switch on a phone; keeps the headset warning"
+  },
+  "autoplayPersonalizationHint": "根据你的播放和跳过记录学习，仅在本设备上",
+  "@autoplayPersonalizationHint": {
+    "description": "One-line subtitle of the Personalized autoplay switch on a phone"
+  },
+  "songAnalysisHint": "在本设备上学习歌曲的听感，以获得更顺畅的推荐",
+  "@songAnalysisHint": {
+    "description": "One-line subtitle of the Song analysis switch on a phone"
+  },
+  "songAnalysisOnlyWhileChargingHint": "仅在充电时分析乐库",
+  "@songAnalysisOnlyWhileChargingHint": {
+    "description": "One-line subtitle of the Analyze only while charging switch on a phone"
+  },
+  "queueNoDuplicatesHint": "再次添加的歌曲会移动位置，而不是播放两次",
+  "@queueNoDuplicatesHint": {
+    "description": "One-line subtitle of the No duplicates in queue switch on a phone"
+  },
+  "queueLockHint": "队列中的歌曲无法拖动或滑动移除",
+  "@queueLockHint": {
+    "description": "One-line subtitle of the Lock queue switch on a phone"
+  },
+  "playbackHeadphonesAfterDisconnectHint": "30 分钟内重新连接时会恢复播放。你暂停的歌曲仍保持暂停。",
+  "@playbackHeadphonesAfterDisconnectHint": {
+    "description": "Description of the Reconnect choice for headphones on a phone"
+  },
+  "playbackHeadphonesAlwaysHint": "耳机或车载设备连接时播放，断开时暂停",
+  "@playbackHeadphonesAlwaysHint": {
+    "description": "Description of the Always choice for headphones on a phone"
+  },
+  "playbackPauseOnMuteHint": "音量为零时暂停，调高后恢复播放；你主动暂停时除外",
+  "@playbackPauseOnMuteHint": {
+    "description": "One-line subtitle of the Pause when muted switch on a phone"
+  },
+  "playbackShuffleWhenEmptyHint": "队列为空时，车载设备或耳机会随机播放乐库歌曲",
+  "@playbackShuffleWhenEmptyHint": {
+    "description": "One-line subtitle of the Shuffle Library when nothing is queued switch on a phone"
+  },
+  "playbackStopWhenClearedHint": "从最近应用中划掉应用会停止音乐及其通知",
+  "@playbackStopWhenClearedHint": {
+    "description": "One-line subtitle of the Stop when cleared from recent apps switch on a phone"
+  },
+  "playerCoverStyleFullScreenHint": "封面填满顶部并渐隐为模糊效果",
+  "@playerCoverStyleFullScreenHint": {
+    "description": "One-line subtitle of the Full screen cover choice on a phone"
+  },
+  "landscapeLyricsArtworkHint": "横屏时，播放器显示封面而不是歌曲详情",
+  "@landscapeLyricsArtworkHint": {
+    "description": "One-line subtitle of the Album art beside lyrics switch on a phone"
+  },
+  "autoHideLyricsControlsHint": "在歌词界面 5 秒后隐藏控件",
+  "@autoHideLyricsControlsHint": {
+    "description": "One-line subtitle of the Automatic fullscreen lyrics switch on a phone"
+  },
+  "compactPlayerHint": "控件隐藏时保留一条细长栏",
+  "@compactPlayerHint": {
+    "description": "One-line subtitle of the Compact player switch on a phone"
+  },
+  "motionArtworkHint": "在播放器中播放动态封面",
+  "@motionArtworkHint": {
+    "description": "One-line subtitle of the Animated artwork switch on a phone"
+  },
+  "playerMovingBackgroundHint": "封面的颜色在播放器后方缓慢漂移",
+  "@playerMovingBackgroundHint": {
+    "description": "One-line subtitle of the Moving background switch in the Material style"
+  },
+  "wishlistRemoveOwned": "移除你已拥有的歌曲（{count}）",
+  "@wishlistRemoveOwned": {
+    "description": "Row in the Wishlist's More menu: takes the songs that are already in the Library off the Wishlist, with their number",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "wishlistRemoveOwnedTitle": "移除你已拥有的歌曲？",
+  "@wishlistRemoveOwnedTitle": {
+    "description": "Title of the confirmation before songs already in the Library leave the Wishlist"
+  },
+  "wishlistRemoveOwnedMessage": "{count, plural, =1{心愿单中有 1 首歌曲已在你的乐库中。} other{心愿单中有 {count} 首歌曲已在你的乐库中。}} 仅心愿单会变化。你的文件会保留。",
+  "@wishlistRemoveOwnedMessage": {
+    "description": "Message of the confirmation before songs already in the Library leave the Wishlist",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "radioYourStationsEmptyTitle": "尚未保存电台",
+  "@radioYourStationsEmptyTitle": {
+    "description": "Title of the note shown on a phone while the listener has saved no station"
+  },
+  "radioMoreGenres": "更多流派",
+  "@radioMoreGenres": {
+    "description": "Last choice after a list of genres on the Radio page of a computer; opens every genre"
+  },
+  "radioRenameStation": "重命名电台",
+  "@radioRenameStation": {
+    "description": "Menu action and dialog title for giving a saved or recent radio station another name"
+  },
+  "albumMissingSongs": "{count, plural, =1{缺少 1 首歌曲} other{缺少 {count} 首歌曲}}",
+  "@albumMissingSongs": {
+    "description": "Quiet line under the songs of an incomplete Library album, next to the button that downloads the missing songs",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeSectionAboutComputerPicks": "今日混音、收藏和乐库中的专辑",
+  "@homeSectionAboutComputerPicks": {
+    "description": "Edit Home on a computer: what the Top Picks for You section shows (Material style)"
+  },
+  "discordPresenceBrief": "在 Discord 上显示你的音乐。文件绝不会被上传。",
+  "@discordPresenceBrief": {
+    "description": "Two-line description of Discord Rich Presence on a phone's Playback page; keeps the point that no files are uploaded"
+  },
+  "equalizerOutputUse": "将此设置用于 {output}",
+  "@equalizerOutputUse": {
+    "description": "Equalizer page on a phone: button that gives the audio output playing now (headphones, a car, the phone speaker) its own equalizer setting, starting with the current one",
+    "placeholders": {
+      "output": {
+        "type": "String",
+        "example": "Car Audio"
+      }
+    }
+  },
+  "equalizerOutputUseHint": "{output} 使用的是通用设置。你可以为它设置专属设置，其他输出设备保持不变。",
+  "@equalizerOutputUseHint": {
+    "description": "Equalizer page on a phone: explanation of the button that gives the audio output playing now its own equalizer setting",
+    "placeholders": {
+      "output": {
+        "type": "String",
+        "example": "Car Audio"
+      }
+    }
+  },
+  "equalizerOutputOnly": "仅用于 {output}",
+  "@equalizerOutputOnly": {
+    "description": "Equalizer page on a phone: says that the page now changes the own setting of the audio output playing now",
+    "placeholders": {
+      "output": {
+        "type": "String",
+        "example": "Car Audio"
+      }
+    }
+  },
+  "equalizerOutputOnlyHint": "你在此所做的更改仅适用于此输出设备。其他输出设备不受影响。",
+  "@equalizerOutputOnlyHint": {
+    "description": "Equalizer page on a phone: explanation below Only for {output}"
+  },
+  "equalizerOutputs": "按输出设备设置均衡器",
+  "@equalizerOutputs": {
+    "description": "Equalizer page on a phone: heading of the list of audio outputs that have their own equalizer setting"
+  },
+  "equalizerOutputForgetTitle": "移除 {output} 的设置？",
+  "@equalizerOutputForgetTitle": {
+    "description": "Question before an audio output's own equalizer setting is removed",
+    "placeholders": {
+      "output": {
+        "type": "String",
+        "example": "Car Audio"
+      }
+    }
+  },
+  "equalizerOutputForgetMessage": "此输出设备随后将重新使用通用均衡器设置。",
+  "@equalizerOutputForgetMessage": {
+    "description": "Explanation in the question before an audio output's own equalizer setting is removed"
+  },
+  "lyricsSettingsDownloads": "下载",
+  "@lyricsSettingsDownloads": {
+    "description": "Lyrics settings on a phone: title of the page about lyrics saved with downloaded songs and the lyrics providers"
+  },
+  "lyricsSectionFromProviders": "各提供商的歌词",
+  "@lyricsSectionFromProviders": {
+    "description": "Lyrics settings, Downloads part: section label above the options that each lyrics provider offers (translation, romanization, word sync, language)"
+  },
+  "lyricsEmbedNeedsMetadata": "请先在 {page} 设置中开启 {setting}",
+  "@lyricsEmbedNeedsMetadata": {
+    "description": "Under the greyed Embed Lyrics switch on a phone: it works only while another switch on another Settings page is on",
+    "placeholders": {
+      "setting": {
+        "type": "String",
+        "example": "Embed Metadata"
+      },
+      "page": {
+        "type": "String",
+        "example": "Metadata"
+      }
+    }
+  },
+  "lyricsSampleKanji": "星が光る夜",
+  "@lyricsSampleKanji": {
+    "description": "The same sample Japanese lyric line with kanji, for the AI translation preview. Keep as is"
+  },
+  "lyricsSampleRomanized": "hoshi ga hikaru yoru",
+  "@lyricsSampleRomanized": {
+    "description": "Romanization of the sample Japanese lyric line. Keep as is"
+  },
+  "lyricsSampleTranslation": "星光闪烁的夜晚",
+  "@lyricsSampleTranslation": {
+    "description": "Translation of the sample Japanese lyric line (hoshi ga hikaru yoru) into this language"
+  },
+  "lyricsKeepScreenOnShort": "歌曲暂停时也保持屏幕常亮",
+  "@lyricsKeepScreenOnShort": {
+    "description": "Short phone description under Keep screen on while viewing lyrics: the screen stays on even while playback is paused"
+  },
+  "lyricsRomanizeShort": "韩文、中文、假名、西里尔文、印地文和旁遮普文",
+  "@lyricsRomanizeShort": {
+    "description": "Short phone description under Romanize lyrics: the scripts this device can show the pronunciation of"
+  },
+  "lyricsRomanizedMainLineShort": "原文移至其下方",
+  "@lyricsRomanizedMainLineShort": {
+    "description": "Short phone description under Romanization as main line: the original lyric text moves below the romanized text"
+  },
+  "lyricsPlayerPreviewShort": "显示在标题下方；点按可查看完整歌词",
+  "@lyricsPlayerPreviewShort": {
+    "description": "Short phone description under Lyric line in player: the line being sung shows under the song title, and tapping it opens the lyrics"
+  },
+  "lyricsPlayerPreviewTranslationShort": "歌曲有译文时，代替原文显示",
+  "@lyricsPlayerPreviewTranslationShort": {
+    "description": "Short phone description under Translation in lyric line: the translation replaces the original line when the song has a translation"
+  },
+  "lyricsLockScreenShort": "代替歌曲标题，车载设备和手表上也会显示",
+  "@lyricsLockScreenShort": {
+    "description": "Short Android phone description under Lyrics on lock screen: the line being sung takes the song title's place, and cars and watches show it too"
+  },
+  "lyricsLockScreenShortIos": "Mornye 在后台时代替歌曲标题",
+  "@lyricsLockScreenShortIos": {
+    "description": "Short iPhone description under Lyrics on lock screen: the line being sung takes the song title's place while the app runs in the background"
+  },
+  "lyricsPreferBestTimingEnabledShort": "各提供商中的最佳时序；可能需要询问更多提供商",
+  "@lyricsPreferBestTimingEnabledShort": {
+    "description": "Short phone description under Best timing first while on: word-synced or synced lyrics are preferred from any provider, which can mean asking more providers per song"
+  },
+  "lyricsPreferBestTimingDisabledShort": "使用第一个提供歌词的提供商",
+  "@lyricsPreferBestTimingDisabledShort": {
+    "description": "Short phone description under Best timing first while off: providers are tried in order and the first with lyrics wins"
+  },
+  "lyricsAiAutoTranslateShort": "打开同步歌词时翻译；会使用你的配额",
+  "@lyricsAiAutoTranslateShort": {
+    "description": "Short phone description under Translate Automatically: synced lyrics without a translation are translated when opened, using the AI provider's quota"
+  },
+  "lyricsAiRomanizeShort": "还包括汉字、泰文、阿拉伯文等",
+  "@lyricsAiRomanizeShort": {
+    "description": "Short phone description under Add Romanization: the AI also romanizes scripts this device cannot, such as Japanese kanji, Thai or Arabic"
+  },
+  "lyricsAiTranslateDownloadsShort": "随每次下载保存；会使用你的 API 密钥",
+  "@lyricsAiTranslateDownloadsShort": {
+    "description": "Short phone description under Translate Downloads: each downloaded song's lyrics are translated and saved with it, and every download uses the API key"
+  },
+  "lyricsAiAutoSaveShort": "将每份译文与对应歌曲一起保留",
+  "@lyricsAiAutoSaveShort": {
+    "description": "Short phone description under Save Automatically: each translation is saved with its song once shown"
+  },
+  "lyricsAiTranslationNoticeShort": "你翻译的歌词会使用你自己的密钥发送给你的提供商；适用其条款和价格。",
+  "@lyricsAiTranslationNoticeShort": {
+    "description": "Short phone privacy notice on the AI translation page: translated lyrics are sent to the chosen provider with the user's key, under that provider's terms and pricing"
+  },
+  "desktopCloseBehavior": "关闭窗口时",
+  "@desktopCloseBehavior": {
+    "description": "Desktop setting for the window close button"
+  },
+  "desktopCloseHint": "使用系统托盘或菜单栏图标重新打开 Mornye 或退出。",
+  "@desktopCloseHint": {
+    "description": "Where to find the app when it stays in the background"
+  },
+  "desktopCloseWhileActive": "播放或下载时继续运行",
+  "@desktopCloseWhileActive": {
+    "description": "Stay in the background only if playback or downloads are active when the window closes"
+  },
+  "desktopCloseAlways": "始终在后台运行",
+  "@desktopCloseAlways": {
+    "description": "Closing the window always keeps the app running"
+  },
+  "desktopShowMornye": "显示 Mornye",
+  "@desktopShowMornye": {
+    "description": "Restore the main window from the tray or menu bar"
+  },
+  "linkScanCodeSubtitle": "使用另一台设备显示的代码进行配对",
+  "@linkScanCodeSubtitle": {
+    "description": "Subtitle of the Scan code row"
+  },
+  "dlnaSection": "电视和音箱",
+  "@dlnaSection": {
+    "description": "Settings section for sharing downloads with media players on the local network"
+  },
+  "dlnaTitle": "DLNA / UPnP 媒体服务器",
+  "@dlnaTitle": {
+    "description": "Android switch that lets a TV browse downloads"
+  },
+  "dlnaPrivacy": "共享开启期间，此 Wi-Fi 上的任何人都可以无需密码浏览和复制已下载的歌曲。请使用受信任的网络。",
+  "@dlnaPrivacy": {
+    "description": "Who can reach the optional media server"
+  },
+  "dlnaActive": "在电视上的 VLC 中打开“本地网络”，然后选择 Mornye。离开此 Wi-Fi 后，共享将停止。",
+  "@dlnaActive": {
+    "description": "How to find a running media server on the TV"
+  },
+  "dlnaNotification": "正在此 Wi-Fi 上共享已下载的音乐",
+  "@dlnaNotification": {
+    "description": "Ongoing Android notification while the server runs"
+  },
+  "dlnaWifi": "请连接到具有 IPv4 地址的 Wi-Fi 后重试。",
+  "@dlnaWifi": {
+    "description": "No supported Wi-Fi network is available"
+  },
+  "dlnaFailed": "无法共享已下载内容。请检查 Wi-Fi 连接后重试。",
+  "@dlnaFailed": {
+    "description": "The DLNA server could not start"
+  },
+  "dlnaEmpty": "下载一首歌曲，即可与电视共享。",
+  "@dlnaEmpty": {
+    "description": "The active server has no local download entries"
+  },
+  "playlistsSort": "排序播放列表",
+  "@playlistsSort": {
+    "description": "Tooltip of the button that orders the Library's playlists, and title of its choices"
+  },
+  "playlistsOrderDescription": "拖动播放列表的把手，或长按播放列表，即可移动它。新建的播放列表会出现在顶部。",
+  "@playlistsOrderDescription": {
+    "description": "Explanation at the top of the page that orders the playlists themselves"
+  },
+  "playlistsOrderDescriptionPointer": "拖动播放列表的把手即可移动它。新建的播放列表会出现在顶部。",
+  "@playlistsOrderDescriptionPointer": {
+    "description": "Explanation at the top of the page that orders the playlists themselves, on a computer"
+  },
+  "audioOutputBluosPrimary": "选择此 BluOS 分组的主播放器。",
+  "@audioOutputBluosPrimary": {
+    "description": "The selected player follows another BluOS player in a group."
+  },
+  "audioOutputBluosSetup": "请先在 BluOS 应用中设置此播放器。",
+  "@audioOutputBluosSetup": {
+    "description": "The receiver needs initial setup in its own app before it can play audio."
+  },
+  "audiobookNetworkServersFailed": "无法读取你保存的服务器",
+  "@audiobookNetworkServersFailed": {
+    "description": "Shown with a Retry button when the saved network storage servers could not be read, while choosing an audiobook folder"
+  },
+  "settingsGroupDownloads": "下载",
+  "@settingsGroupDownloads": {
+    "description": "Heading over Download, Files, Metadata and Extensions on the phone Settings list"
+  },
+  "playbackSongChanges": "歌曲之间",
+  "@playbackSongChanges": {
+    "description": "Heading over gapless playback and AutoMix on the phone Up next page"
+  },
+  "playbackPlayerScreen": "播放器界面",
+  "@playbackPlayerScreen": {
+    "description": "Title of the phone settings page for the cover, lyrics view and animated artwork of the player"
+  },
+  "playbackControlsComputer": "控制",
+  "@playbackControlsComputer": {
+    "description": "Title of the computer settings page for skip buttons and what plays when nothing is queued; a computer has no headphone or vibration settings"
+  },
+  "playbackAccounts": "已连接的账号",
+  "@playbackAccounts": {
+    "description": "Heading over Discord, Last.fm, Libre.fm and ListenBrainz on the phone Playback page"
+  },
+  "playbackVibration": "振动",
+  "@playbackVibration": {
+    "description": "Heading over the music haptics options on the phone Controls and headphones page"
+  },
+  "appIconTitle": "应用图标",
+  "@appIconTitle": {
+    "description": "Heading of the Appearance group that picks the app's icon on the home screen"
+  },
+  "appIconMatchColor": "与应用颜色一致",
+  "@appIconMatchColor": {
+    "description": "Toggle: the home screen icon takes the color chosen for the app"
+  },
+  "appIconMatchColorSubtitle": "使用与应用颜色最接近的图标",
+  "@appIconMatchColorSubtitle": {
+    "description": "Subtitle of the Match the app color toggle: the icon whose color is nearest the app's color is used and changes with it"
+  },
+  "appIconLeaveNote": "离开应用后图标才会更改。某些主屏幕随后可能需要重新添加图标。",
+  "@appIconLeaveNote": {
+    "description": "Note under the Android app icon choices: Android swaps the icon after the person leaves the app, and some launchers drop the old icon from the home screen"
+  },
+  "appIconTeal": "青色（默认）",
+  "@appIconTeal": {
+    "description": "Name of the default app icon, the brand's teal; tooltip and screen reader label"
+  },
+  "appIconGreen": "绿色",
+  "@appIconGreen": {
+    "description": "Name of an app icon color; tooltip and screen reader label"
+  },
+  "appIconPurple": "紫色",
+  "@appIconPurple": {
+    "description": "Name of an app icon color; tooltip and screen reader label"
+  },
+  "appIconBlue": "蓝色",
+  "@appIconBlue": {
+    "description": "Name of an app icon color; tooltip and screen reader label"
+  },
+  "appIconRed": "红色",
+  "@appIconRed": {
+    "description": "Name of an app icon color; tooltip and screen reader label"
+  },
+  "appIconOrange": "橙色",
+  "@appIconOrange": {
+    "description": "Name of an app icon color; tooltip and screen reader label"
+  },
+  "appIconPink": "粉色",
+  "@appIconPink": {
+    "description": "Name of an app icon color; tooltip and screen reader label"
+  },
+  "appIconBlack": "黑色",
+  "@appIconBlack": {
+    "description": "Name of the near-black app icon; tooltip and screen reader label"
+  },
+  "appIconWhite": "白色",
+  "@appIconWhite": {
+    "description": "Name of the white app icon with a dark teal mark; tooltip and screen reader label"
+  },
+  "appearanceHolidayIcon": "圣诞应用图标",
+  "@appearanceHolidayIcon": {
+    "description": "Toggle in Appearance on a computer, shown 15 to 31 December: the app icon wears a Santa hat while the app is open"
+  },
+  "appearanceHolidayIconSubtitle": "12 月 15 日至 31 日，Mornye 打开时图标会戴上圣诞帽",
+  "@appearanceHolidayIconSubtitle": {
+    "description": "Subtitle of the Christmas app icon toggle on a computer; the icon in the Dock or taskbar changes, the installed one does not"
+  },
+  "appIconHoliday": "圣诞",
+  "@appIconHoliday": {
+    "description": "Name of the app icon in a Santa hat, offered 15 to 31 December; tooltip and screen reader label"
+  },
+  "appIconHolidayNote": "圣诞图标会保留到 12 月 31 日。",
+  "@appIconHolidayNote": {
+    "description": "Note under the app icon choices while the Christmas icon is on; the usual icon returns by itself afterwards"
+  },
+  "appActionLoved": "播放收藏",
+  "@appActionLoved": {
+    "description": "Action in the menu of the app's icon, in Quick Settings and in Siri: plays the songs marked as loved"
+  },
+  "appActionRecognize": "识别歌曲",
+  "@appActionRecognize": {
+    "description": "Action in the menu of the app's icon, in Quick Settings and in Siri: listens to music nearby and names the song"
+  },
+  "liveActivityWaiting": "打开 Mornye 继续",
+  "@liveActivityWaiting": {
+    "description": "Live Activity on the iPhone's Lock Screen: iOS put the app to sleep, so downloads, an action on many songs or a transfer wait until the app is opened"
+  },
   "extensionsUnsecuredStorageDescription": "在没有 Linux 密钥环的情况下运行扩展。密钥保存在本地，因此任何能访问应用文件的人都能读取扩展凭据。关闭时使用系统密钥环。",
   "extensionsStorageKeyringRequired": "现有扩展数据需要其原始密钥。请先解锁一次系统密钥环，然后再次启用不安全存储。你的数据已保留。",
   "extensionsStorageKeyConflict": "本地密钥与系统密钥环中的密钥不同。存储未更改，两个密钥均已保留。",
@@ -8437,7 +9670,7 @@
   "@playerCoverStyleFullScreen": {
     "description": "Cover art style: artwork fills the top of the player"
   },
-  "playerCoverStyleFullScreenDescription": "封面填充播放器顶部并淡入模糊效果。始终启用动态封面。",
+  "playerCoverStyleFullScreenDescription": "封面填充播放器顶部并淡入模糊效果。Cupertino 风格下动态封面始终全屏显示。",
   "@playerCoverStyleFullScreenDescription": {
     "description": "Subtitle of the full screen cover art style"
   },
